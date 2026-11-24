@@ -38,11 +38,12 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
     ("판매종료일시", "sale_end_at", "", "", "일시", "", "", "판매 종료 예약 일시. 이 시각이 되면 판매중·일시중지 상품이 자동으로 판매종료로 전환된다. 비어 있으면 종료 예약 없이 계속 판매한다(D61)"),
     ("대표진열묶음번호", "representative_display_group_id", "FK", "", "번호", "", "display_group.display_group_id", "상세 화면 경로(홈 > OUTER > JACKET)에 쓰는 대표 카테고리. 상품이 진열된 카테고리 중 하나여야 한다(D55)"),
     ("최대구매수량", "max_purchase_quantity", "", "", "수량", "", "", "고객 1명이 이 상품을 구매할 수 있는 최대 수량. 회원은 누적 구매 수량(취소·반품 제외), 비회원은 한 주문 기준으로 주문 영역에서 검증한다. 비어 있으면 제한하지 않는다(D56, D60)"),
+    ("고시유형코드", "notice_type_code", "", "", "코드", "", "code(NOTICE_TYPE)", "상품정보고시 품목. CLOTHING 의류, SHOES 구두/신발, BAG 가방, FASHION_ACC 패션잡화, BEDDING 침구류/커튼, ETC 기타 재화 중 하나(고시 제2022-15호). 준비중일 때만 비워 둘 수 있다(D68)"),
     ("제조회사명", "manufacture_company_name", "", "", "명", "", "", "상품정보고시 항목인 제조사명. 준비중일 때는 비워 둘 수 있으나 판매 개시 전 반드시 입력한다(D9, D58)"),
     ("수입자명", "importer_name", "", "", "명", "", "", "상품정보고시 항목인 수입자. 제조국이 KR이 아니면 필수이며 국내 제조품은 비워 둔다(D54, D59)"),
     ("제조국가코드", "manufacture_country_code", "", "", "코드", "", "code(COUNTRY)", "상품정보고시 항목인 제조국. ISO 국가 코드(KR 대한민국, CN 중국, VN 베트남 등)로 저장하고 화면에는 국가명을 표시한다(D9, D59)"),
-    ("제조연월", "manufacture_year_month", "", "", "연월", "", "", "상품정보고시 항목인 제조연월. YYYYMM 형식이며 재생산 시 관리자가 수정한다. 준비중일 때는 비워 둘 수 있다(D36, D58)"),
-    ("세탁방법내용", "washing_method_content", "", "", "내용", "", "", "상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 준비중일 때는 비워 둘 수 있다(D9, D58)"),
+    ("제조연월", "manufacture_year_month", "", "", "연월", "", "", "상품정보고시 항목인 제조연월. YYYYMM 형식이며 재생산 시 관리자가 수정한다. 의류만 필수이며 준비중일 때는 비워 둘 수 있다(D36, D58, D70)"),
+    ("세탁방법내용", "washing_method_content", "", "", "내용", "", "", "상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 신발·가방·잡화는 취급 시 주의사항을 기재한다. 기타 재화는 선택이며 준비중일 때는 비워 둘 수 있다(D9, D58)"),
 ], [("CHECK", "manufacture_year_month", "YYYYMM 형식의 6자리 숫자이며 월은 01~12"),
     ("CHECK", "sale_start_at", "판매 상태가 READY가 아니면 NOT NULL(D53)"),
     ("CHECK", "sale_end_at", "NULL이거나, sale_start_at이 NOT NULL이고 그보다 이후(D61, D67)"),
@@ -53,10 +54,10 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
     ("규칙", "재판매", "END → ON_SALE은 관리자만 가능하며 sale_end_at이 NULL이거나 현재 이후여야 함(D62)"),
     ("규칙", "자동 전환", "sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)"),
     ("CHECK", "max_purchase_quantity", "NULL이거나 1 이상"),
-    ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 manufacture_company_name·manufacture_country_code·manufacture_year_month·washing_method_content NOT NULL(D58)"),
+    ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 notice_type_code·manufacture_company_name·manufacture_country_code NOT NULL. washing_method_content는 ETC를 제외하고, manufacture_year_month는 CLOTHING일 때만 NOT NULL(D58, D68, D70)"),
     ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL, KR이면 NULL. 제조국이 NULL이면 수입자도 NULL(D59, D67)"),
     ("규칙", "representative_display_group_id", "해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)"),
-    ("규칙", "코드 컬럼", "sale_status_code·season_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
+    ("규칙", "코드 컬럼", "sale_status_code·season_code·notice_type_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·NOTICE_TYPE·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product", "상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
   [("idx_product_list", "sale_status_code, sale_start_at", "상품 목록에서 판매중 상품을 신상품순으로 조회(D10, D12)")])
 
@@ -154,6 +155,16 @@ table("display_product", "진열상품", "진열 상품", "진열 묶음에 진�
     ("진열순번", "display_sequence", "", "Y", "순번", "", "", "진열 묶음 안에서 상품이 표시되는 순서. 관리자가 지정하며 기본 정렬로 사용한다(D11)"),
 ], [("삭제", "display_group_id, product_id", "진열 묶음·상품 삭제 시 진열 상품이 있으면 거부(RESTRICT)")],
   [("idx_display_product_product", "product_id", "상품이 진열된 진열 묶음 목록 조회")])
+
+table("product_notice", "상품고시", "상품 고시", "고시 품목마다 다른 항목의 내용(D69)", [
+    ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "고시 내용이 속한 상품의 번호"),
+    ("고시항목코드", "notice_item_code", "PK", "Y", "코드", "", "code(NOTICE_ITEM)", "고시 항목. KIND 종류, MATERIAL 소재, HEEL_HEIGHT 굽높이, COMPOSITION 제품구성, FUNCTIONAL 기능성 성적서·허가서, CERTIFICATION 인증·허가(KC 등)"),
+    ("고시내용", "notice_content", "", "Y", "내용", "", "", "항목의 내용(예: KIND 볼캡, HEEL_HEIGHT 5cm). 인증은 식별부호까지 글자로 기재한다"),
+], [("CHECK", "notice_content", "빈 문자열과 공백만 있는 값을 허용하지 않음(D67)"),
+    ("규칙", "필수 항목", "SHOES: MATERIAL / BAG·FASHION_ACC: KIND, MATERIAL / BEDDING: COMPOSITION. 굽을 사용하는 여성화는 HEEL_HEIGHT, 기능성 의류는 FUNCTIONAL, 인증 대상은 CERTIFICATION 추가. 판매 예약·판매중 변경 때 검증(애플리케이션, D64·D69)"),
+    ("규칙", "다른 테이블의 항목", "의류·침구의 소재는 product_material, 색상·치수는 product_variant·product_measurement, 품질보증기준·A/S는 common_notice에서 표시하며 여기에 중복 등록하지 않음"),
+    ("규칙", "notice_item_code", "code 테이블 NOTICE_ITEM 그룹에 등록된 값만 허용(애플리케이션에서 검증)"),
+    ("삭제", "product_id", "상품 삭제 시 함께 삭제(CASCADE, D48)")], [])
 
 table("common_notice", "공통고시", "공통 고시 정보", "모든 상품에 같은 상품정보고시 항목. 한 줄만(D38)", [
     ("공통고시번호", "common_notice_id", "PK", "Y", "번호", "1", "", "공통 고시 정보 번호. 한 행만 존재하므로 항상 1이다(D38)"),
