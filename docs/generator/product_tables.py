@@ -35,6 +35,7 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
     ("시즌코드", "season_code", "", "", "코드", "", "code(SEASON)", "상품이 출시된 시즌(예: 26FW). 시즌별 판매·재고 분석에 사용한다(D57)"),
     ("판매상태코드", "sale_status_code", "", "Y", "코드", "'READY'", "code(SALE_STAT)", "판매 상태. READY 준비중(비노출·구매 불가), ON_SALE 판매중, PAUSE 일시중지(노출·구매 불가), END 판매종료(목록 비노출) 중 하나(D7)"),
     ("판매시작일시", "sale_start_at", "", "", "일시", "", "", "판매 개시 일시. 이 시각이 되면 준비중 상품이 자동으로 판매중으로 전환되며, 신상품 정렬 기준으로 사용한다(D12). 준비중일 때만 비어 있을 수 있다"),
+    ("판매종료일시", "sale_end_at", "", "", "일시", "", "", "판매 종료 예약 일시. 이 시각이 되면 판매중·일시중지 상품이 자동으로 판매종료로 전환된다. 비어 있으면 종료 예약 없이 계속 판매한다(D61)"),
     ("대표진열묶음번호", "representative_display_group_id", "FK", "", "번호", "", "display_group.display_group_id", "상세 화면 경로(홈 > OUTER > JACKET)에 쓰는 대표 카테고리. 상품이 진열된 카테고리 중 하나여야 한다(D55)"),
     ("최대구매수량", "max_purchase_quantity", "", "", "수량", "", "", "고객 1명이 이 상품을 구매할 수 있는 최대 수량. 회원은 누적 구매 수량(취소·반품 제외), 비회원은 한 주문 기준으로 주문 영역에서 검증한다. 비어 있으면 제한하지 않는다(D56, D60)"),
     ("제조회사명", "manufacture_company_name", "", "", "명", "", "", "상품정보고시 항목인 제조사명. 준비중일 때는 비워 둘 수 있으나 판매 개시 전 반드시 입력한다(D9, D58)"),
@@ -44,6 +45,8 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
     ("세탁방법내용", "washing_method_content", "", "", "내용", "", "", "상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 준비중일 때는 비워 둘 수 있다(D9, D58)"),
 ], [("CHECK", "manufacture_year_month", "YYYYMM 형식의 6자리 숫자이며 월은 01~12"),
     ("CHECK", "sale_start_at", "판매 상태가 READY가 아니면 NOT NULL(D53)"),
+    ("CHECK", "sale_end_at", "NULL이거나 sale_start_at보다 이후(D61)"),
+    ("규칙", "자동 전환", "sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)"),
     ("CHECK", "max_purchase_quantity", "NULL이거나 1 이상"),
     ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 manufacture_company_name·manufacture_country_code·manufacture_year_month·washing_method_content NOT NULL(D58)"),
     ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL(수입품, D59)"),
@@ -215,11 +218,30 @@ for t in T:
 
 wb.save(XLSX)
 # ---------- Numbers ----------
+# 사용자가 이 파일을 열어 두었으면: 저장 안 한 수정이 있으면 멈춤, 없으면 닫았다가 새 파일을 다시 열어 둠(사용자 요청 2026-11-24).
+def osa(script):
+    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+chk = osa(f'''tell application "Numbers"
+  if not running then return "closed"
+  repeat with d in documents
+    try
+      if POSIX path of (file of d as alias) is "{NUMBERS}" then
+        if modified of d then return "modified"
+        close d saving no
+        return "open"
+      end if
+    end try
+  end repeat
+  return "closed"
+end tell''')
+state = chk.stdout.strip() or "closed"
+if state == "modified":
+    sys.exit("Numbers에서 이 파일에 저장하지 않은 수정이 있어 멈췄습니다. 저장하거나 닫은 뒤 다시 실행하세요.")
+was_open = state == "open"
 if os.path.exists(NUMBERS):
     os.rename(NUMBERS, NUMBERS + ".bak")
-scr = f'''tell application "Numbers"
-  activate
-  delay 1
+keep = "" if was_open else "close d saving no"
+res = osa(f'''tell application "Numbers"
   set d to open POSIX file "{XLSX}"
   delay 2
   repeat with s in sheets of d
@@ -227,13 +249,12 @@ scr = f'''tell application "Numbers"
     set header column count of table 1 of s to 0
   end repeat
   save d in POSIX file "{NUMBERS}"
-  close d saving no
-end tell'''
-res = subprocess.run(["osascript", "-e", scr], capture_output=True, text=True)
+  {keep}
+end tell''')
 if res.returncode != 0:
     if os.path.exists(NUMBERS + ".bak") and not os.path.exists(NUMBERS):
         os.rename(NUMBERS + ".bak", NUMBERS)  # 실패하면 예전 파일을 되돌림
     sys.exit("Numbers 변환 실패: " + res.stderr)
 if os.path.exists(NUMBERS + ".bak"):
     import shutil; shutil.rmtree(NUMBERS + ".bak") if os.path.isdir(NUMBERS + ".bak") else os.remove(NUMBERS + ".bak")
-print("ok", len(T), "tables,", sum(len(t["cols"]) for t in T), "columns →", NUMBERS)
+print("ok", len(T), "tables,", sum(len(t["cols"]) for t in T), "columns →", NUMBERS, "(열어 둔 상태 유지)" if was_open else "")
