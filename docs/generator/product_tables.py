@@ -46,6 +46,7 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
 ], [("CHECK", "manufacture_year_month", "YYYYMM 형식의 6자리 숫자이며 월은 01~12"),
     ("CHECK", "sale_start_at", "판매 상태가 READY가 아니면 NOT NULL(D53)"),
     ("CHECK", "sale_end_at", "NULL이거나 sale_start_at보다 이후(D61)"),
+    ("규칙", "재판매", "END → ON_SALE은 관리자만 가능하며 sale_end_at이 NULL이거나 현재 이후여야 함(D62)"),
     ("규칙", "자동 전환", "sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)"),
     ("CHECK", "max_purchase_quantity", "NULL이거나 1 이상"),
     ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 manufacture_company_name·manufacture_country_code·manufacture_year_month·washing_method_content NOT NULL(D58)"),
