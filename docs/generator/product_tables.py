@@ -175,26 +175,34 @@ for i, t in enumerate(T, 1):
     write(ws, i + 1, [i, t["name"], t["kor"], t["ent"], t["desc"], len(t["cols"])])
 for col, w in zip("ABCDEF", [5, 16, 14, 14, 60, 8]): ws.column_dimensions[col].width = w
 
-H = ["No", "컬럼(논리)", "컬럼(물리)", "PK", "FK", "UK", "필수", "도메인", "데이터 타입", "기본값", "참조", "설명"]
+# 레이아웃(사용자 요청 2026-11-24): 이름 → 키·필수 → 설명을 왼쪽에, 기술 정보(타입·기본값·참조·도메인)는 오른쪽.
+# 1행 = 머리글(고정), 무결성·인덱스는 같은 열 위치(B·C·F)에 맞춰 아래에.
+H = ["No", "컬럼(물리)", "컬럼(논리)", "키", "필수", "설명", "데이터 타입", "기본값", "참조", "도메인"]
+W = [5, 26, 16, 9, 6, 52, 14, 14, 22, 9]
+NC = len(H)
+def row(ws, r, cells, head=False, fill=None):
+    """cells: {열번호: 값}. 빈 칸도 테두리를 그려 표가 끊기지 않게."""
+    for c in range(1, NC + 1):
+        x = ws.cell(row=r, column=c, value=cells.get(c, "")); x.border = BOX
+        x.alignment = Alignment(vertical="top", wrap_text=True, horizontal="center" if c in (1, 4, 5) else None)
+        if head: x.font = B; x.fill = HF
+        elif fill: x.fill = fill
 for t in T:
     ws = wb.create_sheet(f"{t['name']} {t['kor']}"[:31])
-    ws.cell(row=1, column=1, value=f"{t['name']} ({t['kor']}) — {t['desc']}").font = Font(bold=True, size=13)
-    write(ws, 3, H, True); r = 4
+    row(ws, 1, dict(enumerate(H, 1)), head=True); r = 2
     for i, (lg, ph, k, nn, dm, df, ref, ds) in enumerate(t["cols"], 1):
-        ks = k.split(",") if k else []
-        write(ws, r, [i, lg, ph, "PK" if "PK" in ks else "", "FK" if "FK" in ks else "", "UK" if "UK" in ks else "",
-                      "Y" if nn else "", dm, DOM[dm], df, ref, ds])
-        if ph in ("created_at", "created_by", "updated_at", "updated_by"):
-            for c in range(1, 13): ws.cell(row=r, column=c).fill = SF
+        keys = ", ".join(x for x in ("PK", "FK", "UK") if x in (k.split(",") if k else []))
+        sysc = ph in ("created_at", "created_by", "updated_at", "updated_by")
+        row(ws, r, {1: i, 2: ph, 3: lg, 4: keys, 5: "Y" if nn else "", 6: ds, 7: DOM[dm], 8: df, 9: ref, 10: dm},
+            fill=SF if sysc else None)
         r += 1
-    r += 1; ws.cell(row=r, column=1, value="무결성").font = B; r += 1
-    write(ws, r, ["구분", "대상", "규칙"], True); r += 1
-    for g, tg, rule in t["checks"]: write(ws, r, [g, tg, rule]); r += 1
-    r += 1; ws.cell(row=r, column=1, value="인덱스").font = B; r += 1
-    write(ws, r, ["이름", "컬럼", "이유"], True); r += 1
-    write(ws, r, [f"pk_{t['name']}", ", ".join(c[1] for c in t["cols"] if "PK" in c[2]), "기본키(자동 인덱스)"]); r += 1
-    for nm, cl, why in t["idx"]: write(ws, r, [nm, cl, why]); r += 1
-    for col, w in zip("ABCDEFGHIJKL", [9, 18, 20, 5, 5, 5, 6, 9, 14, 14, 22, 50]): ws.column_dimensions[col].width = w
+    r += 1; row(ws, r, {2: "무결성 · 구분", 3: "대상", 6: "규칙"}, head=True); r += 1
+    for gb, tg, rule in t["checks"]: row(ws, r, {2: gb, 3: tg, 6: rule}); r += 1
+    r += 1; row(ws, r, {2: "인덱스 · 이름", 3: "컬럼", 6: "이유"}, head=True); r += 1
+    row(ws, r, {2: f"pk_{t['name']}", 3: ", ".join(c[1] for c in t["cols"] if "PK" in c[2]), 6: "기본키(자동 인덱스)"}); r += 1
+    for nm, cl, why in t["idx"]: row(ws, r, {2: nm, 3: cl, 6: why}); r += 1
+    for c, w in enumerate(W, 1): ws.column_dimensions[chr(64 + c)].width = w
+    ws.freeze_panes = "C2"
 
 wb.save(XLSX)
 # ---------- Numbers ----------
@@ -205,6 +213,10 @@ scr = f'''tell application "Numbers"
   delay 1
   set d to open POSIX file "{XLSX}"
   delay 2
+  repeat with s in sheets of d
+    set header row count of table 1 of s to 1
+    set header column count of table 1 of s to 0
+  end repeat
   save d in POSIX file "{NUMBERS}"
   close d saving no
 end tell'''
