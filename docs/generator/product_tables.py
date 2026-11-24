@@ -45,12 +45,16 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
     ("세탁방법내용", "washing_method_content", "", "", "내용", "", "", "상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 준비중일 때는 비워 둘 수 있다(D9, D58)"),
 ], [("CHECK", "manufacture_year_month", "YYYYMM 형식의 6자리 숫자이며 월은 01~12"),
     ("CHECK", "sale_start_at", "판매 상태가 READY가 아니면 NOT NULL(D53)"),
-    ("CHECK", "sale_end_at", "NULL이거나 sale_start_at보다 이후(D61)"),
+    ("CHECK", "sale_end_at", "NULL이거나, sale_start_at이 NOT NULL이고 그보다 이후(D61, D67)"),
+    ("CHECK", "product_code", "영문 대문자와 숫자만 허용(D67)"),
+    ("CHECK", "필수 문자 컬럼", "product_code·product_name은 빈 문자열과 공백만 있는 값을 허용하지 않음. 제조사·수입자·세탁방법도 NULL이 아니면 동일(D67)"),
+    ("규칙", "판매 예약", "sale_start_at을 등록하거나 ON_SALE로 변경할 때 상품정보고시·적용 가격·단품·대표 이미지가 모두 등록되어 있어야 함(애플리케이션에서 검증, D64)"),
+    ("규칙", "구매 가능", "sale_status_code가 ON_SALE이고 sale_start_at <= 현재 시각이며 sale_end_at이 NULL이거나 현재 시각보다 이후일 때만 구매 가능. 미래 시작 일시로는 ON_SALE 등록 불가, READY로 예약(D65)"),
     ("규칙", "재판매", "END → ON_SALE은 관리자만 가능하며 sale_end_at이 NULL이거나 현재 이후여야 함(D62)"),
     ("규칙", "자동 전환", "sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)"),
     ("CHECK", "max_purchase_quantity", "NULL이거나 1 이상"),
     ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 manufacture_company_name·manufacture_country_code·manufacture_year_month·washing_method_content NOT NULL(D58)"),
-    ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL(수입품, D59)"),
+    ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL, KR이면 NULL. 제조국이 NULL이면 수입자도 NULL(D59, D67)"),
     ("규칙", "representative_display_group_id", "해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)"),
     ("규칙", "코드 컬럼", "sale_status_code·season_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product", "상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
@@ -219,43 +223,78 @@ for t in T:
 
 wb.save(XLSX)
 # ---------- Numbers ----------
-# 사용자가 이 파일을 열어 두었으면: 저장 안 한 수정이 있으면 멈춤, 없으면 닫았다가 새 파일을 다시 열어 둠(사용자 요청 2026-11-24).
+# 임시 이름으로 변환한 뒤 내용만 교체한다. 다른 문서는 닫지 않고 파일도 삭제하지 않는다.
+# 이 파일이 열려 있으면: 저장하지 않은 수정이 있을 때 멈추고, 없으면 같은 창 위치·탭으로 다시 연다.
+import shutil
+import time
+
+
 def osa(script):
-    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-chk = osa(f'''tell application "Numbers"
-  if not running then return "closed"
-  repeat with d in documents
-    try
-      if POSIX path of (file of d as alias) is "{NUMBERS}" then
-        if modified of d then return "modified"
-        close d saving no
-        return "open"
-      end if
-    end try
-  end repeat
-  return "closed"
-end tell''')
-state = chk.stdout.strip() or "closed"
-if state == "modified":
-    sys.exit("Numbers에서 이 파일에 저장하지 않은 수정이 있어 멈췄습니다. 저장하거나 닫은 뒤 다시 실행하세요.")
-was_open = state == "open"
-if os.path.exists(NUMBERS):
-    os.rename(NUMBERS, NUMBERS + ".bak")
-keep = "" if was_open else "close d saving no"
-res = osa(f'''tell application "Numbers"
-  set d to open POSIX file "{XLSX}"
-  delay 2
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=90)
+    if r.returncode:
+        sys.exit("Numbers 오류: " + r.stderr.strip())
+    return r.stdout.strip()
+
+
+APP = 'tell application "Numbers"'
+name = f"ptbuild{os.getpid()}"
+work = os.path.join(os.path.dirname(XLSX), name)
+os.makedirs(work)
+src, out = f"{work}/{name}.xlsx", f"{work}/{name}.numbers"
+shutil.copy(XLSX, src)
+app_path = osa('tell application "Numbers" to get POSIX path of (path to it)')
+subprocess.run(["open", "-a", app_path, src], check=True)
+for _ in range(20):
+    time.sleep(2)
+    if osa(f'{APP} to count (documents whose name starts with "{name}")') == "1":
+        break
+else:
+    sys.exit("Numbers가 임시 파일을 열지 못했습니다. 기존 파일은 그대로입니다.")
+osa(f'''{APP}
+  set d to first document whose name starts with "{name}"
   repeat with s in sheets of d
     set header row count of table 1 of s to 1
     set header column count of table 1 of s to 0
   end repeat
-  save d in POSIX file "{NUMBERS}"
-  {keep}
+  save d in POSIX file "{out}"
+  delay 2
+  close (first document whose name starts with "{name}") saving no
 end tell''')
-if res.returncode != 0:
-    if os.path.exists(NUMBERS + ".bak") and not os.path.exists(NUMBERS):
-        os.rename(NUMBERS + ".bak", NUMBERS)  # 실패하면 예전 파일을 되돌림
-    sys.exit("Numbers 변환 실패: " + res.stderr)
-if os.path.exists(NUMBERS + ".bak"):
-    import shutil; shutil.rmtree(NUMBERS + ".bak") if os.path.isdir(NUMBERS + ".bak") else os.remove(NUMBERS + ".bak")
-print("ok", len(T), "tables,", sum(len(t["cols"]) for t in T), "columns →", NUMBERS, "(열어 둔 상태 유지)" if was_open else "")
+view = osa(f'''{APP}
+  repeat with i from 1 to count of documents
+    set d to document i
+    set p to ""
+    try
+      set p to POSIX path of (file of d as alias)
+    end try
+    if p is "{NUMBERS}" then
+      if modified of d then return "modified"
+      set sh to name of active sheet of d
+      set b to bounds of window (name of d)
+      close d saving no
+      return sh & "|" & (item 1 of b) & "," & (item 2 of b) & "," & (item 3 of b) & "," & (item 4 of b)
+    end if
+  end repeat
+  return "closed"
+end tell''')
+if view == "modified":
+    sys.exit("Numbers에서 이 파일에 저장하지 않은 수정이 있어 멈췄습니다. 저장하거나 닫은 뒤 다시 실행하세요.")
+shutil.copyfile(out, NUMBERS)
+if view != "closed":
+    sh, b = view.split("|")
+    subprocess.run(["open", "-a", app_path, NUMBERS], check=True)
+    time.sleep(5)
+    osa(f'''{APP}
+  repeat with i from 1 to count of documents
+    set d to document i
+    set p to ""
+    try
+      set p to POSIX path of (file of d as alias)
+    end try
+    if p is "{NUMBERS}" then
+      set active sheet of d to sheet "{sh}" of d
+      set bounds of window (name of d) to {{{b}}}
+    end if
+  end repeat
+end tell''')
+print("ok", len(T), "tables,", sum(len(t["cols"]) for t in T), "columns →", NUMBERS, "열려 있었음: " + view)
