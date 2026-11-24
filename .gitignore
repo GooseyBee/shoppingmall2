@@ -1,0 +1,11 @@
+.DS_Store
+.env*
+!.env.example
+node_modules/
+.playwright-mcp/
+
+# 수업 자료(공개하지 않음)
+docs/자료/
+
+# 벤치마킹 화면 캡처(개인정보가 보여서 공개하지 않음, 내용은 기록 파일에 글로 옮김)
+docs/\[-벤치마킹\]/
