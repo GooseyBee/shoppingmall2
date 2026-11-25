@@ -14,7 +14,7 @@ CODE = "code 테이블 해당 그룹에 등록된 값만 허용(애플리케이�
 BLANK = "빈 문자열과 공백만 있는 값을 허용하지 않음(D67)"
 WD = "탈퇴 처리 때 함께 삭제(D75). 회원 행 자체는 삭제하지 않음(RESTRICT)"
 
-table("member", "회원", "회원", "가입한 개인 고객. 비회원은 주문에만 저장하고 법인은 받지 않음(D77)", [
+table("member", "회원", "회원", "핵심(대상). 가입한 개인 고객. 비회원은 주문에만 저장하고 법인은 받지 않음(D77)", [
     ("회원번호", "member_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "회원을 식별하는 일련번호. DB가 자동으로 부여하며 탈퇴 후에도 주문 연결을 위해 유지한다(D75)"),
     ("회원명", "member_name", "", "", "암호문", "", "", "회원 이름(예: 김하늘). 암호화해 저장한다. 소셜 가입에서 제공되지 않았거나 탈퇴하면 비어 있다(D74, D75)"),
     ("휴대전화번호", "mobile_phone_number", "", "", "암호문", "", "", "휴대전화 번호. 하이픈 없이 한 칸에 저장(예: 01012345678)하고 암호화한다. 탈퇴하면 비운다(D72)"),
@@ -47,7 +47,7 @@ table("member", "회원", "회원", "가입한 개인 고객. 비회원은 주�
    ("idx_member_grade", "member_grade_id", "등급별 회원 조회"),
    ("idx_member_rejoin", "withdrawn_phone_hash", "재가입 확인과 30일 경과 파기")])
 
-table("member_login", "로그인수단", "로그인 수단", "회원이 로그인하는 방법. 한 회원이 여러 개를 가짐(D74)", [
+table("member_login", "로그인수단", "로그인 수단", "파생(상세). 회원이 로그인하는 방법. 한 회원이 여러 개를 가짐(D74)", [
     ("로그인수단번호", "member_login_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "로그인 수단을 식별하는 일련번호"),
     MID + ("이 수단으로 로그인하는 회원의 번호",),
     ("로그인수단코드", "login_method_code", "", "Y", "코드", "", "code(LOGIN_METHOD)", "로그인 수단. ID 아이디, NAVER 네이버, KAKAO 카카오, GOOGLE 구글 중 하나(D74)"),
@@ -62,7 +62,7 @@ table("member_login", "로그인수단", "로그인 수단", "회원이 로그�
   [("uk_member_login_identifier", "login_method_code, login_identifier", "로그인할 때 회원 조회"),
    ("uk_member_login_method", "member_id, login_method_code", "회원의 로그인 수단 조회")])
 
-table("member_password", "비밀번호", "비밀번호", "아이디 로그인 회원의 비밀번호와 잠금 정보. 소셜만 쓰면 행이 없음", [
+table("member_password", "비밀번호", "비밀번호", "파생(상세). 아이디 로그인 회원의 비밀번호와 잠금 정보. 소셜만 쓰면 행이 없음", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "비밀번호의 주인인 회원의 번호(1:1)"),
     ("비밀번호해시", "password_hash", "", "Y", "해시값", "", "", "비밀번호를 일방향 암호화한 값. 원문은 저장하지 않는다(안전성 확보조치 기준 제7조)"),
     ("비밀번호변경일시", "password_changed_at", "", "Y", "일시", "now()", "", "비밀번호를 마지막으로 설정하거나 변경한 일시"),
@@ -75,7 +75,7 @@ table("member_password", "비밀번호", "비밀번호", "아이디 로그인 �
     ("규칙", "잠금 기준", "실패 횟수와 잠금 시간은 운영 정책으로 정한다(미정)"),
     ("삭제", "member_id", WD)], [])
 
-table("member_verification", "인증요청", "인증 요청", "휴대전화·이메일로 보낸 인증번호·링크(D73, D76)", [
+table("member_verification", "인증요청", "인증 요청", "파생(상세). 휴대전화·이메일로 보낸 인증번호·링크(D73, D76)", [
     ("인증요청번호", "member_verification_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "인증 요청을 식별하는 일련번호"),
     ("회원번호", "member_id", "FK", "", "번호", "", "member.member_id", "인증을 요청한 회원의 번호. 가입 전이면 비어 있다"),
     ("인증목적코드", "verification_purpose_code", "", "Y", "코드", "", "code(VERIFY_PURPOSE)", "인증 목적. JOIN 회원가입, FIND_ID 아이디 찾기, RESET_PASSWORD 비밀번호 재설정, CHANGE_CONTACT 연락처 변경 중 하나"),
@@ -94,7 +94,7 @@ table("member_verification", "인증요청", "인증 요청", "휴대전화·이
   [("idx_member_verification_member", "member_id", "회원별 인증 요청 조회"),
    ("idx_member_verification_expiry", "expires_at", "만료된 요청 삭제")])
 
-table("member_address", "배송지", "배송지", "회원이 등록한 배송지. 최대 10개, 기본은 1개(D77)", [
+table("member_address", "배송지", "배송지", "파생(상세). 회원이 등록한 배송지. 최대 10개, 기본은 1개(D77)", [
     ("배송지번호", "member_address_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "배송지를 식별하는 일련번호"),
     MID + ("배송지를 등록한 회원의 번호",),
     ("배송지명", "address_name", "", "Y", "명", "", "", "회원이 정한 배송지 이름(예: 집, 회사). 가입 때 입력한 주소는 '기본 배송지'로 저장한다"),
@@ -115,7 +115,7 @@ table("member_address", "배송지", "배송지", "회원이 등록한 배송지
   [("uk_member_address_default", "member_id (WHERE is_default)", "함수 기반 고유 인덱스(D80): 회원마다 기본 배송지 하나만 허용"),
    ("idx_member_address_member", "member_id", "회원의 배송지 목록 조회")])
 
-table("member_grade", "회원등급", "회원 등급", "등급 이름·산정 기준·추가 적립률(D77)", [
+table("member_grade", "회원등급", "회원 등급", "핵심(유형·분류). 등급 이름·산정 기준·추가 적립률(D77)", [
     ("회원등급번호", "member_grade_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "회원 등급을 식별하는 일련번호"),
     ("회원등급명", "member_grade_name", "UK", "Y", "명", "", "", "화면에 표시되는 등급 이름(예: 일반, VIP)"),
     ("최소구매금액", "minimum_purchase_amount", "", "Y", "금액", "0", "", "이 등급이 되기 위한 최소 구매 금액(원). 기본 등급은 0"),
@@ -131,7 +131,7 @@ table("member_grade", "회원등급", "회원 등급", "등급 이름·산정 �
     ("규칙", "등급 종류", "키르시 캡처에는 한 등급(추가 적립 1%)만 보임. 실제 등급과 기준 금액은 운영자가 정한다(미정)"),
     ("삭제", "member_grade", "회원이나 이력이 참조하면 삭제 거부(RESTRICT)")], [])
 
-table("member_grade_history", "회원등급이력", "회원 등급 이력", "회원에게 적용된 등급과 기간(선분 이력)", [
+table("member_grade_history", "회원등급이력", "회원 등급 이력", "파생(이력). 회원에게 적용된 등급과 기간(선분 이력)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "등급이 적용된 회원의 번호"),
     ("등급시작일시", "grade_start_at", "PK", "Y", "정밀일시", "", "", "등급 적용을 시작한 일시"),
     ("등급종료일시", "grade_end_at", "", "", "정밀일시", "", "", "등급 적용이 끝난 일시(이 시각 전까지 적용). 현재 등급이면 비어 있다"),
@@ -146,7 +146,7 @@ table("member_grade_history", "회원등급이력", "회원 등급 이력", "회
   [("uk_member_grade_current", "member_id (WHERE grade_end_at IS NULL)", "함수 기반 고유 인덱스(D80): 현재 등급 한 행 보장"),
    ("idx_member_grade_history_grade", "member_grade_id", "등급별 이력 조회")])
 
-table("member_status_history", "회원상태이력", "회원 상태 이력", "회원 상태가 바뀐 일시와 사유(점 이력)", [
+table("member_status_history", "회원상태이력", "회원 상태 이력", "파생(이력). 회원 상태가 바뀐 일시와 사유(점 이력)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "상태가 변경된 회원의 번호"),
     ("상태변경일시", "status_changed_at", "PK", "Y", "정밀일시", "now(6)", "", "상태가 변경된 일시"),
     ("이전상태코드", "previous_status_code", "", "", "코드", "", "code(MEMBER_STATUS)", "변경 전 회원 상태. 처음 가입한 경우 비어 있다"),
@@ -158,7 +158,7 @@ table("member_status_history", "회원상태이력", "회원 상태 이력", "�
     ("규칙", "코드 컬럼", "MEMBER_STATUS. " + CODE),
     ("삭제", "member_id", "회원 행을 삭제하지 않으므로 이력도 유지(RESTRICT)")], [])
 
-table("terms", "약관", "약관", "약관의 버전별 내용. 동의를 증명하기 위해 수정하지 않고 새 버전을 등록", [
+table("terms", "약관", "약관", "핵심(규칙). 약관의 버전별 내용. 동의를 증명하기 위해 수정하지 않고 새 버전을 등록", [
     ("약관번호", "terms_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "약관 버전을 식별하는 일련번호"),
     ("약관유형코드", "terms_type_code", "", "Y", "코드", "", "code(TERMS_TYPE)", "약관 유형. USE 이용약관, PRIVACY 개인정보 수집·이용, AGE14 만 14세 이상 확인, GUEST_PRIVACY 비회원 개인정보, SMS 문자 수신, EMAIL 이메일 수신 중 하나(D78)"),
     ("약관버전", "terms_version", "", "Y", "수량", "", "", "유형 안에서 1부터 증가하는 버전 번호"),
@@ -175,7 +175,7 @@ table("terms", "약관", "약관", "약관의 버전별 내용. 동의를 증명
     ("삭제", "terms", "동의 이력이 참조하면 삭제 거부(RESTRICT)")],
   [("uk_terms_version", "terms_type_code, terms_version", "유형별 현재 약관 조회")])
 
-table("member_terms_agreement", "약관동의이력", "약관 동의 이력", "약관에 동의·철회·재확인한 기록. 수정하지 않고 쌓음", [
+table("member_terms_agreement", "약관동의이력", "약관 동의 이력", "파생(이력). 약관에 동의·철회·재확인한 기록. 수정하지 않고 쌓음", [
     ("동의이력번호", "member_terms_agreement_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "동의 이력을 식별하는 일련번호"),
     MID + ("동의하거나 철회한 회원의 번호",),
     ("약관번호", "terms_id", "FK", "Y", "번호", "", "terms.terms_id", "동의하거나 철회한 약관 버전의 번호"),
@@ -193,7 +193,7 @@ table("member_terms_agreement", "약관동의이력", "약관 동의 이력", "�
   [("uk_member_terms_agreement", "member_id, terms_id, agreement_changed_at", "회원의 약관별 최근 동의 조회"),
    ("idx_member_terms_agreement_terms", "terms_id", "약관 버전별 동의 조회")])
 
-table("member_change_history", "회원정보변경이력", "회원 정보 변경 이력", "중요한 회원 정보가 바뀐 기록", [
+table("member_change_history", "회원정보변경이력", "회원 정보 변경 이력", "파생(이력). 중요한 회원 정보가 바뀐 기록", [
     ("회원변경번호", "member_change_history_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "회원 정보 변경 이력을 식별하는 일련번호"),
     MID + ("정보가 변경된 회원의 번호",),
     ("변경항목코드", "changed_item_code", "", "Y", "코드", "", "code(MEMBER_ITEM)", "변경한 항목. NAME 이름, MOBILE 휴대전화, EMAIL 이메일, BIRTH 생년월일, GENDER 성별, PASSWORD 비밀번호 중 하나"),
@@ -206,7 +206,7 @@ table("member_change_history", "회원정보변경이력", "회원 정보 변경
     ("삭제", "member_id", "회원 행을 삭제하지 않으므로 변경 사실은 유지(RESTRICT)")],
   [("idx_member_change_member", "member_id, changed_at", "회원의 변경 이력을 일시순으로 조회")])
 
-table("login_history", "로그인이력", "로그인 이력", "로그인 시도와 결과. 도용 확인용", [
+table("login_history", "로그인이력", "로그인 이력", "파생(이력). 로그인 시도와 결과. 도용 확인용", [
     ("로그인이력번호", "login_history_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "로그인 이력을 식별하는 일련번호"),
     ("회원번호", "member_id", "FK", "", "번호", "", "member.member_id", "로그인을 시도한 회원의 번호. 없는 아이디로 시도하면 비어 있다"),
     ("로그인수단코드", "login_method_code", "", "Y", "코드", "", "code(LOGIN_METHOD)", "시도한 로그인 수단. ID, NAVER, KAKAO, GOOGLE 중 하나"),
@@ -221,7 +221,7 @@ table("login_history", "로그인이력", "로그인 이력", "로그인 시도�
   [("idx_login_history_member", "member_id, login_at", "회원의 로그인 이력 조회"),
    ("idx_login_history_at", "login_at", "보관 기간이 지난 행 삭제")])
 
-table("product_like", "좋아요", "좋아요", "회원이 상품에 누른 좋아요. 다시 누르면 행 삭제(D5)", [
+table("product_like", "좋아요", "좋아요", "파생(교차). 회원이 상품에 누른 좋아요. 다시 누르면 행 삭제(D5)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "좋아요를 누른 회원의 번호"),
     ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "좋아요를 누른 상품의 번호. 누른 일시는 created_at을 사용한다"),
 ], [("규칙", "취소", "다시 누르면 행을 삭제한다(D5)"),
@@ -229,14 +229,14 @@ table("product_like", "좋아요", "좋아요", "회원이 상품에 누른 좋�
     ("삭제", "member_id", WD), ("삭제", "product_id", "상품 삭제 거부(RESTRICT)")],
   [("idx_product_like_product", "product_id", "상품의 좋아요 수 집계")])
 
-table("wishlist", "위시리스트", "위시리스트", "회원이 나중에 보려고 담은 상품(D5)", [
+table("wishlist", "위시리스트", "위시리스트", "파생(교차). 회원이 나중에 보려고 담은 상품(D5)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "상품을 담은 회원의 번호"),
     ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "담은 상품의 번호. 색상·사이즈는 담지 않으며 담은 일시는 created_at을 사용한다(D5)"),
 ], [("규칙", "판매종료", "판매종료된 상품도 목록에 남기고 구매할 수 없음으로 표시(애플리케이션)"),
     ("삭제", "member_id", WD), ("삭제", "product_id", "상품 삭제 거부(RESTRICT)")],
   [("idx_wishlist_product", "product_id", "상품을 담은 회원 조회")])
 
-table("restock_alert", "재입고알림", "재입고 알림", "품절 단품의 재입고 알림 신청(D17)", [
+table("restock_alert", "재입고알림", "재입고 알림", "파생(상세). 품절 단품의 재입고 알림 신청(D17)", [
     ("재입고알림번호", "restock_alert_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "재입고 알림 신청을 식별하는 일련번호"),
     MID + ("알림을 신청한 회원의 번호. 회원만 신청할 수 있다(D17)",),
     ("단품번호", "product_variant_id", "FK", "Y", "번호", "", "product_variant.product_variant_id", "재입고를 기다리는 단품(색상×사이즈)의 번호"),
