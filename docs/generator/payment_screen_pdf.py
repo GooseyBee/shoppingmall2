@@ -7,11 +7,11 @@ import payment_tables as M
 from screen_pdf import Doc, sec, shop
 D = Doc("결제 화면과 컬럼 위치", M.T, """
 #payment|주문 1번, 카드|2026-11-25 10:00>2026-11-25 18:00|NULL
-payment_id|N|1|DB가 자동으로 붙임
+payment_id|N|12|DB가 자동으로 붙임
 order_id|N|1|결제하는 주문의 번호
-payment_request_key|N|pr01|결제하기를 누를 때마다 만드는 무작위 키
+payment_request_key|N|pr12|결제하기를 누를 때마다 만드는 무작위 키
 payment_provider_code|N|(미정)|결제를 맡긴 대행사
-provider_payment_key|N|pk01|대행사가 준 결제 번호
+provider_payment_key|N|pk12|대행사가 준 결제 번호
 payment_method_code|S|CARD|고른 결제수단
 payment_status_code|N|PARTIAL_CANCELED|상품 하나를 취소해 일부취소
 is_escrow|C|false|에스크로 계좌이체·가상계좌를 고르면 true
@@ -24,14 +24,14 @@ payment_requested_at|C|2026-11-25 10:00|결제하기를 누른 일시
 payment_approved_at|N|2026-11-25 10:05|대행사가 승인한 일시
 payment_failure_code|N|NULL|실패했을 때만
 payment_failure_content|N|NULL|실패했을 때만
-sales_slip_url|N|https://pay.example.com/s/1|대행사가 준 매출전표 주소
+sales_slip_url|N|https://pay.example.com/s/12|대행사가 준 매출전표 주소
 #payment_policy|카드|2019-12-20 10:00|3
 payment_policy_id|N|1|DB가 자동으로 붙임
 payment_method_code|N|CARD|이 기한을 쓰는 결제수단
 policy_start_at|N|2020-01-01 00:00|이때부터 적용
 payment_limit_minute_count|N|30|30분(가상계좌는 2026-11-20부터 1440 = 24시간)
-#payment_card|결제 1번|2026-11-25 10:05|NULL
-payment_id|N|1|payment에서
+#payment_card|결제 12번|2026-11-25 10:05|NULL
+payment_id|N|12|payment에서
 card_company_code|N|(미정)|대행사가 알려 준 카드사
 card_type_code|N|CREDIT|신용·체크·기프트
 card_paid_amount|N|397,600|카드로 낸 금액
@@ -40,30 +40,30 @@ installment_month_count|N|3|할부 개월. 일시불은 0
 is_interest_free|N|true|무이자 할부인지
 card_approval_number|N|00001234|카드 승인번호
 #payment_virtual_account|주문 5번, 입금 전|2026-11-25 11:30|NULL
-payment_id|N|5|payment에서
+payment_id|N|15|payment에서
 virtual_account_bank_code|N|(미정)|계좌를 발급한 은행
 virtual_account_number|N|00000000000005|발급된 계좌번호. 암호화해 저장
 depositor_name|N|NULL|입금하면 채움. 암호화해 저장
 deposit_expires_at|N|2026-11-26 11:30|발급 + 24시간
 deposited_at|N|NULL|입금하면 채움
 #payment_easy|주문 11번, 토스페이|2026-11-25 13:25|NULL
-payment_id|N|11|payment에서
+payment_id|N|22|payment에서
 easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
 easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
-#payment_status_history|결제 1번의 마지막 줄|2026-11-25 18:00|NULL
-payment_status_history_id|N|4|DB가 자동으로 붙임
-payment_id|N|1|상태가 바뀐 결제
+#payment_status_history|결제 12번의 마지막 줄|2026-11-25 18:00|NULL
+payment_status_history_id|N|71|DB가 자동으로 붙임
+payment_id|N|12|상태가 바뀐 결제
 previous_status_code|N|PAID|바뀌기 전
 changed_status_code|N|PARTIAL_CANCELED|바뀐 뒤. 결제의 현재 상태와 같음
-status_changed_at|N|2026-11-25 18:00:00.000000|바뀐 일시
+status_changed_at|N|2026-11-25 18:00:00.000001|바뀐 일시
 change_actor_code|N|SYSTEM|취소가 끝나 시스템이 바꿈
 worker_id|N|NULL|관리자가 바꿨을 때만
 change_reason_content|N|NULL|설명이 있을 때만
-#payment_cancel|결제 1번, 데님 팬츠|2026-11-25 18:00|NULL
-payment_cancel_id|N|1|DB가 자동으로 붙임
-payment_id|N|1|취소하는 결제
-cancel_request_key|N|cr01|우리가 만드는 무작위 키
-provider_cancel_key|N|ck01|대행사가 준 취소 번호
+#payment_cancel|결제 12번, 데님 팬츠|2026-11-25 18:00|NULL
+payment_cancel_id|N|4|DB가 자동으로 붙임
+payment_id|N|12|취소하는 결제
+cancel_request_key|N|cr04|우리가 만드는 무작위 키
+provider_cancel_key|N|ck04|대행사가 준 취소 번호
 cancel_amount|N|111,200|취소한 금액
 remaining_amount|N|286,400|397,600 − 111,200
 cancel_status_code|N|DONE|요청·완료·실패
@@ -77,19 +77,19 @@ cancel_attempt_count|N|1|다시 시도하면 늘어남
 cancel_failure_code|N|NULL|실패했을 때만
 cancel_failure_content|N|NULL|실패했을 때만
 #payment_hold|주문 12번, 해제함|2026-11-25 14:00>2026-11-25 15:00|3
-payment_hold_id|N|1|DB가 자동으로 붙임
-payment_id|N|12|보류한 결제
+payment_hold_id|N|3|DB가 자동으로 붙임
+payment_id|N|23|보류한 결제
 held_at|N|2026-11-25 14:00|관리자가 보류한 일시
 hold_worker_id|N|3|보류한 관리자
 hold_reason_content|N|도난 카드 의심|보류한 이유
 hold_released_at|N|2026-11-25 15:00|푼 일시. 그 전에는 출고하지 않음
 release_worker_id|N|3|푼 관리자
 release_reason_content|N|본인 사용 확인|푼 이유
-#payment_provider_notification|결제 1번|2026-11-25 10:05|NULL
-payment_provider_notification_id|N|1|DB가 자동으로 붙임
-payment_id|N|1|통지와 맞는 결제. 못 찾으면 NULL
+#payment_provider_notification|결제 12번|2026-11-25 10:05|NULL
+payment_provider_notification_id|N|3|DB가 자동으로 붙임
+payment_id|N|12|통지와 맞는 결제. 못 찾으면 NULL
 payment_provider_code|N|(미정)|통지를 보낸 대행사
-notification_key|N|nk01|통지 번호. 없으면 원문의 해시
+notification_key|N|nk03|통지 번호. 없으면 원문의 해시
 notification_type_code|N|PAYMENT|결제·입금·취소·기타
 notification_raw_text|N|(암호문)|받은 글 전체. 암호화해 저장
 notification_received_at|N|2026-11-25 10:05|처음 받은 일시
@@ -99,23 +99,25 @@ notification_processed_at|N|2026-11-25 10:05|처리를 마친 일시
 process_failure_content|N|NULL|처리에 실패했을 때만
 raw_text_destroy_due_at|N|2027-02-23 10:05|받은 일시 + 90일
 #cash_receipt|주문 3번, 계좌이체|2026-11-25 11:05|NULL
-cash_receipt_id|N|1|DB가 자동으로 붙임
-payment_id|N|3|영수증을 발급한 결제
+cash_receipt_id|N|9|DB가 자동으로 붙임
+payment_id|N|14|영수증을 발급한 결제
 payment_cancel_id|N|NULL|결제 취소 때문에 취소한 줄일 때만
 origin_cash_receipt_id|N|NULL|취소 줄일 때만 원래 영수증
+cash_receipt_request_key|N|cq09|우리가 만드는 무작위 키
 cash_receipt_purpose_code|N|INCOME|소득공제·지출증빙
 issue_type_code|N|ISSUE|발급·취소
 masked_issue_number|N|010-****-0003|가린 번호만
 cash_receipt_amount|N|116,000|발급한 금액
 cash_receipt_status_code|N|DONE|요청·완료·실패
-provider_receipt_key|N|rk01|대행사가 준 영수증 번호
-tax_approval_number|N|ta01|국세청 승인번호
-cash_receipt_url|N|https://pay.example.com/r/1|영수증을 보는 주소
+provider_receipt_key|N|rk09|대행사가 준 영수증 번호
+tax_approval_number|N|ta09|국세청 승인번호
+cash_receipt_url|N|https://pay.example.com/r/9|영수증을 보는 주소
 issue_requested_at|N|2026-11-25 11:05|발급을 요청한 일시
 issue_completed_at|N|2026-11-25 11:05|발급이 끝난 일시
+issue_failure_code|N|NULL|실패했을 때만
 issue_failure_content|N|NULL|실패했을 때만
 #payment_archive|주문 8번, 가상계좌|2026-11-10 21:00|NULL
-payment_id|N|8|payment에서
+payment_id|N|11|payment에서
 archive_reason_code|N|WITHDRAWN|회원이 탈퇴
 archived_at|N|2026-11-10 21:00|탈퇴해 옮긴 일시
 retention_until_date|N|2031-10-11|주문분리보관과 같은 날

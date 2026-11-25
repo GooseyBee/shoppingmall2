@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
 실행: python3 docs/generator/payment_tables.py  → docs/테이블/결제_테이블.numbers
-근거: docs/설계_기록.md (D136~D153). 조건 번호 85~134는 승인받은 무결성 목록의 번호
+근거: docs/설계_기록.md (D136~D153). 조건 번호 85~136은 승인받은 무결성 목록의 번호
 """
 from table_builder import SYS, build
 
@@ -23,7 +23,7 @@ table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 �
     ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 목록은 대행사를 정하면 추가한다"),
     ("대행사결제키", "provider_payment_key", "UK", "", "외부키", "", "", "대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다"),
     ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나"),
-    ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료 중 하나"),
+    ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료, VOIDED 입금전취소 중 하나"),
     ("에스크로여부", "is_escrow", "", "Y", "여부", "false", "", "에스크로로 결제했으면 true. 계좌이체·가상계좌에서 고객이 고른다(PAY-09)"),
     ("결제요청금액", "requested_payment_amount", "", "Y", "금액", "", "", "대행사에 결제를 요청한 금액(원). 주문의 결제예정금액과 같다. 예: 397600"),
     ("결제승인금액", "approved_payment_amount", "", "", "금액", "", "", "대행사가 승인한 금액(원). 승인되지 않았으면 비어 있다"),
@@ -107,7 +107,7 @@ table("payment_hold", "결제보류", "파생(이력).\n의심 결제를 관리�
     worker("보류작업자번호", "hold_worker_id", "보류한 관리자의 번호", "Y"),
     ("보류사유내용", "hold_reason_content", "", "Y", "내용", "", "", "보류한 이유(예: 도난 카드 의심)"),
     ("보류해제일시", "hold_released_at", "", "", "일시", "", "", "보류를 푼 일시. 보류 중이면 비어 있다"),
-    worker("해제작업자번호", "release_worker_id", "보류를 푼 관리자의 번호. 보류 중이면 비어 있다"),
+    worker("해제작업자번호", "release_worker_id", "보류를 푼 관리자의 번호. 보류 중이거나 전액 취소로 시스템이 풀었으면 비어 있다(D157)"),
     ("해제사유내용", "release_reason_content", "", "", "내용", "", "", "보류를 푼 이유. 보류 중이면 비어 있다"),
 ])
 
@@ -131,6 +131,7 @@ table("cash_receipt", "현금영수증", "파생(상세).\n현금영수증 발�
     pay("영수증을 발급한 결제의 번호"),
     ("결제취소번호", "payment_cancel_id", "FK", "", "번호", "", "payment_cancel.payment_cancel_id", "결제 취소 때문에 영수증을 취소했으면 그 취소의 번호. 아니면 비어 있다"),
     ("원현금영수증번호", "origin_cash_receipt_id", "FK", "", "번호", "", "cash_receipt.cash_receipt_id", "취소 줄이면 원래 영수증의 번호. 발급 줄이면 비어 있다"),
+    ("현금영수증요청키", "cash_receipt_request_key", "UK", "", "식별키", "", "", "우리가 만드는 무작위 키. 같은 발급·취소를 두 번 처리하지 않게 막는다. 대행사가 결제와 함께 처리했으면 비어 있다(D157)"),
     ("현금영수증용도코드", "cash_receipt_purpose_code", "", "Y", "코드", "", "code(RECEIPT_PURPOSE)", "INCOME 소득공제, EXPENSE 지출증빙 중 하나"),
     ("발급구분코드", "issue_type_code", "", "Y", "코드", "", "code(RECEIPT_TYPE)", "ISSUE 발급, CANCEL 취소 중 하나"),
     ("가린발급번호", "masked_issue_number", "", "Y", "가린번호", "", "", "가운데를 가린 휴대전화·사업자번호(예: 010-****-5678)"),
@@ -141,6 +142,7 @@ table("cash_receipt", "현금영수증", "파생(상세).\n현금영수증 발�
     ("현금영수증주소", "cash_receipt_url", "", "", "URL", "", "", "고객이 영수증을 보는 주소. 없으면 비어 있다(D152)"),
     ("발급요청일시", "issue_requested_at", "", "Y", "일시", "now()", "", "발급이나 취소를 요청한 일시"),
     ("발급완료일시", "issue_completed_at", "", "", "일시", "", "", "발급이나 취소가 끝난 일시. 완료되기 전이면 비어 있다"),
+    ("발급실패코드", "issue_failure_code", "", "", "외부키", "", "", "대행사가 준 실패 코드. 실패하지 않았으면 비어 있다(D157)"),
     ("발급실패내용", "issue_failure_content", "", "", "내용", "", "", "발급이나 취소에 실패한 이유. 실패하지 않았으면 비어 있다"),
 ])
 
@@ -162,7 +164,7 @@ CHECKS = {
         ('CHECK', '금액', '88. 요청금액 1 이상, 승인금액·즉시할인·취소합계 0 이상'),
         ('CHECK', 'approved_payment_amount, payment_approved_at', '89. 완료·일부취소·전체취소이면 승인금액·승인일시 필수'),
         ('CHECK', 'canceled_total_amount', '90. 승인금액이 있으면 취소합계 ≤ 승인금액, 없으면 취소합계 0'),
-        ('CHECK', 'payment_status_code, canceled_total_amount', '91. 완료는 취소합계 0, 일부취소는 0보다 크고 승인금액보다 작음, 전체취소는 승인금액과 같음'),
+        ('CHECK', 'payment_status_code, canceled_total_amount', '91. 완료는 취소합계 0, 일부취소는 0보다 크고 승인금액보다 작음, 전체취소는 승인금액과 같음. 입금전취소는 가상계좌만이며 승인금액·승인일시 빈칸'),
         ('CHECK', 'payment_bank_code', '92. 결제은행코드는 계좌이체일 때만'),
         ('CHECK', 'is_escrow', '93. 에스크로는 계좌이체·가상계좌일 때만'),
         ('CHECK', 'payment_approved_at, 실패 이유', '94. 승인일시 ≥ 요청일시. 실패 상태이면 실패코드나 실패내용 중 하나 필수'),
@@ -170,8 +172,8 @@ CHECKS = {
         ('규칙', '기한과 겹침', '96. 기한과 결제가 겹치면 주문 줄을 잠그고 먼저 처리된 쪽을 따름. 취소된 주문에 돈이 들어오면 전액 취소(애플리케이션)'),
         ('규칙', '응답 끊김', '97. 응답이 끊기면 새로 요청하지 않고 대행사에 다시 조회(애플리케이션)'),
         ('규칙', '전액 적립금', '98. 전액 적립금 주문에는 결제를 만들지 않음(애플리케이션)'),
-        ('규칙', '입금 전 취소', '99. 입금 전에는 주문 전체만 취소(D151)(애플리케이션)'),
-        ('규칙', '상태 순서', '100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비·승인중 → 입금대기 → 완료·기한만료, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소. 기한만료 → 완료는 늦은 입금일 때만이며 곧바로 전액 취소(애플리케이션)'),
+        ('규칙', '입금 전 취소', '99. 입금 전에는 주문 전체만 취소하며 상태만 입금전취소로 바꾸고 결제취소는 만들지 않음(D151, D157)(애플리케이션)'),
+        ('규칙', '상태 순서', '100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비 → 실패, 준비·승인중 → 입금대기 → 완료·기한만료·입금전취소, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소. 기한만료·입금전취소 → 완료는 늦은 입금·승인일 때만이며 곧바로 전액 취소(애플리케이션)'),
         ('CHECK', 'payment_request_key, provider_payment_key, payment_failure_code, payment_failure_content, sales_slip_url', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'payment_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
@@ -228,7 +230,7 @@ CHECKS = {
     ],
     "payment_hold": [
         ('UK', 'payment_id', '118. 풀리지 않은 보류는 결제마다 하나(함수 인덱스)'),
-        ('CHECK', '해제 3칸', '119. 해제 3칸은 모두 있거나 모두 빈칸, 해제일시 ≥ 보류일시'),
+        ('CHECK', '해제 칸', '119. 해제일시·해제사유는 함께 있거나 함께 빈칸, 해제작업자는 해제한 줄에만(관리자가 풀었으면 필수, 시스템이면 빈칸), 해제일시 ≥ 보류일시'),
         ('규칙', '출고·전액 취소', '120. 보류 중이면 출고하지 않음. 전액 취소하면 함께 해제(애플리케이션)'),
         ('CHECK', 'hold_reason_content, release_reason_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'hold_reason_content, release_reason_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
@@ -245,17 +247,19 @@ CHECKS = {
         ('삭제', 'payment_provider_notification', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
     ],
     "cash_receipt": [
+        ('UK', 'cash_receipt_request_key', '135. cash_receipt_request_key 중복 금지(비어 있으면 제외)'),
         ('CHECK', 'cash_receipt_amount, 원번호', '125. 금액 1 이상, 취소 줄은 원현금영수증번호 필수, 발급 줄은 원번호·결제취소번호 빈칸'),
-        ('CHECK', 'cash_receipt_status_code', '126. 완료이면 완료일시 필수, 실패이면 실패내용 필수, 가린 번호에 * 포함'),
+        ('CHECK', 'cash_receipt_status_code', '126. 완료이면 완료일시 필수, 실패이면 실패코드나 실패내용 중 하나 필수, 가린 번호에 * 포함'),
         ('규칙', '발급 대상·취소 합계', '127. 계좌이체·가상계좌만 발급(간편결제의 머니는 대행사를 정하면 확인). 취소 줄의 결제·원영수증의 결제가 같고 취소 합계 ≤ 발급금액(애플리케이션)'),
-        ('CHECK', 'masked_issue_number, provider_receipt_key, tax_approval_number, cash_receipt_url, issue_failure_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', '중복 발급', '136. 결제 줄을 잠그고 요청·완료인 발급에서 완료한 취소를 뺀 합 ≤ 결제의 남은 금액을 확인한 뒤 발급(애플리케이션)'),
+        ('CHECK', 'cash_receipt_request_key, masked_issue_number, provider_receipt_key, tax_approval_number, cash_receipt_url, issue_failure_code, issue_failure_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'issue_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
         ('삭제', 'cash_receipt', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
     ],
     "payment_archive": [
         ('CHECK', 'retention_until_date', '128. 보존기한 > 보관일'),
-        ('규칙', '옮기기·파기', '129. 주문분리보관과 같은 트랜잭션에서 옮기고 결제가상계좌에서 비움. 기한이 지나면 삭제(애플리케이션)'),
+        ('규칙', '옮기기·파기', '129. 계좌번호가 남아 있으면 주문분리보관과 같은 트랜잭션에서 옮기고 결제가상계좌에서 비움. 기한이 지나면 삭제(애플리케이션)'),
         ('CHECK', 'virtual_account_number, depositor_name', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
         ('삭제', 'payment_archive', '보존기한일자가 지나면 행을 삭제(파기)'),
@@ -299,9 +303,11 @@ INDEXES = {
         ('idx_payment_notification_destroy', 'raw_text_destroy_due_at', '원문 파기'),
     ],
     "cash_receipt": [
+        ('uk_cash_receipt_request', 'cash_receipt_request_key', '이중 발급 방지'),
         ('idx_cash_receipt_payment', 'payment_id, issue_requested_at', '결제의 영수증 조회'),
         ('idx_cash_receipt_cancel', 'payment_cancel_id', '취소의 영수증 조회'),
         ('idx_cash_receipt_origin', 'origin_cash_receipt_id', '원래 영수증의 취소 조회'),
+        ('idx_cash_receipt_status', 'cash_receipt_status_code, issue_requested_at', '요청 중인 영수증 다시 조회'),
     ],
     "payment_archive": [
         ('idx_payment_archive_retention', 'retention_until_date', '기한이 지난 행 파기'),

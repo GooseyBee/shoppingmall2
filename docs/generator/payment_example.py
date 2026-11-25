@@ -74,7 +74,7 @@ noti(5, N, "PAYMENT", d + "12:30", "UNMATCHED"); noti(6, 6, "PAYMENT", d + "12:0
 noti(8, 3, "CANCEL", d + "16:00", "DONE"); noti(9, 1, "CANCEL", d + "18:00", "FAILED", fail="서명이 맞지 않음"); noti(10, 11, "ETC", d + "18:20", "RECEIVED")
 def receipt(i, p, t, amt, tel, st="DONE", c=N, o=N, use="INCOME"):
     ok = st == "DONE"
-    D["cash_receipt"].append([i, p, c, o, use, "CANCEL" if o else "ISSUE", tel, amt, st, f"rk{i:02d}" if ok else N, f"ta{i:02d}" if ok else N, f"https://pay.example.com/r/{i}" if ok else N, t, t if ok else N, N if ok else "발급번호를 확인할 수 없음", *sysc(t)])
+    D["cash_receipt"].append([i, p, c, o, f"cq{i:02d}", use, "CANCEL" if o else "ISSUE", tel, amt, st, f"rk{i:02d}" if ok else N, f"ta{i:02d}" if ok else N, f"https://pay.example.com/r/{i}" if ok else N, t, t if ok else N, N if ok else "INVALID_NUMBER", N if ok else "발급번호를 확인할 수 없음", *sysc(t)])
 receipt(1, 3, d + "11:05", 116000, "010-****-0003"); receipt(2, 8, P[8][14], 111200, "010-****-0006")
 receipt(3, 13, P[13][14], 42000, "123-**-***01", use="EXPENSE"); receipt(4, 14, P[14][14], 42000, "010-****-0009")
 receipt(5, 15, P[15][14], 42000, "010-****-0009"); receipt(6, 15, CANCEL15, 42000, "010-****-0009", c=3, o=5)
@@ -83,6 +83,29 @@ receipt(9, 17, later(P[17][14], 10), 42000, "010-****-0010"); receipt(10, 18, P[
 FIRST = ["CARD", "TRANSFER", "VIRTUAL_ACCOUNT", "KAKAOPAY", "TOSSPAY", "PAYCO", "NAVERPAY"]
 D["payment_policy"] = [[i, m, "2020-01-01 00:00", 30, *sysc("2019-12-20 10:00", N, 3, 3)] for i, m in enumerate(FIRST, 1)] + \
     [[8, "VIRTUAL_ACCOUNT", "2026-11-20 00:00", 1440, *sysc("2026-11-10 10:00", N, 3, 3)], [9, "CARD", "2027-01-01 00:00", 20, *sysc("2026-11-24 10:00", N, 3, 3)], [10, "VIRTUAL_ACCOUNT", "2027-01-01 00:00", 2880, *sysc("2026-11-24 10:00", N, 3, 3)]]
+
+# 번호는 DB가 자동으로 붙이므로 시간순(D157)
+def renumber(t, at, own, refs):
+    rows = sorted(D[t], key=lambda r: (r[at], r[0])); m = {r[0]: i for i, r in enumerate(rows, 1)}
+    D[t] = rows
+    for r in rows:
+        for k, pre in own.items():
+            if r[k] is not N and str(r[k]).startswith(pre): r[k] = f"{pre}{m[r[0]]:02d}" if "/" not in pre else f"{pre}{m[r[0]]}"
+        r[0] = m[r[0]]
+    for t2, k in refs:
+        for r in D[t2]:
+            if r[k] is not N: r[k] = m[r[k]]
+    return m
+cols = lambda t: [c[1] for c in X.TABLES[t]["cols"]]
+ix = lambda t, c: cols(t).index(c)
+renumber("payment", 13, {2: "pr", 4: "pk", 17: "https://pay.example.com/s/"}, [(t, cols(t).index("payment_id")) for t in D if t not in ("payment", "payment_policy")])
+for t in ("payment_card", "payment_virtual_account", "payment_easy", "payment_archive"): D[t].sort()
+renumber("payment_status_history", 4, {}, [])
+renumber("payment_cancel", ix("payment_cancel", "cancel_requested_at"), {2: "cr", 3: "ck"}, [("cash_receipt", 2)])
+renumber("payment_hold", 2, {}, [])
+renumber("payment_provider_notification", 6, {3: "nk"}, [])
+renumber("cash_receipt", ix("cash_receipt", "issue_requested_at"), {4: "cq", ix("cash_receipt", "provider_receipt_key"): "rk", ix("cash_receipt", "tax_approval_number"): "ta", ix("cash_receipt", "cash_receipt_url"): "https://pay.example.com/r/"}, [("cash_receipt", 3)])
+P = {r[0]: r for r in D["payment"]}
 
 def check():
     R = {}
@@ -122,9 +145,78 @@ def check():
     op = [x["payment_id"] for x in R["payment_hold"] if not x["hold_released_at"]]; assert len(op) == len(set(op))          # 118
     for x in R["cash_receipt"]:
         assert "*" in x["masked_issue_number"] and P[x["payment_id"]][5] in ("TRANSFER", "VIRTUAL_ACCOUNT") and (x["issue_type_code"] == "CANCEL") == (x["origin_cash_receipt_id"] is not N)
+        assert (x["cash_receipt_status_code"] == "FAILED") == (x["issue_failure_code"] is not N)                            # 126
+    for pid in P:                                                                                                         # 136
+        q = [x for x in R["cash_receipt"] if x["payment_id"] == pid and x["cash_receipt_status_code"] != "FAILED"]
+        assert sum(x["cash_receipt_amount"] * (1 if x["issue_type_code"] == "ISSUE" else -1) for x in q) <= (P[pid][9] or 0) - P[pid][11], pid
+    for t, c in (("payment", "payment_requested_at"), ("payment_status_history", "status_changed_at"), ("payment_cancel", "cancel_requested_at"), ("payment_hold", "held_at"), ("payment_provider_notification", "notification_received_at"), ("cash_receipt", "issue_requested_at")):
+        v = [x[c] for x in R[t]]; assert v == sorted(v) and [r[0] for r in D[t]] == list(range(1, len(v) + 1)), t
+    for x in R["cash_receipt"]:
+        if x["origin_cash_receipt_id"]: assert x["origin_cash_receipt_id"] < x["cash_receipt_id"] and R["cash_receipt"][x["origin_cash_receipt_id"] - 1]["payment_id"] == x["payment_id"]
     print({k: len(v) for k, v in D.items()})
 
 check()
-if __name__ == "__main__" and len(sys.argv) > 1:
+def sync(doc):
+    """열린 Numbers 문서에서 설계 자료·예시와 다른 칸만 고친다(사용자가 바꾼 이름·너비는 그대로, D157)."""
+    import difflib
+    X.DATA.update(D); SEP, ROW = "\x1f", "\x1e"
+    esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
+    def grid(ref):
+        out = X.osa(f"""tell application "Numbers"
+set t to {ref}
+set o to ""
+repeat with r from 1 to row count of t
+set v to value of every cell of row r of t
+repeat with x in v
+if contents of x is missing value then
+set o to o & (character id 31)
+else
+set o to o & (contents of x as text) & (character id 31)
+end if
+end repeat
+set o to o & (character id 30)
+end repeat
+return o & "END"
+end tell""")
+        return [[c[:-2] if c.endswith(".0") and c[:-2].isdigit() else c for c in r.split(SEP)[:-1]] for r in out.split(ROW)[:-1]]
+    for t in M.T:
+        n = t["name"]; sh = f'(first sheet of document "{esc(doc)}" whose name starts with "{n} ")'; ref = f"table 1 of {sh}"
+        want = [[str(i), c[1], c[0], ", ".join(x for x in ("PK", "FK", "UK") if x in c[2].split(",")), "Y" if c[3] else "", c[7], __import__("table_builder").DOM[c[4]], c[5], c[6], c[4]] for i, c in enumerate(t["cols"], 1)]
+        line = lambda a, b, f: ["", a, b, "", "", f, "", "", "", ""]
+        want += [[""] * 10, line("무결성 · 구분", "대상", "규칙")] + [line(*x) for x in t["checks"]] + [[""] * 10, line("인덱스 · 이름", "컬럼", "이유")]
+        want += [line(f"pk_{n}", ", ".join(c[1] for c in t["cols"] if "PK" in c[2]), "기본키(자동 생성 인덱스)")] + [line(*x) for x in t["idx"]]
+        cur = grid(ref)[3:]; L = [f'tell application "Numbers"', f"set t to {ref}"]; new = [list(r) for r in cur]; at = 0
+        key = lambda g: [(r[1], r[5][:4] if not r[0] and r[5][:1].isdigit() else "") for r in g]
+        for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, key(cur), key(want), autojunk=False).get_opcodes():
+            if op == "equal": continue
+            assert op == "insert", (n, op, cur[a1:a2], want[b1:b2])
+            for k in range(b1, b2):
+                L.append(f"add row below row {k + 3} of t"); new.insert(k, [""] * 10)
+        assert len(new) == len(want)
+        for r, (x, y) in enumerate(zip(new, want)):
+            for c in range(10):
+                if x[c] != y[c]: L.append(f'set value of cell {c + 1} of row {r + 4} of t to "{esc(y[c])}"'); at += 1
+        L += ["save document \"" + esc(doc) + '"', "end tell"]
+        if at: X.osa("\n".join(L))
+        bad = [(r + 4, c + 1) for r, (x, y) in enumerate(zip(grid(ref)[3:], want)) for c in range(10) if x[c] != y[c]]; assert not bad, (n, bad)
+        # 예시 표
+        ref = f'(first table of {sh} whose name starts with "예시 데이터")'
+        g = [[c[1] for c in t["cols"]], [c[0] for c in t["cols"]]] + [["NULL" if v is N else str(v) for v in r] for r in D[n]]
+        cur = grid(ref)[1:]; L = [f'tell application "Numbers"', f"set t to {ref}", f"set y to (item 2 of (position of (table 1 of {sh}) as list)) + (height of (table 1 of {sh})) + {X.AREA}", "set position of t to {0, y}"]
+        for k, c in enumerate(g[0]):
+            if c not in cur[0]:
+                L += [f"add column after column {k} of t", f"set width of column {k + 1} of t to 150"]
+                for r in cur: r.insert(k, "")
+        assert cur[0].__len__() == len(g[0]) and len(cur) == len(g), n
+        e = 0
+        for r, (x, y) in enumerate(zip(cur, g)):
+            for c in range(len(y)):
+                if x[c] != y[c]: L.append(f'set value of cell {c + 1} of row {r + 2} of t to "{esc(y[c])}"'); e += 1
+        L += ["save document \"" + esc(doc) + '"', "end tell"]; X.osa("\n".join(L))
+        assert grid(ref)[1:] == g, n
+        print(n, "본 표", at, "칸, 예시", e, "칸", flush=True)
+
+if __name__ == "__main__" and "--sync" in sys.argv: sync(sys.argv[1])
+elif __name__ == "__main__" and len(sys.argv) > 1:
     X.DATA.update(D)
     for t in sys.argv[2:] or [t["name"] for t in M.T]: print(t, X.add(sys.argv[1], t), flush=True)
