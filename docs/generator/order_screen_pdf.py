@@ -44,7 +44,7 @@ PLACE = {
   "guest_cart_keep_day_count": ("N", "관리자가 정함"), "unpaid_order_keep_day_count": ("N", "관리자가 정함")},
 }
 # 표에 보일 예시 행(줄 고르는 조건, 이름). 없으면 첫 행
-EX = {"order_terms_agreement": (lambda d: (d["order_id"], d["terms_id"]) == (2, 2), "주문 2번"), "cart": (lambda d: d["cart_id"] == 1, "장바구니 1번"),
+EX = {"order_terms_agreement": (lambda d: (d["order_id"], d["terms_id"]) == (2, 2), "주문 2번"), "cart": (lambda d: d["cart_id"] == 1, "1번, 결제 전"),
       "cart_item": (lambda d: d["cart_id"] == 1, "상품 1"), "order_item_status_history": (lambda d: d["changed_status_code"] == "CANCELED", "취소한 줄"),
       "order_memo": (lambda d: d["order_memo_id"] == 1, "메모 1번"), "order_archive": (lambda d: d["order_id"] == 8, "주문 8번"), "order_policy": (lambda d: d["order_policy_id"] == 8, "정책 8번")}
 SYS = {"created_at": "줄이 생긴 일시", "created_by": "관리자가 만들었을 때만", "updated_at": "줄을 고친 일시", "updated_by": "관리자가 고쳤을 때만"}
@@ -122,35 +122,42 @@ def screen(page):
     t = f'<div class="ck all"><span class="cb"></span><b>모두 동의</b></div>' + f'<div class="cks">{H(ck("이용약관 (필수)") + ck("개인정보 수집·이용 (필수)") + ck("14세 이상입니다 (필수)"), "order_terms_agreement.terms_id", cls="blk")}</div>'
     right = f'<div class="box"><div class="sh">결제 금액</div>{a}</div><div class="box"><div class="sh">적립 예정<em>회원일 때만</em></div>{e}</div><div class="box"><div class="sh">약관 동의<em>비회원일 때만</em></div>{t}</div><div class="pay">{won(O["expected_payment_amount"])} 결제하기</div>'
     return frame("주문서", "order", "주문서", f'<div class="two"><div>{left}</div><div>{right}</div></div>', "마이페이지")
-# 장바구니 1번의 단품. 2번은 예시 주문에 없는 단품이라 같은 후드(1번)의 M으로 적음(앞 시험의 단품 T1NVM)
-SIZE = {2: (1, "M")}
+# 장바구니는 주문 1번을 결제하기 전 모습. 예시 자료(example_data)의 장바구니 1번은 결제 뒤라 주문한 줄이 이미 지워져 있어(D113) 주문상품에서 되살려 그림.
+# 장바구니상품번호(11~)와 담은 일시는 이 그림에서만 쓰는 값
+PUT = "2026-11-25 09:30"
+def order1():
+    return [d for d in (dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]) if d["order_id"] == 1]
+def before_pay():
+    return [[11 + n, 1, d["product_variant_id"], d["order_quantity"], PUT, None, PUT, None] for n, d in enumerate(order1())]
 def cart_screen():
     H = lambda body, *r, cls="": hot(CART, body, *r, cls=cls)
-    names = {r[cols("order_item").index("product_variant_id")]: dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]}
-    its = [d for d in (dict(zip(cols("cart_item"), r)) for r in X.DATA["cart_item"]) if d["cart_id"] == 1]
-    assert len(its) == 2
+    its = [dict(zip(cols("cart_item"), r)) for r in before_pay()]
+    O = dict(zip(cols("orders"), X.DATA["orders"][0])); fee = O["delivery_fee_amount"]
     rows, normal, sale = "", 0, 0
-    for n, d in enumerate(its, 1):
-        v, q = d["product_variant_id"], d["cart_quantity"]; base, size = SIZE.get(v, (v, names.get(v, {}).get("size_name"))); i = names[base]
+    for d, i in zip(its, order1()):
+        v, q = d["product_variant_id"], d["cart_quantity"]; assert v == i["product_variant_id"]; size = i["size_name"]
         a, b = i["normal_unit_price"], i["sale_unit_price"]; normal += a * q; sale += b * q
         price = f'<s>{won(a)}</s> <b>{won(b)}</b>' if a != b else f'<b>{won(b)}</b>'
         rows += f'''<div class="cr"><span class="cb on"></span>{PIC}<div class="inf"><div class="nm">{i["product_name"]}</div><div class="op">{price}</div>
 <div class="op2">{H(f'옵션: {i["color_name"]} / {size}', "cart_item.product_variant_id")}<span class="sb">옵션변경</span></div></div>
 <div class="qt">{H(f'<span>−</span><span>{q}</span><span>＋</span>', "cart_item.cart_quantity", cls="step")}</div><div class="am"><b>{won(b * q)}</b></div><div class="x">✕</div></div>'''
     one = lambda l, v, c="": f'<div class="{c}"><small>{l}</small>{v}</div>'
-    tot = f'<div class="sum">{one("상품금액", won(normal))}<i>−</i>{one("할인금액", won(normal - sale))}<i>＋</i>{one("배송비", "배송 영역에서 정함", "q")}<i>=</i>{one("총 주문금액", f"<b>{won(sale)}</b> + 배송비", "t")}</div>'
+    assert (normal, normal - sale, sale + fee) == (O["normal_total_amount"], O["product_discount_total_amount"], O["expected_payment_amount"])
+    tot = f'<div class="sum">{one("상품금액", won(normal))}<i>−</i>{one("할인금액", won(normal - sale))}<i>＋</i>{one("배송비", won(fee))}<i>=</i>{one("총 주문금액", f"<b>{won(sale + fee)}</b>", "t")}</div>'
     body = f'''<div class="cart"><div class="ch"><span class="cb on"></span><span>전체선택 ({len(its)}/{len(its)})</span><span class="c2">상품정보</span><span>수량</span><span>금액</span><span></span></div>{rows}
 <div class="sel2"><span class="sb">선택삭제</span><span class="sb">장바구니 비우기</span></div>{tot}<div class="bt"><span>선택상품 주문</span><span class="on">전체상품 주문</span></div>
-<div class="note">핀이 없는 값은 이 화면에서 저장하지 않음. 상품명·사진·가격은 상품에서 읽고, 금액은 볼 때 계산하며, 선택 여부는 남기지 않음(D85). 상품 1개가 <b>cart_item 1행</b>이고 ✕를 누르면 그 행을 지움.</div></div>'''
+<div class="note">핀이 없는 값은 이 화면에서 저장하지 않음. 상품명·사진·가격은 상품에서 읽고, 금액은 볼 때 계산하며, 선택 여부는 남기지 않음(D85). 상품 1개가 <b>cart_item 1행</b>이고 ✕를 누르면 그 행을 지움. 주문 1번을 결제하기 전 모습이고, 결제를 마치면 주문한 행을 지움(D113).</div></div>'''
     return frame("장바구니", "cart", "장바구니", body, "마이페이지")
 def table(t):
     pick, label = EX.get(t, (lambda d: True, "주문 1번"))
-    hit = [r for r in X.DATA[t] if pick(dict(zip(cols(t), r)))]; ex = hit[0]; ex2 = hit[1] if t == "cart_item" else None; kr = X.TABLES[t]["kor"]; n = {"S": 0, "C": 0, "N": 0}; rows = ""
+    hit = before_pay() if t == "cart_item" else [r for r in X.DATA[t] if pick(dict(zip(cols(t), r)))]
+    if t == "cart": hit = [[PUT if c == "updated_at" else v for c, v in zip(cols(t), hit[0])]]
+    ex = hit[0]; more = hit[1:] if t == "cart_item" else []; kr = X.TABLES[t]["kor"]; n = {"S": 0, "C": 0, "N": 0}; rows = ""
     for i, c in enumerate(X.TABLES[t]["cols"]):
         k, d = info(t, c[1]); n[k] += 1; v = ex[i]
         v = "NULL" if v is None else (f"{v:,}" if isinstance(v, int) and "amount" in c[1] or isinstance(v, int) and "price" in c[1] else v)
-        rows += f'<tr class="{k}"><td><span class="no {k}">{i + 1}</span></td><td><code>{c[1]}</code></td><td>{c[0]}</td><td class="ex">{html.escape(str(v))}</td>{"" if ex2 is None else "<td class=ex>" + ("NULL" if ex2[i] is None else html.escape(str(ex2[i]))) + "</td>"}<td>{d}</td></tr>'
-    return f'<section style="--c:{COLOR[t]}"><h2>{t} <small>{kr} · 컬럼 {len(ex)}개 (보임·입력 {n["S"]} / 계산·복사 {n["C"]} / 화면에 없음 {n["N"]})</small></h2><table><tr><th>No</th><th>컬럼</th><th>이름</th><th>예시({label})</th>{"" if ex2 is None else "<th>예시(상품 2)</th>"}<th>{"무엇이 저장되나" if t in REST else "화면의 어디에서 오나"}</th></tr>{rows}</table></section>'
+        rows += f'<tr class="{k}"><td><span class="no {k}">{i + 1}</span></td><td><code>{c[1]}</code></td><td>{c[0]}</td><td class="ex">{html.escape(str(v))}</td>{"".join("<td class=ex>" + ("NULL" if r[i] is None else html.escape(str(r[i]))) + "</td>" for r in more)}<td>{d}</td></tr>'
+    return f'<section class="t-{t}" style="--c:{COLOR[t]}"><h2>{t} <small>{kr} · 컬럼 {len(ex)}개 (보임·입력 {n["S"]} / 계산·복사 {n["C"]} / 화면에 없음 {n["N"]})</small></h2><table><tr><th>No</th><th>컬럼</th><th>이름</th><th>{label if more else f"예시({label})"}</th>{"".join(f"<th>상품 {n}</th>" for n in range(2, len(more) + 2))}<th>{"무엇이 저장되나" if t in REST else "화면의 어디에서 오나"}</th></tr>{rows}</table></section>'
 CSS = '''@page{size:420mm 297mm;margin:0}*{box-sizing:border-box}body{margin:0;font:9.4pt/1.35 "Apple SD Gothic Neo",sans-serif;color:#1f2937}
 .pg{width:420mm;height:297mm;padding:9mm 10mm;page-break-after:always;overflow:hidden;position:relative}.pg:last-child{page-break-after:auto}
 h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:grid;grid-template-columns:222mm 1fr;gap:6mm;align-items:start}.g.h{grid-template-columns:1fr 1fr}.h code{font-size:7.4pt}.h td,.h th{padding:.75mm 1.2mm;font-size:8.2pt}.h .ex{font-size:7.8pt}
@@ -167,7 +174,7 @@ h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:
 .cb{display:inline-block;width:3.6mm;height:3.6mm;border:1.3px solid #6b7280;border-radius:.6mm;margin-right:1.6mm;flex:none;background:#fff}.cb.on{background:#374151;box-shadow:inset 0 0 0 .7mm #fff}.ck{display:flex;align-items:center;min-height:6.4mm;font-size:8.8pt}.ck.all{border-bottom:1px solid #d1d5db}.more{margin-left:auto;text-decoration:underline;color:#6b7280;font-size:8pt}.cks{display:flex;align-items:center}.blk{flex:1;padding:0 1.2mm}.pay{background:#111827;color:#fff;text-align:center;font-weight:700;font-size:12.5pt;line-height:12mm;border-radius:1.4mm}
 .cart{padding:0 6mm 5mm}.ch,.cr{display:grid;grid-template-columns:7mm 33mm 1fr 44mm 32mm 10mm;align-items:center}.ch{border-top:1.8px solid #111827;border-bottom:1.2px solid #6b7280;min-height:9mm;font-weight:600}.ch span:nth-child(n+4){text-align:center}.cr{border-bottom:1px solid #d1d5db;padding:4mm 0;font-size:10.4pt}.cr .pic{width:28mm;height:34mm}.cr .nm{font-size:13pt}.cr .op{font-size:11.4pt;margin:1.6mm 0 3mm}.op2{display:flex;align-items:center;gap:.6mm}.qt{display:flex;justify-content:center;align-items:center}.step{display:inline-flex;border:1.1px solid #6b7280;border-radius:.8mm}.step span{width:8mm;line-height:8mm;text-align:center}.step span:nth-child(2){border:1px solid #6b7280;border-width:0 1px;background:#fff;font-weight:700}.cr .am{width:auto;text-align:center;font-size:12.6pt;color:#111827}.x{text-align:center;color:#6b7280;font-size:12pt}
 .sel2{display:flex;gap:2mm;padding:3mm 0}.sum{display:flex;justify-content:space-between;align-items:center;border:1.6px solid #374151;border-radius:1.6mm;padding:4.5mm 6mm;font-size:12pt;color:#111827;background:#f9fafb}.sum small{display:block;font-size:9pt;color:#6b7280;margin-bottom:1mm}.sum div{text-align:center}.sum i{font-style:normal;color:#6b7280}.sum .q{font-size:9.4pt}.sum .t b{font-size:15pt}.bt{display:flex;gap:4mm;justify-content:center;margin:6mm 0 5mm}.bt span{width:62mm;line-height:12mm;border:1.5px solid #111827;border-radius:1.4mm;text-align:center;font-weight:700;font-size:11.4pt}.bt .on{background:#111827;color:#fff}.note{border:1.2px dashed #9ca3af;border-radius:1.4mm;padding:2mm 3mm;font-size:8.8pt;color:#4b5563}
-section h2{margin:0 0 1.5mm;font-size:13pt;color:var(--c)}section h2 small{color:#374151;font-size:9pt;font-weight:400}section{margin-bottom:6mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1d5db;padding:1mm 1.6mm;text-align:left;vertical-align:middle}th{background:#f3f4f6}td:nth-child(3){white-space:nowrap}td.ex{white-space:nowrap}code{font:8pt Menlo,monospace}.ex{font-size:8.6pt}
+section h2{margin:0 0 1.5mm;font-size:13pt;color:var(--c)}section h2 small{color:#374151;font-size:9pt;font-weight:400}section{margin-bottom:6mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1d5db;padding:1mm 1.6mm;text-align:left;vertical-align:middle}th{background:#f3f4f6}td:nth-child(3){white-space:nowrap}td.ex{white-space:nowrap}.t-cart_item td.ex{white-space:normal;width:19mm}code{font:8pt Menlo,monospace}.ex{font-size:8.6pt}
 tr.N{color:#6b7280;background:#f9fafb}.no{display:inline-block;min-width:6mm;text-align:center;font-weight:700;border:1.2px solid var(--c);border-radius:1mm;color:var(--c)}.no.S{background:var(--c);color:#fff}.no.C{border-style:dashed}.no.N{border-color:#d1d5db;color:#9ca3af}'''
 def main(out):
     body = ""
