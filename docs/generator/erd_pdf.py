@@ -40,11 +40,11 @@ LAYOUT = {
 OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "stock_change_history"],
         ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item"]]
 DASH = ' stroke-dasharray="6 4"'
-W, H, BW, RH, HH = 1580, 1060, 268, 22, 30
+W, H, RH, HH = 1580, 1060, 24, 30
 
 
 def page(title, lead, cols, edges, rows_of, dim):
-    n = len(cols); gap = (W - 60 - n * BW) / max(1, n - 1); gap = min(gap, 250)
+    n = len(cols); BW = 268 if n < 5 else 236; gap = (W - 60 - n * BW) / max(1, n - 1); gap = min(gap, 250)
     left = (W - n * BW - (n - 1) * gap) / 2
     pos, out = {}, []
     for k, names in enumerate(cols):
@@ -70,11 +70,11 @@ def page(title, lead, cols, edges, rows_of, dim):
             kc, kp = pos[e["child"]][0], pos[e["parent"]][0]
             same = kc == kp
             lane = ps.index((e["parent"], same, e["pcol"]))
-            x = x0 + gap * (lane + 1) / (len(ps) + 1)
+            x = x0 + 26 + (gap - 52) * (lane + .5) / len(ps)
             cx, cd = (x0, 1) if kc == g else (x1, -1)
             px, pd = (x0, 1) if kp == g else (x1, -1)
             cy, py = rowy(e["child"], e["col"]), rowy(e["parent"], e["pcol"])
-            py += 0 if e["need"] else 6
+            py += 0 if e["need"] else 12
             c = COL[AREA[e["parent"]]][0]
             out.append(f'<path d="M{cx} {cy}H{x}V{py}H{px}" fill="none" stroke="{c}" stroke-width="1.5"{"" if e["need"] else DASH}/>')
             # 부모 쪽: | 필수, ○ 선택
@@ -88,7 +88,7 @@ def page(title, lead, cols, edges, rows_of, dim):
         a = AREA[t]; c, bg = COL[a]; ext = t in dim
         out.append(f'<g><rect x="{x}" y="{y}" width="{BW}" height="{h}" rx="5" fill="#fff" stroke="{c}" stroke-width="{1.2 if ext else 1.8}"{DASH if ext else ""}/>'
                    f'<rect x="{x+1}" y="{y+1}" width="{BW-2}" height="{HH-2}" rx="4" fill="{bg}"/>'
-                   f'<text x="{x+9}" y="{y+20}" font-size="{12.5 if len(t) > 22 else 14}" font-weight="700" fill="{c}">{t}</text>'
+                   f'<text x="{x+9}" y="{y+20}" font-size="{12.5 if len(t) > 22 or n > 4 else 14}" font-weight="700" fill="{c}">{t}</text>'
                    f'<text x="{x+BW-8}" y="{y+20}" font-size="11.5" text-anchor="end" fill="#4b5563">{"" if len(t) > 24 else html.escape(TB[t]["kor"])}</text>')
         for i, (cn, kl) in enumerate(rows_of(t)):
             yy = y + HH + RH * i + 16
