@@ -100,8 +100,8 @@ table("product_price_history", "상품가격이력", "가격 이력", "정상가
 table("sale_status_history", "판매상태이력", "판매 상태 기록", "판매 상태가 바뀐 일시와 작업자(점 이력, D31)", [
     ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "판매 상태가 변경된 상품의 번호"),
     ("판매상태변경일시", "sale_status_changed_at", "PK", "Y", "정밀일시", "now(6)", "", "판매 상태가 변경된 일시"),
-    ("이전판매상태코드", "before_sale_status_code", "", "", "코드", "", "code(SALE_STAT)", "변경 전 판매 상태. 상품을 처음 등록한 경우 비어 있다"),
-    ("이후판매상태코드", "after_sale_status_code", "", "Y", "코드", "", "code(SALE_STAT)", "변경 후 판매 상태"),
+    ("이전판매상태코드", "previous_sale_status_code", "", "", "코드", "", "code(SALE_STAT)", "변경 전 판매 상태. 상품을 처음 등록한 경우 비어 있다"),
+    ("이후판매상태코드", "changed_sale_status_code", "", "Y", "코드", "", "code(SALE_STAT)", "변경 후 판매 상태"),
     ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "판매 상태를 변경한 관리자의 번호. 판매 개시 일시 도래로 시스템이 자동 전환한 경우 비어 있다"),
 ], [("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
