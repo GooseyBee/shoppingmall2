@@ -12,7 +12,7 @@ AREA = 24  # 본 표와 예시 표 사이 간격
 
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
 NOBODY = [N, N, N, N]
-CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE"]
+CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
 def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
     return [i, no, f"req{i:02d}", member, *person, pw, fail, lock, at, CHANNEL[i - 1], until, removed, *money, at, N, updated or at, N]
 
@@ -25,7 +25,10 @@ def item(i, order_id, variant, origin, name, qty, normal, sale, coupon, point, e
     return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, *earn, status, at, N, updated, N]
 
 def hist(i, item_id, prev, now, at, actor, reason=N, content=N, by=N):
-    return [i, item_id, prev, now, at, actor, reason, content, at[:16], by, at[:16], by]
+    return [i, item_id, prev, now, at, actor, by, reason, content, at[:16], by, at[:16], by]
+
+def addr(order_id, i, name, tel, post, base, detail, msg, at, updated=N):
+    return [order_id, name, f"0100000{i:04d}", tel, post, base, detail, msg, at, N, updated or at, N]
 
 DATA = {
     "orders": [
@@ -39,6 +42,8 @@ DATA = {
         order(8, "20261001-T7C9XB", 6, NOBODY, N, "2026-10-01 09:00", "2026-10-01 09:30", (139000, 27800, 0, 0, 0, 111200), removed="2026-11-10 21:00", updated="2026-11-10 21:00"),
         order(9, "20201110-P4N5HD", N, NOBODY, N, "2020-11-10 15:00", "2020-11-10 15:30", (79000, 0, 0, 0, 0, 79000), removed="2025-11-26 03:00", updated="2025-11-26 03:00"),
         order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
+        order(11, "20261125-Z5E2MY", 5, who(11, "문하나"), N, "2026-11-25 13:20", "2026-11-25 13:50", (79000, 15800, 0, 0, 0, 63200)),
+        order(12, "20261125-A9U6KT", N, who(12, "강두리"), "pw12", "2026-11-25 13:40", "2026-11-25 14:10", (109000, 21800, 0, 0, 0, 87200)),
     ],
     "order_item": [
         item(1, 1, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "SHIPPING", "2026-11-25 10:00", "2026-11-26 15:00"),
@@ -63,6 +68,18 @@ DATA = {
         hist(8, 9, "PENDING", "CANCELED", "2026-11-25 12:40:00.000000", "SYSTEM", "PAYMENT_EXPIRED"),
         hist(9, 10, N, "PREPARING", "2026-11-25 16:00:00.000001", "CUSTOMER"),
         hist(10, 10, "PREPARING", "CANCELED", "2026-11-25 16:00:00.000002", "CUSTOMER", "CHANGE_OF_MIND"),
+    ],
+    "order_address": [
+        addr(1, 1, "김하늘", N, "06236", "서울 강남구 예시로 1", "101호", "문 앞에 놓아 주세요", "2026-11-25 10:00"),
+        addr(2, 2, "이나무", N, "48058", "부산 해운대구 예시로 2", "202호", N, "2026-11-25 10:20"),
+        addr(3, 21, "선물받는이", "0210000021", "34126", "대전 유성구 예시로 3", "303호", "선물이에요", "2026-11-25 11:00"),
+        addr(4, 4, "최구름", N, "63122", "제주 제주시 예시로 4", N, N, "2026-11-25 11:10"),
+        addr(5, 5, "정소리", N, "13494", "경기 성남시 예시로 5", "505호", "경비실에 맡겨 주세요", "2026-11-25 11:30"),
+        addr(6, 3, "박바다", N, "34126", "대전 유성구 예시로 6", "606호", N, "2026-11-25 12:00"),
+        addr(7, 7, "한별", N, "61475", "광주 동구 예시로 7", "707호", N, "2026-11-25 12:10"),
+        addr(10, 10, "오산들", "0310000010", "18453", "경기 화성시 예시로 10", N, N, "2026-11-25 13:00"),
+        addr(11, 11, "문하나", N, "21554", "인천 남동구 예시로 12", "1102호", N, "2026-11-25 13:20", "2026-11-25 15:00"),
+        addr(12, 12, "강두리", N, "24341", "강원 춘천시 예시로 12", N, "배송 전 연락 주세요", "2026-11-25 13:40"),
     ],
 }
 
