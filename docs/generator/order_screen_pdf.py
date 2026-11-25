@@ -192,4 +192,4 @@ def main(out):
     h = os.path.join(tempfile.gettempdir(), "order_screen.html")
     open(h, "w").write(f'<!doctype html><html lang="ko"><meta charset="utf-8"><title>주문 화면과 컬럼 위치</title><style>{CSS}</style>{body}</html>')
     subprocess.run(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={tempfile.mkdtemp()}", f"--print-to-pdf={os.path.abspath(out)}", "file://" + h], check=True, stderr=subprocess.DEVNULL, timeout=90)
-main(sys.argv[1])
+if __name__ == "__main__": main(sys.argv[1])
