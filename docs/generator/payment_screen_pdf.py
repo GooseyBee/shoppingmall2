@@ -1,0 +1,140 @@
+"""결제 화면과 컬럼 위치 PDF. 실행: python3 docs/generator/payment_screen_pdf.py 결과.pdf
+캡처는 주문서의 결제수단까지만 있음. 결제창·주문완료·주문 상세·관리자 화면은 캡처가 없어 그리지 않음.
+예시 값은 주문 예시(example_data)의 주문에 맞춰 지어낸 값."""
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+import payment_tables as M
+from screen_pdf import Doc, sec, shop
+D = Doc("결제 화면과 컬럼 위치", M.T, """
+#payment|주문 1번, 카드|2026-11-25 10:00>2026-11-25 18:00|NULL
+payment_id|N|1|DB가 자동으로 붙임
+order_id|N|1|결제하는 주문의 번호
+payment_request_key|N|pr01|결제하기를 누를 때마다 만드는 무작위 키
+payment_provider_code|N|(미정)|결제를 맡긴 대행사
+provider_payment_key|N|pk01|대행사가 준 결제 번호
+payment_method_code|S|CARD|고른 결제수단
+payment_status_code|N|PARTIAL_CANCELED|상품 하나를 취소해 일부취소
+is_escrow|C|false|에스크로 계좌이체·가상계좌를 고르면 true
+requested_payment_amount|S|397,600|최종 결제 금액. 주문의 결제예정금액과 같음
+approved_payment_amount|N|397,600|대행사가 승인한 금액
+instant_discount_amount|N|0|카드사·은행이 깎은 금액
+canceled_total_amount|N|111,200|완료한 취소의 합
+payment_bank_code|N|NULL|계좌이체일 때만
+payment_requested_at|C|2026-11-25 10:00|결제하기를 누른 일시
+payment_approved_at|N|2026-11-25 10:05|대행사가 승인한 일시
+payment_failure_code|N|NULL|실패했을 때만
+payment_failure_content|N|NULL|실패했을 때만
+sales_slip_url|N|https://pay.example.com/s/1|대행사가 준 매출전표 주소
+#payment_policy|카드|2026-01-01 00:00|1
+payment_policy_id|N|1|DB가 자동으로 붙임
+payment_method_code|N|CARD|이 기한을 쓰는 결제수단
+policy_start_at|N|2026-01-01 00:00|이때부터 적용
+payment_limit_minute_count|N|30|30분(가상계좌는 1440 = 24시간)
+#payment_card|결제 1번|2026-11-25 10:05|NULL
+payment_id|N|1|payment에서
+card_company_code|N|(미정)|대행사가 알려 준 카드사
+card_type_code|N|CREDIT|신용·체크·기프트
+card_paid_amount|N|397,600|카드로 낸 금액
+masked_card_number|N|1234-****-****-5678|가린 번호만. 전체 번호는 저장 안 함
+installment_month_count|N|3|할부 개월. 일시불은 0
+is_interest_free|N|true|무이자 할부인지
+card_approval_number|N|00001234|카드 승인번호
+#payment_virtual_account|주문 5번, 입금 전|2026-11-25 11:30|NULL
+payment_id|N|5|payment에서
+virtual_account_bank_code|N|(미정)|계좌를 발급한 은행
+virtual_account_number|N|00000000000005|발급된 계좌번호. 암호화해 저장
+depositor_name|N|NULL|입금하면 채움. 암호화해 저장
+deposit_expires_at|N|2026-11-26 11:30|발급 + 24시간
+deposited_at|N|NULL|입금하면 채움
+#payment_easy|주문 11번, 토스페이|2026-11-25 13:25|NULL
+payment_id|N|11|payment에서
+easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
+easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
+#payment_status_history|결제 1번의 마지막 줄|2026-11-25 18:00|NULL
+payment_status_history_id|N|4|DB가 자동으로 붙임
+payment_id|N|1|상태가 바뀐 결제
+previous_status_code|N|PAID|바뀌기 전
+changed_status_code|N|PARTIAL_CANCELED|바뀐 뒤. 결제의 현재 상태와 같음
+status_changed_at|N|2026-11-25 18:00:00.000000|바뀐 일시
+change_actor_code|N|SYSTEM|취소가 끝나 시스템이 바꿈
+worker_id|N|NULL|관리자가 바꿨을 때만
+change_reason_content|N|NULL|설명이 있을 때만
+#payment_cancel|결제 1번, 데님 팬츠|2026-11-25 18:00|NULL
+payment_cancel_id|N|1|DB가 자동으로 붙임
+payment_id|N|1|취소하는 결제
+cancel_request_key|N|cr01|우리가 만드는 무작위 키
+provider_cancel_key|N|ck01|대행사가 준 취소 번호
+cancel_amount|N|111,200|취소한 금액
+remaining_amount|N|286,400|397,600 − 111,200
+cancel_status_code|N|DONE|요청·완료·실패
+cancel_reason_code|N|CUSTOMER|고객 취소
+cancel_reason_content|N|NULL|자세한 설명이 있을 때만
+cancel_actor_code|N|CUSTOMER|취소한 쪽
+worker_id|N|NULL|관리자가 취소했을 때만
+cancel_requested_at|N|2026-11-25 18:00|취소를 요청한 일시
+cancel_completed_at|N|2026-11-25 18:00|대행사가 마친 일시
+cancel_attempt_count|N|1|다시 시도하면 늘어남
+cancel_failure_code|N|NULL|실패했을 때만
+cancel_failure_content|N|NULL|실패했을 때만
+#payment_hold|주문 12번, 해제함|2026-11-25 14:00>2026-11-25 15:00|3
+payment_hold_id|N|1|DB가 자동으로 붙임
+payment_id|N|12|보류한 결제
+held_at|N|2026-11-25 14:00|관리자가 보류한 일시
+hold_worker_id|N|3|보류한 관리자
+hold_reason_content|N|도난 카드 의심|보류한 이유
+hold_released_at|N|2026-11-25 15:00|푼 일시. 그 전에는 출고하지 않음
+release_worker_id|N|3|푼 관리자
+release_reason_content|N|본인 사용 확인|푼 이유
+#payment_provider_notification|결제 1번|2026-11-25 10:05|NULL
+payment_provider_notification_id|N|1|DB가 자동으로 붙임
+payment_id|N|1|통지와 맞는 결제. 못 찾으면 NULL
+payment_provider_code|N|(미정)|통지를 보낸 대행사
+notification_key|N|nk01|통지 번호. 없으면 원문의 해시
+notification_type_code|N|PAYMENT|결제·입금·취소·기타
+notification_raw_text|N|(암호문)|받은 글 전체. 암호화해 저장
+notification_received_at|N|2026-11-25 10:05|처음 받은 일시
+notification_received_count|N|1|또 오면 줄 대신 이 수가 늘어남
+notification_status_code|N|DONE|처리를 마침
+notification_processed_at|N|2026-11-25 10:05|처리를 마친 일시
+process_failure_content|N|NULL|처리에 실패했을 때만
+raw_text_destroy_due_at|N|2027-02-23 10:05|받은 일시 + 90일
+#cash_receipt|주문 3번, 계좌이체|2026-11-25 11:05|NULL
+cash_receipt_id|N|1|DB가 자동으로 붙임
+payment_id|N|3|영수증을 발급한 결제
+payment_cancel_id|N|NULL|결제 취소 때문에 취소한 줄일 때만
+origin_cash_receipt_id|N|NULL|취소 줄일 때만 원래 영수증
+cash_receipt_purpose_code|N|INCOME|소득공제·지출증빙
+issue_type_code|N|ISSUE|발급·취소
+masked_issue_number|N|010-****-0003|가린 번호만
+cash_receipt_amount|N|116,000|발급한 금액
+cash_receipt_status_code|N|DONE|요청·완료·실패
+provider_receipt_key|N|rk01|대행사가 준 영수증 번호
+tax_approval_number|N|ta01|국세청 승인번호
+cash_receipt_url|N|https://pay.example.com/r/1|영수증을 보는 주소
+issue_requested_at|N|2026-11-25 11:05|발급을 요청한 일시
+issue_completed_at|N|2026-11-25 11:05|발급이 끝난 일시
+issue_failure_content|N|NULL|실패했을 때만
+#payment_archive|주문 8번, 가상계좌로 냈다고 가정|2026-11-10 21:00|NULL
+payment_id|N|8|payment에서
+archive_reason_code|N|WITHDRAWN|회원이 탈퇴
+archived_at|N|2026-11-10 21:00|탈퇴해 옮긴 일시
+retention_until_date|N|2031-10-11|주문분리보관과 같은 날
+virtual_account_number|N|00000000000008|옮긴 계좌번호. 암호화해 저장
+depositor_name|N|송여섯|옮긴 입금자명. 암호화해 저장
+""")
+h = D.hot
+def pay(p):
+    ms = ("카드 결제", "에스크로(계좌이체)", "에스크로(가상계좌)", "카카오페이", "토스페이", "페이코", "네이버페이")
+    r = ""
+    for n, x in enumerate(ms):
+        refs = ["payment.payment_method_code"] if n == 0 else ["payment.is_escrow"] if n in (1, 2) else []
+        r += f'<div class="row2" style="font-size:11pt;margin:2.6mm 0"><span class="ro{" on" if n == 0 else ""}"></span>{h(p, x, *refs)}</div>'
+    s = '<div class="ln"><span>총 주문 금액</span><span class="v">497,000원</span></div><div class="ln"><span>할인 금액</span><span class="v">− 99,400원</span></div><div class="ln tot"><span>결제예정금액</span><span class="v">397,600원</span></div>'
+    f = f'<div class="row2" style="justify-content:space-between;font-size:11pt"><span>카드 결제 최종 결제 금액</span><span>{h(p, "<b class=big2>397,600원</b>", "payment.requested_payment_amount")}</span></div><div class="row2">{h(p, "결제하기", "payment.payment_requested_at", cls="go blk2")}</div>'
+    e = '<div class="note" style="margin-top:3mm">결제하기를 누르면 <b>payment 1행</b>이 생기고, 실패해 다시 누르면 1행이 더 생김(성공은 주문마다 하나). 앞의 금액은 orders의 값. 적립금으로 전액 내면 payment가 생기지 않음.<br>핀이 없는 컬럼은 결제창에서 정해지거나 대행사 응답으로 채워짐. <b>결제창·주문완료·주문 상세 화면은 캡처가 없어 그리지 않음.</b></div>'
+    return shop("주문서 · 결제", "order/orderform", f'<div class="pad">{sec("결제 예정 금액", s)}{sec("결제수단", r)}{f}{e}</div>')
+if __name__ == "__main__":
+    D.save(sys.argv[1], [(["payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
+        (["payment_status_history", "payment_hold", "payment_cancel"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
+        '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. "(미정)"은 대행사를 정하면 채울 코드. 개인정보 예시는 암호화하기 전 값',
+        ' &nbsp;·&nbsp; "(미정)"은 대행사를 정하면 채울 코드')
