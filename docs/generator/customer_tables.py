@@ -133,8 +133,8 @@ table("member_grade", "회원등급", "회원 등급", "등급 이름·산정 �
 
 table("member_grade_history", "회원등급이력", "회원 등급 이력", "회원에게 적용된 등급과 기간(선분 이력)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "등급이 적용된 회원의 번호"),
-    ("등급시작일시", "grade_start_at", "PK", "Y", "일시", "", "", "등급 적용을 시작한 일시"),
-    ("등급종료일시", "grade_end_at", "", "", "일시", "", "", "등급 적용이 끝난 일시(이 시각 전까지 적용). 현재 등급이면 비어 있다"),
+    ("등급시작일시", "grade_start_at", "PK", "Y", "정밀일시", "", "", "등급 적용을 시작한 일시"),
+    ("등급종료일시", "grade_end_at", "", "", "정밀일시", "", "", "등급 적용이 끝난 일시(이 시각 전까지 적용). 현재 등급이면 비어 있다"),
     ("회원등급번호", "member_grade_id", "FK", "Y", "번호", "", "member_grade.member_grade_id", "해당 기간에 적용된 등급"),
     ("등급변경사유코드", "grade_change_reason_code", "", "Y", "코드", "", "code(GRADE_CHG_RSN)", "변경 사유. JOIN 가입, REGULAR 정기 산정, MANUAL 관리자 조정 중 하나. 조정한 관리자는 created_by에 남는다"),
 ], [("CHECK", "grade_end_at", "NULL이거나 grade_start_at보다 이후"),
@@ -148,7 +148,7 @@ table("member_grade_history", "회원등급이력", "회원 등급 이력", "회
 
 table("member_status_history", "회원상태이력", "회원 상태 이력", "회원 상태가 바뀐 일시와 사유(점 이력)", [
     ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "상태가 변경된 회원의 번호"),
-    ("상태변경일시", "status_changed_at", "PK", "Y", "일시", "now()", "", "상태가 변경된 일시"),
+    ("상태변경일시", "status_changed_at", "PK", "Y", "정밀일시", "now(6)", "", "상태가 변경된 일시"),
     ("이전상태코드", "previous_status_code", "", "", "코드", "", "code(MEMBER_STATUS)", "변경 전 회원 상태. 처음 가입한 경우 비어 있다"),
     ("이후상태코드", "changed_status_code", "", "Y", "코드", "", "code(MEMBER_STATUS)", "변경 후 회원 상태"),
     ("상태변경사유", "status_change_reason", "", "", "내용", "", "", "변경 사유(예: 부정 구매로 정지). 정지할 때는 필수이며 개인정보를 적지 않는다"),
@@ -160,7 +160,7 @@ table("member_status_history", "회원상태이력", "회원 상태 이력", "�
 
 table("terms", "약관", "약관", "약관의 버전별 내용. 동의를 증명하기 위해 수정하지 않고 새 버전을 등록", [
     ("약관번호", "terms_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "약관 버전을 식별하는 일련번호"),
-    ("약관유형코드", "terms_type_code", "", "Y", "코드", "", "code(TERMS_TYPE)", "약관 유형. USE 이용약관, PRIVACY 개인정보 수집·이용, AGE14 만 14세 이상 확인, SMS 문자 수신, EMAIL 이메일 수신 중 하나(D78)"),
+    ("약관유형코드", "terms_type_code", "", "Y", "코드", "", "code(TERMS_TYPE)", "약관 유형. USE 이용약관, PRIVACY 개인정보 수집·이용, AGE14 만 14세 이상 확인, GUEST_PRIVACY 비회원 개인정보, SMS 문자 수신, EMAIL 이메일 수신 중 하나(D78)"),
     ("약관버전", "terms_version", "", "Y", "수량", "", "", "유형 안에서 1부터 증가하는 버전 번호"),
     ("약관제목", "terms_title", "", "Y", "명", "", "", "화면에 표시되는 약관 제목"),
     ("약관내용", "terms_content", "", "Y", "내용", "", "", "약관 전문. 시행 후에는 수정하지 않는다"),
