@@ -29,7 +29,7 @@ PLACE = {
  "order_address": {
   "recipient_name": ("S", "받으시는 분"), "recipient_mobile_phone_number": ("S", "휴대전화"), "recipient_phone_number": ("S", "일반전화"), "postal_code": ("S", "우편번호"),
   "base_address": ("S", "기본주소"), "detail_address": ("S", "나머지주소"), "delivery_message": ("S", "배송메시지"), "order_id": ("N", "orders에서")},
- "order_terms_agreement": {"terms_id": ("C", "체크한 약관마다 한 줄. 그때 시행 중인 버전"), "order_id": ("N", "orders에서"), "agreed_at": ("N", "동의한 일시")},
+ "order_terms_agreement": {"terms_id": ("C", "체크한 약관마다 한 줄. 그때 시행 중인 버전"), "order_id": ("N", "orders에서"), "agreed_at": ("N", "동의한 일시"), "revoked_at": ("N", "나중에 동의를 철회할 때")},
 }
 SYS = {"created_at": "줄이 생긴 일시", "created_by": "관리자가 만들었을 때만", "updated_at": "줄을 고친 일시", "updated_by": "관리자가 고쳤을 때만"}
 COLOR = {"orders": "#1d4ed8", "order_item": "#047857", "order_address": "#b45309", "order_terms_agreement": "#7e22ce"}

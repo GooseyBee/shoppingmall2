@@ -16,6 +16,8 @@ CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC"
 def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
     return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, *person, pw, fail, lock, removed, *money, at, N, updated or at, N]
 
+# 비회원 개인정보 동의를 철회한 주문(2번은 진행 중, 16·19번은 바로 분리보관)
+REVOKED = {(2, 2): "2026-11-25 14:00", (16, 2): "2026-07-01 11:00", (19, 2): "2026-08-01 15:00"}
 HOOD = ["레이어드 후드", "네이비", "S", "T1NVS"]
 JACKET = ["소프트 자켓", "그레이", "F", "T2GRF"]
 PANTS = ["데님 팬츠", "블랙", "M", "T3BKM"]
@@ -102,7 +104,7 @@ DATA = {
         addr(12, 12, "강두리", N, "24341", "강원 춘천시 예시로 12", N, "배송 전 연락 주세요", "2026-11-25 13:40"),
     ],
     # 약관번호: 1 이용약관, 2 비회원 개인정보, 3 14세 이상 (4~6은 2020년 버전)
-    "order_terms_agreement": [[o, t, at, at, N, at, N] for o, ts, at in [
+    "order_terms_agreement": [[o, t, at, REVOKED.get((o, t)), at, N, REVOKED.get((o, t), at), N] for o, ts, at in [
         (2, (1, 2, 3), "2026-11-25 10:20"), (5, (1, 2, 3), "2026-11-25 11:30"), (9, (4, 5, 6), "2020-11-10 15:00"),
         (10, (1, 2, 3), "2026-11-25 13:00"), (12, (1, 2, 3), "2026-11-25 13:40")] for t in ts],
     # 작성자: 3 관리자, 5 상담사, 8 상담사
@@ -149,7 +151,7 @@ def add_old():
         else:
             s += [("SHIPPING", plus_days(day, 1) + " 15:00:00.000000", AD), ("DELIVERED", plus_days(day, 3) + " 14:00:00.000000", SY), ("CONFIRMED", plus_days(day, 10) + " 14:00:00.000000", SY)]
         steps.append((oi, s))
-        if not m: DATA["order_terms_agreement"] += [[o, t, start, start, N, start, N] for t in (1, 2, 3)]
+        if not m: DATA["order_terms_agreement"] += [[o, t, start, REVOKED.get((o, t)), start, N, REVOKED.get((o, t), start), N] for t in (1, 2, 3)]
         DATA["order_archive"].append(arch(o, m, 30 + o if not m else m, name, end, at, "48058", f"부산 해운대구 예시로 {o}"))
     n = len(DATA["order_item_status_history"])
     DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]

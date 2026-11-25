@@ -35,6 +35,7 @@ CHECKS = {
   ("61", "worker", "(change_actor_code = 'ADMIN') = (worker_id IS NOT NULL)"), ("62", "cancel_reason", "changed_status_code <> 'CANCELED' OR change_reason_code IS NOT NULL"),
   ("63", "etc_reason", "change_reason_code IS NULL OR change_reason_code <> 'ETC' OR change_reason_content IS NOT NULL")],
  "order_address": [("26", "postal_code", "postal_code REGEXP '^[0-9]{5}$'"), ("66", "text", text(*RECV, "delivery_message"))],
+ "order_terms_agreement": [("84", "revoked_at", "revoked_at IS NULL OR revoked_at > agreed_at")],
  "order_memo": [("27", "content_text", text("memo_content"))],
  "order_archive": [("26", "postal_code", "postal_code REGEXP '^[0-9]{5}$'"), ("77", "retention", "retention_until_date > DATE(archived_at)"),
   ("78", "text", text(*PERSON, *RECV))],
