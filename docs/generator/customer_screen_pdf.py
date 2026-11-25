@@ -169,7 +169,7 @@ def detail(p):
     r += fr("색상", '<span class="opt on">네이비</span><span class="opt">그레이</span>') + fr("사이즈", '<span class="opt">S</span><span class="opt">M</span>' + h(p, '<span class="opt out" style="margin:0">L 품절</span>', "restock_alert.product_variant_id"))
     r += f'<div class="row2">{h(p, "재입고 알림 신청", "restock_alert.requested_at", cls="go w blk2")}</div><div class="row2"><span class="go w" style="flex:1">장바구니</span><span class="go" style="flex:1">바로구매</span></div>'
     r += f'<div class="row2" style="margin-top:5mm;gap:6mm;font-size:11pt">{h(p, "♡ 좋아요 3", "product_like.product_id")}{h(p, "☆ 위시리스트", "wishlist.product_id")}</div>'
-    return shop("상품 상세", "product/1", f'<div class="two eq"><div class="gal">{PIC}<div class="ths">{PIC * 5}</div></div><div>{r}</div></div><div class="pad"><div class="note">세 기능 모두 회원만 사용(D5, D17). 한 번 더 누르면 좋아요·위시리스트 행을 지움. 재입고 알림은 우리 요구사항이며 캡처 화면에는 없음.</div></div>')
+    return shop("상품 상세", "product/1", f'<div class="two eq"><div class="gal">{PIC}<div class="ths">{PIC * 5}</div></div><div>{r}</div></div><div class="pad"><div class="note"><b>♡ 3 = 이 상품의 product_like 행 수</b>(저장하지 않고 셈). 세 기능 모두 회원만 사용(D5, D17). 한 번 더 누르면 좋아요·위시리스트 행을 지움. 재입고 알림은 우리 요구사항이며 캡처 화면에는 없음.</div></div>')
 if __name__ == "__main__":
     D.save(sys.argv[1], [(["member", "member_password"], join), (["member_login", "member_verification", "login_history"], login), (["terms", "member_terms_agreement"], join), (["member_change_history", "member_grade"], modify), (["member_address"], address),
         (["product_like", "wishlist", "restock_alert"], detail), (["member_grade_history", "member_status_history"], None)],
