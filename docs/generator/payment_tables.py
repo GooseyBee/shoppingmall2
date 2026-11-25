@@ -1,0 +1,159 @@
+"""7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
+실행: python3 docs/generator/payment_tables.py  → docs/테이블/결제_테이블.numbers
+근거: docs/설계_기록.md (D136~D152). 무결성 조건은 승인 뒤 checks에 적음
+"""
+from table_builder import SYS, build
+
+# 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
+T = []
+ORDERED = {c[1]: c for c in SYS}
+PSYS = [ORDERED[n] for n in ("created_by", "created_at", "updated_by", "updated_at")]  # D152
+def table(name, kor, desc, cols, checks=(), idx=()):
+    T.append(dict(name=name, kor=kor, ent=kor, desc=desc, cols=cols + PSYS, checks=list(checks), idx=list(idx)))
+
+AUTO = "자동(AUTO_INCREMENT)"
+PID = "payment.payment_id"
+def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다(D141)")
+def pay(what): return ("결제번호", "payment_id", "FK", "Y", "번호", "", PID, what)
+def pk11(what): return ("결제번호", "payment_id", "PK,FK", "Y", "번호", "", PID, what + "의 번호(1:1)")
+def worker(kor, col, ds, nn=""): return (kor, col, "", nn, "번호", "", "관리자 영역", ds)
+
+table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 생기는 결제 시도 1건.\n실패하거나 취소해도 남고, 성공한 결제는 주문마다 하나다.\n적립금으로 전액 내면 생기지 않는다.\n삭제하지 않는다(D138, D140, D145)", [
+    pk("결제번호", "payment_id", "결제 시도를"),
+    ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "결제할 주문의 번호. 다시 시도하면 같은 주문에 줄이 늘어난다"),
+    ("결제요청키", "payment_request_key", "UK", "Y", "식별키", "", "", "시도마다 우리가 만드는 무작위 키. 대행사에 주문 식별값으로 보내고 두 번 처리되지 않게 막는다(PAY-05)"),
+    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 목록은 대행사를 정하면 추가한다"),
+    ("대행사결제키", "provider_payment_key", "UK", "", "외부키", "", "", "대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다"),
+    ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나"),
+    ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료 중 하나"),
+    ("에스크로여부", "is_escrow", "", "Y", "여부", "false", "", "에스크로로 결제했으면 true. 계좌이체·가상계좌에서 고객이 고른다(PAY-09)"),
+    ("결제요청금액", "requested_payment_amount", "", "Y", "금액", "", "", "대행사에 결제를 요청한 금액(원). 주문의 결제예정금액과 같다. 예: 397600"),
+    ("결제승인금액", "approved_payment_amount", "", "", "금액", "", "", "대행사가 승인한 금액(원). 승인되지 않았으면 비어 있다"),
+    ("즉시할인금액", "instant_discount_amount", "", "Y", "금액", "0", "", "카드사·은행이 바로 깎아 준 금액(원). 없으면 0(D152)"),
+    ("취소합계금액", "canceled_total_amount", "", "Y", "금액", "0", "", "완료한 취소 금액의 합(원). 없으면 0(D148)"),
+    ("결제은행코드", "payment_bank_code", "", "", "코드", "", "code(BANK)", "계좌이체한 은행. 계좌이체가 아니면 비어 있다(D140)"),
+    ("결제요청일시", "payment_requested_at", "", "Y", "일시", "now()", "", "결제하기를 누른 일시"),
+    ("결제승인일시", "payment_approved_at", "", "", "일시", "", "", "대행사가 승인한 일시. 가상계좌는 입금된 일시. 승인되지 않았으면 비어 있다"),
+    ("결제실패코드", "payment_failure_code", "", "", "외부키", "", "", "대행사가 준 실패 코드. 실패하지 않았으면 비어 있다"),
+    ("결제실패내용", "payment_failure_content", "", "", "내용", "", "", "대행사가 준 실패 이유(예: 한도 초과). 실패하지 않았으면 비어 있다"),
+    ("매출전표주소", "sales_slip_url", "", "", "URL", "", "", "고객이 매출전표를 보는 주소(PAY-10). 없으면 비어 있다"),
+])
+
+table("payment_policy", "결제정책", "핵심(업무규칙).\n결제수단마다 적용하는 결제 기한.\n바꿀 때 고치지 않고 적용 시작 일시를 정해 새 줄을 추가하므로 예전 기준이 남는다.\n다른 테이블과 선으로 잇지 않고 수단과 일시로 찾는다(D138, D147)", [
+    pk("결제정책번호", "payment_policy_id", "결제정책을"),
+    ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "이 기한을 적용하는 결제수단"),
+    ("정책시작일시", "policy_start_at", "", "Y", "일시", "", "", "이 기준을 적용하기 시작하는 일시. 가상계좌는 발급, 나머지는 주문한 일시로 찾는다"),
+    ("결제기한분수", "payment_limit_minute_count", "", "Y", "수량", "", "", "결제를 마쳐야 하는 시간(분). 처음 값은 가상계좌 1440, 나머지 30"),
+])
+
+table("payment_card", "결제카드", "파생(상세).\n카드로 승인된 결제의 카드 정보.\n결제와 1:1이며 간편결제를 카드로 낸 때도 생길 수 있다.\n카드번호 전체·CVC·비밀번호는 저장하지 않는다(D137, D140)", [
+    pk11("카드로 낸 결제"),
+    ("카드사코드", "card_company_code", "", "Y", "코드", "", "code(CARD_COMPANY)", "카드를 발급한 회사"),
+    ("카드종류코드", "card_type_code", "", "", "코드", "", "code(CARD_TYPE)", "CREDIT 신용, DEBIT 체크, GIFT 기프트 중 하나. 대행사가 알려 주지 않으면 비어 있다(D152)"),
+    ("카드결제금액", "card_paid_amount", "", "Y", "금액", "", "", "카드로 낸 금액(원). 간편결제를 나눠 내면 카드 몫만(D152)"),
+    ("가린카드번호", "masked_card_number", "", "Y", "가린번호", "", "", "가운데를 가린 카드번호(예: 1234-****-****-5678)"),
+    ("할부개월수", "installment_month_count", "", "Y", "수량", "0", "", "할부 개월 수. 일시불은 0"),
+    ("무이자할부여부", "is_interest_free", "", "Y", "여부", "false", "", "무이자 할부이면 true"),
+    ("카드승인번호", "card_approval_number", "", "Y", "외부키", "", "", "카드사가 준 승인번호. 관리자가 결제를 찾을 때 사용한다(PAY-14)"),
+])
+
+table("payment_virtual_account", "결제가상계좌", "파생(상세).\n발급한 가상계좌와 입금 기한.\n결제와 1:1이며 계좌번호·입금자명은 암호화하고 분리보관·파기하면 비운다.\n기한 안에 입금하지 않으면 결제는 기한만료가 된다(D140, D142, D151)", [
+    pk11("가상계좌로 낸 결제"),
+    ("가상계좌은행코드", "virtual_account_bank_code", "", "Y", "코드", "", "code(BANK)", "가상계좌를 발급한 은행"),
+    ("가상계좌번호", "virtual_account_number", "", "", "암호문", "", "", "발급된 계좌번호(암호화). 발급할 때 필수이며 분리보관·파기하면 비운다"),
+    ("입금자명", "depositor_name", "", "", "암호문", "", "", "입금한 사람의 이름(암호화). 입금 전이거나 비웠으면 비어 있다"),
+    ("입금기한일시", "deposit_expires_at", "", "Y", "일시", "", "", "입금해야 하는 일시. 발급할 때 주문의 결제기한도 이 값으로 늦춘다(D142)"),
+    ("입금일시", "deposited_at", "", "", "일시", "", "", "입금된 일시. 입금 전이면 비어 있다"),
+])
+
+table("payment_easy", "결제간편", "파생(상세).\n간편결제의 금액.\n결제와 1:1이며 어느 간편결제인지는 결제의 결제수단으로 안다.\n카드로 낸 몫은 결제카드에 있다(D140, D151)", [
+    pk11("간편결제로 낸 결제"),
+    ("간편결제실결제금액", "easy_payment_paid_amount", "", "Y", "금액", "0", "", "간편결제사의 머니·포인트로 낸 금액(원). 카드로만 냈으면 0"),
+    ("간편결제할인금액", "easy_payment_discount_amount", "", "Y", "금액", "0", "", "간편결제사가 할인한 금액(원). 없으면 0"),
+])
+
+table("payment_status_history", "결제상태이력", "파생(이력).\n결제 상태가 언제, 무엇에서 무엇으로, 누가, 왜 바뀌었는지 바뀔 때마다 1줄.\n결제가 생길 때 첫 줄이 생기고 마지막 줄이 현재 상태와 같다.\n추가만 하고 수정·삭제하지 않는다(D141)", [
+    pk("결제상태이력번호", "payment_status_history_id", "결제 상태 이력을"),
+    pay("상태가 바뀐 결제의 번호"),
+    ("이전상태코드", "previous_status_code", "", "", "코드", "", "code(PAY_STATUS)", "변경 전 상태. 첫 줄이면 비어 있다"),
+    ("이후상태코드", "changed_status_code", "", "Y", "코드", "", "code(PAY_STATUS)", "변경 후 상태"),
+    ("상태변경일시", "status_changed_at", "", "Y", "정밀일시", "now(6)", "", "상태가 바뀐 일시. 같은 초의 순서도 구분한다"),
+    ("변경주체코드", "change_actor_code", "", "Y", "코드", "", "code(CHANGE_ACTOR)", "상태를 바꾼 쪽. CUSTOMER 고객, ADMIN 관리자, SYSTEM 시스템, PROVIDER 대행사 중 하나"),
+    worker("작업자번호", "worker_id", "상태를 바꾼 관리자의 번호. 관리자가 아니면 비어 있다"),
+    ("변경사유내용", "change_reason_content", "", "", "내용", "", "", "바뀐 이유의 설명. 없으면 비어 있다"),
+])
+
+table("payment_cancel", "결제취소", "파생(상세).\n결제의 전체·일부 취소를 대행사에 요청한 기록과 결과.\n여러 번 나눠 취소하면 줄이 늘고, 실패해도 남는다.\n환불 금액 계산과 반품 절차는 환불 영역에 있다(D138, D140, D146)", [
+    pk("결제취소번호", "payment_cancel_id", "결제 취소를"),
+    pay("취소하는 결제의 번호"),
+    ("취소요청키", "cancel_request_key", "UK", "", "식별키", "", "", "우리가 만드는 무작위 키. 같은 취소를 두 번 처리하지 않게 막는다. 대행사가 직접 취소했으면 비어 있다(D152)"),
+    ("대행사취소거래키", "provider_cancel_key", "", "", "외부키", "", "", "대행사가 취소에 부여한 번호. 완료되기 전이면 비어 있다"),
+    ("취소금액", "cancel_amount", "", "Y", "금액", "", "", "취소한 금액(원). 예: 79200"),
+    ("취소후남은금액", "remaining_amount", "", "", "금액", "", "", "이 취소 뒤에 남은 결제 금액(원). 완료되기 전이면 비어 있다(D137, D152)"),
+    ("취소상태코드", "cancel_status_code", "", "Y", "코드", "'REQUESTED'", "code(CANCEL_STATUS)", "REQUESTED 요청, DONE 완료, FAILED 실패 중 하나"),
+    ("취소사유코드", "cancel_reason_code", "", "Y", "코드", "", "code(PAY_CANCEL_RSN)", "CUSTOMER 고객취소, OUT_OF_STOCK 품절, LATE_PAYMENT 기한뒤입금, AMOUNT_MISMATCH 금액불일치, FRAUD 의심결제, PROVIDER 대행사취소, RETURN 반품, ETC 기타 중 하나"),
+    ("취소사유내용", "cancel_reason_content", "", "", "내용", "", "", "취소 사유의 자세한 설명. 없으면 비어 있다"),
+    ("취소주체코드", "cancel_actor_code", "", "Y", "코드", "", "code(CHANGE_ACTOR)", "취소한 쪽. CUSTOMER 고객, ADMIN 관리자, SYSTEM 시스템, PROVIDER 대행사 중 하나"),
+    worker("작업자번호", "worker_id", "취소한 관리자의 번호. 관리자가 아니면 비어 있다"),
+    ("취소요청일시", "cancel_requested_at", "", "Y", "일시", "now()", "", "취소를 요청한 일시. 환급 3영업일을 확인하는 기준은 환불 영역에서 정한다"),
+    ("취소완료일시", "cancel_completed_at", "", "", "일시", "", "", "대행사가 취소를 마친 일시. 완료되기 전이면 비어 있다"),
+    ("취소시도횟수", "cancel_attempt_count", "", "Y", "수량", "1", "", "대행사에 취소를 요청한 횟수. 실패해 다시 시도하면 늘어난다"),
+    ("취소실패코드", "cancel_failure_code", "", "", "외부키", "", "", "마지막 실패 코드. 실패한 적이 없으면 비어 있다"),
+    ("취소실패내용", "cancel_failure_content", "", "", "내용", "", "", "마지막 실패 이유. 실패한 적이 없으면 비어 있다"),
+])
+
+table("payment_hold", "결제보류", "파생(이력).\n의심 결제를 관리자가 보류하고 푼 기록.\n보류할 때마다 1줄이며 해제하면 같은 줄에 채운다.\n풀리지 않은 보류가 있으면 그 주문을 출고하지 않는다(D138, D146)", [
+    pk("결제보류번호", "payment_hold_id", "결제 보류를"),
+    pay("보류한 결제의 번호"),
+    ("보류일시", "held_at", "", "Y", "일시", "now()", "", "보류한 일시"),
+    worker("보류작업자번호", "hold_worker_id", "보류한 관리자의 번호", "Y"),
+    ("보류사유내용", "hold_reason_content", "", "Y", "내용", "", "", "보류한 이유(예: 도난 카드 의심)"),
+    ("보류해제일시", "hold_released_at", "", "", "일시", "", "", "보류를 푼 일시. 보류 중이면 비어 있다"),
+    worker("해제작업자번호", "release_worker_id", "보류를 푼 관리자의 번호. 보류 중이면 비어 있다"),
+    ("해제사유내용", "release_reason_content", "", "", "내용", "", "", "보류를 푼 이유. 보류 중이면 비어 있다"),
+])
+
+table("payment_provider_notification", "결제대행사통지", "파생(상세).\n결제 대행사가 보낸 통지의 원문과 처리 결과.\n같은 통지가 또 오면 줄을 늘리지 않고 받은 횟수만 늘린다.\n맞는 결제를 못 찾아도 남기며 원문은 기한(처음 90일) 뒤 비운다(D141, D148, D150)", [
+    pk("결제대행사통지번호", "payment_provider_notification_id", "통지를"),
+    ("결제번호", "payment_id", "FK", "", "번호", "", PID, "통지와 맞는 결제의 번호. 찾지 못했으면 비어 있다"),
+    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "통지를 보낸 대행사"),
+    ("통지식별키", "notification_key", "", "Y", "외부키", "", "", "대행사가 준 통지 번호. 없으면 원문을 해시한 값(D152)"),
+    ("통지유형코드", "notification_type_code", "", "Y", "코드", "", "code(NOTI_TYPE)", "PAYMENT 결제, DEPOSIT 입금, CANCEL 취소, ETC 기타 중 하나"),
+    ("통지원문", "notification_raw_text", "", "", "긴암호문", "", "", "받은 글 전체(암호화). 예정일이 지나거나 탈퇴·동의 철회하면 비운다"),
+    ("통지수신일시", "notification_received_at", "", "Y", "일시", "now()", "", "처음 받은 일시"),
+    ("통지수신횟수", "notification_received_count", "", "Y", "수량", "1", "", "같은 통지를 받은 횟수"),
+    ("통지처리상태코드", "notification_status_code", "", "Y", "코드", "'RECEIVED'", "code(NOTI_STATUS)", "RECEIVED 받음, DONE 처리, FAILED 실패, UNMATCHED 결제없음 중 하나"),
+    ("통지처리일시", "notification_processed_at", "", "", "일시", "", "", "처리를 마친 일시. 처리 전이면 비어 있다"),
+    ("처리실패내용", "process_failure_content", "", "", "내용", "", "", "처리하지 못한 이유. 실패하지 않았으면 비어 있다"),
+    ("원문파기예정일시", "raw_text_destroy_due_at", "", "Y", "일시", "", "", "원문을 비울 일시. 받은 일시 + 90일(90일은 제안값, D148)"),
+])
+
+table("cash_receipt", "현금영수증", "파생(상세).\n현금영수증 발급 1건 또는 취소 1건.\n다시 발급하거나 일부 취소하면 줄이 늘고, 취소 줄은 원래 영수증을 가리킨다.\n발급번호는 가린 값만 저장한다(D141, D147, D148)", [
+    pk("현금영수증번호", "cash_receipt_id", "현금영수증을"),
+    pay("영수증을 발급한 결제의 번호"),
+    ("결제취소번호", "payment_cancel_id", "FK", "", "번호", "", "payment_cancel.payment_cancel_id", "결제 취소 때문에 영수증을 취소했으면 그 취소의 번호. 아니면 비어 있다"),
+    ("원현금영수증번호", "origin_cash_receipt_id", "FK", "", "번호", "", "cash_receipt.cash_receipt_id", "취소 줄이면 원래 영수증의 번호. 발급 줄이면 비어 있다"),
+    ("현금영수증용도코드", "cash_receipt_purpose_code", "", "Y", "코드", "", "code(RECEIPT_PURPOSE)", "INCOME 소득공제, EXPENSE 지출증빙 중 하나"),
+    ("발급구분코드", "issue_type_code", "", "Y", "코드", "", "code(RECEIPT_TYPE)", "ISSUE 발급, CANCEL 취소 중 하나"),
+    ("가린발급번호", "masked_issue_number", "", "Y", "가린번호", "", "", "가운데를 가린 휴대전화·사업자번호(예: 010-****-5678)"),
+    ("현금영수증금액", "cash_receipt_amount", "", "Y", "금액", "", "", "발급하거나 취소한 금액(원)"),
+    ("현금영수증상태코드", "cash_receipt_status_code", "", "Y", "코드", "'REQUESTED'", "code(RECEIPT_STATUS)", "REQUESTED 요청, DONE 완료, FAILED 실패 중 하나"),
+    ("대행사영수증키", "provider_receipt_key", "", "", "외부키", "", "", "대행사가 영수증에 부여한 번호. 없으면 비어 있다"),
+    ("국세청승인번호", "tax_approval_number", "", "", "외부키", "", "", "발급을 확인하는 승인번호. 완료되기 전이면 비어 있다"),
+    ("현금영수증주소", "cash_receipt_url", "", "", "URL", "", "", "고객이 영수증을 보는 주소. 없으면 비어 있다(D152)"),
+    ("발급요청일시", "issue_requested_at", "", "Y", "일시", "now()", "", "발급이나 취소를 요청한 일시"),
+    ("발급완료일시", "issue_completed_at", "", "", "일시", "", "", "발급이나 취소가 끝난 일시. 완료되기 전이면 비어 있다"),
+    ("발급실패내용", "issue_failure_content", "", "", "내용", "", "", "발급이나 취소에 실패한 이유. 실패하지 않았으면 비어 있다"),
+])
+
+table("payment_archive", "결제분리보관", "파생(상세).\n탈퇴하거나 동의를 철회한 사람의 가상계좌번호·입금자명을 따로 보존하는 곳.\n주문을 분리보관할 때 함께 옮기고 결제가상계좌에서는 비운다.\n보존기한이 지나면 삭제한다(5년, 시작일은 법 확인 필요, D146)", [
+    pk11("정보를 분리한 결제"),
+    ("보관사유코드", "archive_reason_code", "", "Y", "코드", "", "code(ARCHIVE_RSN)", "WITHDRAWN 탈퇴, CONSENT_REVOKED 동의철회 중 하나"),
+    ("보관일시", "archived_at", "", "Y", "일시", "now()", "", "이곳으로 옮긴 일시"),
+    ("보존기한일자", "retention_until_date", "", "Y", "일자", "", "", "파기할 날짜. 같은 주문의 주문분리보관과 같다"),
+    ("가상계좌번호", "virtual_account_number", "", "Y", "암호문", "", "", "옮긴 계좌번호(암호화)"),
+    ("입금자명", "depositor_name", "", "", "암호문", "", "", "옮긴 입금자 이름(암호화). 입금하지 않았으면 비어 있다"),
+])
+
+if __name__ == "__main__":
+    build(T, "결제_테이블")
