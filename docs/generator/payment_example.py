@@ -81,8 +81,8 @@ receipt(5, 15, P[15][14], 42000, "010-****-0009"); receipt(6, 15, CANCEL15, 4200
 receipt(7, 19, P[19][14], 42000, "010-****-0019"); receipt(8, 17, P[17][14], 42000, "010-****-0010", "FAILED")
 receipt(9, 17, later(P[17][14], 10), 42000, "010-****-0010"); receipt(10, 18, P[18][14], 42000, "010-****-0011")
 FIRST = ["CARD", "TRANSFER", "VIRTUAL_ACCOUNT", "KAKAOPAY", "TOSSPAY", "PAYCO", "NAVERPAY"]
-D["payment_policy"] = [[i, m, "2020-01-01 00:00", 30, *sysc("2019-12-20 10:00", N, 3, 3)] for i, m in enumerate(FIRST, 1)] + \
-    [[8, "VIRTUAL_ACCOUNT", "2026-11-20 00:00", 1440, *sysc("2026-11-10 10:00", N, 3, 3)], [9, "CARD", "2027-01-01 00:00", 20, *sysc("2026-11-24 10:00", N, 3, 3)], [10, "VIRTUAL_ACCOUNT", "2027-01-01 00:00", 2880, *sysc("2026-11-24 10:00", N, 3, 3)]]
+D["payment_policy"] = [[i, m, "2020-01-01 00:00", 30, 30 if m == "VIRTUAL_ACCOUNT" else N, *sysc("2019-12-20 10:00", N, 3, 3)] for i, m in enumerate(FIRST, 1)] + \
+    [[8, "VIRTUAL_ACCOUNT", "2026-11-20 00:00", 30, 1440, *sysc("2026-11-10 10:00", N, 3, 3)], [9, "CARD", "2027-01-01 00:00", 20, N, *sysc("2026-11-24 10:00", N, 3, 3)], [10, "VIRTUAL_ACCOUNT", "2027-01-01 00:00", 30, 2880, *sysc("2026-11-24 10:00", N, 3, 3)]]
 
 # 번호는 DB가 자동으로 붙이므로 시간순(D157)
 def renumber(t, at, own, refs):
@@ -145,8 +145,10 @@ def check():
         assert not (p["is_escrow"] == "true" and s == "PARTIAL_CANCELED"), i                                                  # D161
         o = ORD[p["order_id"]]; assert p["payment_requested_at"] <= o["payment_expires_at"] and (p["payment_approved_at"] or "") <= o["payment_expires_at"]
         pol = max((x for x in R["payment_policy"] if x["payment_method_code"] == m and x["policy_start_at"] <= o["ordered_at"]), key=lambda x: x["policy_start_at"])
-        assert later(o["ordered_at"], pol["payment_limit_minute_count"]) == o["payment_expires_at"], (i, pol)              # PAY-07
-    for x in R["payment_policy"]: assert x["policy_start_at"] > x["created_at"]                                            # 102
+        if m == "VIRTUAL_ACCOUNT":                                                                                         # D166
+            assert i not in va or later(va[i]["created_at"], pol["deposit_limit_minute_count"]) == va[i]["deposit_expires_at"], i
+        else: assert later(o["ordered_at"], pol["payment_limit_minute_count"]) == o["payment_expires_at"], (i, pol)              # PAY-07
+    for x in R["payment_policy"]: assert x["policy_start_at"] > x["created_at"] and (x["payment_method_code"] == "VIRTUAL_ACCOUNT") == (x["deposit_limit_minute_count"] is not N)                                            # 102
     for x in R["payment_cancel"] + R["payment_status_history"]: assert (x["worker_id"] is not N) == ((x.get("cancel_actor_code") or x.get("change_actor_code")) == "ADMIN")   # 109·115
     op = [x["payment_id"] for x in R["payment_hold"] if not x["hold_released_at"]]; assert len(op) == len(set(op))          # 118
     for x in R["cash_receipt"]:

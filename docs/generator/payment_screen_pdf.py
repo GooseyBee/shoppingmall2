@@ -29,7 +29,8 @@ sales_slip_url|N|https://pay.example.com/s/12|대행사가 준 매출전표 주�
 payment_policy_id|N|1|DB가 자동으로 붙임
 payment_method_code|N|CARD|이 기한을 쓰는 결제수단
 policy_start_at|N|2020-01-01 00:00|이때부터 적용
-payment_limit_minute_count|N|30|30분(가상계좌는 2026-11-20부터 1440 = 24시간)
+payment_limit_minute_count|N|30|결제하거나 발급할 때까지 30분
+deposit_limit_minute_count|N|NULL|가상계좌만(2026-11-20부터 1440 = 24시간)
 #payment_card|결제 12번|2026-11-25 10:05|NULL
 payment_id|N|12|payment에서
 card_company_code|N|(미정)|대행사가 알려 준 카드사

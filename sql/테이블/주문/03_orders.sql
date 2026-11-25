@@ -32,7 +32,7 @@ CREATE TABLE orders (
   order_request_key VARCHAR(64) NOT NULL COMMENT '주문요청키: 주문서 화면마다 만드는 무작위 키. 결제하기를 두 번 눌러도 한 번만 주문되게 한다(ORD-13)',
   ordered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '주문일시: 결제하기를 누른 일시',
   order_channel_code VARCHAR(30) NOT NULL COMMENT '주문경로코드: 주문한 경로. PC, MOBILE 모바일 웹, APP 앱 중 하나. 저장하지 않으면 지난 주문은 알 수 없어 주문할 때 남긴다(D122)',
-  payment_expires_at DATETIME NULL COMMENT '결제기한일시: 결제를 마쳐야 하는 일시. 결제정책의 결제수단별 기한을 따르고, 가상계좌를 발급하면 입금 기한으로 바꾼다(D142). 적립금으로 전액 결제하면 비어 있다(D96)',
+  payment_expires_at DATETIME NULL COMMENT '결제기한일시: 결제를 마쳐야 하는 일시. 주문할 때 고른 결제수단의 결제기한분수로 정하고 다른 수단으로 다시 시도해도 그대로 두며, 가상계좌를 발급하면 입금 기한으로 바꾼다(D142, D166). 적립금으로 전액 결제하면 비어 있다(D96)',
   member_id BIGINT NULL COMMENT '회원번호: 주문한 회원의 번호. 비회원 주문이면 비어 있다. 가입 후에도 예전 비회원 주문과 연결하지 않는다(D105)',
   orderer_name VARCHAR(500) NULL COMMENT '주문자명: 주문한 사람의 이름(주문 당시 값, 암호화). 주문할 때 필수이며 분리보관·파기하면 비운다',
   orderer_mobile_phone_number VARCHAR(500) NULL COMMENT '주문자휴대전화번호: 주문한 사람의 휴대전화 번호(암호화). 주문할 때 필수이며 분리보관·파기하면 비운다',
