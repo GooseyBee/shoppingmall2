@@ -236,7 +236,7 @@ def bottom(slide, label, value, x, w, fill):
     text(slide, x + 0.1, 6.5, w - 0.2, 0.5, value, 14, True)
 
 
-def build(path, area, topics, stages, appendix, headline=None):
+def build(path, area, topics, stages, appendix, headline=None, rec_head="추천 (확정 전)"):
     """area=영역 이름, appendix=(제목, 칸 너비, 줄들, 아래 글)"""
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
@@ -249,7 +249,7 @@ def build(path, area, topics, stages, appendix, headline=None):
         for k, name in enumerate(names):
             t, n = topics[n], n + 1
             rows.append([stage if k == 0 else "", str(n), name, t["rec_text"].split(" (")[0], t["basis"] or "미정"])
-    head = ["순서", "#", "주제", "추천 (확정 전)", "정한 것"]
+    head = ["순서", "#", "주제", rec_head, "정한 것"]
     cut = 0  # 왼쪽 표는 단계를 자르지 않고 11줄까지
     for _, names in stages:
         if cut + len(names) > 11:
@@ -323,10 +323,10 @@ APPENDIX = ("관심 정보: 좋아요·위시리스트·재입고 알림", [2.0,
             "추천: 기능별 테이블. 담는 대상과 규칙이 달라서 한 테이블로 합치면 빈칸과 예외가 생긴다.")
 
 
-def main(area, topics, stages, appendix, headline=None):
+def main(area, topics, stages, appendix, headline=None, rec_head="추천 (확정 전)"):
     if len(sys.argv) not in (2, 3) or any(os.path.exists(a) for a in sys.argv[1:]):
         sys.exit("아직 없는 pptx 경로(와 key 경로)를 지정하세요. 이미 있는 파일은 덮어쓰지 않습니다.")
-    print(build(sys.argv[1], area, topics, stages, appendix, headline), "slides")
+    print(build(sys.argv[1], area, topics, stages, appendix, headline, rec_head), "slides")
     if len(sys.argv) == 3:
         to_key(sys.argv[1], sys.argv[2])
         print("saved", sys.argv[2])
