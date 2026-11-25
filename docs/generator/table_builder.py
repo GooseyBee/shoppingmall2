@@ -31,7 +31,7 @@ def write(ws, r, vals, head=False):
         if head: x.font = B; x.fill = HF
 
 # 레이아웃(사용자 요청 2026-11-24): 이름 → 키·필수 → 설명을 왼쪽에, 기술 정보(타입·기본값·참조·도메인)는 오른쪽.
-# 1행 = 머리글(고정), 무결성·인덱스는 같은 열 위치(B·C·F)에 맞춰 아래에.
+# 1행 = 테이블 이름(사용자 요청 2026-11-25), 2행 = 머리글(1~2행 고정), 무결성·인덱스는 같은 열 위치(B·C·F)에 맞춰 아래에.
 H = ["No", "컬럼(물리)", "컬럼(논리)", "키", "필수", "설명", "데이터 타입", "기본값", "참조", "도메인"]
 W = [5, 26, 16, 9, 6, 52, 14, 14, 22, 9]
 NC = len(H)
@@ -53,7 +53,10 @@ def make_xlsx(T, XLSX):
 
     for t in T:
         ws = wb.create_sheet(f"{t['name']} {t['kor']}"[:31])
-        row(ws, 1, dict(enumerate(H, 1)), head=True); r = 2
+        row(ws, 1, {1: f"{t['name']} {t['kor']}"}, head=True)
+        ws["A1"].font = Font(bold=True, size=16); ws["A1"].alignment = Alignment(vertical="center")
+        ws.merge_cells("A1:J1"); ws.row_dimensions[1].height = 32
+        row(ws, 2, dict(enumerate(H, 1)), head=True); r = 3
         for i, (lg, ph, k, nn, dm, df, ref, ds) in enumerate(t["cols"], 1):
             keys = ", ".join(x for x in ("PK", "FK", "UK") if x in (k.split(",") if k else []))
             sysc = ph in ("created_at", "created_by", "updated_at", "updated_by")
@@ -66,7 +69,7 @@ def make_xlsx(T, XLSX):
         row(ws, r, {2: f"pk_{t['name']}", 3: ", ".join(c[1] for c in t["cols"] if "PK" in c[2]), 6: "기본키(자동 생성 인덱스)"}); r += 1
         for nm, cl, why in t["idx"]: row(ws, r, {2: nm, 3: cl, 6: why}); r += 1
         for c, w in enumerate(W, 1): ws.column_dimensions[chr(64 + c)].width = w
-        ws.freeze_panes = "C2"
+        ws.freeze_panes = "C3"
 
     wb.save(XLSX)
 
@@ -117,7 +120,11 @@ def build(T, base):
     osa(f'''{APP}
       set d to first document whose name starts with "{name}"
       repeat with s in sheets of d
-        set header row count of table 1 of s to 1
+        if name of s is "테이블 목록" then
+          set header row count of table 1 of s to 1
+        else
+          set header row count of table 1 of s to 2
+        end if
         set header column count of table 1 of s to 0
       end repeat
       save d in POSIX file "{out}"
