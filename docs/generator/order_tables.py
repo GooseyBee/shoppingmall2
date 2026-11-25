@@ -23,6 +23,8 @@ table("cart", "장바구니", "장바구니", "핵심. 사려고 담아 둔 곳.
 ], [("CHECK", "member_id, guest_token_hash", "1. 둘 중 하나만 값이 있어야 함"),
     ("UK", "member_id / guest_token_hash", "2. 회원 한 명에 하나, 비회원 해시도 중복 금지"),
     ("CHECK", "expires_at", "3. 비회원은 NOT NULL, 회원은 NULL"),
+    ("CHECK", "guest_token_hash", "44. NULL이 아니면 빈 글자·공백 금지(D115)"),
+    ("CHECK", "expires_at", "45. NULL이거나 created_at보다 이후(D115)"),
     ("규칙", "로그인", "9. 로그인하면 비회원 장바구니를 회원 것과 합치고 비회원 것은 삭제(애플리케이션)"),
     ("삭제", "cart", "11. 회원이 탈퇴하거나 비회원 장바구니가 만료되면 담은 상품과 함께 삭제")],
   [("uk_cart_member", "member_id", "회원의 장바구니 조회"), ("uk_cart_guest", "guest_token_hash", "비회원의 장바구니 조회"),
