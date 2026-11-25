@@ -25,11 +25,11 @@ payment_approved_at|N|2026-11-25 10:05|대행사가 승인한 일시
 payment_failure_code|N|NULL|실패했을 때만
 payment_failure_content|N|NULL|실패했을 때만
 sales_slip_url|N|https://pay.example.com/s/1|대행사가 준 매출전표 주소
-#payment_policy|카드|2026-01-01 00:00|1
+#payment_policy|카드|2019-12-20 10:00|3
 payment_policy_id|N|1|DB가 자동으로 붙임
 payment_method_code|N|CARD|이 기한을 쓰는 결제수단
-policy_start_at|N|2026-01-01 00:00|이때부터 적용
-payment_limit_minute_count|N|30|30분(가상계좌는 1440 = 24시간)
+policy_start_at|N|2020-01-01 00:00|이때부터 적용
+payment_limit_minute_count|N|30|30분(가상계좌는 2026-11-20부터 1440 = 24시간)
 #payment_card|결제 1번|2026-11-25 10:05|NULL
 payment_id|N|1|payment에서
 card_company_code|N|(미정)|대행사가 알려 준 카드사
@@ -114,7 +114,7 @@ cash_receipt_url|N|https://pay.example.com/r/1|영수증을 보는 주소
 issue_requested_at|N|2026-11-25 11:05|발급을 요청한 일시
 issue_completed_at|N|2026-11-25 11:05|발급이 끝난 일시
 issue_failure_content|N|NULL|실패했을 때만
-#payment_archive|주문 8번, 가상계좌로 냈다고 가정|2026-11-10 21:00|NULL
+#payment_archive|주문 8번, 가상계좌|2026-11-10 21:00|NULL
 payment_id|N|8|payment에서
 archive_reason_code|N|WITHDRAWN|회원이 탈퇴
 archived_at|N|2026-11-10 21:00|탈퇴해 옮긴 일시
