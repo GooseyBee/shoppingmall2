@@ -158,10 +158,11 @@ table("order_terms_agreement", "주문약관동의", "주문약관동의", "파�
     ("삭제", "order_id, terms_id", KEEP)],
   [("idx_order_terms_agreement_terms", "terms_id", "약관별 동의 조회")])
 
-table("order_memo", "주문메모", "주문메모", "파생(상세). 관리자가 주문에 남긴 메모(ORD-15)", [
+table("order_memo", "주문메모", "주문메모", "파생(상세). 상담사 또는 관리자가 주문에 남긴 메모(ORD-15)", [
     pk("주문메모번호", "order_memo_id", "주문 메모를"),
     ("주문번호", "order_id", "FK", "Y", "번호", "", OID, "메모를 남긴 주문의 번호"),
-    ("메모내용", "memo_content", "", "Y", "내용", "", "", "관리자 메모. 고객에게 보이지 않는다. 쓴 관리자와 일시는 created_by·created_at을 사용한다"),
+    ("메모작성자번호", "memo_writer_id", "", "Y", "번호", "", "관리자 영역", "메모를 남긴 사람(상담사 또는 관리자)의 번호. 상담사인지 관리자인지는 관리자 영역의 역할로 구분한다(D111)"),
+    ("메모내용", "memo_content", "", "Y", "내용", "", "", "상담사 또는 관리자가 남긴 메모. 고객에게 보이지 않는다. 쓴 일시는 created_at을 사용한다"),
 ], [("CHECK", "memo_content", "27. 빈 글자 금지(D67)"),
     ("규칙", "파기", "41. 보존 기한이 지나면 메모 속 개인정보도 파기"),
     ("삭제", "order_id", KEEP)], [("idx_order_memo_order", "order_id", "주문의 메모 조회")])
