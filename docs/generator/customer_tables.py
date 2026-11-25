@@ -1,0 +1,255 @@
+"""7. 물리 모델링 — 고객 테이블을 Numbers로 만듦.
+실행: python3 docs/generator/customer_tables.py  → docs/고객_테이블.numbers
+근거: docs/설계_기록.md (D5, D17, D24, D42~D52, D67, D72~D79)
+"""
+from table_builder import SYS, build
+
+# 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
+T = []
+def table(name, kor, ent, desc, cols, checks, idx):
+    T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
+
+MID = ("회원번호", "member_id", "FK", "Y", "번호", "", "member.member_id")
+CODE = "code 테이블 해당 그룹에 등록된 값만 허용(애플리케이션에서 검증)"
+BLANK = "빈 문자열과 공백만 있는 값을 허용하지 않음(D67)"
+WD = "탈퇴 처리 때 함께 삭제(D75). 회원 행 자체는 삭제하지 않음(RESTRICT)"
+
+table("member", "회원", "회원", "가입한 개인 고객. 비회원은 주문에만 저장하고 법인은 받지 않음(D77)", [
+    ("회원번호", "member_id", "PK", "Y", "번호", "자동(identity)", "", "회원을 식별하는 일련번호. DB가 자동으로 부여하며 탈퇴 후에도 주문 연결을 위해 유지한다(D75)"),
+    ("회원명", "member_name", "", "", "암호문", "", "", "회원 이름(예: 김하늘). 암호화해 저장한다. 소셜 가입에서 제공되지 않았거나 탈퇴하면 비어 있다(D74, D75)"),
+    ("휴대전화번호", "mobile_phone_number", "", "", "암호문", "", "", "휴대전화 번호. 하이픈 없이 한 칸에 저장(예: 01012345678)하고 암호화한다. 탈퇴하면 비운다(D72)"),
+    ("휴대전화해시", "mobile_phone_hash", "UK", "", "해시값", "", "", "휴대전화 번호를 비밀 키로 해시(HMAC)한 값. 암호문은 검색할 수 없으므로 중복 가입 검사와 아이디 찾기에 사용한다. 탈퇴하면 비운다(D76)"),
+    ("휴대전화인증일시", "mobile_verified_at", "", "", "일시", "", "", "현재 휴대전화 번호를 인증한 일시. 번호를 변경하면 다시 인증한다. 탈퇴하면 비운다(D76)"),
+    ("이메일", "email", "", "", "암호문", "", "", "이메일 주소. 암호화해 저장한다. 아이디 가입은 필수(애플리케이션), 소셜에서 제공되지 않았거나 탈퇴하면 비어 있다"),
+    ("이메일해시", "email_hash", "", "", "해시값", "", "", "이메일을 소문자로 바꿔 비밀 키로 해시한 값. 이메일로 아이디를 찾을 때 사용하며 중복을 허용한다. 이메일이 없으면 비어 있다(D79)"),
+    ("생년월일", "birth_date", "", "", "일자", "", "", "생년월일(예: 2001-04-09). 아이디 가입은 필수이며 소셜 가입은 비어 있을 수 있다. 나이는 저장하지 않고 계산한다. 탈퇴하면 비운다(D74)"),
+    ("성별코드", "gender_code", "", "", "코드", "", "code(GENDER)", "성별. F 여자, M 남자 중 하나. 선택 입력이며 입력하지 않았거나 탈퇴하면 비어 있다(Q5)"),
+    ("회원상태코드", "member_status_code", "", "Y", "코드", "'ACTIVE'", "code(MEMBER_STATUS)", "회원 상태. ACTIVE 정상, SUSPENDED 정지(로그인 불가), WITHDRAWN 탈퇴 중 하나. 휴면은 두지 않는다(D75)"),
+    ("회원등급번호", "member_grade_id", "FK", "Y", "번호", "", "member_grade.member_grade_id", "현재 회원 등급. 가입 시 기본 등급을 부여하며 등급 이력의 현재 행과 일치해야 한다(D77)"),
+    ("가입일시", "joined_at", "", "Y", "일시", "now()", "", "회원 가입을 완료한 일시"),
+    ("최종로그인일시", "last_login_at", "", "", "일시", "", "", "마지막으로 로그인에 성공한 일시. 가입 후 로그인한 적이 없으면 비어 있다"),
+    ("탈퇴일시", "withdrawn_at", "", "", "일시", "", "", "탈퇴 처리를 완료한 일시. 탈퇴 회원에게만 값이 있다(D75)"),
+    ("탈퇴휴대전화해시", "withdrawn_phone_hash", "", "", "해시값", "", "", "재가입 확인용 휴대전화 해시. 탈퇴 시 저장하고 30일이 지나면 비운다(D75)"),
+], [("CHECK", "member_status_code·withdrawn_at", "WITHDRAWN이면 withdrawn_at NOT NULL, 아니면 withdrawn_at·withdrawn_phone_hash NULL"),
+    ("CHECK", "탈퇴 익명화", "WITHDRAWN이면 member_name·mobile_phone_number·mobile_phone_hash·mobile_verified_at·email·email_hash·birth_date·gender_code 모두 NULL(D75)"),
+    ("CHECK", "휴대전화", "WITHDRAWN이 아니면 mobile_phone_number·mobile_phone_hash·mobile_verified_at NOT NULL(D76)"),
+    ("CHECK", "이메일", "email과 email_hash는 함께 있거나 함께 NULL"),
+    ("UK", "mobile_phone_hash", "한 휴대전화로 한 계정만 허용. NULL은 중복 허용(D76)"),
+    ("규칙", "필수 입력", "아이디 가입은 회원명·이메일·생년월일 필수(애플리케이션). 소셜 가입은 휴대전화와 필수 약관만 필수(D74)"),
+    ("규칙", "14세 미만", "가입 불가. 생년월일이 있으면 계산해 검사하고, 없으면 만 14세 이상 확인(terms의 AGE14) 동의를 받는다(개인정보 보호법 제22조의2, D78)"),
+    ("규칙", "재가입", "탈퇴 후 30일 안에 같은 번호로 가입하면 withdrawn_phone_hash로 확인한다. 첫 구매 쿠폰 등 제한 방법은 혜택·이벤트 영역에서 정한다(D75)"),
+    ("규칙", "거래기록 보존", "계약·청약철회 5년, 대금결제·공급 5년, 소비자 불만·분쟁 3년, 표시·광고 6개월 보존은 주문 이후 영역에서 분리 저장(전자상거래법 시행령 제6조)"),
+    ("규칙", "암호화", "키는 DB 밖에 보관. 이름·연락처 암호화는 법정 의무 항목이 아니지만 보호를 위해 적용(안전성 확보조치 기준 제7조, D79)"),
+    ("규칙", "코드 컬럼", "gender_code(GENDER)·member_status_code(MEMBER_STATUS)는 " + CODE),
+    ("삭제", "member", "회원 행은 삭제하지 않고 WITHDRAWN으로 변경하며 개인정보를 비운다(D75)")],
+  [("uk_member_phone", "mobile_phone_hash", "휴대전화 중복 검사와 아이디 찾기"),
+   ("idx_member_email", "email_hash", "이메일로 아이디 찾기"),
+   ("idx_member_grade", "member_grade_id", "등급별 회원 조회"),
+   ("idx_member_rejoin", "withdrawn_phone_hash (WHERE NOT NULL)", "재가입 확인과 30일 경과 파기")])
+
+table("member_login", "로그인수단", "로그인 수단", "회원이 로그인하는 방법. 한 회원이 여러 개를 가짐(D74)", [
+    ("로그인수단번호", "member_login_id", "PK", "Y", "번호", "자동(identity)", "", "로그인 수단을 식별하는 일련번호"),
+    MID + ("이 수단으로 로그인하는 회원의 번호",),
+    ("로그인수단코드", "login_method_code", "", "Y", "코드", "", "code(LOGIN_METHOD)", "로그인 수단. ID 아이디, NAVER 네이버, KAKAO 카카오, GOOGLE 구글 중 하나(D74)"),
+    ("로그인식별값", "login_identifier", "", "Y", "명", "", "", "로그인 식별 값. ID는 회원이 정한 아이디(영문 소문자+숫자 4~16자), 소셜은 제공자가 부여한 고유 번호"),
+    ("연결일시", "linked_at", "", "Y", "일시", "now()", "", "이 수단을 회원에 연결한 일시"),
+], [("UK", "login_method_code, login_identifier", "같은 아이디·소셜 계정은 한 회원에만 연결"),
+    ("UK", "member_id, login_method_code", "한 회원은 수단마다 하나만 연결"),
+    ("CHECK", "login_identifier", "ID이면 영문 소문자와 숫자 4~16자. " + BLANK),
+    ("규칙", "마지막 수단", "탈퇴하지 않은 회원은 로그인 수단이 1개 이상이어야 함(애플리케이션)"),
+    ("규칙", "login_method_code", CODE),
+    ("삭제", "member_id", WD)],
+  [("uk_member_login_identifier", "login_method_code, login_identifier", "로그인할 때 회원 조회"),
+   ("uk_member_login_method", "member_id, login_method_code", "회원의 로그인 수단 조회")])
+
+table("member_password", "비밀번호", "비밀번호", "아이디 로그인 회원의 비밀번호와 잠금 정보. 소셜만 쓰면 행이 없음", [
+    ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "비밀번호의 주인인 회원의 번호(1:1)"),
+    ("비밀번호해시", "password_hash", "", "Y", "해시값", "", "", "비밀번호를 일방향 암호화한 값. 원문은 저장하지 않는다(안전성 확보조치 기준 제7조)"),
+    ("비밀번호변경일시", "password_changed_at", "", "Y", "일시", "now()", "", "비밀번호를 마지막으로 설정하거나 변경한 일시"),
+    ("로그인실패횟수", "login_failure_count", "", "Y", "수량", "0", "", "연속으로 로그인에 실패한 횟수. 로그인에 성공하면 0으로 되돌린다"),
+    ("잠금종료일시", "locked_until_at", "", "", "일시", "", "", "로그인 잠금이 풀리는 일시. 잠기지 않았으면 비어 있다"),
+], [("CHECK", "login_failure_count", ">= 0"),
+    ("규칙", "비밀번호 규칙", "영문 대소문자·숫자·특수문자 중 2가지 이상, 10~16자(현행 키르시). 해시 전에 애플리케이션에서 검사"),
+    ("규칙", "질문·답변", "비밀번호 확인 질문·답변은 저장하지 않고 인증요청으로 대신한다(D73)"),
+    ("규칙", "행 존재", "member_login에 ID 수단이 있는 회원만 행을 가진다(애플리케이션)"),
+    ("규칙", "잠금 기준", "실패 횟수와 잠금 시간은 운영 정책으로 정한다(미정)"),
+    ("삭제", "member_id", WD)], [])
+
+table("member_verification", "인증요청", "인증 요청", "휴대전화·이메일로 보낸 인증번호·링크(D73, D76)", [
+    ("인증요청번호", "member_verification_id", "PK", "Y", "번호", "자동(identity)", "", "인증 요청을 식별하는 일련번호"),
+    ("회원번호", "member_id", "FK", "", "번호", "", "member.member_id", "인증을 요청한 회원의 번호. 가입 전이면 비어 있다"),
+    ("인증목적코드", "verification_purpose_code", "", "Y", "코드", "", "code(VERIFY_PURPOSE)", "인증 목적. JOIN 회원가입, FIND_ID 아이디 찾기, RESET_PASSWORD 비밀번호 재설정, CHANGE_CONTACT 연락처 변경 중 하나"),
+    ("인증매체코드", "verification_channel_code", "", "Y", "코드", "", "code(VERIFY_CHANNEL)", "인증 매체. SMS 문자, EMAIL 이메일 중 하나"),
+    ("인증대상", "verification_target", "", "Y", "암호문", "", "", "인증번호·링크를 보낸 휴대전화 번호 또는 이메일. 암호화해 저장한다"),
+    ("인증해시", "verification_hash", "", "Y", "해시값", "", "", "인증번호 또는 링크 값을 해시한 값. 원문은 저장하지 않는다"),
+    ("시도횟수", "attempt_count", "", "Y", "수량", "0", "", "인증번호를 잘못 입력한 횟수. 무작위 대입을 막기 위해 사용한다(D79)"),
+    ("만료일시", "expires_at", "", "Y", "일시", "", "", "인증번호·링크의 유효 기간이 끝나는 일시"),
+    ("인증완료일시", "verified_at", "", "", "일시", "", "", "인증에 성공한 일시. 성공하지 않았으면 비어 있으며, 값이 있으면 다시 사용할 수 없다"),
+], [("CHECK", "expires_at", "created_at보다 이후"),
+    ("CHECK", "verified_at", "NULL이거나 expires_at 이하"),
+    ("CHECK", "attempt_count", ">= 0"),
+    ("규칙", "목적 일치", "한 목적으로 받은 인증을 다른 목적에 사용할 수 없음(애플리케이션)"),
+    ("규칙", "코드 컬럼", CODE),
+    ("삭제", "member_verification", "만료 후 일정 기간이 지나면 삭제(기간 미정). 탈퇴 시에도 삭제(D75)")],
+  [("idx_member_verification_member", "member_id", "회원별 인증 요청 조회"),
+   ("idx_member_verification_expiry", "expires_at", "만료된 요청 삭제")])
+
+table("member_address", "배송지", "배송지", "회원이 등록한 배송지. 최대 10개, 기본은 1개(D77)", [
+    ("배송지번호", "member_address_id", "PK", "Y", "번호", "자동(identity)", "", "배송지를 식별하는 일련번호"),
+    MID + ("배송지를 등록한 회원의 번호",),
+    ("배송지명", "address_name", "", "Y", "명", "", "", "회원이 정한 배송지 이름(예: 집, 회사). 가입 때 입력한 주소는 '기본 배송지'로 저장한다"),
+    ("수령인명", "recipient_name", "", "Y", "암호문", "", "", "받는 사람 이름. 암호화해 저장한다"),
+    ("수령인휴대전화번호", "recipient_mobile_number", "", "Y", "암호문", "", "", "받는 사람 휴대전화 번호. 하이픈 없이 암호화해 저장한다(D72)"),
+    ("수령인전화번호", "recipient_phone_number", "", "", "암호문", "", "", "받는 사람 일반전화 번호. 선택 입력이며 암호화해 저장한다"),
+    ("우편번호", "postal_code", "", "Y", "우편번호", "", "", "다섯 자리 우편번호(예: 06236). 앞자리 0을 지키기 위해 문자로 저장한다"),
+    ("기본주소", "base_address", "", "Y", "암호문", "", "", "우편번호 검색으로 채워지는 주소. 암호화해 저장한다(Q5)"),
+    ("나머지주소", "detail_address", "", "", "암호문", "", "", "동·호수 등 나머지 주소. 선택 입력이며 암호화해 저장한다(Q5)"),
+    ("기본여부", "is_default", "", "Y", "여부", "false", "", "기본 배송지 여부. 회원마다 하나만 true"),
+    ("고정여부", "is_fixed", "", "Y", "여부", "false", "", "고정 여부. true이면 최근 배송 주소로 자동 변경되지 않는다(현행 키르시의 주소록 고정)"),
+], [("CHECK", "postal_code", "숫자 5자리"),
+    ("CHECK", "address_name", BLANK),
+    ("규칙", "최대 개수", "회원당 10개까지(애플리케이션, D77)"),
+    ("규칙", "기본 배송지", "배송지가 있으면 1개는 기본. 기본을 삭제하면 다른 배송지를 기본으로 지정(애플리케이션)"),
+    ("규칙", "주문", "주문할 때는 주소를 주문에 복사한다. 배송지를 수정·삭제해도 예전 주문은 바뀌지 않음(주문·배송 영역)"),
+    ("삭제", "member_id", WD)],
+  [("uk_member_address_default", "member_id (WHERE is_default)", "회원마다 기본 배송지 하나만 허용"),
+   ("idx_member_address_member", "member_id", "회원의 배송지 목록 조회")])
+
+table("member_grade", "회원등급", "회원 등급", "등급 이름·산정 기준·추가 적립률(D77)", [
+    ("회원등급번호", "member_grade_id", "PK", "Y", "번호", "자동(identity)", "", "회원 등급을 식별하는 일련번호"),
+    ("회원등급명", "member_grade_name", "UK", "Y", "명", "", "", "화면에 표시되는 등급 이름(예: 일반, VIP)"),
+    ("최소구매금액", "minimum_purchase_amount", "", "Y", "금액", "0", "", "이 등급이 되기 위한 최소 구매 금액(원). 기본 등급은 0"),
+    ("산정개월수", "calculation_month_count", "", "", "수량", "", "", "구매 금액을 합산하는 최근 개월 수(예: 6). 비어 있으면 전체 기간을 합산한다"),
+    ("추가적립률", "extra_point_rate", "", "Y", "율소수", "0", "", "구매 금액에 추가로 적립하는 비율(%, 예: 1.0). 쿠폰 등 다른 혜택은 혜택 영역에서 정한다"),
+    ("정렬순번", "sort_sequence", "", "Y", "순번", "0", "", "등급의 높낮이 순서. 숫자가 클수록 높은 등급"),
+    ("사용여부", "is_used", "", "Y", "여부", "true", "", "등급 사용 여부. 쓰지 않는 등급은 삭제하지 않고 false로 변경한다"),
+], [("CHECK", "minimum_purchase_amount", ">= 0"),
+    ("CHECK", "calculation_month_count", "NULL이거나 1 이상"),
+    ("CHECK", "extra_point_rate", "0 ~ 100"),
+    ("CHECK", "member_grade_name", BLANK),
+    ("규칙", "기본 등급", "사용 중인 등급 중 최소 구매 금액이 0인 등급이 하나 있어야 함(애플리케이션)"),
+    ("규칙", "등급 종류", "키르시 캡처에는 한 등급(추가 적립 1%)만 보임. 실제 등급과 기준 금액은 운영자가 정한다(미정)"),
+    ("삭제", "member_grade", "회원이나 이력이 참조하면 삭제 거부(RESTRICT)")], [])
+
+table("member_grade_history", "회원등급이력", "회원 등급 이력", "회원에게 적용된 등급과 기간(선분 이력)", [
+    ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "등급이 적용된 회원의 번호"),
+    ("등급시작일시", "grade_start_at", "PK", "Y", "일시", "", "", "등급 적용을 시작한 일시"),
+    ("등급종료일시", "grade_end_at", "", "", "일시", "", "", "등급 적용이 끝난 일시(이 시각 전까지 적용). 현재 등급이면 비어 있다"),
+    ("회원등급번호", "member_grade_id", "FK", "Y", "번호", "", "member_grade.member_grade_id", "해당 기간에 적용된 등급"),
+    ("등급변경사유코드", "grade_change_reason_code", "", "Y", "코드", "", "code(GRADE_CHG_RSN)", "변경 사유. JOIN 가입, REGULAR 정기 산정, MANUAL 관리자 조정 중 하나. 조정한 관리자는 created_by에 남는다"),
+], [("CHECK", "grade_end_at", "NULL이거나 grade_start_at보다 이후"),
+    ("EXCLUDE", "member_id, 기간", "같은 회원의 기간은 겹칠 수 없음"),
+    ("UK", "member_id (WHERE grade_end_at IS NULL)", "회원마다 현재 등급은 하나"),
+    ("규칙", "현재 등급", "현재 행의 등급은 member.member_grade_id와 일치. 한 트랜잭션에서 함께 변경"),
+    ("규칙", "grade_change_reason_code", CODE),
+    ("삭제", "member_id", "회원 행을 삭제하지 않으므로 이력도 유지(RESTRICT)")],
+  [("uk_member_grade_current", "member_id (WHERE grade_end_at IS NULL)", "현재 등급 한 행 보장"),
+   ("idx_member_grade_history_grade", "member_grade_id", "등급별 이력 조회")])
+
+table("member_status_history", "회원상태이력", "회원 상태 이력", "회원 상태가 바뀐 일시와 사유(점 이력)", [
+    ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "상태가 변경된 회원의 번호"),
+    ("상태변경일시", "status_changed_at", "PK", "Y", "일시", "now()", "", "상태가 변경된 일시"),
+    ("이전상태코드", "previous_status_code", "", "", "코드", "", "code(MEMBER_STATUS)", "변경 전 회원 상태. 처음 가입한 경우 비어 있다"),
+    ("이후상태코드", "changed_status_code", "", "Y", "코드", "", "code(MEMBER_STATUS)", "변경 후 회원 상태"),
+    ("상태변경사유", "status_change_reason", "", "", "내용", "", "", "변경 사유(예: 부정 구매로 정지). 정지할 때는 필수이며 개인정보를 적지 않는다"),
+], [("CHECK", "changed_status_code", "previous_status_code와 달라야 함"),
+    ("CHECK", "status_change_reason", "SUSPENDED로 변경하면 NOT NULL. " + BLANK),
+    ("CHECK", "previous_status_code", "WITHDRAWN이면 안 됨. 탈퇴는 되돌릴 수 없고 새로 가입함(D75)"),
+    ("규칙", "코드 컬럼", "MEMBER_STATUS. " + CODE),
+    ("삭제", "member_id", "회원 행을 삭제하지 않으므로 이력도 유지(RESTRICT)")], [])
+
+table("terms", "약관", "약관", "약관의 버전별 내용. 동의를 증명하기 위해 수정하지 않고 새 버전을 등록", [
+    ("약관번호", "terms_id", "PK", "Y", "번호", "자동(identity)", "", "약관 버전을 식별하는 일련번호"),
+    ("약관유형코드", "terms_type_code", "", "Y", "코드", "", "code(TERMS_TYPE)", "약관 유형. USE 이용약관, PRIVACY 개인정보 수집·이용, AGE14 만 14세 이상 확인, SMS 문자 수신, EMAIL 이메일 수신 중 하나(D78)"),
+    ("약관버전", "terms_version", "", "Y", "수량", "", "", "유형 안에서 1부터 증가하는 버전 번호"),
+    ("약관제목", "terms_title", "", "Y", "명", "", "", "화면에 표시되는 약관 제목"),
+    ("약관내용", "terms_content", "", "Y", "내용", "", "", "약관 전문. 시행 후에는 수정하지 않는다"),
+    ("필수여부", "is_required", "", "Y", "여부", "", "", "가입에 필요한 동의인지 여부. USE·PRIVACY·AGE14는 true, SMS·EMAIL은 false"),
+    ("시행일시", "effective_at", "", "Y", "일시", "", "", "이 버전을 적용하기 시작한 일시. 같은 유형에서 시행일이 지난 가장 높은 버전이 현재 약관이다"),
+], [("UK", "terms_type_code, terms_version", "유형마다 버전 중복 불가"),
+    ("UK", "terms_type_code, effective_at", "같은 유형의 시행 일시 중복 불가"),
+    ("CHECK", "terms_version", ">= 1"),
+    ("CHECK", "is_required", "SMS·EMAIL은 false(선택 동의)"),
+    ("CHECK", "terms_title, terms_content", BLANK),
+    ("규칙", "terms_type_code", CODE),
+    ("삭제", "terms", "동의 이력이 참조하면 삭제 거부(RESTRICT)")],
+  [("uk_terms_version", "terms_type_code, terms_version", "유형별 현재 약관 조회")])
+
+table("member_terms_agreement", "약관동의이력", "약관 동의 이력", "약관에 동의·철회·재확인한 기록. 수정하지 않고 쌓음", [
+    ("동의이력번호", "member_terms_agreement_id", "PK", "Y", "번호", "자동(identity)", "", "동의 이력을 식별하는 일련번호"),
+    MID + ("동의하거나 철회한 회원의 번호",),
+    ("약관번호", "terms_id", "FK", "Y", "번호", "", "terms.terms_id", "동의하거나 철회한 약관 버전의 번호"),
+    ("동의여부", "is_agreed", "", "Y", "여부", "", "", "true 동의(유지 확인 포함), false 철회·거부. 가장 최근 행이 현재 상태다"),
+    ("동의변경일시", "agreement_changed_at", "", "Y", "일시", "now()", "", "동의·철회 의사를 표시한 일시"),
+    ("결과통지일시", "result_notified_at", "", "", "일시", "", "", "SMS·이메일 수신 동의·철회의 처리 결과를 회원에게 알린 일시. 의사 표시일부터 14일 이내. 수신 동의가 아닌 약관은 비어 있다(정보통신망법 시행령 제62조의2, D78)"),
+    ("재확인일시", "reconfirmed_at", "", "", "일시", "", "", "수신 동의 여부를 2년마다 확인해 안내한 마지막 일시. 확인한 적이 없거나 수신 동의가 아니면 비어 있다(같은 영 제62조의3, D78)"),
+], [("UK", "member_id, terms_id, agreement_changed_at", "같은 시각의 중복 기록 금지"),
+    ("CHECK", "result_notified_at, reconfirmed_at", "NULL이거나 agreement_changed_at 이후"),
+    ("규칙", "필수 약관 철회", "필수 약관의 철회는 회원 탈퇴로 처리(애플리케이션)"),
+    ("규칙", "수신 철회", "마지막 동의가 false면 광고를 보내지 않음(정보통신망법 제50조 제2항)"),
+    ("규칙", "야간 광고", "오후 9시~오전 8시 광고는 별도 동의가 필요하므로 보내지 않음(정보통신망법 제50조 제3항, D78)"),
+    ("규칙", "수정", "result_notified_at·reconfirmed_at 외에는 수정하지 않음"),
+    ("삭제", "member_id", "동의 증명을 위해 탈퇴 후에도 회원번호로만 유지. 보관 기간은 미정(RESTRICT)")],
+  [("uk_member_terms_agreement", "member_id, terms_id, agreement_changed_at", "회원의 약관별 최근 동의 조회"),
+   ("idx_member_terms_agreement_terms", "terms_id", "약관 버전별 동의 조회")])
+
+table("member_change_history", "회원정보변경이력", "회원 정보 변경 이력", "중요한 회원 정보가 바뀐 기록", [
+    ("회원변경번호", "member_change_history_id", "PK", "Y", "번호", "자동(identity)", "", "회원 정보 변경 이력을 식별하는 일련번호"),
+    MID + ("정보가 변경된 회원의 번호",),
+    ("변경항목코드", "changed_item_code", "", "Y", "코드", "", "code(MEMBER_ITEM)", "변경한 항목. NAME 이름, MOBILE 휴대전화, EMAIL 이메일, BIRTH 생년월일, GENDER 성별, PASSWORD 비밀번호 중 하나"),
+    ("이전값", "previous_value", "", "", "암호문", "", "", "변경 전 값. 암호화해 저장한다. 값이 없었거나 비밀번호이거나 탈퇴하면 비어 있다"),
+    ("이후값", "changed_value", "", "", "암호문", "", "", "변경 후 값. 암호화해 저장한다. 값을 지웠거나 비밀번호이거나 탈퇴하면 비어 있다"),
+    ("변경일시", "changed_at", "", "Y", "일시", "now()", "", "정보가 변경된 일시"),
+], [("CHECK", "previous_value, changed_value", "PASSWORD이면 둘 다 NULL(비밀번호 값은 남기지 않음)"),
+    ("규칙", "changed_item_code", CODE),
+    ("규칙", "탈퇴", "탈퇴하면 이전값·이후값을 비우고 변경 사실만 남김(D75)"),
+    ("삭제", "member_id", "회원 행을 삭제하지 않으므로 변경 사실은 유지(RESTRICT)")],
+  [("idx_member_change_member", "member_id, changed_at", "회원의 변경 이력을 일시순으로 조회")])
+
+table("login_history", "로그인이력", "로그인 이력", "로그인 시도와 결과. 도용 확인용", [
+    ("로그인이력번호", "login_history_id", "PK", "Y", "번호", "자동(identity)", "", "로그인 이력을 식별하는 일련번호"),
+    ("회원번호", "member_id", "FK", "", "번호", "", "member.member_id", "로그인을 시도한 회원의 번호. 없는 아이디로 시도하면 비어 있다"),
+    ("로그인수단코드", "login_method_code", "", "Y", "코드", "", "code(LOGIN_METHOD)", "시도한 로그인 수단. ID, NAVER, KAKAO, GOOGLE 중 하나"),
+    ("로그인일시", "login_at", "", "Y", "일시", "now()", "", "로그인을 시도한 일시"),
+    ("성공여부", "is_success", "", "Y", "여부", "", "", "로그인에 성공하면 true, 실패하면 false"),
+    ("IP주소", "ip_address", "", "Y", "IP주소", "", "", "접속한 IP 주소(IPv4·IPv6). 개인정보로 다룬다"),
+    ("사용자환경", "user_agent", "", "", "내용", "", "", "접속한 브라우저·기기 정보. 제공되지 않으면 비어 있다"),
+], [("CHECK", "is_success", "true이면 member_id NOT NULL"),
+    ("규칙", "login_method_code", CODE),
+    ("규칙", "보관 기간", "3개월 보관 후 삭제를 제안(통신비밀보호법 시행령 제41조의 3개월 참고). 우리 쇼핑몰이 그 대상인지는 미확인이며 확정 전"),
+    ("삭제", "login_history", "보관 기간이 지나면 삭제. 탈퇴 회원도 같은 기준")],
+  [("idx_login_history_member", "member_id, login_at", "회원의 로그인 이력 조회"),
+   ("idx_login_history_at", "login_at", "보관 기간이 지난 행 삭제")])
+
+table("product_like", "좋아요", "좋아요", "회원이 상품에 누른 좋아요. 다시 누르면 행 삭제(D5)", [
+    ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "좋아요를 누른 회원의 번호"),
+    ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "좋아요를 누른 상품의 번호. 누른 일시는 created_at을 사용한다"),
+], [("규칙", "취소", "다시 누르면 행을 삭제한다(D5)"),
+    ("규칙", "대상", "상품만 허용. 키르시는 상품분류에도 누를 수 있으나 D5에 따라 상품으로 한정"),
+    ("삭제", "member_id", WD), ("삭제", "product_id", "상품 삭제 거부(RESTRICT)")],
+  [("idx_product_like_product", "product_id", "상품의 좋아요 수 집계")])
+
+table("wishlist", "위시리스트", "위시리스트", "회원이 나중에 보려고 담은 상품(D5)", [
+    ("회원번호", "member_id", "PK,FK", "Y", "번호", "", "member.member_id", "상품을 담은 회원의 번호"),
+    ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "담은 상품의 번호. 색상·사이즈는 담지 않으며 담은 일시는 created_at을 사용한다(D5)"),
+], [("규칙", "판매종료", "판매종료된 상품도 목록에 남기고 구매할 수 없음으로 표시(애플리케이션)"),
+    ("삭제", "member_id", WD), ("삭제", "product_id", "상품 삭제 거부(RESTRICT)")],
+  [("idx_wishlist_product", "product_id", "상품을 담은 회원 조회")])
+
+table("restock_alert", "재입고알림", "재입고 알림", "품절 단품의 재입고 알림 신청(D17)", [
+    ("재입고알림번호", "restock_alert_id", "PK", "Y", "번호", "자동(identity)", "", "재입고 알림 신청을 식별하는 일련번호"),
+    MID + ("알림을 신청한 회원의 번호. 회원만 신청할 수 있다(D17)",),
+    ("단품번호", "product_variant_id", "FK", "Y", "번호", "", "product_variant.product_variant_id", "재입고를 기다리는 단품(색상×사이즈)의 번호"),
+    ("신청일시", "requested_at", "", "Y", "일시", "now()", "", "재입고 알림을 신청한 일시"),
+    ("알림일시", "notified_at", "", "", "일시", "", "", "재입고 알림을 보낸 일시. 아직 보내지 않았으면 비어 있다"),
+    ("취소일시", "canceled_at", "", "", "일시", "", "", "회원이 신청을 취소한 일시. 취소하지 않았으면 비어 있다"),
+], [("UK", "member_id, product_variant_id (대기 중)", "알림도 취소도 되지 않은 신청은 회원·단품마다 하나만 허용"),
+    ("CHECK", "notified_at, canceled_at", "둘 다 값을 가질 수 없고, 값이 있으면 requested_at 이후"),
+    ("규칙", "신청 조건", "stock_quantity가 0인 단품만 신청 가능(애플리케이션)"),
+    ("규칙", "재신청", "알림을 받거나 취소한 뒤 다시 품절되면 새 행으로 신청"),
+    ("삭제", "member_id", WD), ("삭제", "product_variant_id", "단품 삭제 거부(RESTRICT)")],
+  [("uk_restock_alert_waiting", "member_id, product_variant_id (WHERE notified_at IS NULL AND canceled_at IS NULL)", "대기 중 신청 중복 방지"),
+   ("idx_restock_alert_variant", "product_variant_id (WHERE notified_at IS NULL AND canceled_at IS NULL)", "재입고 시 알림 대상 조회")])
+
+if __name__ == "__main__":
+    build(T, "고객_테이블")
