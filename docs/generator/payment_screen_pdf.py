@@ -98,22 +98,22 @@ notification_status_code|N|DONE|처리를 마침
 notification_processed_at|N|2026-11-25 10:05|처리를 마친 일시
 process_failure_content|N|NULL|처리에 실패했을 때만
 raw_text_destroy_due_at|N|2027-02-23 10:05|받은 일시 + 90일
-#cash_receipt|주문 3번, 계좌이체|2026-11-25 11:05|NULL
-cash_receipt_id|N|9|DB가 자동으로 붙임
-payment_id|N|14|영수증을 발급한 결제
+#cash_receipt|주문 9번, 계좌이체|2020-11-10 15:05|NULL
+cash_receipt_id|N|1|DB가 자동으로 붙임
+payment_id|N|1|영수증을 발급한 결제
 payment_cancel_id|N|NULL|결제 취소 때문에 취소한 줄일 때만
 origin_cash_receipt_id|N|NULL|취소 줄일 때만 원래 영수증
-cash_receipt_request_key|N|cq09|우리가 만드는 무작위 키
+cash_receipt_request_key|N|cq01|우리가 만드는 무작위 키
 cash_receipt_purpose_code|N|INCOME|소득공제·지출증빙
 issue_type_code|N|ISSUE|발급·취소
-masked_issue_number|N|010-****-0003|가린 번호만
-cash_receipt_amount|N|116,000|발급한 금액
+masked_issue_number|N|010-****-0099|가린 번호만
+cash_receipt_amount|N|79,000|발급한 금액
 cash_receipt_status_code|N|DONE|요청·완료·실패
-provider_receipt_key|N|rk09|대행사가 준 영수증 번호
-tax_approval_number|N|ta09|국세청 승인번호
-cash_receipt_url|N|https://pay.example.com/r/9|영수증을 보는 주소
-issue_requested_at|N|2026-11-25 11:05|발급을 요청한 일시
-issue_completed_at|N|2026-11-25 11:05|발급이 끝난 일시
+provider_receipt_key|N|rk01|대행사가 준 영수증 번호
+tax_approval_number|N|ta01|국세청 승인번호
+cash_receipt_url|N|https://pay.example.com/r/1|영수증을 보는 주소
+issue_requested_at|N|2020-11-10 15:05|발급을 요청한 일시
+issue_completed_at|N|2020-11-10 15:05|발급이 끝난 일시
 issue_failure_code|N|NULL|실패했을 때만
 issue_failure_content|N|NULL|실패했을 때만
 #payment_archive|주문 8번, 가상계좌|2026-11-10 21:00|NULL

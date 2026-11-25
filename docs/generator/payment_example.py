@@ -31,14 +31,14 @@ def new(i, m, ok, *more, **k):
 d = "2026-11-25 "
 new(1, "CARD", d + "10:05", ("PARTIAL_CANCELED", d + "18:00", "SYSTEM", N), cancel=111200)
 new(2, "CARD", d + "10:25")
-new(3, "TRANSFER", d + "11:05", ("PARTIAL_CANCELED", d + "16:00", "SYSTEM", N), cancel=38667)
+new(3, "CARD", d + "11:05", ("PARTIAL_CANCELED", d + "16:00", "SYSTEM", N), cancel=38667)
 pay(5, 5, "VIRTUAL_ACCOUNT", d + "11:30", [("WAITING_DEPOSIT", d + "11:30", "SYSTEM", N)])
 pay(22, 6, "KAKAOPAY", d + "12:00", [go(d + "12:00"), ("FAILED", d + "12:01", "SYSTEM", N)], fail=("LIMIT", "한도 초과"))
 pay(24, 6, "KAKAOPAY", d + "12:01", [go(d + "12:01"), paid(d + "12:02"), ("CANCELED", d + "12:02", "SYSTEM", N)], d + "12:02", 30000, amount=30000)
 pay(6, 6, "KAKAOPAY", d + "12:02", [go(d + "12:02"), paid(d + "12:03")], d + "12:03")
 pay(7, 7, "CARD", d + "12:10", [go(d + "12:10"), ("FAILED", d + "12:11", "SYSTEM", N)], fail=("LIMIT", "한도 초과"))
 pay(23, 7, "NAVERPAY", d + "12:20", [("EXPIRED", d + "12:40", "SYSTEM", N)])
-new(9, "CARD", "2020-11-10 15:05"); new(10, "CARD", d + "13:05"); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45")
+new(9, "TRANSFER", "2020-11-10 15:05"); new(10, "CARD", d + "13:05"); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45")
 OLD = sorted(ARC)
 CANCEL15 = X.DATA["order_item"][[r[1] for r in X.DATA["order_item"]].index(15)][-2]
 for o in OLD:
@@ -51,7 +51,7 @@ for o in OLD:
 D["payment_virtual_account"].insert(0, [5, TBD, f"{5:014d}", N, ORD[5]["payment_expires_at"], N, *sysc(d + "11:30")])
 D["payment"].sort(); D["payment_status_history"] = H
 P = {r[0]: r for r in D["payment"]}
-for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (9, 79000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false")):
+for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false")):
     D["payment_card"].append([i, TBD, kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][14])])
 D["payment_easy"] = [[i, a, b, *sysc(P[i][14])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
@@ -75,10 +75,10 @@ noti(8, 3, "CANCEL", d + "16:00", "DONE"); noti(9, 1, "CANCEL", d + "18:00", "FA
 def receipt(i, p, t, amt, tel, st="DONE", c=N, o=N, use="INCOME"):
     ok = st == "DONE"
     D["cash_receipt"].append([i, p, c, o, f"cq{i:02d}", use, "CANCEL" if o else "ISSUE", tel, amt, st, f"rk{i:02d}" if ok else N, f"ta{i:02d}" if ok else N, f"https://pay.example.com/r/{i}" if ok else N, t, t if ok else N, N if ok else "INVALID_NUMBER", N if ok else "발급번호를 확인할 수 없음", *sysc(t)])
-receipt(1, 3, d + "11:05", 116000, "010-****-0003"); receipt(2, 8, P[8][14], 111200, "010-****-0006")
+receipt(1, 9, P[9][14], 79000, "010-****-0099"); receipt(2, 8, P[8][14], 111200, "010-****-0006")
 receipt(3, 13, P[13][14], 42000, "123-**-***01", use="EXPENSE"); receipt(4, 14, P[14][14], 42000, "010-****-0009")
 receipt(5, 15, P[15][14], 42000, "010-****-0009"); receipt(6, 15, CANCEL15, 42000, "010-****-0009", c=3, o=5)
-receipt(7, 3, d + "16:00", 38667, "010-****-0003", c=2, o=1); receipt(8, 17, P[17][14], 42000, "010-****-0010", "FAILED")
+receipt(7, 19, P[19][14], 42000, "010-****-0019"); receipt(8, 17, P[17][14], 42000, "010-****-0010", "FAILED")
 receipt(9, 17, later(P[17][14], 10), 42000, "010-****-0010"); receipt(10, 18, P[18][14], 42000, "010-****-0011")
 FIRST = ["CARD", "TRANSFER", "VIRTUAL_ACCOUNT", "KAKAOPAY", "TOSSPAY", "PAYCO", "NAVERPAY"]
 D["payment_policy"] = [[i, m, "2020-01-01 00:00", 30, *sysc("2019-12-20 10:00", N, 3, 3)] for i, m in enumerate(FIRST, 1)] + \
@@ -137,6 +137,7 @@ def check():
         if a and m not in ("TRANSFER", "VIRTUAL_ACCOUNT"): assert card.get(i, 0) + easy.get(i, 0) == a, i                 # 108
         assert (i in va) == (m == "VIRTUAL_ACCOUNT") and not (i in arc and va[i]["virtual_account_number"])                 # 106·129
         if i in va: assert va[i]["deposit_expires_at"] == ORD[p["order_id"]]["payment_expires_at"]
+        assert not (p["is_escrow"] == "true" and s == "PARTIAL_CANCELED"), i                                                  # D161
         o = ORD[p["order_id"]]; assert p["payment_requested_at"] <= o["payment_expires_at"] and (p["payment_approved_at"] or "") <= o["payment_expires_at"]
         pol = max((x for x in R["payment_policy"] if x["payment_method_code"] == m and x["policy_start_at"] <= o["ordered_at"]), key=lambda x: x["policy_start_at"])
         assert later(o["ordered_at"], pol["payment_limit_minute_count"]) == o["payment_expires_at"], (i, pol)              # PAY-07
