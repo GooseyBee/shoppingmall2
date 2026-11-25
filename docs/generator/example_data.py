@@ -124,6 +124,38 @@ DATA = {
         (9, 9, 3, 1, "2026-11-24 12:00"), (10, 10, 2, 3, "2026-11-25 09:00")]],
 }
 
+# 분리보관 예시용 옛 주문 9개(13~21). (주문, 회원, 주문일, 끝난 일시, 보관일시, 이름) 회원이 없으면 비회원의 동의 철회
+OLD = [(13, 6, "2026-09-10", "2026-09-20 14:00", "2026-11-10 21:00", "송여섯"), (14, 9, "2026-03-05", "2026-03-15 14:00", "2026-06-01 10:00", "유아홉"),
+       (15, 9, "2026-04-01", "2026-04-01 20:00", "2026-06-01 10:00", "유아홉"), (16, N, "2026-05-10", "2026-05-20 14:00", "2026-07-01 11:00", "임비회"),
+       (17, 10, "2025-12-01", "2025-12-11 14:00", "2026-02-10 09:00", "조열"), (18, 11, "2026-08-08", "2026-08-18 14:00", "2026-08-18 14:00", "차열하나"),
+       (19, N, "2026-07-07", "2026-07-17 14:00", "2026-08-01 15:00", "표손님"), (20, 12, "2024-06-01", "2024-06-11 14:00", "2026-01-15 13:00", "하열둘"),
+       (21, 12, "2025-02-02", "2025-02-12 14:00", "2026-01-15 13:00", "하열둘")]
+def arch(order_id, member, i, name, end, at, post, base):
+    return [order_id, "WITHDRAWN" if member else "CONSENT_REVOKED", at, f"{int(end[:4]) + 5}{end[4:10]}", name, f"0100000{i:04d}", f"user{i:02d}@example.com",
+            name, f"0100000{i:04d}", N, post, base, N, at, N, at, N]
+def plus_days(d, n):
+    import datetime
+    return str(datetime.date.fromisoformat(d) + datetime.timedelta(days=n))
+def add_old():
+    steps = []
+    DATA["order_archive"] = [arch(8, 6, 6, "송여섯", "2026-10-11 14:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 8")]
+    for o, m, day, end, at, name in OLD:
+        cancel, oi, start = o == 15, o + 3, day + " 09:00"
+        CHANNEL.append("PC")
+        DATA["orders"].append(order(o, day.replace("-", "") + f"-OLD{o}XA", m, NOBODY, N, start, day + " 09:30", (39000, 0, 0, 3000, 0, 42000), removed=at, updated=at))
+        DATA["order_item"].append(item(oi, o, 6, N, CAP, 1, 39000, 39000, 0, 0, (300, 390, 0) if m else (0, 0, 0), "CANCELED" if cancel else "CONFIRMED", start, end))
+        s = [("PENDING", start + ":00.000000", C), ("PREPARING", day + " 09:05:00.000000", SY)]
+        if cancel: s.append(("CANCELED", end + ":00.000000", AD, "OUT_OF_STOCK"))
+        else:
+            s += [("SHIPPING", plus_days(day, 1) + " 15:00:00.000000", AD), ("DELIVERED", plus_days(day, 3) + " 14:00:00.000000", SY), ("CONFIRMED", plus_days(day, 10) + " 14:00:00.000000", SY)]
+        steps.append((oi, s))
+        if not m: DATA["order_terms_agreement"] += [[o, t, start, start, N, start, N] for t in (1, 2, 3)]
+        DATA["order_archive"].append(arch(o, m, 30 + o if not m else m, name, end, at, "48058", f"부산 해운대구 예시로 {o}"))
+    n = len(DATA["order_item_status_history"])
+    DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]
+add_old()
+
+
 
 def osa(s):
     r = subprocess.run(["osascript", "-e", s], capture_output=True, text=True, timeout=280)
