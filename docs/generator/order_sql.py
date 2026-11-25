@@ -37,7 +37,7 @@ CHECKS = {
  "order_address": [("26", "postal_code", "postal_code REGEXP '^[0-9]{5}$'"), ("66", "text", text(*RECV, "delivery_message"))],
  "order_memo": [("27", "content_text", text("memo_content"))],
  "order_archive": [("26", "postal_code", "postal_code REGEXP '^[0-9]{5}$'"), ("77", "retention", "retention_until_date > DATE(archived_at)"),
-  ("78", "text", text("orderer_name", "orderer_mobile_phone_number", "orderer_email", *RECV))],
+  ("78", "text", text(*PERSON, *RECV))],
  "order_policy": [("25", "days", "auto_confirm_day_count >= 1 AND guest_cart_keep_day_count >= 1 AND unpaid_order_keep_day_count >= 1"), ("81", "start", "policy_start_at > created_at")],
 }
 UK_NO = {"uk_cart_member": "2", "uk_cart_guest": "2", "uk_cart_item_variant": "4", "uk_orders_number": "12", "uk_orders_request": "13", "uk_order_item_variant": "56", "uk_order_policy_start": "25"}

@@ -1,4 +1,4 @@
--- 내용확인 474864110f8541da
+-- 내용확인 8dd5bb182bb267bf
 -- order_archive 주문분리보관 (파생 · 상세)
 --   탈퇴한 회원이나 동의를 철회한 비회원의 주문자·받는 사람 정보를 따로 보존하는 곳.
 --   진행 중인 주문은 끝난 뒤에 옮기고 주문에서는 비운다.
@@ -21,6 +21,7 @@ CREATE TABLE order_archive (
   retention_until_date DATE NOT NULL COMMENT '보존기한일자: 파기할 날짜. 주문이 끝난 날 + 5년(시작일은 법 확인 필요)',
   orderer_name VARCHAR(500) NOT NULL COMMENT '주문자명: 주문자의 이름(암호화)',
   orderer_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '주문자휴대전화번호: 주문자의 휴대전화 번호(암호화)',
+  orderer_mobile_phone_hash VARCHAR(255) NOT NULL COMMENT '주문자휴대전화해시: 주문자 휴대전화 번호를 비밀 키로 해시한 값. 주문번호를 모르는 사람의 보관 주문을 휴대전화로 찾을 때 사용한다. 주문에서 옮긴 값(D134)',
   orderer_email VARCHAR(500) NOT NULL COMMENT '주문자이메일: 주문자의 이메일(암호화). 주문에서 필수이므로 항상 있다(D128)',
   recipient_name VARCHAR(500) NOT NULL COMMENT '수령인명: 받는 사람 이름(암호화). 주문배송지에서 옮긴 값',
   recipient_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '수령인휴대전화번호: 받는 사람 휴대전화 번호(암호화). 필수(D91)',
@@ -34,8 +35,9 @@ CREATE TABLE order_archive (
   updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
   PRIMARY KEY (order_id),
   KEY idx_order_archive_retention (retention_until_date),
+  KEY idx_order_archive_mobile (orderer_mobile_phone_hash),
   CONSTRAINT fk_order_archive_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_order_archive_postal_code CHECK (postal_code REGEXP '^[0-9]{5}$') /* 조건 26 */,
   CONSTRAINT ck_order_archive_retention CHECK (retention_until_date > DATE(archived_at)) /* 조건 77 */,
-  CONSTRAINT ck_order_archive_text CHECK ((orderer_name IS NULL OR orderer_name REGEXP '[^[:space:]]') AND (orderer_mobile_phone_number IS NULL OR orderer_mobile_phone_number REGEXP '[^[:space:]]') AND (orderer_email IS NULL OR orderer_email REGEXP '[^[:space:]]') AND (recipient_name IS NULL OR recipient_name REGEXP '[^[:space:]]') AND (recipient_mobile_phone_number IS NULL OR recipient_mobile_phone_number REGEXP '[^[:space:]]') AND (recipient_phone_number IS NULL OR recipient_phone_number REGEXP '[^[:space:]]') AND (base_address IS NULL OR base_address REGEXP '[^[:space:]]') AND (detail_address IS NULL OR detail_address REGEXP '[^[:space:]]')) /* 조건 78 */
+  CONSTRAINT ck_order_archive_text CHECK ((orderer_name IS NULL OR orderer_name REGEXP '[^[:space:]]') AND (orderer_mobile_phone_number IS NULL OR orderer_mobile_phone_number REGEXP '[^[:space:]]') AND (orderer_mobile_phone_hash IS NULL OR orderer_mobile_phone_hash REGEXP '[^[:space:]]') AND (orderer_email IS NULL OR orderer_email REGEXP '[^[:space:]]') AND (recipient_name IS NULL OR recipient_name REGEXP '[^[:space:]]') AND (recipient_mobile_phone_number IS NULL OR recipient_mobile_phone_number REGEXP '[^[:space:]]') AND (recipient_phone_number IS NULL OR recipient_phone_number REGEXP '[^[:space:]]') AND (base_address IS NULL OR base_address REGEXP '[^[:space:]]') AND (detail_address IS NULL OR detail_address REGEXP '[^[:space:]]')) /* 조건 78 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='주문분리보관: 탈퇴하거나 동의를 철회한 사람의 주문 개인정보를 따로 보관한다';

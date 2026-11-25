@@ -1,4 +1,4 @@
--- 내용확인 651f86b6dec413aa
+-- 내용확인 2de9fc13abb2f67b
 -- orders 주문 (핵심 · 대상)
 --   결제하기를 누르면 생기는 구매 1건.
 --   누가, 언제, 어디서(PC·모바일·앱) 주문했고 얼마를 낼지 담는다.
@@ -30,6 +30,9 @@ CREATE TABLE orders (
   order_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '주문번호: 주문을 식별하는 일련번호. DB가 자동으로 부여한다(D104)',
   order_number VARCHAR(30) NOT NULL COMMENT '고객용주문번호: 고객 화면에 표시하는 주문번호. 날짜+무작위 문자(예: 20261125-7K3F9Q)이며 하루 주문 수를 알 수 없다(D88)',
   order_request_key VARCHAR(64) NOT NULL COMMENT '주문요청키: 주문서 화면마다 만드는 무작위 키. 결제하기를 두 번 눌러도 한 번만 주문되게 한다(ORD-13)',
+  ordered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '주문일시: 결제하기를 누른 일시',
+  order_channel_code VARCHAR(30) NOT NULL COMMENT '주문경로코드: 주문한 경로. PC, MOBILE 모바일 웹, APP 앱 중 하나. 저장하지 않으면 지난 주문은 알 수 없어 주문할 때 남긴다(D122)',
+  payment_expires_at DATETIME NULL COMMENT '결제기한일시: 결제를 마쳐야 하는 일시. 기한은 결제수단마다 다르며 결제 영역에서 정한다. 적립금으로 전액 결제하면 비어 있다(D96)',
   member_id BIGINT NULL COMMENT '회원번호: 주문한 회원의 번호. 비회원 주문이면 비어 있다. 가입 후에도 예전 비회원 주문과 연결하지 않는다(D105)',
   orderer_name VARCHAR(500) NULL COMMENT '주문자명: 주문한 사람의 이름(주문 당시 값, 암호화). 주문할 때 필수이며 분리보관·파기하면 비운다',
   orderer_mobile_phone_number VARCHAR(500) NULL COMMENT '주문자휴대전화번호: 주문한 사람의 휴대전화 번호(암호화). 주문할 때 필수이며 분리보관·파기하면 비운다',
@@ -38,9 +41,6 @@ CREATE TABLE orders (
   guest_password_hash VARCHAR(255) NULL COMMENT '조회비밀번호해시: 비회원 주문 조회 비밀번호를 해시한 값. 회원 주문이거나 정보를 제거하면 비어 있다(D86)',
   guest_lookup_failure_count INT NOT NULL DEFAULT 0 COMMENT '조회실패횟수: 비회원 조회 비밀번호를 연속으로 틀린 횟수. 조회에 성공하면 0으로 되돌린다',
   guest_lookup_locked_until_at DATETIME NULL COMMENT '조회잠금종료일시: 비회원 주문 조회 잠금이 풀리는 일시. 잠기지 않았으면 비어 있다',
-  ordered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '주문일시: 결제하기를 누른 일시',
-  order_channel_code VARCHAR(30) NOT NULL COMMENT '주문경로코드: 주문한 경로. PC, MOBILE 모바일 웹, APP 앱 중 하나. 저장하지 않으면 지난 주문은 알 수 없어 주문할 때 남긴다(D122)',
-  payment_expires_at DATETIME NULL COMMENT '결제기한일시: 결제를 마쳐야 하는 일시. 기한은 결제수단마다 다르며 결제 영역에서 정한다. 적립금으로 전액 결제하면 비어 있다(D96)',
   personal_data_removed_at DATETIME NULL COMMENT '개인정보제거일시: 주문자 정보를 분리보관으로 옮기거나 파기하여 이 행에서 비운 일시. 비우지 않았으면 비어 있다(D108)',
   normal_total_amount INT NOT NULL COMMENT '정상가합계금액: 할인 전 정상가의 합계(원). 예: 497000',
   product_discount_total_amount INT NOT NULL DEFAULT 0 COMMENT '상품할인합계금액: 상품 할인 금액의 합계(원). 예: 99400',

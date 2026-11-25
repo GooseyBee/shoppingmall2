@@ -14,7 +14,7 @@ def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@e
 NOBODY = [N, N, N, N]
 CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
 def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
-    return [i, no, f"req{i:02d}", member, *person, pw, fail, lock, at, CHANNEL[i - 1], until, removed, *money, at, N, updated or at, N]
+    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, *person, pw, fail, lock, removed, *money, at, N, updated or at, N]
 
 HOOD = ["레이어드 후드", "네이비", "S", "T1NVS"]
 JACKET = ["소프트 자켓", "그레이", "F", "T2GRF"]
@@ -131,7 +131,7 @@ OLD = [(13, 6, "2026-09-10", "2026-09-20 14:00", "2026-11-10 21:00", "송여섯"
        (19, N, "2026-07-07", "2026-07-17 14:00", "2026-08-01 15:00", "표손님"), (20, 12, "2024-06-01", "2024-06-11 14:00", "2026-01-15 13:00", "하열둘"),
        (21, 12, "2025-02-02", "2025-02-12 14:00", "2026-01-15 13:00", "하열둘")]
 def arch(order_id, member, i, name, end, at, post, base):
-    return [order_id, "WITHDRAWN" if member else "CONSENT_REVOKED", at, f"{int(end[:4]) + 5}{end[4:10]}", name, f"0100000{i:04d}", f"user{i:02d}@example.com",
+    return [order_id, "WITHDRAWN" if member else "CONSENT_REVOKED", at, f"{int(end[:4]) + 5}{end[4:10]}", name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com",
             name, f"0100000{i:04d}", N, post, base, N, at, N, at, N]
 def plus_days(d, n):
     import datetime
