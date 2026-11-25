@@ -1,15 +1,13 @@
 """7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
 실행: python3 docs/generator/payment_tables.py  → docs/테이블/결제_테이블.numbers
-근거: docs/설계_기록.md (D136~D152). 무결성 조건은 승인 뒤 checks에 적음
+근거: docs/설계_기록.md (D136~D153). 무결성 조건은 승인 뒤 checks에 적음
 """
 from table_builder import SYS, build
 
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
 T = []
-ORDERED = {c[1]: c for c in SYS}
-PSYS = [ORDERED[n] for n in ("created_by", "created_at", "updated_by", "updated_at")]  # D152
 def table(name, kor, desc, cols, checks=(), idx=()):
-    T.append(dict(name=name, kor=kor, ent=kor, desc=desc, cols=cols + PSYS, checks=list(checks), idx=list(idx)))
+    T.append(dict(name=name, kor=kor, ent=kor, desc=desc, cols=cols + SYS, checks=list(checks), idx=list(idx)))
 
 AUTO = "자동(AUTO_INCREMENT)"
 PID = "payment.payment_id"
