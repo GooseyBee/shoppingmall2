@@ -55,7 +55,7 @@ def screen(page):
     its = [d for d in (dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]) if d["order_id"] == 1]
     s = '<div class="scr"><h2>주문서 작성</h2>'
     for n, i in enumerate(its):
-        tg = T("order_item.product_name", "order_item.color_name", "order_item.size_name", "order_item.order_quantity", "order_item.normal_unit_price", "order_item.sale_unit_price") if n == 0 else ('<span class="nt">위와 같은 컬럼, 다음 행</span>' if "order_item" in page else "", "회원만")
+        tg = T("order_item.product_name", "order_item.color_name", "order_item.size_name", "order_item.order_quantity", "order_item.normal_unit_price", "order_item.sale_unit_price") if n == 0 else ('<span class="nt">위와 같은 컬럼, 다음 행</span>' if "order_item" in page else "")
         s += f'<div class="ln"><div class="pic">사진</div><div class="bd"><b>{i["product_name"]}</b> / {i["color_name"]} / {i["size_name"]} &nbsp; {i["order_quantity"]}개<br><s>{i["normal_unit_price"]:,}</s> → <b>{i["sale_unit_price"]:,}</b></div><div class="tg">{tg}</div></div>'
     s += '<h3>연락처 정보</h3>'
     s += line("조회 비밀번호*", box("", "min-width:30mm"), T("orders.guest_password_hash"), "비회원만")
