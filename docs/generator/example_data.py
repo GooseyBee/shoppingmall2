@@ -1,0 +1,70 @@
+"""테이블 탭 맨 아래에 예시 데이터 표(10줄)를 넣는다(사용자 요청 2026-11-25, D120).
+실행: python3 docs/generator/example_data.py <Numbers에 열린 문서 이름> <테이블>
+DB에 넣는 시험이 아니라 눈으로 보는 예시(D116). 사람 이름·연락처는 지어낸 값.
+생성기로 파일을 다시 만들면 이 표는 없어지므로 다시 실행한다.
+"""
+import sys, subprocess
+import product_tables as P, customer_tables as C, order_tables as O
+
+N = None
+TABLES = {t["name"]: t for t in P.T + C.T + O.T}
+AREA = 24  # 본 표와 예시 표 사이 간격
+
+def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
+NOBODY = [N, N, N, N]
+def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
+    return [i, no, f"req{i:02d}", member, *person, pw, fail, lock, at, until, removed, *money, at, N, updated or at, N]
+
+DATA = {
+    "orders": [
+        order(1, "20261125-7K3F9Q", 1, who(1, "김하늘"), N, "2026-11-25 10:00", "2026-11-25 10:30", (497000, 99400, 0, 0, 0, 397600)),
+        order(2, "20261125-M2X8PA", N, who(2, "이나무"), "pw02", "2026-11-25 10:20", "2026-11-25 10:50", (109000, 21800, 0, 0, 0, 87200)),
+        order(3, "20261125-Q9T4LC", 2, who(3, "박바다"), N, "2026-11-25 11:00", "2026-11-25 11:30", (117000, 0, 1000, 0, 0, 116000)),
+        order(4, "20261125-B6R1ZE", 3, who(4, "최구름"), N, "2026-11-25 11:10", N, (79000, 15800, 0, 0, 63200, 0)),
+        order(5, "20261125-H5W7NU", N, who(5, "정소리"), "pw05", "2026-11-25 11:30", "2026-11-26 11:30", (39000, 0, 0, 3000, 0, 42000)),
+        order(6, "20261125-D8J2VK", 2, who(3, "박바다"), N, "2026-11-25 12:00", "2026-11-25 12:30", (39000, 0, 2000, 3000, 5000, 35000)),
+        order(7, "20261125-F3Y6SG", 4, who(7, "한별"), N, "2026-11-25 12:10", "2026-11-25 12:40", (279000, 55800, 0, 0, 0, 223200)),
+        order(8, "20261001-T7C9XB", 6, NOBODY, N, "2026-10-01 09:00", "2026-10-01 09:30", (139000, 27800, 0, 0, 0, 111200), removed="2026-11-10 21:00", updated="2026-11-10 21:00"),
+        order(9, "20201110-P4N5HD", N, NOBODY, N, "2020-11-10 15:00", "2020-11-10 15:30", (79000, 0, 0, 0, 0, 79000), removed="2025-11-26 03:00", updated="2025-11-26 03:00"),
+        order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
+    ],
+}
+
+
+def osa(s):
+    r = subprocess.run(["osascript", "-e", s], capture_output=True, text=True, timeout=280)
+    if r.returncode: sys.exit("오류 " + r.stderr)
+    return r.stdout.strip()
+
+
+def add(doc, name):
+    t = TABLES[name]; cols = t["cols"]; rows = DATA[name]
+    assert all(len(r) == len(cols) for r in rows)
+    title = f"예시 데이터 {name} {t['kor']}"
+    grid = [[title] + [""] * (len(cols) - 1), [c[1] for c in cols], [c[0] for c in cols]] + [["NULL" if v is N else str(v) for v in r] for r in rows]
+    R, K = len(grid), len(cols)
+    esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
+    L = [f'tell application "Numbers"', f'set d to document "{esc(doc)}"', 'if modified of d then return "modified"',
+         f'set s to first sheet of d whose name starts with "{name} "',
+         f'if (count of (tables of s whose name is "{title}")) > 0 then return "이미 있음"',
+         'set a to table 1 of s', f'set y to (item 2 of (position of a as list)) + (height of a) + {AREA}',
+         'tell s', f'set t to make new table with properties {{row count:{R}, column count:{K}}}', 'end tell', f'set name of t to "{title}"',
+         'set footer row count of t to 0', 'set header column count of t to 1', 'set header columns frozen of t to true', 'set header row count of t to 3',
+         'set position of t to {0, y}', 'set format of cell range of t to text', 'set font size of cell range of t to 10']
+    # 글자 폭에 맞춘 칸 너비(한글은 2배)
+    w = lambda x: sum(2 if ord(ch) > 255 else 1 for ch in x)
+    for c in range(K):
+        L.append(f"set width of column {c+1} of t to {max(64, 6 * max([w(g[c]) for g in grid[2:]] + [len(grid[1][c]) * 0.62]) + 14)}")
+    for r, g in enumerate(grid, 1):
+        for c, v in enumerate(g, 1):
+            if v: L.append(f'set value of cell {c} of row {r} of t to "{esc(v)}"')
+    head = "{56797, 59367, 62451}"
+    L += ["repeat with r from 1 to 3", f"set background color of row r of t to {head}", "set font name of row r of t to \"Helvetica-Bold\"", "end repeat",
+          "set font size of cell 1 of row 1 of t to 16", "set alignment of cell 1 of row 1 of t to left", f"set background color of column 1 of t to {head}",
+          f'set text wrap of cell 1 of row 1 of t to false',
+          "set text wrap of row 2 of t to true", "set height of row 2 of t to 34", "set height of row 1 of t to 32", "save d", 'return (count of tables of s) & " " & (name of table 1 of s)', "end tell"]
+    return osa("\n".join(L))
+
+
+if __name__ == "__main__":
+    print(sys.argv[2], add(sys.argv[1], sys.argv[2]))
