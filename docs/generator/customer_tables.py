@@ -1,5 +1,5 @@
 """7. 물리 모델링 — 고객 테이블을 Numbers로 만듦.
-실행: python3 docs/generator/customer_tables.py  → 테이블/고객_테이블.numbers
+실행: python3 docs/generator/customer_tables.py  → docs/테이블/고객_테이블.numbers
 근거: docs/설계_기록.md (D5, D17, D24, D42~D52, D67, D72~D79)
 """
 from table_builder import SYS, build

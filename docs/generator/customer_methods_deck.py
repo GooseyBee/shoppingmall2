@@ -3,7 +3,7 @@
 실행: python customer_methods_deck.py <만들 pptx 경로> [만들 key 경로]   (python-pptx 필요)
 key 경로를 주면 Keynote로 열어 저장한다. 발표자 노트는 쓰지 않는다(Keynote가 노트가 든 python-pptx 파일을 열지 못함).
 key 파일이 이미 있으면 멈춘다. Keynote에서는 이 문서 하나만 다루고 닫지 않는다.
-한 번 만든 docs/설계방법/고객_설계방법.key 는 사용자가 직접 고치는 원본이므로 이 스크립트로 덮어쓰지 않는다.
+한 번 만든 docs/설계방법 정리노트 KEYNOTE/고객_설계방법.key 는 사용자가 직접 고치는 원본이므로 이 스크립트로 덮어쓰지 않는다.
 다른 영역은 TOPICS 등 내용만 바꿔 같은 형식으로 만든다.
 """
 import os
