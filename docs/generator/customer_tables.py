@@ -164,7 +164,7 @@ table("terms", "약관", "약관", "핵심(업무규칙).\n이용약관·개인�
     ("약관버전", "terms_version", "", "Y", "수량", "", "", "유형 안에서 1부터 증가하는 버전 번호"),
     ("약관제목", "terms_title", "", "Y", "명", "", "", "화면에 표시되는 약관 제목"),
     ("약관내용", "terms_content", "", "Y", "내용", "", "", "약관 전문. 시행 후에는 수정하지 않는다"),
-    ("필수여부", "is_required", "", "Y", "여부", "", "", "가입에 필요한 동의인지 여부. USE·PRIVACY·AGE14는 true, SMS·EMAIL은 false"),
+    ("필수여부", "is_required", "", "Y", "여부", "", "", "필수 동의인지 여부. 가입의 USE·PRIVACY·AGE14와 비회원 주문의 USE·GUEST_PRIVACY·AGE14는 true, SMS·EMAIL은 false(D132)"),
     ("시행일시", "effective_at", "", "Y", "일시", "", "", "이 버전을 적용하기 시작한 일시. 같은 유형에서 시행일이 지난 가장 높은 버전이 현재 약관이다"),
 ], [("UK", "terms_type_code, terms_version", "유형마다 버전 중복 불가"),
     ("UK", "terms_type_code, effective_at", "같은 유형의 시행 일시 중복 불가"),

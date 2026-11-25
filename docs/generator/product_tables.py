@@ -103,7 +103,8 @@ table("sale_status_history", "판매상태이력", "판매 상태 기록", "파�
     ("이전판매상태코드", "previous_sale_status_code", "", "", "코드", "", "code(SALE_STAT)", "변경 전 판매 상태. 상품을 처음 등록한 경우 비어 있다"),
     ("이후판매상태코드", "changed_sale_status_code", "", "Y", "코드", "", "code(SALE_STAT)", "변경 후 판매 상태"),
     ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "판매 상태를 변경한 관리자의 번호. 판매 개시 일시 도래로 시스템이 자동 전환한 경우 비어 있다"),
-], [("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
+], [("CHECK", "changed_sale_status_code", "previous_sale_status_code와 달라야 함(D132)"),
+    ("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
 table("stock_change_history", "재고변동이력", "재고 변동 기록", "파생(이력).\n단품 재고가 늘거나 준 수량과 이유(입고·판매·취소·반품·불량·실사조정)를 변동마다 1줄.\n변동 수량의 합은 단품의 재고 수량과 같아야 한다(D30).\n주문 때문에 바뀌면 주문번호를, 관리자가 바꾸면 작업자를 남긴다(D98).\n생김: 재고가 바뀔 때마다.\n점 이력(D14)", [
     ("재고변동번호", "stock_change_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "재고 변동 이력을 식별하는 일련번호"),
