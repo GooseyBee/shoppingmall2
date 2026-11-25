@@ -9,7 +9,7 @@ def table(name, kor, ent, desc, cols, checks, idx):
     T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
 
 table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달라도 하나(D3). 지우지 않고 판매종료로만(D33)", [
-    ("상품번호", "product_id", "PK", "Y", "번호", "자동(identity)", "", "상품을 식별하는 일련번호. DB가 자동으로 부여한다(D50)"),
+    ("상품번호", "product_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "상품을 식별하는 일련번호. DB가 자동으로 부여한다(D50)"),
     ("상품코드", "product_code", "UK", "Y", "코드", "", "", "관리자가 등록하는 상품 품번(예: J6122KJK03). 공장·바코드 품번과 일치시키며 중복될 수 없다(D37)"),
     ("상품명", "product_name", "", "Y", "명", "", "", "고객 화면에 표시되는 한글 상품명(예: 플레인 루즈핏 필드 자켓). 색상명은 넣지 않는다(D3)"),
     ("상품영문명", "product_english_name", "", "", "명", "", "", "영문 상품명(예: PLAIN LOOSE-FIT FIELD JACKET). 상세 화면 표시와 향후 해외 판매에 사용한다. 준비중 등록 시 비워 둘 수 있다(D21, D53)"),
@@ -44,7 +44,7 @@ table("product", "상품", "상품", "옷 한 모델. 색상·사이즈가 달�
   [("idx_product_list", "sale_status_code, sale_start_at", "상품 목록에서 판매중 상품을 신상품순으로 조회(D10, D12)")])
 
 table("product_variant", "단품", "단품", "상품의 색상×사이즈 조합. 팔리고 재고가 있는 단위", [
-    ("단품번호", "product_variant_id", "PK", "Y", "번호", "자동(identity)", "", "단품(색상×사이즈 조합)을 식별하는 일련번호. 주문·장바구니·재고 이력이 이 번호를 참조한다(D32)"),
+    ("단품번호", "product_variant_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "단품(색상×사이즈 조합)을 식별하는 일련번호. 주문·장바구니·재고 이력이 이 번호를 참조한다(D32)"),
     ("상품번호", "product_id", "FK", "Y", "번호", "", "product.product_id", "이 단품이 속한 상품의 번호"),
     ("색상코드", "color_code", "", "Y", "코드", "", "code(COLR)", "단품의 색상. code 테이블 COLR 그룹의 값(D26)"),
     ("사이즈코드", "size_code", "", "Y", "코드", "", "code(SIZE)", "단품의 사이즈. code 테이블 SIZE 그룹의 값(D26)"),
@@ -93,7 +93,7 @@ table("product_price_history", "상품가격이력", "가격 이력", "정상가
 ], [("CHECK", "normal_price", "> 0"),
     ("CHECK", "discount_method_code·discount_rate·discount_price", "NONE: discount_rate·discount_price 모두 NULL / RATE: discount_rate 1~99, discount_price NULL / PRICE: discount_price < normal_price, discount_rate NULL"),
     ("CHECK", "price_end_at", "NULL이거나 price_start_at보다 이후"),
-    ("EXCLUDE", "product_id, 기간", "같은 상품의 적용 기간은 겹칠 수 없음(PostgreSQL btree_gist 배제 제약)"),
+    ("규칙", "product_id, 기간", "같은 상품의 적용 기간은 겹칠 수 없음. MySQL에는 배제 제약이 없어 트리거나 애플리케이션에서 검증(D80)"),
     ("규칙", "지금 가격", "현재 적용 가격 = price_start_at <= 현재 시각 < price_end_at(종료 일시가 비어 있으면 계속 적용)"),
     ("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
@@ -106,7 +106,7 @@ table("sale_status_history", "판매상태이력", "판매 상태 기록", "판�
 ], [("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
 table("stock_change_history", "재고변동이력", "재고 변동 기록", "단품 재고가 늘고 준 내역과 사유(D14)", [
-    ("재고변동번호", "stock_change_id", "PK", "Y", "번호", "자동(identity)", "", "재고 변동 이력을 식별하는 일련번호"),
+    ("재고변동번호", "stock_change_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "재고 변동 이력을 식별하는 일련번호"),
     ("단품번호", "product_variant_id", "FK", "Y", "번호", "", "product_variant.product_variant_id", "재고가 변동된 단품의 번호"),
     ("재고변동수량", "stock_change_quantity", "", "Y", "수량", "", "", "변동 수량. 증가는 양수(+), 감소는 음수(-)로 기록하며 0은 허용하지 않는다"),
     ("재고변동사유코드", "stock_change_reason_code", "", "Y", "코드", "", "code(STCK_CHG_RSN)", "변동 사유. IN 입고, SALE 판매, CNCL 취소, RTN 반품, DFCT 불량, ADJ 실사조정 중 하나(D14)"),
@@ -118,7 +118,7 @@ table("stock_change_history", "재고변동이력", "재고 변동 기록", "단
    ("idx_stock_change_order", "order_id", "주문 번호로 관련 재고 변동 이력 조회")])
 
 table("display_group", "진열묶음", "진열 묶음", "카테고리(2단)와 기획전(D27)", [
-    ("진열묶음번호", "display_group_id", "PK", "Y", "번호", "자동(identity)", "", "진열 묶음(카테고리·기획전)을 식별하는 일련번호"),
+    ("진열묶음번호", "display_group_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "진열 묶음(카테고리·기획전)을 식별하는 일련번호"),
     ("진열묶음명", "display_group_name", "", "Y", "명", "", "", "메뉴·페이지에 표시되는 진열 묶음 이름(예: OUTER, JACKET, WINTER DROP)"),
     ("진열유형코드", "display_type_code", "", "Y", "코드", "", "code(DISP_TP)", "진열 묶음 유형. CAT 카테고리, EXH 기획전 중 하나(D27)"),
     ("상위진열묶음번호", "parent_display_group_id", "FK", "", "번호", "", "display_group.display_group_id", "상위 진열 묶음 번호(예: JACKET의 상위는 OUTER). 최상위면 비어 있으며 2단계까지만 허용한다(D34)"),

@@ -8,11 +8,11 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 
-# 표준도메인(D46 PostgreSQL)
+# 표준도메인(D80 MySQL 8.4)
 DOM = {"번호": "bigint", "코드": "varchar(30)", "명": "varchar(100)", "내용": "text", "여부": "boolean",
-       "일시": "timestamp", "연월": "char(6)", "수량": "integer", "금액": "integer", "율": "smallint",
-       "길이": "numeric(5,1)", "순번": "smallint", "전화번호": "varchar(20)", "URL": "varchar(500)",
-       "일자": "date", "우편번호": "char(5)", "율소수": "numeric(4,1)", "암호문": "varchar(500)", "해시값": "varchar(255)", "IP주소": "varchar(45)"}
+       "일시": "datetime", "연월": "char(6)", "수량": "int", "금액": "int", "율": "smallint",
+       "길이": "decimal(5,1)", "순번": "smallint", "전화번호": "varchar(20)", "URL": "varchar(500)",
+       "일자": "date", "우편번호": "char(5)", "율소수": "decimal(4,1)", "암호문": "varchar(500)", "해시값": "varchar(255)", "IP주소": "varchar(45)"}
 
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)  키: PK/FK/UK 조합
 SYS = [("등록일시", "created_at", "", "Y", "일시", "now()", "", "행을 최초로 등록한 일시(D44)"),
