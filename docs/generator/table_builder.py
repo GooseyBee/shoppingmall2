@@ -81,13 +81,26 @@ def osa(script):
 
 
 def build(T, base):
-    """docs/<base>.numbers를 만든다."""
+    """테이블/<base>.numbers를 만든다. 그 파일이 Numbers에 열려 있으면 멈춘다(--reopen이면 닫고 바꾼 뒤 다시 연다)."""
     XLSX = os.path.join(os.environ.get("TMPDIR", "/tmp"), base + ".xlsx")
-    NUMBERS = os.path.join(DOCS, base + ".numbers")
+    NUMBERS = os.path.join(os.path.dirname(DOCS), "테이블", base + ".numbers")
     make_xlsx(T, XLSX)
     if "--xlsx" in sys.argv:
         return print("xlsx only →", XLSX)
     APP = 'tell application "Numbers"'
+    if "--reopen" not in sys.argv and subprocess.run(["pgrep", "-x", "Numbers"], capture_output=True).returncode == 0:
+        opened = osa(f'''{APP}
+      repeat with i from 1 to count of documents
+        set p to ""
+        try
+          set p to POSIX path of (file of document i as alias)
+        end try
+        if p is "{NUMBERS}" then return "open"
+      end repeat
+      return "closed"
+    end tell''')
+        if opened == "open":
+            sys.exit("이 파일이 Numbers에 열려 있어 멈췄습니다. 사용자에게 먼저 묻고 --reopen으로 실행하세요.")
     name = f"ptbuild{os.getpid()}"
     work = os.path.join(os.path.dirname(XLSX), name)
     os.makedirs(work)
