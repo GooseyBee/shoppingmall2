@@ -12,8 +12,17 @@ AREA = 24  # 본 표와 예시 표 사이 간격
 
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
 NOBODY = [N, N, N, N]
+CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE"]
 def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
-    return [i, no, f"req{i:02d}", member, *person, pw, fail, lock, at, until, removed, *money, at, N, updated or at, N]
+    return [i, no, f"req{i:02d}", member, *person, pw, fail, lock, at, CHANNEL[i - 1], until, removed, *money, at, N, updated or at, N]
+
+HOOD = ["레이어드 후드", "네이비", "S", "T1NVS"]
+JACKET = ["소프트 자켓", "그레이", "F", "T2GRF"]
+PANTS = ["데님 팬츠", "블랙", "M", "T3BKM"]
+CAP = ["볼캡", "블랙", "F", "T4BKF"]
+ANORAK = ["플리스 아노락", "핑크", "F", "T5PKF"]
+def item(i, order_id, variant, origin, name, qty, normal, sale, coupon, point, earn, status, at, updated):
+    return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, earn, status, at, N, updated, N]
 
 DATA = {
     "orders": [
@@ -27,6 +36,18 @@ DATA = {
         order(8, "20261001-T7C9XB", 6, NOBODY, N, "2026-10-01 09:00", "2026-10-01 09:30", (139000, 27800, 0, 0, 0, 111200), removed="2026-11-10 21:00", updated="2026-11-10 21:00"),
         order(9, "20201110-P4N5HD", N, NOBODY, N, "2020-11-10 15:00", "2020-11-10 15:30", (79000, 0, 0, 0, 0, 79000), removed="2025-11-26 03:00", updated="2025-11-26 03:00"),
         order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
+    ],
+    "order_item": [
+        item(1, 1, 1, N, HOOD, 1, 79000, 63200, 0, 0, 1232, "SHIPPING", "2026-11-25 10:00", "2026-11-26 15:00"),
+        item(2, 1, 3, N, JACKET, 1, 279000, 223200, 0, 0, 4432, "PREPARING", "2026-11-25 10:00", "2026-11-25 10:05"),
+        item(3, 1, 5, N, PANTS, 1, 139000, 111200, 0, 0, 2212, "CANCELED", "2026-11-25 10:00", "2026-11-25 18:00"),
+        item(4, 2, 7, N, ANORAK, 1, 109000, 87200, 0, 0, 0, "PREPARING", "2026-11-25 10:20", "2026-11-25 10:25"),
+        item(5, 3, 6, N, CAP, 2, 39000, 39000, 667, 0, 1374, "PREPARING", "2026-11-25 11:00", "2026-11-25 16:00"),
+        item(6, 4, 1, N, HOOD, 1, 79000, 63200, 0, 63200, 600, "PREPARING", "2026-11-25 11:10", "2026-11-25 11:10"),
+        item(7, 5, 6, N, CAP, 1, 39000, 39000, 0, 0, 0, "PENDING", "2026-11-25 11:30", "2026-11-25 11:30"),
+        item(8, 6, 6, N, CAP, 1, 39000, 39000, 2000, 5000, 620, "PREPARING", "2026-11-25 12:00", "2026-11-25 12:03"),
+        item(9, 7, 3, N, JACKET, 1, 279000, 223200, 0, 0, 4432, "CANCELED", "2026-11-25 12:10", "2026-11-25 12:40"),
+        item(10, 3, 6, 5, CAP, 1, 39000, 39000, 333, 0, 686, "CANCELED", "2026-11-25 16:00", "2026-11-25 16:00"),
     ],
 }
 
