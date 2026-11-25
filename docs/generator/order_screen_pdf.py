@@ -1,5 +1,5 @@
 """주문 화면과 테이블 컬럼을 나란히 놓은 PDF를 만든다. 실행: python3 docs/generator/order_screen_pdf.py 결과.pdf
-화면은 주문서 캡처의 칸과 순서만 참고해 새로 그린 것. 예시 값은 example_data.py의 1번 주문."""
+화면은 주문서 캡처의 칸과 순서만 참고해 새로 그린 것. 예시 값은 example_data.py에서 읽는다. 10개 테이블, 5쪽."""
 import html, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import example_data as X
@@ -29,11 +29,30 @@ PLACE = {
  "order_address": {
   "recipient_name": ("S", "받으시는 분"), "recipient_mobile_phone_number": ("S", "휴대전화"), "recipient_phone_number": ("S", "일반전화"), "postal_code": ("S", "우편번호"),
   "base_address": ("S", "기본주소"), "detail_address": ("S", "나머지주소"), "delivery_message": ("S", "배송메시지"), "order_id": ("N", "orders에서")},
- "order_terms_agreement": {"terms_id": ("C", "체크한 약관마다 한 줄. 그때 시행 중인 버전"), "order_id": ("N", "orders에서"), "agreed_at": ("N", "동의한 일시"), "revoked_at": ("N", "나중에 동의를 철회할 때")},
+ "order_terms_agreement": {"terms_id": ("C", "체크한 약관마다 한 줄. 그때 시행 중인 버전"), "order_id": ("N", "orders에서"), "agreed_at": ("N", "동의한 일시"), "revoked_at": ("N", "나중에 동의를 철회할 때. 예시는 2번 약관(비회원 개인정보)")},
+ "cart": {"cart_id": ("N", "DB가 자동으로 붙임"), "member_id": ("N", "로그인한 회원. 비회원이면 비어 있음"), "guest_token_hash": ("N", "비회원 브라우저 쿠키 값을 해시"),
+  "expires_at": ("N", "마지막으로 담거나 바꾼 때 + 보관 일수(비회원만)")},
+ "cart_item": {"cart_item_id": ("N", "DB가 자동으로 붙임"), "cart_id": ("N", "cart에서"), "product_variant_id": ("C", "고른 색상·사이즈의 단품. 옵션변경하면 바뀜"), "cart_quantity": ("S", "수량 칸")},
+ "order_item_status_history": {"order_item_status_history_id": ("N", "DB가 자동으로 붙임"), "order_item_id": ("N", "상태가 바뀐 주문상품"), "previous_status_code": ("N", "바뀌기 전 상태. 첫 줄이면 비어 있음"),
+  "changed_status_code": ("N", "바뀐 뒤 상태"), "status_changed_at": ("N", "바뀐 일시"), "change_actor_code": ("N", "고객·관리자·시스템 중 누가 바꿨나"), "worker_id": ("N", "관리자가 바꿨을 때만"),
+  "change_reason_code": ("N", "취소하면 꼭 남김"), "change_reason_content": ("N", "사유가 기타이면 꼭 남김")},
+ "order_memo": {"order_memo_id": ("N", "DB가 자동으로 붙임"), "order_id": ("N", "메모를 남긴 주문"), "memo_writer_id": ("N", "메모를 쓴 상담사·관리자"), "memo_content": ("N", "상담사·관리자가 적은 내용")},
+ "order_archive": {"order_id": ("N", "옮긴 주문"), "archive_reason_code": ("N", "탈퇴 또는 동의 철회"), "archived_at": ("N", "옮긴 일시"), "retention_until_date": ("N", "주문이 끝난 날 + 5년"),
+  **{c: ("N", "orders에서 옮김") for c in ("orderer_name", "orderer_mobile_phone_number", "orderer_mobile_phone_hash", "orderer_email")},
+  **{c: ("N", "order_address에서 옮김") for c in ("recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "postal_code", "base_address", "detail_address")}},
+ "order_policy": {"order_policy_id": ("N", "DB가 자동으로 붙임"), "policy_start_at": ("N", "관리자가 정한 적용 시작"), "auto_confirm_day_count": ("N", "관리자가 정함"),
+  "guest_cart_keep_day_count": ("N", "관리자가 정함"), "unpaid_order_keep_day_count": ("N", "관리자가 정함")},
 }
+# 표에 보일 예시 행(줄 고르는 조건, 이름). 없으면 첫 행
+EX = {"order_terms_agreement": (lambda d: (d["order_id"], d["terms_id"]) == (2, 2), "주문 2번"), "cart": (lambda d: d["cart_id"] == 9, "장바구니 9번"),
+      "cart_item": (lambda d: d["cart_id"] == 9, "장바구니 9번"), "order_item_status_history": (lambda d: d["changed_status_code"] == "CANCELED", "취소한 줄"),
+      "order_memo": (lambda d: d["order_memo_id"] == 1, "메모 1번"), "order_archive": (lambda d: d["order_id"] == 8, "주문 8번"), "order_policy": (lambda d: d["order_policy_id"] == 8, "정책 8번")}
 SYS = {"created_at": "줄이 생긴 일시", "created_by": "관리자가 만들었을 때만", "updated_at": "줄을 고친 일시", "updated_by": "관리자가 고쳤을 때만"}
-COLOR = {"orders": "#1d4ed8", "order_item": "#047857", "order_address": "#b45309", "order_terms_agreement": "#7e22ce"}
-PAGES = [["orders"], ["order_item"], ["order_address", "order_terms_agreement"]]
+COLOR = {"orders": "#1d4ed8", "order_item": "#047857", "order_address": "#b45309", "order_terms_agreement": "#7e22ce", "cart": "#be123c", "cart_item": "#0f766e",
+         "order_item_status_history": "#4338ca", "order_memo": "#a16207", "order_archive": "#9f1239", "order_policy": "#15803d"}
+CART = ["cart", "cart_item"]
+REST = ["order_item_status_history", "order_policy", "order_archive", "order_memo"]
+PAGES = [CART, ["orders"], ["order_item"], ["order_address", "order_terms_agreement"], REST]
 used = set()
 def cols(t): return [c[1] for c in X.TABLES[t]["cols"]]
 def info(t, c): return PLACE[t].get(c) or ("N", SYS[c])
@@ -73,8 +92,8 @@ def screen(page):
     s += amt("상품금액", "normal_total_amount", "")
     s += amt("상품할인", "product_discount_total_amount", "−", "order_item.product_discount_amount")
     s += amt("쿠폰", "coupon_discount_total_amount", "−", "order_item.coupon_discount_amount", only="회원만")
-    s += amt("적립금", "used_point_amount", "−", "order_item.point_discount_amount", only="회원만")
     s += amt("배송비", "delivery_fee_amount", "+")
+    s += amt("적립금", "used_point_amount", "−", "order_item.point_discount_amount", only="회원만")
     s += amt("<b>결제예정금액</b>", "expected_payment_amount", "", "order_item.order_item_payment_amount")
     s += '<h3>결제수단 <small>(결제 영역에서 설계)</small></h3><div class="pm">○ 카드 ○ 계좌이체 ○ 가상계좌 ○ 카카오페이 ○ 토스페이 ○ 페이코 ○ 네이버페이</div>'
     s += '<h3>적립 예정</h3>'
@@ -83,16 +102,33 @@ def screen(page):
     for n, (l, f) in enumerate(P): s += line(l, f'<span class="am">{sm(f):,}</span>', T(f"order_item.{f}"), "회원만")
     tot = sum(sm(f) for _, f in P)
     return s + line("<b>합계</b>", f'<span class="am"><b>{tot:,}</b></span>', '<span class="nt">저장하지 않고 더해서 보임</span>' if "order_item" in page else "", "회원만") + f'<div class="btn">{O["expected_payment_amount"]:,}원 결제하기</div></div>'
+def cart_screen():
+    T = lambda *r: tags(CART, *r)
+    names = {r[cols("order_item").index("product_variant_id")]: dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]}
+    its = [d for d in (dict(zip(cols("cart_item"), r)) for r in X.DATA["cart_item"]) if d["cart_id"] == 9]
+    no = '<span class="nt">저장하지 않고 볼 때 계산(D85)</span>'
+    s, normal, sale = '<div class="scr"><h2>장바구니</h2>', 0, 0
+    for d in its:
+        i, q = names[d["product_variant_id"]], d["cart_quantity"]; normal += i["normal_unit_price"] * q; sale += i["sale_unit_price"] * q
+        s += f'<div class="ln"><div class="pic">사진</div><div class="bd">☐ <b>{i["product_name"]}</b></div><div class="tg"><span class="nt">상품 영역에서 읽음. 선택 여부는 저장하지 않음</span></div></div>'
+        s += line("색상 / 사이즈", f'{i["color_name"]} / {i["size_name"]} {box("옵션변경")}', T("cart_item.product_variant_id"))
+        s += line("수량", box(q), T("cart_item.cart_quantity"))
+        s += line("가격", f'<s>{i["normal_unit_price"]:,}</s> → <b>{i["sale_unit_price"]:,}</b>', no)
+        s += line("삭제", box("삭제"), '<span class="nt">cart_item의 그 줄을 지움</span>')
+    s += '<h3>합계</h3>'
+    for l, v in (("상품금액", f"{normal:,}"), ("배송비", "배송 영역에서 정함"), ("총 할인금액", f"− {normal - sale:,}"), ("<b>총 주문금액</b>", f"<b>{sale:,}</b> + 배송비")): s += line(l, f'<span class="am" style="width:40mm">{v}</span>', no)
+    return s + '<div class="btn">선택상품주문 · 전체상품주문</div></div>'
 def table(t):
-    ex = X.DATA[t][0]; kor = X.TABLES[t]["kor"]; n = {"S": 0, "C": 0, "N": 0}; rows = ""
+    pick, label = EX.get(t, (lambda d: True, "주문 1번의 첫 행"))
+    ex = next(r for r in X.DATA[t] if pick(dict(zip(cols(t), r)))); kor = X.TABLES[t]["kor"]; n = {"S": 0, "C": 0, "N": 0}; rows = ""
     for i, c in enumerate(X.TABLES[t]["cols"]):
         k, d = info(t, c[1]); n[k] += 1; v = ex[i]
         v = "NULL" if v is None else (f"{v:,}" if isinstance(v, int) and "amount" in c[1] or isinstance(v, int) and "price" in c[1] else v)
         rows += f'<tr class="{k}"><td><span class="no {k}">{i + 1}</span></td><td><code>{c[1]}</code></td><td>{c[0]}</td><td class="ex">{html.escape(str(v))}</td><td>{d}</td></tr>'
-    return f'<section style="--c:{COLOR[t]}"><h2>{t} <small>{kor} · 컬럼 {len(ex)}개 (보임·입력 {n["S"]} / 계산·복사 {n["C"]} / 화면에 없음 {n["N"]})</small></h2><table><tr><th>No</th><th>컬럼</th><th>이름</th><th>예시({"주문 2번" if t == "order_terms_agreement" else "주문 1번의 첫 행"})</th><th>화면의 어디에서 오나</th></tr>{rows}</table></section>'
+    return f'<section style="--c:{COLOR[t]}"><h2>{t} <small>{kor} · 컬럼 {len(ex)}개 (보임·입력 {n["S"]} / 계산·복사 {n["C"]} / 화면에 없음 {n["N"]})</small></h2><table><tr><th>No</th><th>컬럼</th><th>이름</th><th>예시({label})</th><th>{"무엇이 저장되나" if t in REST else "화면의 어디에서 오나"}</th></tr>{rows}</table></section>'
 CSS = '''@page{size:420mm 297mm;margin:0}*{box-sizing:border-box}body{margin:0;font:9.4pt/1.35 "Apple SD Gothic Neo",sans-serif;color:#1f2937}
 .pg{width:420mm;height:297mm;padding:9mm 10mm;page-break-after:always;overflow:hidden;position:relative}.pg:last-child{page-break-after:auto}
-h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:grid;grid-template-columns:186mm 1fr;gap:8mm;align-items:start}
+h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:grid;grid-template-columns:186mm 1fr;gap:8mm;align-items:start}.g.h{grid-template-columns:1fr 1fr}.h code{font-size:7.4pt}.h td,.h th{padding:.75mm 1.2mm;font-size:8.2pt}.h .ex{font-size:7.8pt}
 .scr{border:1.5px solid #374151;border-radius:3mm;padding:3mm 4mm}.scr h2{margin:0 0 1mm;font-size:12pt}.scr h3{margin:1.6mm 0 .6mm;font-size:10pt;background:#f3f4f6;padding:.6mm 2mm}
 .ln{display:grid;grid-template-columns:34mm 60mm 1fr;align-items:center;min-height:6.3mm;border-bottom:1px solid #eef0f3}.lb i{font-style:normal;font-size:7.5pt;border:1px solid #9ca3af;border-radius:1mm;padding:0 1mm;margin-right:1mm;color:#6b7280}
 .in{display:inline-block;border:1px solid #9ca3af;padding:0 2mm;background:#fff}.am{display:inline-block;width:32mm;text-align:right}.pic{width:15mm;height:9mm;background:#e5e7eb;display:grid;place-items:center;color:#6b7280;font-size:8pt}
@@ -103,7 +139,13 @@ tr.N{color:#6b7280;background:#f9fafb}.no{display:inline-block;min-width:6mm;tex
 def main(out):
     body = ""
     for n, p in enumerate(PAGES, 1):
-        body += f'<div class="pg"><h1>주문 화면과 컬럼 위치 {n}/{len(PAGES)} · {", ".join(p)}</h1><div class="lg">왼쪽 화면의 번호 = 오른쪽 표의 No. &nbsp;<b>채운 번호</b>: 화면에 보이거나 입력 &nbsp;·&nbsp; <b>점선 번호</b>: 화면 값으로 계산·복사·해시 &nbsp;·&nbsp; <b>회색 줄</b>: 주문 화면에 없음</div><div class="g">{screen(p)}<div>{"".join(table(t) for t in p)}</div></div></div>'
+        lead = '왼쪽 화면의 번호 = 오른쪽 표의 No. &nbsp;<b>채운 번호</b>: 화면에 보이거나 입력 &nbsp;·&nbsp; <b>점선 번호</b>: 화면 값으로 계산·복사·해시 &nbsp;·&nbsp; <b>회색 줄</b>: 이 화면에 없음'
+        if p == REST:
+            lead = '장바구니·주문서에 없는 테이블. 시스템이 자동으로 남기거나 상담사·관리자가 넣는다. <b>관리자 화면과 주문 상세 화면은 캡처가 없어 그리지 않음</b>'
+            inner = '<div class="g h"><div>' + "".join(table(t) for t in p[:2]) + '</div><div>' + "".join(table(t) for t in p[2:]) + '</div></div>'
+        else: inner = f'<div class="g">{cart_screen() if p == CART else screen(p)}<div>{"".join(table(t) for t in p)}</div></div>'
+        body += f'<div class="pg"><h1>주문 화면과 컬럼 위치 {n}/{len(PAGES)} · {", ".join(p)}</h1><div class="lg">{lead}</div>{inner}</div>'
+    assert set(PLACE) == {t["name"] for t in X.O.T} and sorted(sum(PAGES, [])) == sorted(PLACE)
     for t in PLACE:
         assert set(PLACE[t]) | set(SYS) == set(cols(t)), t
         miss = [c for c in cols(t) if info(t, c)[0] != "N" and (t, c) not in used]; assert not miss, (t, miss)
