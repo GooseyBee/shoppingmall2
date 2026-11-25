@@ -148,6 +148,9 @@ def check():
         if m == "VIRTUAL_ACCOUNT":                                                                                         # D166
             assert i not in va or later(va[i]["created_at"], pol["deposit_limit_minute_count"]) == va[i]["deposit_expires_at"], i
         else: assert later(o["ordered_at"], pol["payment_limit_minute_count"]) == o["payment_expires_at"], (i, pol)              # PAY-07
+    for x in R["payment_card"]:                                                                                         # 104 (D167)
+        m, d = x["installment_month_count"], sum(ch.isdigit() for ch in x["masked_card_number"])
+        assert m != 1 and not (m and x["card_type_code"] in ("DEBIT", "GIFT")) and "*" in x["masked_card_number"] and d <= 12, x
     for x in R["payment_policy"]: assert x["policy_start_at"] > x["created_at"] and (x["payment_method_code"] == "VIRTUAL_ACCOUNT") == (x["deposit_limit_minute_count"] is not N)                                            # 102
     for x in R["payment_cancel"] + R["payment_status_history"]: assert (x["worker_id"] is not N) == ((x.get("cancel_actor_code") or x.get("change_actor_code")) == "ADMIN")   # 109·115
     op = [x["payment_id"] for x in R["payment_hold"] if not x["hold_released_at"]]; assert len(op) == len(set(op))          # 118
