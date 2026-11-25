@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
 실행: python3 docs/generator/payment_tables.py  → docs/테이블/결제_테이블.numbers
-근거: docs/설계_기록.md (D136~D153). 무결성 조건은 승인 뒤 checks에 적음
+근거: docs/설계_기록.md (D136~D153). 조건 번호 85~134는 승인받은 무결성 목록의 번호
 """
 from table_builder import SYS, build
 
@@ -152,6 +152,163 @@ table("payment_archive", "결제분리보관", "파생(상세).\n탈퇴하거나
     ("가상계좌번호", "virtual_account_number", "", "Y", "암호문", "", "", "옮긴 계좌번호(암호화)"),
     ("입금자명", "depositor_name", "", "", "암호문", "", "", "옮긴 입금자 이름(암호화). 입금하지 않았으면 비어 있다"),
 ])
+
+# 무결성(D154, 조건 85~134)과 인덱스(Q74)
+CHECKS = {
+    "payment": [
+        ('UK', 'payment_request_key', '85. payment_request_key 중복 금지'),
+        ('UK', 'payment_provider_code, provider_payment_key', '86. 대행사 + 대행사결제키 중복 금지(비어 있으면 제외)'),
+        ('UK', 'order_id', '87. 진행 중이거나 성공한 결제(승인중·입금대기·완료·일부취소)는 주문마다 하나(함수 인덱스)'),
+        ('CHECK', '금액', '88. 요청금액 1 이상, 승인금액·즉시할인·취소합계 0 이상'),
+        ('CHECK', 'approved_payment_amount, payment_approved_at', '89. 완료·일부취소·전체취소이면 승인금액·승인일시 필수'),
+        ('CHECK', 'canceled_total_amount', '90. 승인금액이 있으면 취소합계 ≤ 승인금액, 없으면 취소합계 0'),
+        ('CHECK', 'payment_status_code, canceled_total_amount', '91. 완료는 취소합계 0, 일부취소는 0보다 크고 승인금액보다 작음, 전체취소는 승인금액과 같음'),
+        ('CHECK', 'payment_bank_code', '92. 결제은행코드는 계좌이체일 때만'),
+        ('CHECK', 'is_escrow', '93. 에스크로는 계좌이체·가상계좌일 때만'),
+        ('CHECK', 'payment_approved_at, 실패 이유', '94. 승인일시 ≥ 요청일시. 실패 상태이면 실패코드나 실패내용 중 하나 필수'),
+        ('규칙', '승인 전 확인', '95. 승인 전에 주문의 결제 기한과 금액(요청금액 = 결제예정금액)을 확인. 승인금액이 요청금액과 다르면 바로 취소(애플리케이션)'),
+        ('규칙', '기한과 겹침', '96. 기한과 결제가 겹치면 주문 줄을 잠그고 먼저 처리된 쪽을 따름. 취소된 주문에 돈이 들어오면 전액 취소(애플리케이션)'),
+        ('규칙', '응답 끊김', '97. 응답이 끊기면 새로 요청하지 않고 대행사에 다시 조회(애플리케이션)'),
+        ('규칙', '전액 적립금', '98. 전액 적립금 주문에는 결제를 만들지 않음(애플리케이션)'),
+        ('규칙', '입금 전 취소', '99. 입금 전에는 주문 전체만 취소(D151)(애플리케이션)'),
+        ('규칙', '상태 순서', '100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비·승인중 → 입금대기 → 완료·기한만료, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소. 기한만료 → 완료는 늦은 입금일 때만이며 곧바로 전액 취소(애플리케이션)'),
+        ('CHECK', 'payment_request_key, provider_payment_key, payment_failure_code, payment_failure_content, sales_slip_url', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'payment_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_policy": [
+        ('UK', 'payment_method_code, policy_start_at', '101. 결제수단 + 시작일시 중복 금지'),
+        ('CHECK', 'payment_limit_minute_count, policy_start_at', '102. 결제기한분수 1 이상, 시작일시는 등록일시보다 뒤'),
+        ('규칙', '첫 정책·수정', '103. 쇼핑몰을 열기 전에 수단 7개의 첫 정책 등록. 시작한 줄은 수정하지 않음(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_policy', '적용한 정책은 삭제하지 않음'),
+    ],
+    "payment_card": [
+        ('CHECK', '금액, 할부, 가린 번호', '104. 카드결제금액·할부개월수 0 이상, 무이자이면 할부 2개월 이상, 가린 번호에 * 포함'),
+        ('규칙', '수단별 상세', '108. 수단에 맞는 상세만 둠. 승인된 카드·간편결제의 금액 합 = 승인금액(대행사를 정하면 확인)(애플리케이션)'),
+        ('CHECK', 'masked_card_number, card_approval_number', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_card', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_virtual_account": [
+        ('CHECK', 'deposit_expires_at', '105. 입금기한은 등록일시보다 뒤'),
+        ('규칙', '가상계좌 발급', '106. 발급할 때 계좌번호 필수이며 orders.payment_expires_at을 입금기한으로 함께 바꿈(한 트랜잭션, D142)(애플리케이션)'),
+        ('규칙', '수단별 상세', '108. 수단에 맞는 상세만 둠. 승인된 카드·간편결제의 금액 합 = 승인금액(대행사를 정하면 확인)(애플리케이션)'),
+        ('CHECK', 'virtual_account_number, depositor_name', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'virtual_account_number, depositor_name', '132. 미결제 주문 파기(30일) 때 가상계좌번호·입금자명도 비움(D151)(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_virtual_account', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_easy": [
+        ('CHECK', '금액', '107. 금액 0 이상'),
+        ('규칙', '수단별 상세', '108. 수단에 맞는 상세만 둠. 승인된 카드·간편결제의 금액 합 = 승인금액(대행사를 정하면 확인)(애플리케이션)'),
+        ('삭제', 'payment_easy', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_status_history": [
+        ('CHECK', 'changed_status_code, worker_id', '109. 이전 ≠ 이후 상태, 관리자이면 작업자 필수·아니면 빈칸'),
+        ('규칙', '이력 잇기', '110. 추가만 함. 앞 이력의 이후 상태 = 다음의 이전 상태, 마지막 이후 상태 = 현재 상태(애플리케이션)'),
+        ('CHECK', 'change_reason_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'change_reason_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_status_history', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_cancel": [
+        ('UK', 'cancel_request_key', '111. cancel_request_key 중복 금지'),
+        ('UK', 'payment_id, provider_cancel_key', '112. 결제 + 대행사취소거래키 중복 금지'),
+        ('CHECK', 'cancel_amount, cancel_attempt_count', '113. 취소금액 1 이상, 시도횟수 1 이상(대행사가 직접 취소한 줄은 0)'),
+        ('CHECK', 'cancel_status_code', '114. 완료이면 완료일시·남은금액 필수, 아니면 빈칸. 실패이면 실패코드나 실패내용 중 하나 필수'),
+        ('CHECK', 'cancel_actor_code', '115. 취소주체가 대행사이면 요청키 빈칸, 아니면 필수. 관리자이면 작업자 필수·아니면 빈칸'),
+        ('CHECK', 'cancel_reason_content, cancel_completed_at', '116. 사유가 기타이면 사유내용 필수. 완료일시 ≥ 요청일시'),
+        ('규칙', '취소 합계', '117. 결제 줄을 잠그고 완료한 취소 + 요청 중인 취소 ≤ 승인금액을 확인. 완료하면 취소합계·결제상태·이력을 한 트랜잭션에서 바꿈(애플리케이션)'),
+        ('CHECK', 'cancel_request_key, provider_cancel_key, cancel_reason_content, cancel_failure_code, cancel_failure_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'cancel_reason_content, cancel_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_cancel', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_hold": [
+        ('UK', 'payment_id', '118. 풀리지 않은 보류는 결제마다 하나(함수 인덱스)'),
+        ('CHECK', '해제 3칸', '119. 해제 3칸은 모두 있거나 모두 빈칸, 해제일시 ≥ 보류일시'),
+        ('규칙', '출고·전액 취소', '120. 보류 중이면 출고하지 않음. 전액 취소하면 함께 해제(애플리케이션)'),
+        ('CHECK', 'hold_reason_content, release_reason_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'hold_reason_content, release_reason_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('삭제', 'payment_hold', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_provider_notification": [
+        ('UK', 'payment_provider_code, notification_key', '121. 대행사 + 통지식별키 중복 금지'),
+        ('CHECK', '처리 상태, 횟수, 파기예정', '122. 수신횟수 1 이상, 처리이면 처리일시·결제번호 필수, 실패이면 실패내용 필수, 파기예정 > 수신일시'),
+        ('규칙', '통지 확인', '123. 통지를 그대로 믿지 않고 서명을 확인하고 대행사에 다시 조회한 뒤 처리(애플리케이션)'),
+        ('규칙', '원문 파기', '124. 예정일이 지나거나 탈퇴·동의 철회하면 원문을 비움(애플리케이션)'),
+        ('CHECK', 'notification_key, notification_raw_text, process_failure_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'process_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_provider_notification', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "cash_receipt": [
+        ('CHECK', 'cash_receipt_amount, 원번호', '125. 금액 1 이상, 취소 줄은 원현금영수증번호 필수, 발급 줄은 원번호·결제취소번호 빈칸'),
+        ('CHECK', 'cash_receipt_status_code', '126. 완료이면 완료일시 필수, 실패이면 실패내용 필수, 가린 번호에 * 포함'),
+        ('규칙', '발급 대상·취소 합계', '127. 계좌이체·가상계좌만 발급(간편결제의 머니는 대행사를 정하면 확인). 취소 줄의 결제·원영수증의 결제가 같고 취소 합계 ≤ 발급금액(애플리케이션)'),
+        ('CHECK', 'masked_issue_number, provider_receipt_key, tax_approval_number, cash_receipt_url, issue_failure_content', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'issue_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 이력의 추가만 규칙은 이 경우만 예외(애플리케이션)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'cash_receipt', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
+    "payment_archive": [
+        ('CHECK', 'retention_until_date', '128. 보존기한 > 보관일'),
+        ('규칙', '옮기기·파기', '129. 주문분리보관과 같은 트랜잭션에서 옮기고 결제가상계좌에서 비움. 기한이 지나면 삭제(애플리케이션)'),
+        ('CHECK', 'virtual_account_number, depositor_name', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_archive', '보존기한일자가 지나면 행을 삭제(파기)'),
+    ],
+}
+INDEXES = {
+    "payment": [
+        ('uk_payment_request', 'payment_request_key', '이중 결제 방지'),
+        ('uk_payment_provider_key', 'payment_provider_code, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
+        ('uk_payment_active', '(함수) 진행·성공 상태일 때만 order_id', '주문마다 하나(조건 87)'),
+        ('idx_payment_order', 'order_id, payment_requested_at', '주문의 결제 시도 조회'),
+        ('idx_payment_status', 'payment_status_code, payment_requested_at', '관리자 상태별 조회, 승인중 재조회'),
+    ],
+    "payment_policy": [
+        ('uk_payment_policy_start', 'payment_method_code, policy_start_at', '그 시점의 기한 조회'),
+    ],
+    "payment_card": [
+        ('idx_payment_card_approval', 'card_approval_number', '승인번호로 조회(PAY-14)'),
+    ],
+    "payment_virtual_account": [
+        ('idx_payment_va_expiry', 'deposit_expires_at', '입금 기한이 지난 결제 처리'),
+    ],
+    "payment_easy": [
+    ],
+    "payment_status_history": [
+        ('idx_payment_status_history', 'payment_id, status_changed_at', '결제의 상태 변화를 일시순으로 조회'),
+    ],
+    "payment_cancel": [
+        ('uk_payment_cancel_request', 'cancel_request_key', '이중 취소 방지'),
+        ('uk_payment_cancel_provider', 'payment_id, provider_cancel_key', '같은 취소 중복 방지, 결제의 취소 조회'),
+        ('idx_payment_cancel_status', 'cancel_status_code, cancel_requested_at', '실패한 취소 다시 시도'),
+    ],
+    "payment_hold": [
+        ('uk_payment_hold_open', '(함수) 해제일시가 비어 있을 때만 payment_id', '안 풀린 보류는 하나(조건 118)'),
+        ('idx_payment_hold_payment', 'payment_id, held_at', '결제의 보류 조회'),
+    ],
+    "payment_provider_notification": [
+        ('uk_payment_notification', 'payment_provider_code, notification_key', '통지 중복 방지'),
+        ('idx_payment_notification_payment', 'payment_id, notification_received_at', '결제의 통지 조회'),
+        ('idx_payment_notification_status', 'notification_status_code, notification_received_at', '처리하지 못한 통지 다시 처리'),
+        ('idx_payment_notification_destroy', 'raw_text_destroy_due_at', '원문 파기'),
+    ],
+    "cash_receipt": [
+        ('idx_cash_receipt_payment', 'payment_id, issue_requested_at', '결제의 영수증 조회'),
+        ('idx_cash_receipt_cancel', 'payment_cancel_id', '취소의 영수증 조회'),
+        ('idx_cash_receipt_origin', 'origin_cash_receipt_id', '원래 영수증의 취소 조회'),
+    ],
+    "payment_archive": [
+        ('idx_payment_archive_retention', 'retention_until_date', '기한이 지난 행 파기'),
+    ],
+}
+for t in T:
+    t["checks"], t["idx"] = CHECKS[t["name"]], INDEXES[t["name"]]
 
 if __name__ == "__main__":
     build(T, "결제_테이블")
