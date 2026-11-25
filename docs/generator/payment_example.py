@@ -137,6 +137,11 @@ def check():
         if a and m not in ("TRANSFER", "VIRTUAL_ACCOUNT"): assert card.get(i, 0) + easy.get(i, 0) == a, i                 # 108
         assert (i in va) == (m == "VIRTUAL_ACCOUNT") and not (i in arc and va[i]["virtual_account_number"])                 # 106·129
         if i in va: assert va[i]["deposit_expires_at"] == ORD[p["order_id"]]["payment_expires_at"]
+        ok = s in ("PAID", "PARTIAL_CANCELED", "CANCELED"); amt = p["approved_payment_amount"]                                     # 88·89·91·94 (D165)
+        assert (amt is not N) == ok == (p["payment_approved_at"] is not N) and (amt is N or amt >= 1) and p["instant_discount_amount"] <= (amt or 0), i
+        assert p["provider_payment_key"] is not N or not (ok or s in ("WAITING_DEPOSIT", "VOIDED")), i
+        assert s not in ("WAITING_DEPOSIT", "VOIDED") or p["payment_method_code"] == "VIRTUAL_ACCOUNT", i
+        assert (s == "FAILED") == (p["payment_failure_code"] is not N or p["payment_failure_content"] is not N), i
         assert not (p["is_escrow"] == "true" and s == "PARTIAL_CANCELED"), i                                                  # D161
         o = ORD[p["order_id"]]; assert p["payment_requested_at"] <= o["payment_expires_at"] and (p["payment_approved_at"] or "") <= o["payment_expires_at"]
         pol = max((x for x in R["payment_policy"] if x["payment_method_code"] == m and x["policy_start_at"] <= o["ordered_at"]), key=lambda x: x["policy_start_at"])
