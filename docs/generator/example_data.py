@@ -22,7 +22,10 @@ PANTS = ["데님 팬츠", "블랙", "M", "T3BKM"]
 CAP = ["볼캡", "블랙", "F", "T4BKF"]
 ANORAK = ["플리스 아노락", "핑크", "F", "T5PKF"]
 def item(i, order_id, variant, origin, name, qty, normal, sale, coupon, point, earn, status, at, updated):
-    return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, earn, status, at, N, updated, N]
+    return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, *earn, status, at, N, updated, N]
+
+def hist(i, item_id, prev, now, at, actor, reason=N, content=N, by=N):
+    return [i, item_id, prev, now, at, actor, reason, content, at[:16], by, at[:16], by]
 
 DATA = {
     "orders": [
@@ -38,16 +41,28 @@ DATA = {
         order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
     ],
     "order_item": [
-        item(1, 1, 1, N, HOOD, 1, 79000, 63200, 0, 0, 1232, "SHIPPING", "2026-11-25 10:00", "2026-11-26 15:00"),
-        item(2, 1, 3, N, JACKET, 1, 279000, 223200, 0, 0, 4432, "PREPARING", "2026-11-25 10:00", "2026-11-25 10:05"),
-        item(3, 1, 5, N, PANTS, 1, 139000, 111200, 0, 0, 2212, "CANCELED", "2026-11-25 10:00", "2026-11-25 18:00"),
-        item(4, 2, 7, N, ANORAK, 1, 109000, 87200, 0, 0, 0, "PREPARING", "2026-11-25 10:20", "2026-11-25 10:25"),
-        item(5, 3, 6, N, CAP, 2, 39000, 39000, 667, 0, 1374, "PREPARING", "2026-11-25 11:00", "2026-11-25 16:00"),
-        item(6, 4, 1, N, HOOD, 1, 79000, 63200, 0, 63200, 600, "PREPARING", "2026-11-25 11:10", "2026-11-25 11:10"),
-        item(7, 5, 6, N, CAP, 1, 39000, 39000, 0, 0, 0, "PENDING", "2026-11-25 11:30", "2026-11-25 11:30"),
-        item(8, 6, 6, N, CAP, 1, 39000, 39000, 2000, 5000, 620, "PREPARING", "2026-11-25 12:00", "2026-11-25 12:03"),
-        item(9, 7, 3, N, JACKET, 1, 279000, 223200, 0, 0, 4432, "CANCELED", "2026-11-25 12:10", "2026-11-25 12:40"),
-        item(10, 3, 6, 5, CAP, 1, 39000, 39000, 333, 0, 686, "CANCELED", "2026-11-25 16:00", "2026-11-25 16:00"),
+        item(1, 1, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "SHIPPING", "2026-11-25 10:00", "2026-11-26 15:00"),
+        item(2, 1, 3, N, JACKET, 1, 279000, 223200, 0, 0, (2200, 2232, 0), "PREPARING", "2026-11-25 10:00", "2026-11-25 10:05"),
+        item(3, 1, 5, N, PANTS, 1, 139000, 111200, 0, 0, (1100, 1112, 0), "CANCELED", "2026-11-25 10:00", "2026-11-25 18:00"),
+        item(4, 2, 7, N, ANORAK, 1, 109000, 87200, 0, 0, (0, 0, 0), "PREPARING", "2026-11-25 10:20", "2026-11-25 10:25"),
+        item(5, 3, 6, N, CAP, 2, 39000, 39000, 667, 0, (600, 774, 0), "PREPARING", "2026-11-25 11:00", "2026-11-25 16:00"),
+        item(6, 4, 1, N, HOOD, 1, 79000, 63200, 0, 63200, (600, 0, 0), "PREPARING", "2026-11-25 11:10", "2026-11-25 11:10"),
+        item(7, 5, 6, N, CAP, 1, 39000, 39000, 0, 0, (0, 0, 0), "PENDING", "2026-11-25 11:30", "2026-11-25 11:30"),
+        item(8, 6, 6, N, CAP, 1, 39000, 39000, 2000, 5000, (300, 320, 0), "PREPARING", "2026-11-25 12:00", "2026-11-25 12:03"),
+        item(9, 7, 3, N, JACKET, 1, 279000, 223200, 0, 0, (2200, 2232, 0), "CANCELED", "2026-11-25 12:10", "2026-11-25 12:40"),
+        item(10, 3, 6, 5, CAP, 1, 39000, 39000, 333, 0, (300, 386, 0), "CANCELED", "2026-11-25 16:00", "2026-11-25 16:00"),
+    ],
+    "order_item_status_history": [
+        hist(1, 1, N, "PENDING", "2026-11-25 10:00:00.120000", "CUSTOMER"),
+        hist(2, 1, "PENDING", "PREPARING", "2026-11-25 10:05:00.300000", "SYSTEM"),
+        hist(3, 1, "PREPARING", "SHIPPING", "2026-11-26 15:00:00.000000", "ADMIN", by=3),
+        hist(4, 3, N, "PENDING", "2026-11-25 10:00:00.120000", "CUSTOMER"),
+        hist(5, 3, "PENDING", "PREPARING", "2026-11-25 10:05:00.300000", "SYSTEM"),
+        hist(6, 3, "PREPARING", "CANCELED", "2026-11-25 18:00:00.000000", "CUSTOMER", "CHANGE_OF_MIND"),
+        hist(7, 9, N, "PENDING", "2026-11-25 12:10:00.000000", "CUSTOMER"),
+        hist(8, 9, "PENDING", "CANCELED", "2026-11-25 12:40:00.000000", "SYSTEM", "PAYMENT_EXPIRED"),
+        hist(9, 10, N, "PREPARING", "2026-11-25 16:00:00.000001", "CUSTOMER"),
+        hist(10, 10, "PREPARING", "CANCELED", "2026-11-25 16:00:00.000002", "CUSTOMER", "CHANGE_OF_MIND"),
     ],
 }
 
