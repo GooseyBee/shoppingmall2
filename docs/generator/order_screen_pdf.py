@@ -1,5 +1,5 @@
 """주문 화면과 테이블 컬럼을 나란히 놓은 PDF를 만든다. 실행: python3 docs/generator/order_screen_pdf.py 결과.pdf
-화면은 주문서 캡처의 칸과 순서만 참고해 새로 그린 것. 예시 값은 example_data.py에서 읽는다. 10개 테이블, 5쪽."""
+화면은 캡처의 칸만 참고해 새로 그린 와이어프레임. 예시 값은 example_data.py에서 읽는다. 10개 테이블, 5쪽."""
 import html, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import example_data as X
@@ -57,83 +57,92 @@ used = set()
 def cols(t): return [c[1] for c in X.TABLES[t]["cols"]]
 def kor(t, c): return next(x[0] for x in X.TABLES[t]["cols"] if x[1] == c)
 def info(t, c): return PLACE[t].get(c) or ("N", SYS[c])
-def tags(page, *refs):
-    out = ""
+def pins(page, *refs):
+    """번호 핀. 이 쪽의 테이블 컬럼만 그린다. 돌려주는 값: (핀 HTML, 강조 색 style)"""
+    out, color = "", ""
     for r in refs:
         t, c = r.split(".")
         if t not in page: continue
         used.add((t, c)); k = info(t, c)[0]; assert k != "N", r
-        out += f'<span class="tag {k}" style="--c:{COLOR[t]}"><b>{cols(t).index(c) + 1}</b><em>{kor(t, c)}</em>{c}</span>'
-    return out
-def row(left, body, tg="", cls=""):
-    k = "on" if 'class="tag' in tg else ("memo" if tg else "off")
-    return f'<div class="ln {k} {cls}">{left}<div class="bd">{body}</div><div class="tg">{tg}</div></div>'
-def line(label, body, tg="", only="", cls=""):
-    o = f'<i>{only}</i>' if only else ""
-    return row(f'<div class="lb">{label}{o}</div>', body, tg, cls)
-HEAD = '<div class="ln hd"><div>화면</div><div></div><div>저장되는 컬럼 (No = 오른쪽 표)</div></div>'
-PIC = '<div class="pic">사진</div>'
+        color = color or COLOR[t]; out += f'<span class="pin {k}" style="--c:{COLOR[t]}" title="{c}">{cols(t).index(c) + 1}</span>'
+    return out, color
 won = lambda n: f"{n:,}원"
-def goods(name, opt, normal, sale, qty):
-    price = f'<s>{won(normal)}</s> <b>{won(sale)}</b>' if normal != sale else f'<b>{won(sale)}</b>'
-    return f'<b class="nm">{name}</b> &nbsp;{opt} · {qty}개<br>{price}'
-box = lambda v, w="": f'<span class="in" style="{w}">{html.escape(str(v)) if v else "&nbsp;"}</span>'
+esc = lambda v: html.escape(str(v)) if v not in (None, "") else "&nbsp;"
+PIC = '<svg class="pic" viewBox="0 0 60 72" preserveAspectRatio="none"><rect x=".7" y=".7" width="58.6" height="70.6"/><path d="M0 0L60 72M60 0L0 72"/></svg>'
+def hot(page, body, *refs, cls=""):
+    p, c = pins(page, *refs)
+    return f'<span class="el {cls}{" hot" if p else ""}" style="--c:{c}">{body}</span>' + (f'<span class="ps">{p}</span>' if p else "")
+def inp(page, v, *refs, w="", ph=""):
+    body = esc(v) if v not in (None, "") else f'<u>{ph or "&nbsp;"}</u>'
+    return f'<span class="f" style="--{w.replace("width", "w")}">' + hot(page, body, *refs, cls="inp") + '</span>'
+def frame(title, url, step, body, login):
+    st = " <i>›</i> ".join(f'<b>{x}</b>' if x == step else x for x in ("장바구니", "주문서", "주문완료"))
+    return f'''<div class="wf"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">https://shop.example.com/{url}</span></div>
+<div class="top"><span class="logo">LOGO</span><span class="nav">신상품 &nbsp;&nbsp; 아우터 &nbsp;&nbsp; 상의 &nbsp;&nbsp; 하의 &nbsp;&nbsp; 기획전</span><span class="ut">검색 &nbsp; {login} &nbsp; 장바구니</span></div>
+<div class="pt"><span class="h">{title}</span><span class="st">{st}</span></div>{body}</div>'''
 def screen(page):
-    T = lambda *r: tags(page, *r)
+    H = lambda body, *r, cls="": hot(page, body, *r, cls=cls)
     O = dict(zip(cols("orders"), X.DATA["orders"][0])); A = dict(zip(cols("order_address"), X.DATA["order_address"][0]))
     its = [d for d in (dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]) if d["order_id"] == 1]
-    s = '<div class="scr"><h2>주문서 작성</h2>' + HEAD
-    for n, i in enumerate(its):
-        tg = T("order_item.product_name", "order_item.color_name", "order_item.size_name", "order_item.order_quantity", "order_item.normal_unit_price", "order_item.sale_unit_price") if n == 0 else ('<span class="nt">위와 같은 컬럼, 다음 행</span>' if "order_item" in page else "")
-        s += row(PIC, goods(i["product_name"], i["color_name"] + " / " + i["size_name"], i["normal_unit_price"], i["sale_unit_price"], i["order_quantity"]), tg, "gd")
-    s += '<h3>연락처 정보</h3>'
-    s += line("조회 비밀번호*", box("", "min-width:30mm"), T("orders.guest_password_hash"), "비회원만")
-    s += line("받으시는 분*", box(A["recipient_name"]), T("order_address.recipient_name", "orders.orderer_name"))
-    s += line("우편번호*", box(A["postal_code"]), T("order_address.postal_code"))
-    s += line("기본주소*", box(A["base_address"]), T("order_address.base_address"))
-    s += line("나머지주소", box(A["detail_address"]), T("order_address.detail_address"))
-    s += line("일반전화", box(A["recipient_phone_number"], "min-width:30mm"), T("order_address.recipient_phone_number"))
-    s += line("휴대전화*", box("010") + "-" + box("0000") + "-" + box("0001"), T("order_address.recipient_mobile_phone_number", "orders.orderer_mobile_phone_number", "orders.orderer_mobile_phone_hash"))
-    s += line("이메일*", box(O["orderer_email"]), T("orders.orderer_email"))
-    s += line("배송메시지", box(A["delivery_message"]), T("order_address.delivery_message"))
-    s += '<h3>약관 동의</h3>' + line("", "□ 이용약관 &nbsp; □ 개인정보 &nbsp; □ 14세 이상", T("order_terms_agreement.terms_id"), "비회원만")
-    s += '<h3>결제 예정 금액</h3>'
-    amt = lambda l, c, sg, *r, only="", cls="": line(l, f'<span class="am">{sg} {won(O[c])}</span>', T(f"orders.{c}", *r), only, cls)
-    s += amt("상품금액", "normal_total_amount", "")
-    s += amt("상품할인", "product_discount_total_amount", "−", "order_item.product_discount_amount")
-    s += amt("쿠폰", "coupon_discount_total_amount", "−", "order_item.coupon_discount_amount", only="회원만")
-    s += amt("배송비", "delivery_fee_amount", "+")
-    s += amt("적립금", "used_point_amount", "−", "order_item.point_discount_amount", only="회원만")
-    s += amt("<b>결제예정금액</b>", "expected_payment_amount", "", "order_item.order_item_payment_amount", cls="sum")
-    s += '<h3>결제수단 <small>(결제 영역에서 설계)</small></h3><div class="pm">○ 카드 ○ 계좌이체 ○ 가상계좌 ○ 카카오페이 ○ 토스페이 ○ 페이코 ○ 네이버페이</div>'
-    s += '<h3>적립 예정</h3>'
-    sm = lambda f: sum(i[f] for i in its)
-    P = [("상품별", "expected_product_point_amount"), ("회원", "expected_member_point_amount"), ("쿠폰", "expected_coupon_point_amount")]
-    for n, (l, f) in enumerate(P): s += line(l, f'<span class="am">{won(sm(f))}</span>', T(f"order_item.{f}"), "회원만")
-    tot = sum(sm(f) for _, f in P)
-    return s + line("<b>합계</b>", f'<span class="am"><b>{won(tot)}</b></span>', '<span class="nt">저장하지 않고 더해서 보임</span>' if "order_item" in page else "", "회원만") + f'<div class="btn">{O["expected_payment_amount"]:,}원 결제하기</div></div>'
+    OI = lambda n, *c: ["order_item." + x for x in c] if n == 0 else []
+    sec = lambda t, b, tag="": f'<div class="sec"><div class="sh">{t}{f"<em>{tag}</em>" if tag else ""}</div>{b}</div>'
+    fr = lambda l, b: f'<div class="fr"><label>{l}</label><div class="fb">{b}</div></div>'
+    g = "".join(f'''<div class="item">{PIC}<div class="inf"><div>{H(i["product_name"], *OI(n, "product_name"), cls="nm")}</div>
+<div class="op">옵션 {H(i["color_name"], *OI(n, "color_name"))} / {H(i["size_name"], *OI(n, "size_name"))}</div><div class="op">수량 {H(str(i["order_quantity"]) + "개", *OI(n, "order_quantity"))}</div></div>
+<div class="pr"><div><s>{H(won(i["normal_unit_price"]), *OI(n, "normal_unit_price"))}</s></div><div><b>{H(won(i["sale_unit_price"]), *OI(n, "sale_unit_price"))}</b></div></div></div>''' for n, i in enumerate(its))
+    left = sec(f"주문 상품 {len(its)}", g)
+    m = "010", "0000", "0001"
+    d = '<div class="rad"><span class="ro on"></span>회원 정보와 같음 &nbsp;&nbsp;<span class="ro"></span>새 배송지 &nbsp;&nbsp;<span class="sb">주소록</span></div>'
+    d += fr("받는 분 <q>*</q>", inp(page, A["recipient_name"], "order_address.recipient_name", "orders.orderer_name", w="width:46mm"))
+    d += fr("주소 <q>*</q>", inp(page, A["postal_code"], "order_address.postal_code", w="width:26mm") + '<span class="sb">우편번호 찾기</span>')
+    d += fr("", inp(page, A["base_address"], "order_address.base_address", w="width:88mm"))
+    d += fr("", inp(page, A["detail_address"], "order_address.detail_address", w="width:88mm"))
+    tel = lambda a, b, c: f'<span class="sel" style="width:15mm">{a}</span>-<span class="el inp" style="width:17mm">{b}</span>-<span class="el inp" style="width:17mm">{c}</span>'
+    d += fr("휴대전화 <q>*</q>", H(tel(*m), "order_address.recipient_mobile_phone_number", "orders.orderer_mobile_phone_number", "orders.orderer_mobile_phone_hash", cls="grp"))
+    assert A["recipient_phone_number"] is None
+    d += fr("일반전화", H(tel("선택", "&nbsp;", "&nbsp;"), "order_address.recipient_phone_number", cls="grp"))
+    d += fr("이메일 <q>*</q>", inp(page, O["orderer_email"], "orders.orderer_email", w="width:62mm"))
+    d += fr("배송메시지", inp(page, A["delivery_message"], "order_address.delivery_message", w="width:88mm"))
+    left += sec("배송 정보", d)
+    left += sec("주문조회 비밀번호", fr("비밀번호 <q>*</q>", inp(page, None, "orders.guest_password_hash", w="width:36mm", ph="••••••••") + '<span class="el inp" style="width:34mm"><u>한 번 더 입력</u></span>'), "비회원일 때만")
+    c = fr("쿠폰", f'<span class="sel" style="width:46mm">사용할 쿠폰 선택</span>') + fr("적립금", f'<span class="el inp r" style="width:32mm">{O["used_point_amount"]:,}</span>원 <span class="sb">전액 사용</span>')
+    left += sec("할인 · 적립금", c, "회원일 때만")
+    pm = "".join(f'<span class="pm{" on" if n == 0 else ""}">{x}</span>' for n, x in enumerate(("카드", "계좌이체", "가상계좌", "카카오페이", "토스페이", "페이코", "네이버페이")))
+    left += sec("결제수단", f'<div class="pms">{pm}</div>', "결제 영역에서 설계")
+    ln = lambda l, v, *r, cls="": f'<div class="ln {cls}"><span>{l}</span><span class="v">{H(v, *r)}</span></div>'
+    a = ln("상품금액", won(O["normal_total_amount"]), "orders.normal_total_amount")
+    a += ln("상품할인", "− " + won(O["product_discount_total_amount"]), "orders.product_discount_total_amount", "order_item.product_discount_amount")
+    a += ln("쿠폰할인", "− " + won(O["coupon_discount_total_amount"]), "orders.coupon_discount_total_amount", "order_item.coupon_discount_amount")
+    a += ln("배송비", "+ " + won(O["delivery_fee_amount"]), "orders.delivery_fee_amount")
+    a += ln("적립금 사용", "− " + won(O["used_point_amount"]), "orders.used_point_amount", "order_item.point_discount_amount")
+    a += ln("결제예정금액", won(O["expected_payment_amount"]), "orders.expected_payment_amount", "order_item.order_item_payment_amount", cls="tot")
+    sm = lambda f: sum(i[f] for i in its); P = [("상품별", "expected_product_point_amount"), ("회원 등급", "expected_member_point_amount"), ("쿠폰", "expected_coupon_point_amount")]
+    e = "".join(ln(l, won(sm(f)), "order_item." + f) for l, f in P) + ln("합계", won(sum(sm(f) for _, f in P)), cls="t2")
+    ck = lambda x: f'<div class="ck"><span class="cb"></span>{x}<span class="more">보기</span></div>'
+    t = f'<div class="ck all"><span class="cb"></span><b>모두 동의</b></div>' + f'<div class="cks">{H(ck("이용약관 (필수)") + ck("개인정보 수집·이용 (필수)") + ck("14세 이상입니다 (필수)"), "order_terms_agreement.terms_id", cls="blk")}</div>'
+    right = f'<div class="box"><div class="sh">결제 금액</div>{a}</div><div class="box"><div class="sh">적립 예정<em>회원일 때만</em></div>{e}</div><div class="box"><div class="sh">약관 동의<em>비회원일 때만</em></div>{t}</div><div class="pay">{won(O["expected_payment_amount"])} 결제하기</div>'
+    return frame("주문서", "order", "주문서", f'<div class="two"><div>{left}</div><div>{right}</div></div>', "마이페이지")
 # 장바구니 1번의 단품. 2번은 예시 주문에 없는 단품이라 같은 후드(1번)의 M으로 적음(앞 시험의 단품 T1NVM)
 SIZE = {2: (1, "M")}
 def cart_screen():
-    T = lambda *r: tags(CART, *r)
+    H = lambda body, *r, cls="": hot(CART, body, *r, cls=cls)
     names = {r[cols("order_item").index("product_variant_id")]: dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]}
     its = [d for d in (dict(zip(cols("cart_item"), r)) for r in X.DATA["cart_item"]) if d["cart_id"] == 1]
     assert len(its) == 2
-    nt = lambda x: f'<span class="nt">{x}</span>'
-    s, normal, sale = '<div class="scr big"><h2>장바구니</h2>' + HEAD, 0, 0
+    rows, normal, sale = "", 0, 0
     for n, d in enumerate(its, 1):
         v, q = d["product_variant_id"], d["cart_quantity"]; base, size = SIZE.get(v, (v, names.get(v, {}).get("size_name"))); i = names[base]
         a, b = i["normal_unit_price"], i["sale_unit_price"]; normal += a * q; sale += b * q
         price = f'<s>{won(a)}</s> <b>{won(b)}</b>' if a != b else f'<b>{won(b)}</b>'
-        s += f'<h3>상품 {n} <small>cart_item의 {n}번째 행</small></h3>'
-        s += row(PIC, f'<b class="nm">☐ {i["product_name"]}</b><br>{price}', nt("이름·사진·가격은 상품에서 읽음<br>선택(☐)은 저장하지 않음"), "gd")
-        s += line("옵션", f'{i["color_name"]} / {size} &nbsp;{box("옵션변경")}', T("cart_item.product_variant_id"))
-        s += line("수량", box("−") + box(q) + box("+"), T("cart_item.cart_quantity"))
-        s += line("상품 합계", f'<b>{won(b * q)}</b> &nbsp;<small>{b:,} × {q}</small>', nt("저장하지 않고 계산"))
-        s += line("", box("삭제"), nt("누르면 이 행을 지움"))
-    s += '<h3>결제 전 합계 <small>모두 저장하지 않고 볼 때 계산(D85)</small></h3>'
-    for l, v, c in (("상품금액", won(normal), ""), ("총 할인금액", f"− {won(normal - sale)}", ""), ("배송비", "배송 영역에서 정함", ""), ("<b>총 주문금액</b>", f"<b>{won(sale)}</b> + 배송비", "sum")): s += line(l, f'<span class="am w">{v}</span>', nt("계산"), cls=c)
-    return s + '<div class="btns"><span>선택상품주문</span><span class="btn">전체상품주문</span></div></div>'
+        rows += f'''<div class="cr"><span class="cb on"></span>{PIC}<div class="inf"><div class="nm">{i["product_name"]}</div><div class="op">{price}</div>
+<div class="op2">{H(f'옵션: {i["color_name"]} / {size}', "cart_item.product_variant_id")}<span class="sb">옵션변경</span></div></div>
+<div class="qt">{H(f'<span>−</span><span>{q}</span><span>＋</span>', "cart_item.cart_quantity", cls="step")}</div><div class="am"><b>{won(b * q)}</b></div><div class="x">✕</div></div>'''
+    one = lambda l, v, c="": f'<div class="{c}"><small>{l}</small>{v}</div>'
+    tot = f'<div class="sum">{one("상품금액", won(normal))}<i>−</i>{one("할인금액", won(normal - sale))}<i>＋</i>{one("배송비", "배송 영역에서 정함", "q")}<i>=</i>{one("총 주문금액", f"<b>{won(sale)}</b> + 배송비", "t")}</div>'
+    body = f'''<div class="cart"><div class="ch"><span class="cb on"></span><span>전체선택 ({len(its)}/{len(its)})</span><span class="c2">상품정보</span><span>수량</span><span>금액</span><span></span></div>{rows}
+<div class="sel2"><span class="sb">선택삭제</span><span class="sb">장바구니 비우기</span></div>{tot}<div class="bt"><span>선택상품 주문</span><span class="on">전체상품 주문</span></div>
+<div class="note">핀이 없는 값은 이 화면에서 저장하지 않음. 상품명·사진·가격은 상품에서 읽고, 금액은 볼 때 계산하며, 선택 여부는 남기지 않음(D85). 상품 1개가 <b>cart_item 1행</b>이고 ✕를 누르면 그 행을 지움.</div></div>'''
+    return frame("장바구니", "cart", "장바구니", body, "마이페이지")
 def table(t):
     pick, label = EX.get(t, (lambda d: True, "주문 1번"))
     hit = [r for r in X.DATA[t] if pick(dict(zip(cols(t), r)))]; ex = hit[0]; ex2 = hit[1] if t == "cart_item" else None; kr = X.TABLES[t]["kor"]; n = {"S": 0, "C": 0, "N": 0}; rows = ""
@@ -144,24 +153,26 @@ def table(t):
     return f'<section style="--c:{COLOR[t]}"><h2>{t} <small>{kr} · 컬럼 {len(ex)}개 (보임·입력 {n["S"]} / 계산·복사 {n["C"]} / 화면에 없음 {n["N"]})</small></h2><table><tr><th>No</th><th>컬럼</th><th>이름</th><th>예시({label})</th>{"" if ex2 is None else "<th>예시(상품 2)</th>"}<th>{"무엇이 저장되나" if t in REST else "화면의 어디에서 오나"}</th></tr>{rows}</table></section>'
 CSS = '''@page{size:420mm 297mm;margin:0}*{box-sizing:border-box}body{margin:0;font:9.4pt/1.35 "Apple SD Gothic Neo",sans-serif;color:#1f2937}
 .pg{width:420mm;height:297mm;padding:9mm 10mm;page-break-after:always;overflow:hidden;position:relative}.pg:last-child{page-break-after:auto}
-h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:grid;grid-template-columns:204mm 1fr;gap:7mm;align-items:start}.g.h{grid-template-columns:1fr 1fr}.h code{font-size:7.4pt}.h td,.h th{padding:.75mm 1.2mm;font-size:8.2pt}.h .ex{font-size:7.8pt}
-.scr{border:1.5px solid #9ca3af;border-radius:4mm;padding:3mm 4mm 4mm;background:#fff;font-size:10.6pt}.scr h2{margin:0 0 1.5mm;font-size:15pt}
-.scr h3{margin:1.5mm 0 .4mm;font-size:11.2pt;background:#1f2937;color:#fff;padding:.7mm 2.5mm;border-radius:1mm}.scr h3 small{font-weight:400;font-size:8.8pt;color:#e5e7eb;margin-left:2mm}
-.ln{display:grid;grid-template-columns:36mm 64mm 1fr;align-items:center;min-height:6.3mm;border-bottom:1px solid #e5e7eb;padding:0 1.5mm}
-.ln.hd{min-height:5mm;border-bottom:1.5px solid #6b7280;font-size:8.8pt;font-weight:700;color:#4b5563}.ln.off{color:#6b7280}.ln.on{background:#f5f8ff}.ln.on .lb{font-weight:700}.tg{border-left:1px dashed #cbd5e1;padding-left:2mm;min-height:100%;display:flex;flex-wrap:wrap;align-items:center;align-content:center}
-.ln.sum{border-top:1.5px solid #374151;font-size:12pt}.ln.sum .am{font-weight:700}.gd{min-height:12.2mm}.gd .bd{line-height:1.3}.nm{font-size:11.4pt}.bd small{color:#6b7280}
-.lb i{font-style:normal;font-size:7.6pt;font-weight:400;border:1px solid #9ca3af;border-radius:1mm;padding:0 1mm;margin-left:1.2mm;color:#4b5563}
-.in{display:inline-block;border:1.2px solid #9ca3af;border-radius:1mm;padding:0 2mm;background:#fff;line-height:4.8mm;margin-right:.6mm}.am{display:inline-block;width:40mm;text-align:right}.am.w{width:56mm}.pic{width:20mm;height:10.6mm;background:#e5e7eb;border-radius:1.5mm;display:grid;place-items:center;color:#6b7280;font-size:8.6pt}
-.tag{display:inline-flex;align-items:center;font:7.4pt Menlo,monospace;color:#374151;margin:.35mm 2.4mm .35mm 0;white-space:nowrap}.tag b{font:700 9pt "Apple SD Gothic Neo",sans-serif;background:var(--c);color:#fff;border:1.4px solid var(--c);border-radius:3mm;min-width:6.4mm;text-align:center;line-height:4.3mm;margin-right:1.2mm}.tag em{font:700 9.4pt "Apple SD Gothic Neo",sans-serif;color:var(--c);margin-right:1.2mm}.tag.C b{background:#fff;color:var(--c);border-style:dashed}
-.nt{color:#4b5563;font-size:9pt;line-height:1.3}.pm{padding:.6mm 2mm;color:#6b7280}.btn{margin:2.2mm auto 0;background:#111827;color:#fff;text-align:center;width:80mm;padding:1.5mm;border-radius:1.5mm;font-weight:700}
-.btns{display:flex;gap:4mm;justify-content:center;align-items:stretch;margin-top:4mm}.btns span{width:75mm;margin:0;text-align:center;border:1.5px solid #111827;border-radius:1.5mm;padding:2mm}
-.big{font-size:11.6pt}.big .ln{min-height:9mm}.big .ln.hd{min-height:6mm}.big .gd{min-height:19mm}.big .pic{height:15mm}.big h3{margin-top:3mm}
-section h2{margin:0 0 1.5mm;font-size:13pt;color:var(--c)}section h2 small{color:#374151;font-size:9pt;font-weight:400}section{margin-bottom:6mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1d5db;padding:1mm 1.6mm;text-align:left;vertical-align:middle}th{background:#f3f4f6}td:nth-child(3){white-space:nowrap}code{font:8pt Menlo,monospace}.ex{font-size:8.6pt}
+h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:grid;grid-template-columns:222mm 1fr;gap:6mm;align-items:start}.g.h{grid-template-columns:1fr 1fr}.h code{font-size:7.4pt}.h td,.h th{padding:.75mm 1.2mm;font-size:8.2pt}.h .ex{font-size:7.8pt}
+.wf{border:1.6px solid #374151;border-radius:2.5mm;overflow:hidden;background:#fff;font-size:9.4pt;color:#374151}.bar{background:#e5e7eb;height:6.6mm;display:flex;align-items:center;gap:1.4mm;padding:0 3mm}.dot{width:2.5mm;height:2.5mm;border-radius:50%;background:#9ca3af}.url{background:#fff;border-radius:2mm;flex:1;margin-left:3mm;padding:0 3mm;font-size:7.6pt;color:#6b7280;line-height:4.4mm}
+.top{display:flex;align-items:center;justify-content:space-between;padding:0 6mm;height:11mm;border-bottom:1px solid #d1d5db}.logo{border:1.4px solid #6b7280;padding:.6mm 4mm;font-weight:700;letter-spacing:.6mm}.nav{font-weight:600}.ut{font-size:8.4pt;color:#6b7280}
+.pt{display:flex;align-items:center;justify-content:space-between;padding:2.4mm 6mm 1.6mm}.pt .h{font-size:16pt;font-weight:700;color:#111827}.st{color:#9ca3af;font-size:9pt}.st b{color:#111827}.st i{font-style:normal;margin:0 1mm}
+.two{display:grid;grid-template-columns:1fr 72mm;gap:5mm;padding:0 6mm 4mm}.sec{border-top:1.6px solid #374151;padding:1.4mm 0 2.2mm}.sh{font-weight:700;font-size:10.8pt;color:#111827;margin-bottom:1.2mm}.sh em{font-style:normal;font-weight:500;font-size:7.8pt;border:1px dashed #6b7280;border-radius:2mm;padding:.3mm 1.8mm;margin-left:2mm;color:#4b5563}
+.item{display:grid;grid-template-columns:15mm 1fr auto;gap:3mm;align-items:center;padding:1.2mm 0;border-top:1px solid #e5e7eb}.item .pic{width:15mm;height:16.5mm}.pic rect,.pic path{fill:#f3f4f6;stroke:#9ca3af;stroke-width:1;vector-effect:non-scaling-stroke}.pic path{fill:none;stroke:#cbd0d8}.nm{font-weight:700;color:#111827;font-size:10.4pt}.op{font-size:9pt;margin-top:.7mm;color:#4b5563}.pr{text-align:right;line-height:1.3}.pr>div{margin:1.3mm 0;display:flex;justify-content:flex-end;align-items:center}.pr s .el{text-decoration:line-through}.pr s{text-decoration:none}.pr b,.pr s{display:inline-flex;align-items:center}.op .el{padding:0 .5mm;margin:0 .2mm}.pr .el,.v .el{padding:0 .7mm}.pr b{font-size:11pt;color:#111827}
+.fr{display:grid;grid-template-columns:23mm 1fr;align-items:center;min-height:7.3mm}.fr label{font-weight:600;font-size:9pt}.fr q{quotes:none;color:#dc2626}.fr q:before,.fr q:after{content:""}.fb{display:flex;align-items:center;gap:1.4mm}.f{display:inline-flex;align-items:center;position:relative}.f .inp{width:var(--w)}.grp{display:inline-flex;align-items:center;gap:1.4mm;padding:0 .4mm}.f+.sb,.f+.inp{margin-left:0}
+.el{display:inline-block}.inp{border:1.1px solid #9ca3af;border-radius:.8mm;padding:0 2mm;line-height:5.5mm;background:#fff;color:#111827;display:inline-block}.inp u{text-decoration:none;color:#9ca3af}.r{text-align:right}.sel{display:inline-block;border:1.1px solid #9ca3af;border-radius:.8mm;padding:0 1.6mm;line-height:5.5mm;position:relative}.sel:after{content:"⌄";position:absolute;right:1.4mm;top:-.6mm;color:#6b7280}.sb{display:inline-block;border:1.1px solid #6b7280;background:#f3f4f6;border-radius:.8mm;padding:0 2mm;line-height:5.2mm;font-size:8.4pt}
+.hot{outline:1.7px solid var(--c);outline-offset:.5mm;border-radius:.6mm;background:color-mix(in srgb,var(--c) 9%,#fff)}.ps{display:inline-flex;gap:.5mm;margin:0 1mm 0 1.1mm;vertical-align:middle}.pin{display:inline-grid;place-items:center;min-width:5mm;height:5mm;border-radius:2.5mm;padding:0 .9mm;background:var(--c);border:1.4px solid var(--c);color:#fff;font:700 8.8pt/1 "Apple SD Gothic Neo",sans-serif;text-decoration:none}.pin.C{background:#fff;color:var(--c);border-style:dashed}
+.rad{font-size:9pt;margin:.4mm 0 1mm;display:flex;align-items:center}.ro{width:3.4mm;height:3.4mm;border:1.2px solid #6b7280;border-radius:50%;margin-right:1.2mm}.ro.on{border:1.15mm solid #374151}.pms{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4mm}.pms .pm{border:1.1px solid #9ca3af;border-radius:1mm;text-align:center;line-height:6.6mm;padding:0;font-size:9pt}.pms .pm.on{border:1.8px solid #111827;font-weight:700}
+.box{border:1.3px solid #9ca3af;border-radius:1.6mm;padding:2.6mm 3.2mm;margin-bottom:3mm}.ln{display:flex;justify-content:space-between;align-items:center;min-height:7.6mm;font-size:9.4pt}.v{display:inline-flex;align-items:center;color:#111827}.v .ps{order:-1;margin:0 1.8mm 0 0}.ln.tot{border-top:1.6px solid #374151;margin-top:1.4mm;padding-top:1.6mm;font-weight:700}.ln.tot .el{font-size:13.5pt}.ln.t2{border-top:1px solid #d1d5db;font-weight:700}
+.cb{display:inline-block;width:3.6mm;height:3.6mm;border:1.3px solid #6b7280;border-radius:.6mm;margin-right:1.6mm;flex:none;background:#fff}.cb.on{background:#374151;box-shadow:inset 0 0 0 .7mm #fff}.ck{display:flex;align-items:center;min-height:6.4mm;font-size:8.8pt}.ck.all{border-bottom:1px solid #d1d5db}.more{margin-left:auto;text-decoration:underline;color:#6b7280;font-size:8pt}.cks{display:flex;align-items:center}.blk{flex:1;padding:0 1.2mm}.pay{background:#111827;color:#fff;text-align:center;font-weight:700;font-size:12.5pt;line-height:12mm;border-radius:1.4mm}
+.cart{padding:0 6mm 5mm}.ch,.cr{display:grid;grid-template-columns:7mm 33mm 1fr 44mm 32mm 10mm;align-items:center}.ch{border-top:1.8px solid #111827;border-bottom:1.2px solid #6b7280;min-height:9mm;font-weight:600}.ch span:nth-child(n+4){text-align:center}.cr{border-bottom:1px solid #d1d5db;padding:4mm 0;font-size:10.4pt}.cr .pic{width:28mm;height:34mm}.cr .nm{font-size:13pt}.cr .op{font-size:11.4pt;margin:1.6mm 0 3mm}.op2{display:flex;align-items:center;gap:.6mm}.qt{display:flex;justify-content:center;align-items:center}.step{display:inline-flex;border:1.1px solid #6b7280;border-radius:.8mm}.step span{width:8mm;line-height:8mm;text-align:center}.step span:nth-child(2){border:1px solid #6b7280;border-width:0 1px;background:#fff;font-weight:700}.cr .am{width:auto;text-align:center;font-size:12.6pt;color:#111827}.x{text-align:center;color:#6b7280;font-size:12pt}
+.sel2{display:flex;gap:2mm;padding:3mm 0}.sum{display:flex;justify-content:space-between;align-items:center;border:1.6px solid #374151;border-radius:1.6mm;padding:4.5mm 6mm;font-size:12pt;color:#111827;background:#f9fafb}.sum small{display:block;font-size:9pt;color:#6b7280;margin-bottom:1mm}.sum div{text-align:center}.sum i{font-style:normal;color:#6b7280}.sum .q{font-size:9.4pt}.sum .t b{font-size:15pt}.bt{display:flex;gap:4mm;justify-content:center;margin:6mm 0 5mm}.bt span{width:62mm;line-height:12mm;border:1.5px solid #111827;border-radius:1.4mm;text-align:center;font-weight:700;font-size:11.4pt}.bt .on{background:#111827;color:#fff}.note{border:1.2px dashed #9ca3af;border-radius:1.4mm;padding:2mm 3mm;font-size:8.8pt;color:#4b5563}
+section h2{margin:0 0 1.5mm;font-size:13pt;color:var(--c)}section h2 small{color:#374151;font-size:9pt;font-weight:400}section{margin-bottom:6mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1d5db;padding:1mm 1.6mm;text-align:left;vertical-align:middle}th{background:#f3f4f6}td:nth-child(3){white-space:nowrap}td.ex{white-space:nowrap}code{font:8pt Menlo,monospace}.ex{font-size:8.6pt}
 tr.N{color:#6b7280;background:#f9fafb}.no{display:inline-block;min-width:6mm;text-align:center;font-weight:700;border:1.2px solid var(--c);border-radius:1mm;color:var(--c)}.no.S{background:var(--c);color:#fff}.no.C{border-style:dashed}.no.N{border-color:#d1d5db;color:#9ca3af}'''
 def main(out):
     body = ""
     for n, p in enumerate(PAGES, 1):
-        lead = '왼쪽 화면의 번호 = 오른쪽 표의 No. &nbsp;<b>채운 번호</b>: 화면에 보이거나 입력 &nbsp;·&nbsp; <b>점선 번호</b>: 화면 값으로 계산·복사·해시 &nbsp;·&nbsp; <b>흐린 줄</b>: 이 쪽 테이블과 상관없거나 화면에 없음'
+        lead = '와이어프레임의 번호 핀 = 오른쪽 표의 No. &nbsp;<b>채운 핀</b>: 화면에 보이거나 입력 &nbsp;·&nbsp; <b>점선 핀</b>: 화면 값으로 계산·복사·해시 &nbsp;·&nbsp; <b>표의 흐린 줄</b>: 이 화면에 없음'
         if p == REST:
             lead = '장바구니·주문서에 없는 테이블. 시스템이 자동으로 남기거나 상담사·관리자가 넣는다. <b>관리자 화면과 주문 상세 화면은 캡처가 없어 그리지 않음</b>'
             inner = '<div class="g h"><div>' + "".join(table(t) for t in p[:2]) + '</div><div>' + "".join(table(t) for t in p[2:]) + '</div></div>'
