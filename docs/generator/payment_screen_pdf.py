@@ -22,6 +22,7 @@ requested_payment_amount|S|397,600|최종 결제 금액. 주문의 결제예정�
 approved_payment_amount|N|397,600|대행사가 승인한 금액
 instant_discount_amount|N|0|카드사·은행이 깎은 금액
 canceled_total_amount|N|111,200|완료한 취소의 합
+is_partial_cancelable|N|true|일부 취소가 되는지(대행사가 알려 줌)
 payment_bank_code|N|NULL|계좌이체일 때만
 payment_requested_at|C|2026-11-25 10:00|결제하기를 누른 일시
 payment_approved_at|N|2026-11-25 10:05|대행사가 승인한 일시
@@ -63,6 +64,8 @@ cancel_request_key|N|cr04|우리가 만드는 무작위 키
 provider_cancel_key|N|ck04|대행사가 준 취소 번호
 cancel_amount|N|111,200|취소한 금액
 remaining_amount|N|286,400|397,600 − 111,200
+canceled_instant_discount_amount|N|0|함께 취소된 카드사·은행 할인
+canceled_easy_payment_discount_amount|N|0|함께 취소된 간편결제 할인
 cancel_status_code|N|DONE|요청·완료·실패
 cancel_reason_code|N|CUSTOMER|고객 취소
 cancel_reason_content|N|NULL|자세한 설명이 있을 때만

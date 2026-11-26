@@ -28,7 +28,7 @@ def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N):
     first = [("READY", at, "CUSTOMER", N)]
     prev = (first + steps)[-1][0]; when = {st: t for st, t, _, _ in first + steps}
     D["payment"].append([i, o, f"pr{i:02d}", PG, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
-        ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, TBD if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
+        ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, N if not ok else str(not esc).lower(), TBD if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
         f"https://pay.example.com/s/{i}" if ok else N, *sysc(at, steps[-1][1], N, by)])
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
 def paid(t): return ("PAID", t, "SYSTEM", N)
@@ -58,11 +58,11 @@ D["payment_virtual_account"].insert(0, [5, TBD, f"{5:014d}", N, ORD[5]["payment_
 D["payment"].sort()
 P = {r[0]: r for r in D["payment"]}
 for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false")):
-    D["payment_card"].append([i, TBD, kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][17])])
-D["payment_easy"] = [[i, a, b, *sysc(P[i][17])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
+    D["payment_card"].append([i, TBD, kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][18])])
+D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
     done = t if st == "DONE" else N
-    D["payment_cancel"].append([i, p, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, st, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
+    D["payment_cancel"].append([i, p, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
 cancel(1, 1, 111200, 286400, "DONE", "CUSTOMER", "CUSTOMER", d + "18:00")
 cancel(2, 3, 38667, 77333, "DONE", "CUSTOMER", "CUSTOMER", d + "16:00", n=2, f=("TIMEOUT", "응답 없음"))
 cancel(3, 15, 42000, 0, "DONE", "OUT_OF_STOCK", "ADMIN", CANCEL15, 3)
@@ -75,17 +75,17 @@ hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름"); hold(4, 2, d +
 def noti(i, p, typ, t, st, raw="(암호문)", n=1, fail=N, upd=N):
     D["payment_provider_notification"].append([i, p, PG, f"nk{i:02d}", typ, raw, t, n, st, t if st == "DONE" else N, fail, later(t, 90 * 1440), *sysc(t, upd)])
 noti(1, 1, "PAYMENT", d + "10:05", "DONE"); noti(2, 3, "PAYMENT", d + "11:05", "DONE", n=3, upd=d + "11:09")
-noti(3, 8, "DEPOSIT", P[8][17], "DONE", N, upd=ARC[8][2]); noti(4, 14, "DEPOSIT", P[14][17], "DONE", N, upd=ARC[14][2])
+noti(3, 8, "DEPOSIT", P[8][18], "DONE", N, upd=ARC[8][2]); noti(4, 14, "DEPOSIT", P[14][18], "DONE", N, upd=ARC[14][2])
 noti(5, N, "PAYMENT", d + "12:30", "UNMATCHED"); noti(6, 6, "PAYMENT", d + "12:03", "DONE"); noti(7, 24, "CANCEL", d + "12:02", "DONE")
 noti(8, 3, "CANCEL", d + "16:00", "DONE"); noti(9, 1, "CANCEL", d + "18:00", "FAILED", fail="서명이 맞지 않음"); noti(10, 11, "ETC", d + "18:20", "RECEIVED")
 def receipt(i, p, t, amt, tel, st="DONE", c=N, o=N, use="INCOME"):
     ok = st == "DONE"
     D["cash_receipt"].append([i, p, c, o, f"cq{i:02d}", use, "CANCEL" if o else "ISSUE", tel, amt, st, f"rk{i:02d}" if ok else N, f"ta{i:02d}" if ok else N, f"https://pay.example.com/r/{i}" if ok else N, t, t if ok else N, N if ok else "INVALID_NUMBER", N if ok else "발급번호를 확인할 수 없음", *sysc(t)])
-receipt(1, 9, P[9][17], 79000, "010-****-0099"); receipt(2, 8, P[8][17], 111200, "010-****-0006")
-receipt(3, 13, P[13][17], 42000, "123-**-***01", use="EXPENSE"); receipt(4, 14, P[14][17], 42000, "010-****-0009")
-receipt(5, 15, P[15][17], 42000, "010-****-0009"); receipt(6, 15, CANCEL15, 42000, "010-****-0009", c=3, o=5)
-receipt(7, 19, P[19][17], 42000, "010-****-0019"); receipt(8, 17, P[17][17], 42000, "010-****-0010", "FAILED")
-receipt(9, 17, later(P[17][17], 10), 42000, "010-****-0010"); receipt(10, 18, P[18][17], 42000, "010-****-0011")
+receipt(1, 9, P[9][18], 79000, "010-****-0099"); receipt(2, 8, P[8][18], 111200, "010-****-0006")
+receipt(3, 13, P[13][18], 42000, "123-**-***01", use="EXPENSE"); receipt(4, 14, P[14][18], 42000, "010-****-0009")
+receipt(5, 15, P[15][18], 42000, "010-****-0009"); receipt(6, 15, CANCEL15, 42000, "010-****-0009", c=3, o=5)
+receipt(7, 19, P[19][18], 42000, "010-****-0019"); receipt(8, 17, P[17][18], 42000, "010-****-0010", "FAILED")
+receipt(9, 17, later(P[17][18], 10), 42000, "010-****-0010"); receipt(10, 18, P[18][18], 42000, "010-****-0011")
 FIRST = ["CARD", "TRANSFER", "VIRTUAL_ACCOUNT", "KAKAOPAY", "TOSSPAY", "PAYCO", "NAVERPAY"]
 D["payment_policy"] = [[i, m, "2020-01-01 00:00", 30, 30 if m == "VIRTUAL_ACCOUNT" else N, *sysc("2019-12-20 10:00", N, 3, 3)] for i, m in enumerate(FIRST, 1)] + \
     [[8, "VIRTUAL_ACCOUNT", "2026-11-20 00:00", 30, 1440, *sysc("2026-11-10 10:00", N, 3, 3)], [9, "CARD", "2027-01-01 00:00", 20, N, *sysc("2026-11-24 10:00", N, 3, 3)], [10, "VIRTUAL_ACCOUNT", "2027-01-01 00:00", 30, 2880, *sysc("2026-11-24 10:00", N, 3, 3)]]
@@ -134,6 +134,7 @@ def check():
         assert (p["payment_bank_code"] is not N) == (m == "TRANSFER") and (s != "FAILED" or p["payment_failure_code"])     # 92·94
         assert (p["payment_failed_at"] is not N) == (s == "FAILED") and (p["payment_expired_at"] is not N) == (s == "EXPIRED"), i   # 138
         assert all(t is N or t >= p["payment_requested_at"] for t in (p["payment_failed_at"], p["payment_expired_at"])), i
+        assert (p["is_partial_cancelable"] is not N) == (a is not N) and not (s == "PARTIAL_CANCELED" and p["is_partial_cancelable"] != "true"), i   # 141
         done = [x for x in R["payment_cancel"] if x["payment_id"] == i and x["cancel_status_code"] == "DONE"]
         assert sum(x["cancel_amount"] for x in done) == c and (not done or done[-1]["remaining_amount"] == a - c)          # 117
         live = sum(x["cancel_amount"] for x in R["payment_cancel"] if x["payment_id"] == i and x["cancel_status_code"] != "FAILED"); assert live <= (a or 0)
