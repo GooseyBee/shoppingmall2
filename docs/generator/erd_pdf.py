@@ -5,7 +5,8 @@
 import html, importlib, os, subprocess, sys, tempfile
 
 AREAS = [("customer", "고객", "#1d4ed8", "#eff4ff"), ("product", "상품·전시", "#047857", "#ecfdf5"),
-         ("order", "주문", "#b45309", "#fff7ed"), ("payment", "결제", "#be123c", "#fff1f2")]
+         ("order", "주문", "#b45309", "#fff7ed"), ("payment", "결제", "#be123c", "#fff1f2"),
+         ("common", "공통", "#4b5563", "#f3f4f6")]
 KOR = {a[0]: a[1] for a in AREAS}; COL = {a[0]: a[2:] for a in AREAS}
 TB, AREA, FK = {}, {}, []
 for a in KOR:
@@ -29,13 +30,14 @@ LAYOUT = {
  "product": [["product_image", "product_measurement", "product_material", "product_price_history", "sale_status_history", "product_notice"],
              ["product", "display_group"],
              ["product_variant", "display_product", "common_notice"],
-             ["stock_change_history", "code_group", "code"], ["orders"]],
+             ["stock_change_history"], ["orders"]],
  "order": [["member", "order_policy"], ["cart", "orders"],
            ["cart_item", "order_item", "order_address", "order_memo", "order_archive", "order_terms_agreement"],
            ["product_variant", "order_item_status_history", "terms"]],
  "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
              ["orders", "payment"],
              ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt"]],
+ "common": [["code_group"], ["code"]],
 }
 OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "stock_change_history"],
         ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item"]]

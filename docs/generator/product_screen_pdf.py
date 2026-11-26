@@ -2,9 +2,9 @@
 화면은 캡처의 칸만 참고해 새로 그린 와이어프레임. 예시는 지어낸 값(상품 1번은 주문 예시의 레이어드 후드)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-import product_tables as M
+import product_tables as M, common_tables as CM  # 코드 사전은 공통으로 옮겼지만(D175) 상품 화면의 코드 이름 설명에 함께 둠
 from screen_pdf import Doc, PIC, fr, sec, shop
-D = Doc("상품·전시 화면과 컬럼 위치", M.T, """
+D = Doc("상품·전시 화면과 컬럼 위치", M.T + CM.T, """
 #product|상품 1번|2026-09-01 10:00|3
 product_id|N|1|DB가 자동으로 붙임
 product_code|S|T1|상품명 아래 품번

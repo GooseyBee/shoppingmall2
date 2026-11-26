@@ -24,7 +24,7 @@ for line in sec.splitlines():
         n += 1; codes.append((g, mm[1], mm[2] or mm[1], n))
 print(len(groups), "그룹", len(codes), "코드")
 for x in skipped: print("건너뜀", x)
-used = set(re.findall(r"code\(([A-Z0-9_]+)\)", "".join(open(os.path.join(HERE, f"{a}_tables.py")).read() for a in ("product", "customer", "order", "payment"))))
+used = set(re.findall(r"code\(([A-Z0-9_]+)\)", "".join(open(os.path.join(HERE, f"{a}_tables.py")).read() for a in ("common", "product", "customer", "order", "payment"))))
 G = {g for g, _ in groups}
 print("표에서 쓰는데 사전에 없음:", sorted(used - G)); print("사전에 있는데 표에서 안 씀:", sorted(G - used))
 print("코드 없는 그룹:", [g for g in G if g not in {c[0] for c in codes}])

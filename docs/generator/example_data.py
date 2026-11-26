@@ -4,10 +4,10 @@ DB에 넣는 시험이 아니라 눈으로 보는 예시(D116). 사람 이름·�
 생성기로 파일을 다시 만들면 이 표는 없어지므로 다시 실행한다.
 """
 import sys, subprocess
-import product_tables as P, customer_tables as C, order_tables as O
+import product_tables as P, customer_tables as C, order_tables as O, common_tables as CM
 
 N = None
-TABLES = {t["name"]: t for t in P.T + C.T + O.T}
+TABLES = {t["name"]: t for t in CM.T + P.T + C.T + O.T}
 AREA = 24  # 본 표와 예시 표 사이 간격
 
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
