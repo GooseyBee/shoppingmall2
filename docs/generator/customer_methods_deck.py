@@ -30,7 +30,7 @@ def read_note(note, only=None):
     s = open(os.path.join(ROOT, "설계방법 MD", note + "_설계방법.md"), encoding="utf-8").read()
     topics = []
     body = s[s.index("## 주제와 방법"):].split("\n## ")[0]
-    for num, name, cell in re.findall(r"^\| (\d+) \| (.+?) \| (.+) \|$", body, re.M):
+    for num, name, cell in re.findall(r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$", body, re.M):  # 편집기가 칸을 공백으로 맞춰도 읽음
         methods = []
         for m in cell.split("<br>"):
             got = re.fullmatch(r"(?:\d+\) )?(.+?) \[(.+)\]", m)
@@ -41,11 +41,18 @@ def read_note(note, only=None):
     src = []
     for line in s[s.index("## 읽은 자료"):].split("\n## ")[0].splitlines():
         c = [x.strip() for x in line.strip("|").split("|")]
-        if line.startswith("| "):  # 결제 노트는 커밋이 따로 한 칸이다
+        if line.startswith("|") and not set(c[0]) <= set("-: "):  # 결제 노트는 커밋이 따로 한 칸이다
             src.append((c[0], f"{c[1]} {c[2]}" if len(c) == 4 and c[2] != "-" else c[1]))
     used = " ".join(x for _, ms in topics for _, x in ms)
     src = [(a, b) for a, b in src if a != "이름" and not a.startswith("-") and (a in used or (a == "수업 자료" and "자료 " in used))]
-    return topics, src
+    over = None
+    m = re.search(r"^## (.+?) \(한눈에 보기.*?$(.*?)(?=^## )", s, re.M | re.S)
+    if m:
+        rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in m[2].splitlines() if l.startswith("|")]
+        rows = [r for r in rows if r[0] != "방법" and not set(r[0]) <= set("-: ")]
+        notes = [l[2:] for l in m[2].splitlines() if l.startswith("- ")]
+        over = (m[1], rows, notes)
+    return topics, src, over
 
 
 def text(slide, x, y, w, h, value, size=14, bold=False, color=INK, align=None, anchor=MSO_ANCHOR.TOP):
@@ -94,7 +101,7 @@ def header(slide, kicker, title):
 
 
 def build(path, area, note, only=None):
-    topics, src = read_note(note, only)
+    topics, src, over = read_note(note, only)
     total = sum(len(m) for _, m in topics)
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
@@ -108,6 +115,13 @@ def build(path, area, note, only=None):
         if part:
             table(s, 0.6 + k * 6.15, 1.5, [0.6, 4.2, 1.0], [["#", "주제", "방법 수"]] + part, 12, 0.36)
     text(s, 0.6, 6.75, 12.1, 0.6, "자료에 있다는 뜻이며 전부가 아니고, 우리에게 맞는지 시험한 것도 아니다. 주제 이름과 나눔은 Claude가 했다. 고른 방법은 다시 검토한 뒤 적는다.", 12, False, MUTED)
+
+    if over:  # 노트 맨 앞의 "한눈에 보기" 표(Q98)
+        title, rows, notes = over
+        s = new()
+        header(s, f"{area} 설계방법 · 테이블을 설계하는 방법", title)
+        table(s, 0.6, 1.45, [2.7, 3.6, 2.95, 2.85], [["방법", "구조", "장점", "단점"]] + rows, 11, min(0.6, 4.4 / len(rows)))
+        text(s, 0.6, 6.35, 12.1, 0.9, "\n".join(notes + ["장단점은 Claude 판단, 괄호는 쓰는 곳 수"]), 11, False, MUTED)
 
     for n, (name, methods) in enumerate(topics, 1):
         s = new()
