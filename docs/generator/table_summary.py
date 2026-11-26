@@ -48,6 +48,8 @@ SUMMARY = {
     "payment_card": "카드로 낸 결제의 카드사·할부·승인번호를 저장한다",
     "payment_virtual_account": "발급한 가상계좌와 입금 기한·입금 일시를 저장한다",
     "payment_easy": "간편결제로 실제 낸 금액과 할인 금액을 저장한다",
+    "refund": "고객에게 돌려줄 돈 1건과 차감·지연배상을 저장한다",
+    "refund_item": "환불에서 돌려주는 주문상품과 수량·금액을 저장한다",
     "payment_cancel": "결제를 취소한 요청과 결과를 저장한다",
     "payment_hold": "의심 결제를 보류하고 푼 기록을 저장한다",
     "payment_provider_notification": "결제 대행사가 보낸 통지와 처리 결과를 저장한다",

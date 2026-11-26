@@ -62,7 +62,7 @@ for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "D
 D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
     done = t if st == "DONE" else N
-    D["payment_cancel"].append([i, p, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
+    D["payment_cancel"].append([i, p, N, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, "COMPLETED" if done and P[p][5] == "VIRTUAL_ACCOUNT" else N, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
 cancel(1, 1, 111200, 286400, "DONE", "CUSTOMER", "CUSTOMER", d + "18:00")
 cancel(2, 3, 38667, 77333, "DONE", "CUSTOMER", "CUSTOMER", d + "16:00", n=2, f=("TIMEOUT", "응답 없음"))
 cancel(3, 15, 42000, 0, "DONE", "OUT_OF_STOCK", "ADMIN", CANCEL15, 3)
@@ -104,9 +104,28 @@ def renumber(t, at, own, refs):
     return m
 cols = lambda t: [c[1] for c in X.TABLES[t]["cols"]]
 ix = lambda t, c: cols(t).index(c)
-renumber("payment", ix("payment", "payment_requested_at"), {2: "pr", 4: "pk", ix("payment", "provider_escrow_key"): "ek", ix("payment", "sales_slip_url"): "https://pay.example.com/s/"}, [(t, cols(t).index("payment_id")) for t in D if t not in ("payment", "payment_policy")])
+renumber("payment", ix("payment", "payment_requested_at"), {2: "pr", 4: "pk", ix("payment", "provider_escrow_key"): "ek", ix("payment", "sales_slip_url"): "https://pay.example.com/s/"}, [(t, cols(t).index("payment_id")) for t in D if t != "payment" and "payment_id" in cols(t)])
 for t in ("payment_card", "payment_virtual_account", "payment_easy", "payment_archive"): D[t].sort()
-renumber("payment_cancel", ix("payment_cancel", "cancel_requested_at"), {2: "cr", 3: "ck"}, [("cash_receipt", 2)])
+renumber("payment_cancel", ix("payment_cancel", "cancel_requested_at"), {3: "cr", 4: "ck"}, [("cash_receipt", 2)])
+# 환불(D185): 금액이 달라 바로 취소한 것(AMOUNT_MISMATCH)을 빼고 결제취소마다 환불 1건, 주문상품은 예시 주문에서 금액이 맞는 것
+def bday(t, n):
+    d = dt.datetime.fromisoformat(t)
+    while n:
+        d += dt.timedelta(days=1); n -= d.weekday() < 5
+    return d.strftime("%Y-%m-%d %H:%M")
+IT = {1: [3], 3: [10], 15: [18], 2: [4], 11: [14]}
+OI = {r[0]: r for r in X.DATA["order_item"]}
+C = {c: k for k, c in enumerate(cols("payment_cancel"))}
+for x in D["payment_cancel"]:
+    if x[C["cancel_reason_code"]] == "AMOUNT_MISMATCH": continue
+    p = {r[0]: r for r in D["payment"]}[x[1]]; o = p[1]; items = [OI[k] for k in IT[o]]; part = sum(r[14] for r in items); ship = x[C["cancel_amount"]] - part
+    rid = len(D["refund"]) + 1; at = x[C["cancel_requested_at"]]; st = {"DONE": "DONE", "FAILED": "IN_PROGRESS", "REQUESTED": "IN_PROGRESS"}[x[C["cancel_status_code"]]]
+    va = p[5] == "VIRTUAL_ACCOUNT"; old = o in ARC
+    D["refund"].append([rid, o, x[C["cancel_reason_code"]] if x[C["cancel_reason_code"]] != "ETC" else "CUSTOMER", part, ship, 0, 0, 0, x[C["cancel_amount"]], bday(at, 3), st,
+        ("88" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, at,
+        x[C["cancel_completed_at"]] if st == "DONE" else N, x[C["worker_id"]], *sysc(at, x[-2], x[C["worker_id"]], x[C["worker_id"]])])
+    for r in items: D["refund_item"].append([rid, r[0], r[8], r[14], *sysc(at)])
+    x[C["refund_id"]] = rid
 renumber("payment_hold", 2, {}, [])
 renumber("payment_provider_notification", 6, {3: "nk"}, [])
 renumber("cash_receipt", ix("cash_receipt", "issue_requested_at"), {4: "cq", ix("cash_receipt", "provider_receipt_key"): "rk", ix("cash_receipt", "tax_approval_number"): "ta", ix("cash_receipt", "cash_receipt_url"): "https://pay.example.com/r/"}, [("cash_receipt", 3)])
@@ -123,6 +142,12 @@ def check():
         for c in t["cols"]:
             if "FK" in c[2] and c[6].split(".")[0] in D and t["name"] != "payment":
                 ks = {x[0] for x in D[c[6].split(".")[0]]}; assert all(r[c[1]] is N or r[c[1]] in ks for r in rs), (t["name"], c[1])
+    for f in R["refund"]:                                                                                                 # 147·149·153
+        assert f["refund_amount"] == f["refund_item_total_amount"] + f["shipping_fee_refund_amount"] - f["return_shipping_fee_deduction_amount"] - f["initial_shipping_fee_deduction_amount"] + f["delay_compensation_amount"] >= 0, f
+        assert sum(i["refund_item_amount"] for i in R["refund_item"] if i["refund_id"] == f["refund_id"]) == f["refund_item_total_amount"], f
+        done = sum(c["cancel_amount"] for c in R["payment_cancel"] if c["refund_id"] == f["refund_id"] and c["cancel_status_code"] == "DONE")
+        assert (f["refund_status_code"] == "DONE") == (f["refund_completed_at"] is not N) and (f["refund_status_code"] != "DONE" or done == f["refund_amount"]), f
+        assert len({f["refund_bank_code"] is N, f["refund_account_number"] is N, f["refund_account_holder_name"] is N}) == 1, f
     act = [p["order_id"] for p in R["payment"] if p["payment_status_code"] in ("IN_PROGRESS", "WAITING_DEPOSIT", "PAID", "PARTIAL_CANCELED")]
     assert len(act) == len(set(act))                                                                                      # 87
     card = {r["payment_id"]: r["card_paid_amount"] for r in R["payment_card"]}; easy = {r["payment_id"]: r["easy_payment_paid_amount"] + r["easy_payment_discount_amount"] for r in R["payment_easy"]}

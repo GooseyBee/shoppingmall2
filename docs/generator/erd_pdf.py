@@ -35,12 +35,12 @@ LAYOUT = {
            ["cart_item", "order_item", "order_address", "order_memo", "order_archive", "order_terms_agreement"],
            ["product_variant", "order_item_status_history", "terms"]],
  "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
-             ["orders", "payment"],
-             ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt"]],
+             ["orders", "payment", "refund", "order_item"],
+             ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt", "refund_item"]],
  "common": [["code_group"], ["code"]],
 }
-OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "stock_change_history"],
-        ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item"]]
+OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "refund", "stock_change_history"],
+        ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item", "refund_item"]]
 DASH = ' stroke-dasharray="6 4"'
 W, H, RH, HH = 1580, 1060, 24, 30
 

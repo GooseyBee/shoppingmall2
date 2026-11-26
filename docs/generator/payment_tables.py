@@ -32,7 +32,7 @@ table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 �
     ("결제승인금액", "approved_payment_amount", "", "", "금액", "", "", "대행사가 승인한 금액(원). 즉시할인을 빼기 전 금액이며 승인되지 않았으면 비어 있다(토스 문서: 카드 금액에 즉시할인 포함, Q111)"),
     ("즉시할인금액", "instant_discount_amount", "", "Y", "금액", "0", "", "카드사·은행이 바로 깎아 준 금액(원). 없으면 0(D152)"),
     ("취소합계금액", "canceled_total_amount", "", "Y", "금액", "0", "", "완료한 취소 금액의 합(원). 없으면 0(D148)"),
-    ("부분취소가능여부", "is_partial_cancelable", "", "", "여부", "", "", "대행사가 알려 준 일부 취소 가능 여부. false이면 전체 취소만 된다(예: 구매확정 전 에스크로). 승인되지 않았으면 비어 있다(토스 isPartialCancelable, D180)"),
+    ("부분취소가능여부", "is_partial_cancelable", "", "", "여부", "", "", "대행사가 알려 준 일부 취소 가능 여부. false이면 전체 취소만 된다(예: 구매확정 전 에스크로, RFD-17). 승인되지 않았으면 비어 있다(토스 isPartialCancelable, D180)"),
     ("결제은행코드", "payment_bank_code", "", "", "코드", "", "code(BANK)", "계좌이체한 은행. 계좌이체가 아니면 비어 있다(D140)"),
     ("결제요청일시", "payment_requested_at", "", "Y", "일시", "now()", "", "결제하기를 누른 일시"),
     ("결제승인일시", "payment_approved_at", "", "", "일시", "", "", "대행사가 승인한 일시. 가상계좌는 입금된 일시. 승인되지 않았으면 비어 있다"),
@@ -77,9 +77,37 @@ table("payment_easy", "결제간편", "파생(상세).\n간편결제의 금액.\
     ("간편결제할인금액", "easy_payment_discount_amount", "", "Y", "금액", "0", "", "간편결제사가 할인한 금액(원). 없으면 0"),
 ])
 
-table("payment_cancel", "결제취소", "파생(상세).\n결제의 전체·일부 취소를 대행사에 요청한 기록과 결과.\n여러 번 나눠 취소하면 줄이 늘고, 실패해도 남는다.\n환불 금액 계산과 반품 절차는 환불 영역에 있다(D138, D140, D146)", [
+table("refund", "환불", "핵심(행위).\n고객에게 돌려줄 돈 1건: 어느 주문의 무엇을, 얼마를 빼고 얼마를 돌려주는지.\n실제로 돈을 돌려주는 일은 결제취소가 하고, 결제취소가 이 환불을 가리킨다.\n반품 신청·회수·검수는 주문·배송 영역에 있다(D182, D185)", [
+    pk("환불번호", "refund_id", "환불을"),
+    ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "환불하는 주문의 번호"),
+    ("환불사유코드", "refund_reason_code", "", "Y", "코드", "", "code(PAY_CANCEL_RSN)", "CUSTOMER 고객 변심, OUT_OF_STOCK 품절, RETURN 반품(불량·오배송 포함) 등. 결제취소 사유와 같은 코드"),
+    ("환불상품금액", "refund_item_total_amount", "", "Y", "금액", "", "", "돌려줄 주문상품 몫의 합(원). 환불상품 금액의 합과 같다(RFD-07)"),
+    ("배송비환불금액", "shipping_fee_refund_amount", "", "Y", "금액", "0", "", "함께 돌려주는 배송비(원). 출고 전 전체 취소·품절·광고와 다른 상품이면 낸 배송비. 없으면 0(D185, 환불_설계방법.md 7번 Magento shipping_amount 등)"),
+    ("반품배송비차감금액", "return_shipping_fee_deduction_amount", "", "Y", "금액", "0", "", "변심 반품이면 빼는 반품 배송비(원). 광고와 다르면 0(RFD-07, RFD-18)"),
+    ("처음배송비차감금액", "initial_shipping_fee_deduction_amount", "", "Y", "금액", "0", "", "일부를 돌려받아 무료 배송 기준이 깨지면 빼는 처음 배송비(원). 없으면 0(D177, RFD-07)"),
+    ("지연배상금액", "delay_compensation_amount", "", "Y", "금액", "0", "", "환불 기한을 넘긴 날수만큼 연 15%로 계산해 더 돌려주는 돈(원). 없으면 0(RFD-09)"),
+    ("환불금액", "refund_amount", "", "Y", "금액", "", "", "실제로 돌려줄 돈(원) = 환불상품금액 + 배송비환불 − 두 차감 + 지연배상금. 적립금 몫은 포인트 영역(보류, RFD-11)"),
+    ("환불기한일시", "refund_due_at", "", "Y", "일시", "", "", "돌려받은 날(보내지 않았으면 철회한 날)부터 3영업일(RFD-08)"),
+    ("환불상태코드", "refund_status_code", "", "Y", "코드", "'REQUESTED'", "code(REFUND_STAT)", "REQUESTED 요청, IN_PROGRESS 처리중, DONE 완료, FAILED 실패 중 하나"),
+    ("환불은행코드", "refund_bank_code", "", "", "코드", "", "code(BANK)", "가상계좌 결제를 돌려줄 고객 계좌의 은행. 카드·간편결제는 결제취소로 바로 돌려주므로 비어 있고, 계좌를 비웠어도 비어 있다(RFD-01, RFD-10, 토스 refundReceiveAccount)"),
+    ("환불계좌번호", "refund_account_number", "", "", "암호문", "", "", "돌려줄 고객 계좌번호(암호화). 가상계좌 결제가 아니거나, 환불을 마치고 90일이 지나 비웠으면 비어 있다(RFD-01, RFD-16, 조건 151)"),
+    ("환불예금주명", "refund_account_holder_name", "", "", "암호문", "", "", "돌려줄 계좌의 예금주(암호화). 가상계좌 결제가 아니거나, 환불을 마치고 90일이 지나 비웠으면 비어 있다(RFD-01, RFD-16, 조건 151)"),
+    ("환불요청일시", "refund_requested_at", "", "Y", "일시", "now()", "", "환불을 만든 일시"),
+    ("환불완료일시", "refund_completed_at", "", "", "일시", "", "", "돈을 모두 돌려준 일시. 완료되기 전이면 비어 있다"),
+    worker("작업자번호", "worker_id", "환불을 만든 관리자의 번호. 고객 취소나 시스템이 만들었으면 비어 있다"),
+])
+
+table("refund_item", "환불상품", "파생(상세).\n환불 1건에서 돌려주는 주문상품과 수량, 그 몫의 금액.\n쿠폰을 나눠 쓴 주문은 그 상품의 쿠폰 몫만큼 덜 돌려준다(RFD-12, D185)", [
+    ("환불번호", "refund_id", "PK,FK", "Y", "번호", "", "refund.refund_id", "이 상품을 돌려주는 환불의 번호"),
+    ("주문상품번호", "order_item_id", "PK,FK", "Y", "번호", "", "order_item.order_item_id", "돌려주는 주문상품의 번호"),
+    ("환불수량", "refund_quantity", "", "Y", "수량", "", "", "돌려주는 수량. 주문 수량에서 이미 돌려준 수량을 뺀 것보다 많을 수 없다"),
+    ("환불상품몫금액", "refund_item_amount", "", "Y", "금액", "", "", "이 상품·수량의 결제 몫(원). 쿠폰·할인을 나눠 뺀 뒤의 금액(RFD-12)"),
+])
+
+table("payment_cancel", "결제취소", "파생(상세).\n결제의 전체·일부 취소를 대행사에 요청한 기록과 결과.\n여러 번 나눠 취소하면 줄이 늘고, 실패해도 남는다.\n환불 금액 계산은 환불이 하고, 반품 절차는 주문·배송 영역에 있다(D138, D140, D146, D185)", [
     pk("결제취소번호", "payment_cancel_id", "결제 취소를"),
     pay("취소하는 결제의 번호"),
+    ("환불번호", "refund_id", "FK", "", "번호", "", "refund.refund_id", "이 취소가 돌려주는 환불의 번호. 금액이 달라 바로 취소하거나 대행사가 직접 취소했으면 비어 있다(D185)"),
     ("취소요청키", "cancel_request_key", "UK", "", "식별키", "", "", "우리가 만드는 무작위 키. 같은 취소를 두 번 처리하지 않게 막는다. 대행사가 직접 취소했으면 비어 있다(D152)"),
     ("대행사취소거래키", "provider_cancel_key", "", "", "외부키", "", "", "대행사가 취소에 부여한 번호. 완료되기 전이면 비어 있다"),
     ("취소금액", "cancel_amount", "", "Y", "금액", "", "", "취소한 금액(원). 예: 79200"),
@@ -87,6 +115,7 @@ table("payment_cancel", "결제취소", "파생(상세).\n결제의 전체·일�
     ("취소즉시할인금액", "canceled_instant_discount_amount", "", "", "금액", "", "", "이 취소로 함께 취소된 카드사·은행 즉시할인 금액(원). 없으면 0, 완료되기 전이면 비어 있다(토스 cardDiscountAmount·transferDiscountAmount, D180)"),
     ("취소간편결제할인금액", "canceled_easy_payment_discount_amount", "", "", "금액", "", "", "이 취소로 함께 취소된 간편결제사 포인트·쿠폰 할인 금액(원). 없으면 0, 완료되기 전이면 비어 있다(토스 easyPayDiscountAmount, D180)"),
     ("취소상태코드", "cancel_status_code", "", "Y", "코드", "'REQUESTED'", "code(CANCEL_STATUS)", "REQUESTED 요청, DONE 완료, FAILED 실패 중 하나"),
+    ("가상계좌환불상태코드", "virtual_account_refund_status_code", "", "", "코드", "", "code(VA_REFUND_STAT)", "입금된 가상계좌를 취소해 고객 계좌로 보낼 때 대행사가 알려 준 상태. PENDING 처리중, FAILED 실패, PARTIAL_FAILED 일부실패, COMPLETED 완료. 그 밖이면 비어 있다(토스 refundStatus, D185)"),
     ("취소사유코드", "cancel_reason_code", "", "Y", "코드", "", "code(PAY_CANCEL_RSN)", "CUSTOMER 고객취소, OUT_OF_STOCK 품절, LATE_PAYMENT 기한뒤입금, AMOUNT_MISMATCH 금액불일치, FRAUD 의심결제, PROVIDER 대행사취소, RETURN 반품, ETC 기타 중 하나"),
     ("취소사유내용", "cancel_reason_content", "", "", "내용", "", "", "취소 사유의 자세한 설명. 없으면 비어 있다"),
     ("취소주체코드", "cancel_actor_code", "", "Y", "코드", "", "code(CHANGE_ACTOR)", "취소한 쪽. CUSTOMER 고객, ADMIN 관리자, SYSTEM 시스템, PROVIDER 대행사 중 하나"),
@@ -211,12 +240,25 @@ CHECKS = {
         ('규칙', '수단별 상세', '108. 수단에 맞는 상세만 두고, 카드·간편결제는 승인할 때 한 트랜잭션에서 만듦. 승인된 카드·간편결제의 금액 합 = 승인금액(대행사를 정하면 확인)(애플리케이션)'),
         ('삭제', 'payment_easy', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
     ],
+    "refund": [
+        ('FK', 'order_id', '146. 환불의 주문은 주문 표에 있어야 함'),
+        ('CHECK', '금액', '147. 금액 칸은 모두 0 이상, 환불금액 = 환불상품금액 + 배송비환불금액 − 반품배송비차감 − 처음배송비차감 + 지연배상금. 0보다 작아지면 만들지 않고 관리자에게 알림(RFD-07, D185)'),
+        ('CHECK', '환불 계좌', '148. 환불은행·계좌번호·예금주는 셋 다 있거나 셋 다 빈칸. 가상계좌로 입금된 결제를 돌려주면 파기 전까지 셋 다 필수(애플리케이션, 토스 refundReceiveAccount, D185)'),
+        ('CHECK', 'refund_status_code, refund_completed_at', '149. 완료이면 완료일시 필수이고 요청일시 이후, 아니면 빈칸. 완료이면 이 환불을 가리키는 완료 결제취소 금액의 합 = 환불금액(합은 애플리케이션, D185)'),
+        ('규칙', 'refund_due_at, delay_compensation_amount', '150. 환불기한 = 돌려받은 날(보내지 않았으면 철회한 날) + 3영업일. 기한을 넘겨 돌려주면 넘긴 날수 × 환불금액 × 연 15% / 365를 지연배상금으로 더함(애플리케이션, 법 제18조 2항, 시행령 제21조의3, D185)'),
+        ('규칙', 'refund_account_number, refund_account_holder_name', '151. 환불 계좌는 암호화하고 환불을 마친 날 + 90일 뒤 비움. 탈퇴하면 진행 중인 환불을 마친 뒤 곧바로 비움(애플리케이션, RFD-16, 90일은 통지 원문과 같은 제안값)'),
+    ],
+    "refund_item": [
+        ('CHECK', 'refund_quantity, refund_item_amount', '152. 환불수량 1 이상, 환불상품몫금액 0 이상'),
+        ('규칙', '수량·금액 합', '153. 한 주문상품의 환불 수량 합 ≤ 주문 수량. 환불상품몫금액 합 = 환불의 환불상품금액(애플리케이션, D185)'),
+    ],
     "payment_cancel": [
         ('UK', 'cancel_request_key', '111. cancel_request_key 중복 금지'),
         ('UK', 'payment_id, provider_cancel_key', '112. 결제 + 대행사취소거래키 중복 금지'),
         ('CHECK', 'cancel_amount, cancel_attempt_count', '113. 취소금액 1 이상, 시도횟수 1 이상(대행사가 직접 취소한 줄은 0)'),
         ('CHECK', 'cancel_status_code', '114. 완료이면 완료일시·남은금액·취소할인 두 칸 필수, 아니면 빈칸. 실패이면 실패코드나 실패내용 중 하나 필수'),
         ('CHECK', 'cancel_actor_code', '115. 취소주체가 대행사이면 요청키 빈칸, 아니면 필수. 관리자이면 작업자 필수·아니면 빈칸'),
+        ('CHECK', 'virtual_account_refund_status_code', '154. 가상계좌환불상태는 입금된 가상계좌 결제의 취소에만, 그 밖이면 빈칸. 이 취소가 가리키는 환불에는 환불 계좌가 있어야 함(애플리케이션, D185)'),
         ('CHECK', 'canceled_instant_discount_amount, canceled_easy_payment_discount_amount', '142. 취소할인 두 칸은 0 이상. 한 결제의 완료한 취소할인 합 ≤ 결제의 즉시할인금액·간편결제할인금액(합은 애플리케이션, D180)'),
         ('규칙', 'cancel_reason_content', '143. 대행사에 취소를 요청할 때 사유내용이 비어 있으면 사유코드의 이름을 보냄. 토스는 취소 사유(200자)가 필수(애플리케이션, D180)'),
         ('CHECK', 'cancel_reason_content, cancel_completed_at', '116. 사유가 기타이면 사유내용 필수. 완료일시 ≥ 요청일시'),
@@ -236,6 +278,7 @@ CHECKS = {
     ],
     "payment_provider_notification": [
         ('UK', 'payment_provider_code, notification_key', '121. 대행사 + 통지식별키 중복 금지'),
+        ('규칙', '입금 오류', '155. 입금 오류 통지(완료 → 입금대기)를 받으면 그 결제의 현금영수증을 대행사에 다시 조회해 맞추고, 발급 완료로 남아 있으면 취소를 요청함. 토스 문서에서 영수증이 어떻게 되는지는 확인 못 함(애플리케이션, D185)'),
         ('규칙', '통지 등록', '144. 가상계좌 통지는 PAYMENT_STATUS_CHANGED와 DEPOSIT_CALLBACK 중 하나만 대행사에 등록함. 둘 다 등록하면 같은 일이 키가 다른 통지로 두 번 옴(운영, D183)'),
         ('CHECK', '처리 상태, 횟수, 파기예정', '122. 수신횟수 1 이상, 처리이면 처리일시·결제번호 필수, 실패이면 실패내용 필수, 파기예정 > 수신일시'),
         ('규칙', '통지 확인', '123. 통지를 그대로 믿지 않고 서명을 확인하고 대행사에 다시 조회한 뒤 처리(애플리케이션)'),
@@ -284,7 +327,15 @@ INDEXES = {
     ],
     "payment_easy": [
     ],
+    "refund": [
+        ('idx_refund_order', 'order_id, refund_requested_at', '주문의 환불 조회'),
+        ('idx_refund_status_due', 'refund_status_code, refund_due_at', '기한이 가까운 환불을 먼저 보여 줌(RFD-08)'),
+    ],
+    "refund_item": [
+        ('idx_refund_item_order_item', 'order_item_id', '주문상품의 환불 수량 합 확인(조건 153)'),
+    ],
     "payment_cancel": [
+        ('idx_payment_cancel_refund', 'refund_id', '환불의 결제취소 조회(조건 149)'),
         ('uk_payment_cancel_request', 'cancel_request_key', '이중 취소 방지'),
         ('uk_payment_cancel_provider', 'payment_id, provider_cancel_key', '같은 취소 중복 방지, 결제의 취소 조회'),
         ('idx_payment_cancel_status', 'cancel_status_code, cancel_requested_at', '실패한 취소 다시 시도'),

@@ -57,9 +57,33 @@ deposited_at|N|NULL|입금하면 채움
 payment_id|N|22|payment에서
 easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
 easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
+#refund|주문 1번, 데님 팬츠|2026-11-25 18:00|2026-11-25 18:00
+refund_id|N|3|DB가 자동으로 붙임
+order_id|N|1|orders에서
+refund_reason_code|N|CUSTOMER|고객 변심
+refund_item_total_amount|N|111,200|refund_item 금액의 합
+shipping_fee_refund_amount|N|0|함께 돌려주는 배송비
+return_shipping_fee_deduction_amount|N|0|변심 반품이면 반품 배송비
+initial_shipping_fee_deduction_amount|N|0|무료 배송 기준이 깨지면 처음 배송비
+delay_compensation_amount|N|0|기한을 넘기면 연 15%
+refund_amount|N|111,200|111,200 + 0 − 0 − 0 + 0
+refund_due_at|N|2026-11-30 18:00|3영업일 뒤
+refund_status_code|N|DONE|요청·처리중·완료·실패
+refund_bank_code|N|NULL|가상계좌 결제일 때만
+refund_account_number|N|NULL|가상계좌 결제일 때만. 암호화
+refund_account_holder_name|N|NULL|가상계좌 결제일 때만. 암호화
+refund_requested_at|N|2026-11-25 18:00|환불을 만든 일시
+refund_completed_at|N|2026-11-25 18:00|돈을 모두 돌려준 일시
+worker_id|N|NULL|관리자가 만들었을 때만
+#refund_item|환불 3번의 상품|2026-11-25 18:00|NULL
+refund_id|N|3|refund에서
+order_item_id|N|3|데님 팬츠(order_item)
+refund_quantity|N|1|돌려주는 수량
+refund_item_amount|N|111,200|이 상품의 결제 몫
 #payment_cancel|결제 12번, 데님 팬츠|2026-11-25 18:00|NULL
 payment_cancel_id|N|4|DB가 자동으로 붙임
 payment_id|N|12|취소하는 결제
+refund_id|N|3|이 취소가 돌려주는 환불
 cancel_request_key|N|cr04|우리가 만드는 무작위 키
 provider_cancel_key|N|ck04|대행사가 준 취소 번호
 cancel_amount|N|111,200|취소한 금액
@@ -67,6 +91,7 @@ remaining_amount|N|286,400|397,600 − 111,200
 canceled_instant_discount_amount|N|0|함께 취소된 카드사·은행 할인
 canceled_easy_payment_discount_amount|N|0|함께 취소된 간편결제 할인
 cancel_status_code|N|DONE|요청·완료·실패
+virtual_account_refund_status_code|N|NULL|가상계좌 입금 뒤 취소일 때만
 cancel_reason_code|N|CUSTOMER|고객 취소
 cancel_reason_content|N|NULL|자세한 설명이 있을 때만
 cancel_actor_code|N|CUSTOMER|취소한 쪽
@@ -137,6 +162,6 @@ def pay(p):
     return shop("주문서 · 결제", "order/orderform", f'<div class="pad">{sec("결제 예정 금액", s)}{sec("결제수단", r)}{f}{e}</div>')
 if __name__ == "__main__":
     D.save(sys.argv[1], [(["payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
-        (["payment_hold", "payment_cancel"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
+        (["refund", "refund_item", "payment_cancel"], None), (["payment_hold"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
         '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. 카드사·은행 코드는 토스 기관 코드. 개인정보 예시는 암호화하기 전 값',
         ' &nbsp;·&nbsp; 카드사·은행 코드는 토스 기관 코드')
