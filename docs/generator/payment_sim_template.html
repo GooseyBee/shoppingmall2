@@ -1,0 +1,389 @@
+<title>결제 시험판</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 왼쪽: 주문과 결제를 움직이는 조작판 / 오른쪽: 결제 테이블 10개와 사건 기록. 좁으면 위아래로 */
+:root { --bg:#f4f6f8; --panel:#ffffff; --fg:#18202b; --mute:#5b6676; --line:#dbe0e8; --accent:#3056a6; --accent-bg:#e7edf9;
+  --toss:#0a64d6; --ok:#1d7548; --ok-bg:#e2f2e9; --warn:#975800; --warn-bg:#fcefd6; --bad:#b0281f; --bad-bg:#fbe3e1; --hi:#fff4c2;
+  --sans:"Noto Sans KR",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#11151b; --panel:#1a2029; --fg:#e3e8ef; --mute:#98a3b3; --line:#2b333f; --accent:#86a9ec; --accent-bg:#1d2a44;
+  --toss:#5ea2ff; --ok:#6bcf98; --ok-bg:#15301f; --warn:#efb554; --warn-bg:#382a10; --bad:#f2877d; --bad-bg:#3b1b18; --hi:#3b3416; color-scheme:dark } }
+:root[data-theme="dark"] { --bg:#11151b; --panel:#1a2029; --fg:#e3e8ef; --mute:#98a3b3; --line:#2b333f; --accent:#86a9ec; --accent-bg:#1d2a44;
+  --toss:#5ea2ff; --ok:#6bcf98; --ok-bg:#15301f; --warn:#efb554; --warn-bg:#382a10; --bad:#f2877d; --bad-bg:#3b1b18; --hi:#3b3416; color-scheme:dark }
+body { background:var(--bg); color:var(--fg); font-family:var(--sans); line-height:1.55 }
+.wrap { max-width:1400px; margin:0 auto; padding-block:20px 40px; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); display:grid; gap:16px }
+.top { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between }
+h1 { font-size:1.5rem; margin:0 } .sub { margin:2px 0 0; color:var(--mute); font-size:.9rem; max-width:70ch }
+.clock { font-family:var(--mono); font-size:.85rem; color:var(--mute) }
+.grid { display:grid; grid-template-columns:minmax(300px,380px) minmax(0,1fr); gap:16px; align-items:start }
+@media (max-width:900px) { .grid { grid-template-columns:minmax(0,1fr) } }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; display:grid; gap:10px; min-width:0 }
+.panel h2 { font-size:1rem; margin:0 }
+.muted { color:var(--mute); font-size:.85rem; margin:0 }
+button { font:inherit; font-size:.85rem; border:1px solid var(--line); background:var(--panel); color:var(--fg); padding:5px 10px; border-radius:6px; cursor:pointer }
+button:hover { border-color:var(--accent) } button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+button.pri { background:var(--accent); border-color:var(--accent); color:var(--panel); font-weight:700 }
+button.toss { border-color:var(--toss); color:var(--toss) }
+button.danger { border-color:var(--bad); color:var(--bad) }
+select, input { font:inherit; font-size:.85rem; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); min-width:0 }
+.row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.order { border:1px solid var(--line); border-radius:8px; padding:10px; display:grid; gap:8px }
+.order.sel { border-color:var(--accent); background:var(--accent-bg) }
+.order h3 { margin:0; font-size:.95rem; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap }
+.amt { font-family:var(--mono); font-variant-numeric:tabular-nums }
+.pay { border-top:1px dashed var(--line); padding-top:8px; display:grid; gap:6px }
+.pill { font-size:.72rem; font-weight:700; padding:1px 8px; border-radius:999px; background:var(--accent-bg); color:var(--accent); white-space:nowrap }
+.pill.ok { background:var(--ok-bg); color:var(--ok) } .pill.bad { background:var(--bad-bg); color:var(--bad) } .pill.warn { background:var(--warn-bg); color:var(--warn) }
+.lbl { font-size:.75rem; color:var(--mute); letter-spacing:.02em }
+.tabs { display:flex; flex-wrap:wrap; gap:4px }
+.tabs button { font-size:.8rem; padding:4px 8px }
+.tabs button[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:var(--panel) }
+.tabs .cnt { font-family:var(--mono); opacity:.75; margin-left:4px }
+.tabs .chg { outline:2px solid var(--warn); }
+.tdesc { margin:0; font-size:.85rem; color:var(--mute) }
+.tw { overflow-x:auto; border:1px solid var(--line); border-radius:6px; max-height:420px; overflow-y:auto }
+table { border-collapse:collapse; font-size:.78rem; min-width:100% }
+th, td { border-bottom:1px solid var(--line); padding:4px 8px; text-align:left; white-space:nowrap; vertical-align:top }
+th { position:sticky; top:0; background:var(--panel); font-weight:500; z-index:1 }
+th small { display:block; font-family:var(--mono); color:var(--mute); font-weight:400 }
+th.req::after { content:" ●"; color:var(--accent); font-size:.6rem }
+td { font-family:var(--mono); font-variant-numeric:tabular-nums }
+td.null { color:var(--mute); opacity:.6 }
+td.hi { background:var(--hi) }
+tr.new td { background:var(--hi) }
+.log { display:grid; gap:6px; max-height:360px; overflow-y:auto }
+.ev { border-left:3px solid var(--ok); padding:4px 8px; font-size:.83rem; background:var(--bg); border-radius:0 6px 6px 0 }
+.ev.err { border-color:var(--bad) } .ev.info { border-color:var(--toss) }
+.ev .t { font-family:var(--mono); color:var(--mute); font-size:.75rem; margin-right:6px }
+.ev ul { margin:2px 0 0; padding-left:18px; color:var(--mute) }
+.ev .rule { color:var(--bad); font-weight:500 }
+.legend { display:flex; flex-wrap:wrap; gap:10px; font-size:.78rem; color:var(--mute) }
+details summary { cursor:pointer; font-weight:500 }
+</style>
+<div class="wrap">
+  <div class="top">
+    <div><h1>결제 시험판</h1>
+    <p class="sub">설계한 결제 테이블 10개와 검증 조건을 그대로 옮긴 작은 결제 시스템입니다. 버튼을 누르면 오른쪽 표에 줄이 생기고 바뀝니다. 토스는 파란 버튼으로 흉내 내고, 진짜 돈은 오가지 않습니다.</p></div>
+    <div class="row"><span class="clock" id="clock"></span><button id="b-tick" type="button">+10분</button><button id="b-reset" type="button" class="danger">처음으로</button></div>
+  </div>
+  <div class="grid">
+    <div style="display:grid;gap:16px;min-width:0">
+      <section class="panel" aria-labelledby="h-new">
+        <h2 id="h-new">1. 주문 만들기</h2>
+        <p class="muted">주문은 주문 영역의 표입니다. 여기서는 결제에 필요한 칸(주문번호, 결제예정금액, 결제기한)만 씁니다.</p>
+        <div class="row"><label class="lbl" for="i-amt">결제예정금액</label><input id="i-amt" type="number" value="111200" min="1" step="100" style="width:110px"><button id="b-order" type="button" class="pri">주문하기</button></div>
+      </section>
+      <section class="panel" aria-labelledby="h-orders"><h2 id="h-orders">2. 결제하기</h2><div id="orders" style="display:grid;gap:10px"></div></section>
+      <section class="panel" aria-labelledby="h-break">
+        <h2 id="h-break">3. 규칙 어겨 보기</h2>
+        <p class="muted">화면이 막아 주는 일을 일부러 해 봅니다. DB 조건이 막는지 확인합니다. 고른 주문(파란 테두리)에 대해 실행합니다.</p>
+        <div class="row" id="breaks"></div>
+      </section>
+    </div>
+    <div style="display:grid;gap:16px;min-width:0">
+      <section class="panel" aria-labelledby="h-tables">
+        <h2 id="h-tables">결제 테이블</h2>
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <p class="tdesc" id="tdesc"></p>
+        <div class="tw" id="tw"></div>
+        <div class="legend"><span>● 필수 칸</span><span style="background:var(--hi);padding:0 4px">노란 칸</span><span>= 방금 생기거나 바뀐 칸</span><span>NULL = 비어 있음</span></div>
+      </section>
+      <section class="panel" aria-labelledby="h-log"><h2 id="h-log">사건 기록</h2><div class="log" id="log"></div></section>
+    </div>
+  </div>
+</div>
+<script>
+const S = /*SCHEMA*/null;
+const T = Object.fromEntries(S.tables.map(t => [t.name, t]));
+const CODE = Object.fromEntries(Object.entries(S.codes).map(([g, l]) => [g, Object.fromEntries(l)]));
+const PK = { payment:"payment_id", payment_policy:"payment_policy_id", payment_card:"payment_id", payment_virtual_account:"payment_id", payment_easy:"payment_id",
+  payment_cancel:"payment_cancel_id", payment_hold:"payment_hold_id", payment_provider_notification:"payment_provider_notification_id", cash_receipt:"cash_receipt_id", payment_archive:"payment_id" };
+const AUTO = new Set(["payment","payment_policy","payment_cancel","payment_hold","payment_provider_notification","cash_receipt"]);
+const ACTIVE = ["IN_PROGRESS","WAITING_DEPOSIT","PAID","PARTIAL_CANCELED"];
+const MOVE = { READY:["IN_PROGRESS","FAILED","WAITING_DEPOSIT","EXPIRED"], IN_PROGRESS:["PAID","FAILED","WAITING_DEPOSIT","EXPIRED"],
+  WAITING_DEPOSIT:["PAID","EXPIRED","VOIDED"], PAID:["PARTIAL_CANCELED","CANCELED","WAITING_DEPOSIT"], PARTIAL_CANCELED:["PARTIAL_CANCELED","CANCELED"],
+  CANCELED:[], FAILED:[], EXPIRED:[], VOIDED:[] };
+const PG = "TOSS_PAYMENTS";
+class Rule extends Error { constructor(n, extra) { super(n); this.n = n; this.extra = extra || ""; } }
+let st, view = "payment", sel = null, changed = {}, logs = [];
+
+function fresh() {
+  const db = {}; S.tables.forEach(t => db[t.name] = []);
+  const s = { db, seq:{}, orders:[], now: new Date("2026-11-26T10:00:00"), key:0 };
+  ["CARD","TRANSFER","VIRTUAL_ACCOUNT","KAKAOPAY","TOSSPAY","PAYCO","NAVERPAY"].forEach((m, i) =>
+    db.payment_policy.push(sysc({ payment_policy_id:i+1, payment_method_code:m, policy_start_at:"2026-11-20 00:00", payment_limit_minute_count:30, deposit_limit_minute_count: m === "VIRTUAL_ACCOUNT" ? 1440 : null }, "2026-11-10 10:00")));
+  s.seq.payment_policy = 7; return s;
+}
+function nowS() { const d = st.now; const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function later(min) { const d = new Date(st.now.getTime() + min*60000); const p = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function tick(min) { st.now = new Date(st.now.getTime() + min*60000); }
+function sysc(r, at) { const a = at || (st ? nowS() : "2026-11-26 10:00"); return Object.assign(r, { created_at:a, created_by:null, updated_at:a, updated_by:null }); }
+function rk(p) { st.key++; return p + Math.random().toString(36).slice(2, 8) + st.key; }
+const won = n => n == null ? "" : Number(n).toLocaleString("ko-KR") + "원";
+
+/* ---------- DB: 칸 검사 + 조건 검사 ---------- */
+function ins(t, obj) {
+  const row = {}; T[t].cols.forEach(c => row[c.e] = obj[c.e] === undefined ? null : obj[c.e]);
+  if (AUTO.has(t) && row[PK[t]] == null) row[PK[t]] = (st.seq[t] = (st.seq[t] || 0) + 1);
+  sysc(row, nowS()); st.db[t].push(row); mark(t, row, null); return row;
+}
+function upd(t, row, ch) { const before = { ...row }; Object.assign(row, ch); row.updated_at = nowS(); mark(t, row, before); return row; }
+function mark(t, row, before) {
+  (changed[t] = changed[t] || []).push({ id: row[PK[t]], cols: before ? Object.keys(row).filter(k => row[k] !== before[k]) : null });
+}
+function validate() {
+  const db = st.db;
+  for (const t of S.tables) {
+    const seen = new Set();
+    for (const r of db[t.name]) {
+      for (const c of t.cols) {
+        if (c.req && r[c.e] == null) throw new Rule("필수", `${t.kor}.${c.k}(${c.e})가 비어 있음`);
+        const m = /^code\((\w+)\)$/.exec(c.ref);
+        if (m && r[c.e] != null && !(String(r[c.e]) in CODE[m[1]])) throw new Rule("코드", `${c.e} = ${r[c.e]} 은(는) 코드 사전 ${m[1]}에 없음`);
+        if (c.key.includes("FK") && /^payment(_cancel)?\./.test(c.ref) && r[c.e] != null) {
+          const [rt, rc] = c.ref.split("."); if (!db[rt].some(x => x[rc] === r[c.e])) throw new Rule("FK", `${t.name}.${c.e} = ${r[c.e]} 이 ${c.ref}에 없음`);
+        }
+      }
+      const k = r[PK[t.name]]; if (seen.has(k)) throw new Rule("PK", `${t.name}의 번호 ${k}가 겹침`); seen.add(k);
+    }
+  }
+  const act = db.payment.filter(p => ACTIVE.includes(p.payment_status_code)).map(p => p.order_id);
+  if (new Set(act).size !== act.length) throw new Rule("87", "한 주문에 진행 중이거나 성공한 결제가 둘");
+  for (const p of db.payment) {
+    const a = p.approved_payment_amount, c = p.canceled_total_amount, s = p.payment_status_code, m = p.payment_method_code;
+    if (p.requested_payment_amount < 1 || (a != null && a < 1) || c < 0 || p.instant_discount_amount < 0) throw new Rule("88");
+    const ok3 = ["PAID","PARTIAL_CANCELED","CANCELED"].includes(s);
+    if ((a != null) !== ok3 || (p.payment_approved_at != null) !== ok3) throw new Rule("89");
+    if (c > (a || 0)) throw new Rule("90", `취소합계 ${won(c)} > 승인금액 ${won(a || 0)}`);
+    if ((s === "PAID" && c !== 0) || (s === "PARTIAL_CANCELED" && !(c > 0 && c < a)) || (s === "CANCELED" && c !== a) || (!ok3 && c !== 0)) throw new Rule("91", `상태 ${s}, 취소합계 ${won(c)}, 승인금액 ${won(a)}`);
+    if ((p.payment_bank_code != null) !== (m === "TRANSFER")) throw new Rule("92");
+    if (p.is_escrow && !["TRANSFER","VIRTUAL_ACCOUNT"].includes(m)) throw new Rule("93");
+    const o = st.orders.find(x => x.order_id === p.order_id);
+    if (p.requested_payment_amount !== o.expected_payment_amount) throw new Rule("95", `요청 ${won(p.requested_payment_amount)} ≠ 결제예정 ${won(o.expected_payment_amount)}`);
+    if (!p.is_escrow && (p.provider_escrow_key || p.escrow_status_code || p.escrow_confirmed_at)) throw new Rule("139");
+    if ((p.provider_escrow_key == null) !== (p.escrow_status_code == null)) throw new Rule("139");
+    if ((p.is_partial_cancelable != null) !== (a != null) || (s === "PARTIAL_CANCELED" && p.is_partial_cancelable === false)) throw new Rule("141", s === "PARTIAL_CANCELED" ? "이 결제는 부분취소가 안 됨(에스크로 구매확정 전)" : "");
+    const done = db.payment_cancel.filter(x => x.payment_id === p.payment_id && x.cancel_status_code === "DONE");
+    const live = db.payment_cancel.filter(x => x.payment_id === p.payment_id && x.cancel_status_code !== "FAILED");
+    if (done.reduce((s2, x) => s2 + x.cancel_amount, 0) !== c) throw new Rule("117", "완료한 취소의 합과 취소합계가 다름");
+    if (live.reduce((s2, x) => s2 + x.cancel_amount, 0) > (a || 0)) throw new Rule("117", `완료·요청 중인 취소 ${won(live.reduce((s2, x) => s2 + x.cancel_amount, 0))} > 승인금액 ${won(a)}`);
+    const easy = db.payment_easy.find(x => x.payment_id === p.payment_id);
+    if (done.reduce((s2, x) => s2 + (x.canceled_easy_payment_discount_amount || 0), 0) > (easy ? easy.easy_payment_discount_amount : 0) ||
+        done.reduce((s2, x) => s2 + (x.canceled_instant_discount_amount || 0), 0) > p.instant_discount_amount) throw new Rule("142");
+    if (a != null && !["TRANSFER","VIRTUAL_ACCOUNT"].includes(m)) {
+      const card = db.payment_card.find(x => x.payment_id === p.payment_id);
+      if ((card ? card.card_paid_amount : 0) + (easy ? easy.easy_payment_paid_amount + easy.easy_payment_discount_amount : 0) !== a) throw new Rule("108");
+    }
+  }
+  for (const x of db.payment_cancel) {
+    if (x.cancel_amount < 1) throw new Rule("113");
+    const d = x.cancel_status_code === "DONE";
+    if (d !== (x.cancel_completed_at != null) || d !== (x.remaining_amount != null) || d !== (x.canceled_instant_discount_amount != null)) throw new Rule("114");
+    if (x.cancel_status_code === "FAILED" && !x.cancel_failure_code && !x.cancel_failure_content) throw new Rule("114");
+  }
+  const nk = db.payment_provider_notification.map(n => n.payment_provider_code + "|" + n.notification_key);
+  if (new Set(nk).size !== nk.length) throw new Rule("121");
+  const open = db.payment_hold.filter(h => h.hold_released_at == null).map(h => h.payment_id);
+  if (new Set(open).size !== open.length) throw new Rule("118");
+  for (const r of db.cash_receipt) {
+    const p = db.payment.find(x => x.payment_id === r.payment_id);
+    if (!["TRANSFER","VIRTUAL_ACCOUNT"].includes(p.payment_method_code)) throw new Rule("127", `${CODE.PAY_METHOD[p.payment_method_code]} 결제에는 현금영수증을 발급하지 않음`);
+    if (r.cash_receipt_amount < 1 || (r.issue_type_code === "CANCEL") !== (r.origin_cash_receipt_id != null)) throw new Rule("125");
+  }
+}
+function moveTo(p, to, ch) {
+  if (!MOVE[p.payment_status_code].includes(to) || (p.payment_status_code === "PAID" && to === "WAITING_DEPOSIT" && p.payment_method_code !== "VIRTUAL_ACCOUNT"))
+    throw new Rule("100", `${CODE.PAY_STATUS[p.payment_status_code]} → ${CODE.PAY_STATUS[to]}`);
+  upd("payment", p, { ...ch, payment_status_code: to });
+}
+function run(title, fn, kind) {
+  const snap = JSON.stringify(st); changed = {};
+  try { tick(1); const notes = fn() || []; validate(); logs.unshift({ t: nowS(), title, notes, kind: kind || "ok", ch: Object.keys(changed) }); if (Object.keys(changed)[0] && !changed[view]) view = Object.keys(changed)[0]; }
+  catch (e) {
+    st = JSON.parse(snap); st.now = new Date(st.now); changed = {};
+    if (!(e instanceof Rule)) { console.error(e); logs.unshift({ t: nowS(), title, kind: "err", notes: ["프로그램 오류: " + e.message] }); }
+    else { const txt = S.rules[e.n]; logs.unshift({ t: nowS(), title, kind: "err", rule: (txt ? `조건 ${e.n}. ${txt}` : /^[A-Z]+-\d+$/.test(e.n) ? `요구사항 ${e.n}` : e.n), notes: [e.extra, "아무것도 바뀌지 않았습니다(되돌림)."].filter(Boolean) }); }
+  }
+  draw();
+}
+
+/* ---------- 가짜 토스 ---------- */
+function noti(p, type, extraKey) {
+  const key = extraKey || rk("whevt_");
+  return ins("payment_provider_notification", { payment_id: p ? p.payment_id : null, payment_provider_code: PG, notification_key: key, notification_type_code: type,
+    notification_raw_text: "(암호문)", notification_received_at: nowS(), notification_received_count: 1, notification_status_code: p ? "DONE" : "UNMATCHED",
+    notification_processed_at: p ? nowS() : null, raw_text_destroy_due_at: later(90 * 1440) });
+}
+const pay = id => st.db.payment.find(p => p.payment_id === id);
+const ord = id => st.orders.find(o => o.order_id === id);
+const policy = m => st.db.payment_policy.filter(x => x.payment_method_code === m && x.policy_start_at <= nowS()).sort((a, b) => a.policy_start_at < b.policy_start_at ? 1 : -1)[0];
+const A = {
+  order() { const amt = Math.round(Number(document.getElementById("i-amt").value)); run(`주문 ${st.orders.length + 1}번을 만듦 (${won(amt)})`, () => {
+    if (!(amt >= 1)) throw new Rule("88", "금액은 1원 이상");
+    const o = { order_id: st.orders.length + 1, expected_payment_amount: amt, ordered_at: nowS(), payment_expires_at: later(30) }; st.orders.push(o); sel = o.order_id;
+    return [`결제기한 ${o.payment_expires_at} (결제정책: 30분)`, "주문 표는 주문 영역이라 오른쪽 탭에는 없습니다"]; }); },
+  start(oid, m, esc) { run(`주문 ${oid}: ${CODE.PAY_METHOD[m]}${esc ? "(에스크로)" : ""} 결제하기를 누름`, () => {
+    const o = ord(oid);
+    const p = ins("payment", { order_id: oid, payment_request_key: rk("pr_"), payment_provider_code: PG, payment_method_code: m, payment_status_code: "READY",
+      is_escrow: !!esc, requested_payment_amount: o.expected_payment_amount, instant_discount_amount: 0, canceled_total_amount: 0,
+      payment_bank_code: m === "TRANSFER" ? "20" : null, payment_requested_at: nowS() });
+    return [`결제 ${p.payment_id}번 줄이 생김(상태 준비). 결제요청키를 토스에 주문 식별값으로 보냄`]; }); },
+  auth(id) { run(`결제 ${id}: 고객이 토스 결제창에서 인증을 마침`, () => { const p = pay(id);
+    if (p.payment_method_code === "VIRTUAL_ACCOUNT") {
+      const pol = policy("VIRTUAL_ACCOUNT"); const due = later(pol.deposit_limit_minute_count);
+      moveTo(p, "WAITING_DEPOSIT", { provider_payment_key: rk("pk_") });
+      ins("payment_virtual_account", { payment_id: id, virtual_account_bank_code: "88", virtual_account_number: "(암호문) 5621-" + String(1000 + id), deposit_expires_at: due });
+      ord(p.order_id).payment_expires_at = due; noti(p, "DEPOSIT");
+      return [`가상계좌 발급: 신한은행(88). 입금기한 ${due} (정책 ${pol.deposit_limit_minute_count}분)`, "주문의 결제기한도 입금기한으로 늦춤(D142)"]; }
+    moveTo(p, "IN_PROGRESS", { provider_payment_key: rk("pk_") }); return ["상태 승인중. 토스가 대행사결제키(paymentKey)를 줌. 10분 안에 승인해야 함"]; }, "info"); },
+  approve(id) { run(`결제 ${id}: 토스 승인 성공`, () => { const p = pay(id), a = p.requested_payment_amount;
+    if (nowS() > ord(p.order_id).payment_expires_at) throw new Rule("PAY-01", "결제기한이 지나 승인하지 않음(승인 요청 전에 기한 확인)");
+    const ch = { approved_payment_amount: a, payment_approved_at: nowS(), is_partial_cancelable: !p.is_escrow, sales_slip_url: "https://dashboard.tosspayments.com/receipt/" + id };
+    if (p.is_escrow) Object.assign(ch, { provider_escrow_key: rk("escrow_"), escrow_status_code: "IN_PROGRESS" });
+    moveTo(p, "PAID", ch); const n = [];
+    if (p.payment_method_code === "CARD") { ins("payment_card", { payment_id: id, card_company_code: "41", card_type_code: "CREDIT", card_paid_amount: a, masked_card_number: "1234-****-****-" + (5670 + id), installment_month_count: 0, is_interest_free: false, card_approval_number: String(10000000 + id) }); n.push("결제카드 줄: 신한카드(41), 일시불"); }
+    if (["KAKAOPAY","TOSSPAY","PAYCO","NAVERPAY"].includes(p.payment_method_code)) { const dc = Math.min(1000, a - 1); ins("payment_easy", { payment_id: id, easy_payment_paid_amount: a - dc, easy_payment_discount_amount: dc }); n.push(`결제간편 줄: 머니 ${won(a - dc)} + 간편결제 할인 ${won(dc)} = 승인금액(조건 108)`); }
+    noti(p, "PAYMENT"); n.push("토스 통지(PAYMENT_STATUS_CHANGED)를 받아 결제대행사통지에 남김"); if (p.is_escrow) n.push("에스크로 거래가 열림: 구매확정 전에는 부분취소 불가(부분취소가능여부 false)");
+    return n; }, "info"); },
+  fail(id) { run(`결제 ${id}: 토스 승인 실패(한도 초과)`, () => { moveTo(pay(id), "FAILED", { payment_failed_at: nowS(), payment_failure_code: "EXCEED_MAX_DAILY_PAYMENT_COUNT", payment_failure_content: "한도 초과" });
+    return ["결제 줄은 지우지 않고 실패로 남김. 같은 주문에서 다른 수단으로 다시 결제할 수 있음(PAY-03)"]; }, "info"); },
+  expire(id) { run(`결제 ${id}: 시간이 지나 만료`, () => { const p = pay(id); moveTo(p, "EXPIRED", { payment_expired_at: nowS() });
+    if (p.payment_method_code === "VIRTUAL_ACCOUNT") noti(p, "DEPOSIT"); return ["상태 기한만료"]; }, "info"); },
+  deposit(id) { run(`결제 ${id}: 고객이 가상계좌에 입금(토스 입금 통지)`, () => { const p = pay(id), a = p.requested_payment_amount;
+    const ch = { approved_payment_amount: a, payment_approved_at: nowS(), is_partial_cancelable: !p.is_escrow, sales_slip_url: "https://dashboard.tosspayments.com/receipt/" + id };
+    if (p.is_escrow) Object.assign(ch, { provider_escrow_key: rk("escrow_"), escrow_status_code: "IN_PROGRESS" });
+    moveTo(p, "PAID", ch); const va = st.db.payment_virtual_account.find(x => x.payment_id === id); upd("payment_virtual_account", va, { depositor_name: "(암호문) 김고객", deposited_at: nowS() });
+    noti(p, "DEPOSIT"); return ["결제 완료. 결제승인일시 = 입금된 일시", "입금자명은 암호화해서 남김"]; }, "info"); },
+  depositError(id) { run(`결제 ${id}: 토스가 입금 오류를 알림`, () => { const p = pay(id);
+    moveTo(p, "WAITING_DEPOSIT", { approved_payment_amount: null, payment_approved_at: null, is_partial_cancelable: null, sales_slip_url: null, provider_escrow_key: null, escrow_status_code: null });
+    upd("payment_virtual_account", st.db.payment_virtual_account.find(x => x.payment_id === id), { depositor_name: null, deposited_at: null }); noti(p, "DEPOSIT");
+    return ["완료 → 입금대기로 되돌림(D183, 토스 문서). 고객에게 다시 입금하라고 안내"]; }, "info"); },
+  void(id) { run(`결제 ${id}: 입금 전에 주문을 취소`, () => { moveTo(pay(id), "VOIDED", {}); return ["입금전취소. 돈이 오가지 않았으므로 결제취소 줄은 만들지 않음(D157)", "토스에도 가상계좌 취소를 요청"]; }); },
+  cancel(id, amt, why, fail) { run(`결제 ${id}: ${won(amt)} 취소 요청${fail ? " → 토스가 실패로 응답" : ""}`, () => { const p = pay(id);
+    if (!(amt >= 1)) throw new Rule("113", "취소금액은 1원 이상");
+    const all = amt === p.approved_payment_amount - p.canceled_total_amount;
+    if (!all && !p.is_partial_cancelable) throw new Rule("141", "이 결제는 전체 취소만 됩니다");
+    const x = ins("payment_cancel", { payment_id: id, cancel_request_key: rk("cr_"), cancel_amount: amt, cancel_status_code: "REQUESTED", cancel_reason_code: why,
+      cancel_actor_code: "CUSTOMER", cancel_requested_at: nowS(), cancel_attempt_count: 1 });
+    validate();
+    if (fail) { upd("payment_cancel", x, { cancel_status_code: "FAILED", cancel_failure_code: "PROVIDER_ERROR", cancel_failure_content: "카드사 점검 중" }); return ["결제취소 줄은 실패로 남음. 결제는 그대로. 다시 시도할 수 있음"]; }
+    return finishCancel(p, x); }); },
+  retry(cid) { run(`결제취소 ${cid}: 다시 시도`, () => { const x = st.db.payment_cancel.find(c => c.payment_cancel_id === cid); const p = pay(x.payment_id);
+    upd("payment_cancel", x, { cancel_status_code: "REQUESTED", cancel_attempt_count: x.cancel_attempt_count + 1 }); validate(); return finishCancel(p, x); }); },
+  hold(id) { run(`결제 ${id}: 관리자가 의심 결제로 보류`, () => { ins("payment_hold", { payment_id: id, held_at: nowS(), hold_worker_id: 3, hold_reason_content: "주문자와 카드 주인이 다름" }); return ["보류 중이면 출고하지 않음(조건 120)"]; }); },
+  release(id) { run(`결제 ${id}: 보류를 풂`, () => { const h = st.db.payment_hold.find(x => x.payment_id === id && x.hold_released_at == null); upd("payment_hold", h, { hold_released_at: nowS(), release_worker_id: 3, release_reason_content: "고객과 통화해 확인" }); }); },
+  receipt(id) { run(`결제 ${id}: 현금영수증 발급(소득공제)`, () => { const p = pay(id);
+    ins("cash_receipt", { payment_id: id, cash_receipt_request_key: rk("cq_"), cash_receipt_purpose_code: "INCOME", issue_type_code: "ISSUE", masked_issue_number: "010-****-5678",
+      cash_receipt_amount: p.approved_payment_amount - p.canceled_total_amount, cash_receipt_status_code: "DONE", provider_receipt_key: rk("rk_"), tax_approval_number: String(100000000 + id).slice(0, 9),
+      cash_receipt_url: "https://dashboard.tosspayments.com/cash/" + id, issue_requested_at: nowS(), issue_completed_at: nowS() });
+    return ["휴대전화번호는 가린 번호만 저장"]; }); },
+  confirm(id) { run(`결제 ${id}: 고객이 토스에서 에스크로 구매확정`, () => { const p = pay(id); upd("payment", p, { escrow_status_code: "CONFIRMED", escrow_confirmed_at: nowS() }); noti(p, "ESCROW");
+    return ["토스 통지(escrow.changed)를 받아 에스크로상태 구매확정", "우리 쇼핑몰의 구매확정은 주문 쪽에 따로 남김(D161)"]; }, "info"); },
+  dupe(id) { run(`결제 ${id}: 토스가 같은 통지를 한 번 더 보냄`, () => { const n = st.db.payment_provider_notification.filter(x => x.payment_id === id).slice(-1)[0];
+    upd("payment_provider_notification", n, { notification_received_count: n.notification_received_count + 1 });
+    return ["같은 통지 번호라 새 줄을 만들지 않고 받은 횟수만 늘림(조건 121). 결제는 두 번 처리되지 않음(PAY-05)"]; }, "info"); },
+};
+function finishCancel(p, x) {
+  const a = p.approved_payment_amount, newC = p.canceled_total_amount + x.cancel_amount, easy = st.db.payment_easy.find(e => e.payment_id === p.payment_id);
+  const prevE = st.db.payment_cancel.filter(c => c.payment_id === p.payment_id && c.cancel_status_code === "DONE").reduce((s, c) => s + c.canceled_easy_payment_discount_amount, 0);
+  const ed = easy ? (newC === a ? easy.easy_payment_discount_amount - prevE : Math.floor(easy.easy_payment_discount_amount * x.cancel_amount / a)) : 0;
+  upd("payment_cancel", x, { provider_cancel_key: rk("tx_"), remaining_amount: a - newC, canceled_instant_discount_amount: 0, canceled_easy_payment_discount_amount: ed, cancel_status_code: "DONE", cancel_completed_at: nowS() });
+  moveTo(p, newC === a ? "CANCELED" : "PARTIAL_CANCELED", { canceled_total_amount: newC });
+  if (p.is_escrow && newC === a) upd("payment", p, { escrow_status_code: "CANCELED" });
+  noti(p, "PAYMENT");
+  const n = [`취소 완료. 남은 금액 ${won(a - newC)}. 결제 상태 ${CODE.PAY_STATUS[p.payment_status_code]}`];
+  if (ed) n.push(`간편결제 할인 중 ${won(ed)}도 함께 취소됨(D180)`);
+  const rc = st.db.cash_receipt.find(r => r.payment_id === p.payment_id && r.issue_type_code === "ISSUE" && r.cash_receipt_status_code === "DONE");
+  if (rc) { ins("cash_receipt", { payment_id: p.payment_id, payment_cancel_id: x.payment_cancel_id, origin_cash_receipt_id: rc.cash_receipt_id, cash_receipt_request_key: rk("cq_"), cash_receipt_purpose_code: rc.cash_receipt_purpose_code, issue_type_code: "CANCEL", masked_issue_number: rc.masked_issue_number, cash_receipt_amount: x.cancel_amount, cash_receipt_status_code: "DONE", provider_receipt_key: rk("rk_"), tax_approval_number: String(200000000 + x.payment_cancel_id).slice(0, 9), issue_requested_at: nowS(), issue_completed_at: nowS() }); n.push("현금영수증도 취소한 만큼 취소 줄을 만듦"); }
+  return n;
+}
+const BREAK = [
+  ["승인금액보다 많이 취소", o => { const p = paidOf(o); return [`결제 ${p.payment_id}: 남은 금액보다 1원 더 취소`, () => { const x = ins("payment_cancel", { payment_id: p.payment_id, cancel_request_key: rk("cr_"), cancel_amount: p.approved_payment_amount - p.canceled_total_amount + 1, cancel_status_code: "REQUESTED", cancel_reason_code: "CUSTOMER", cancel_actor_code: "CUSTOMER", cancel_requested_at: nowS(), cancel_attempt_count: 1 }); }]; }],
+  ["같은 주문에 결제 하나 더 성공", o => [`주문 ${o.order_id}: 결제가 완료된 주문에 카드 결제를 하나 더 승인`, () => { ins("payment", { order_id: o.order_id, payment_request_key: rk("pr_"), payment_provider_code: PG, provider_payment_key: rk("pk_"), payment_method_code: "CARD", payment_status_code: "PAID", is_escrow: false, requested_payment_amount: o.expected_payment_amount, approved_payment_amount: o.expected_payment_amount, instant_discount_amount: 0, canceled_total_amount: 0, is_partial_cancelable: true, payment_requested_at: nowS(), payment_approved_at: nowS() }); }]],
+  ["주문 금액과 다르게 결제 요청", o => [`주문 ${o.order_id}: 결제예정금액보다 1,000원 적게 요청`, () => { ins("payment", { order_id: o.order_id, payment_request_key: rk("pr_"), payment_provider_code: PG, payment_method_code: "CARD", payment_status_code: "READY", is_escrow: false, requested_payment_amount: o.expected_payment_amount - 1000, instant_discount_amount: 0, canceled_total_amount: 0, payment_requested_at: nowS() }); }]],
+  ["카드 결제에 현금영수증", o => { const p = paidOf(o); return [`결제 ${p.payment_id}(${CODE.PAY_METHOD[p.payment_method_code]}): 현금영수증 발급`, () => { ins("cash_receipt", { payment_id: p.payment_id, cash_receipt_request_key: rk("cq_"), cash_receipt_purpose_code: "INCOME", issue_type_code: "ISSUE", masked_issue_number: "010-****-5678", cash_receipt_amount: p.approved_payment_amount, cash_receipt_status_code: "REQUESTED", issue_requested_at: nowS() }); }]; }],
+  ["끝난 결제를 다시 완료로", o => { const p = st.db.payment.filter(x => x.order_id === o.order_id && ["FAILED","CANCELED","EXPIRED"].includes(x.payment_status_code))[0] || paidOf(o); return [`결제 ${p.payment_id}(${CODE.PAY_STATUS[p.payment_status_code]}) → 승인중으로 되돌림`, () => moveTo(p, "IN_PROGRESS", {})]; }],
+  ["없는 코드 넣기", o => { const p = paidOf(o); return [`결제 ${p.payment_id}: 결제수단을 BITCOIN으로 바꿈`, () => { upd("payment", p, { payment_method_code: "BITCOIN" }); }]; }],
+  ["같은 통지 번호로 새 줄", o => { const p = paidOf(o); return [`결제 ${p.payment_id}: 이미 받은 통지와 같은 번호로 줄을 하나 더`, () => { const n = st.db.payment_provider_notification.filter(x => x.payment_id === p.payment_id)[0]; noti(p, "PAYMENT", n.notification_key); }]; }],
+];
+function paidOf(o) { const p = st.db.payment.filter(x => x.order_id === o.order_id && ["PAID","PARTIAL_CANCELED","CANCELED"].includes(x.payment_status_code))[0]; if (!p) throw new Rule("먼저", "이 주문에 완료된 결제가 없습니다. 먼저 결제를 완료해 주세요."); return p; }
+
+/* ---------- 화면 ---------- */
+const PILL = { PAID:"ok", PARTIAL_CANCELED:"warn", CANCELED:"bad", FAILED:"bad", EXPIRED:"bad", VOIDED:"bad", WAITING_DEPOSIT:"warn" };
+function el(h) { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstChild; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+function btn(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
+function drawOrders() {
+  const box = document.getElementById("orders"); box.innerHTML = "";
+  if (!st.orders.length) { box.append(el(`<p class="muted">아직 주문이 없습니다. 위에서 주문하기를 눌러 주세요.</p>`)); return; }
+  for (const o of st.orders.slice().reverse()) {
+    const ps = st.db.payment.filter(p => p.order_id === o.order_id);
+    const d = el(`<div class="order${sel === o.order_id ? " sel" : ""}"><h3><span>주문 ${o.order_id}</span><span class="amt">${won(o.expected_payment_amount)}</span></h3><div class="lbl">결제기한 ${o.payment_expires_at}</div></div>`);
+    d.onclick = e => { if (e.target.closest("button,select,input")) return; sel = o.order_id; draw(); };
+    const late = nowS() > o.payment_expires_at && !ps.some(p => ACTIVE.includes(p.payment_status_code) || p.payment_status_code === "CANCELED");
+    if (late) d.append(el(`<p class="muted">결제기한이 지나 더 결제할 수 없습니다. 새로 주문해 주세요(PAY-01).</p>`));
+    else if (!ps.some(p => ACTIVE.includes(p.payment_status_code) || p.payment_status_code === "CANCELED")) {
+      const r = el(`<div class="row"></div>`); const s = document.createElement("select"); s.id = "m-" + o.order_id; s.setAttribute("aria-label", "결제수단");
+      Object.entries(CODE.PAY_METHOD).forEach(([c, n]) => s.append(new Option(n, c)));
+      const lab = el(`<label class="lbl"><input type="checkbox" id="e-${o.order_id}"> 에스크로</label>`);
+      r.append(s, lab, btn("결제하기", () => A.start(o.order_id, s.value, document.getElementById("e-" + o.order_id).checked && ["TRANSFER","VIRTUAL_ACCOUNT"].includes(s.value)), "pri")); d.append(r);
+    }
+    for (const p of ps) {
+      const s = p.payment_status_code, id = p.payment_id;
+      const w = el(`<div class="pay"><div class="row"><span class="lbl">결제 ${id}</span><span>${esc(CODE.PAY_METHOD[p.payment_method_code])}${p.is_escrow ? " · 에스크로" : ""}</span><span class="pill ${PILL[s] || ""}">${esc(CODE.PAY_STATUS[s])}</span>${p.canceled_total_amount ? `<span class="lbl">취소 ${won(p.canceled_total_amount)}</span>` : ""}</div></div>`);
+      const r = el(`<div class="row"></div>`);
+      if (s === "READY") r.append(btn(p.payment_method_code === "VIRTUAL_ACCOUNT" ? "토스: 가상계좌 발급" : "토스: 결제창 인증", () => A.auth(id), "toss"), btn("결제창 닫고 30분 지남", () => { tick(31); A.expire(id); }));
+      if (s === "IN_PROGRESS") r.append(btn("토스: 승인 성공", () => A.approve(id), "toss"), btn("토스: 승인 실패", () => A.fail(id), "toss"));
+      if (s === "WAITING_DEPOSIT") r.append(btn("토스: 입금됨", () => A.deposit(id), "toss"), btn("입금 전 취소", () => A.void(id)), btn("입금기한 지남", () => { tick(1441); A.expire(id); }));
+      if (s === "PAID" && p.payment_method_code === "VIRTUAL_ACCOUNT") r.append(btn("토스: 입금 오류", () => A.depositError(id), "toss"));
+      if (["PAID","PARTIAL_CANCELED"].includes(s)) {
+        const left = p.approved_payment_amount - p.canceled_total_amount;
+        const inp = el(`<input type="number" min="1" step="100" aria-label="취소금액" style="width:96px" value="${p.is_partial_cancelable ? Math.min(left, Math.round(left / 2 / 100) * 100 || left) : left}">`); inp.id = "c-" + id;
+        r.append(inp, btn("취소", () => A.cancel(id, Math.round(Number(inp.value)), "CUSTOMER")), btn("취소(토스 실패)", () => A.cancel(id, Math.round(Number(inp.value)), "CUSTOMER", true)), btn("전액 취소", () => A.cancel(id, left, "CUSTOMER")));
+        const open = st.db.payment_hold.some(h => h.payment_id === id && h.hold_released_at == null);
+        r.append(open ? btn("보류 풀기", () => A.release(id)) : btn("관리자: 보류", () => A.hold(id)));
+        if (["TRANSFER","VIRTUAL_ACCOUNT"].includes(p.payment_method_code) && !st.db.cash_receipt.some(x => x.payment_id === id)) r.append(btn("현금영수증", () => A.receipt(id)));
+        if (p.is_escrow && p.escrow_status_code === "IN_PROGRESS") r.append(btn("토스: 에스크로 구매확정", () => A.confirm(id), "toss"));
+        r.append(btn("토스: 같은 통지 또 보냄", () => A.dupe(id), "toss"));
+      }
+      st.db.payment_cancel.filter(c => c.payment_id === id && c.cancel_status_code === "FAILED").forEach(c => r.append(btn(`취소 ${c.payment_cancel_id} 다시 시도`, () => A.retry(c.payment_cancel_id))));
+      if (r.childNodes.length) w.append(r); d.append(w);
+    }
+    box.append(d);
+  }
+}
+function drawTable() {
+  const tabs = document.getElementById("tabs"); tabs.innerHTML = "";
+  for (const t of S.tables) {
+    const b = btn("", () => { view = t.name; drawTable(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", view === t.name); b.id = "tab-" + t.name;
+    b.innerHTML = `${esc(t.kor)}<span class="cnt">${st.db[t.name].length}</span>`; if (changed[t.name]) b.classList.add("chg"); tabs.append(b);
+  }
+  const t = T[view], rows = st.db[view]; document.getElementById("tdesc").textContent = `${t.name} · ${t.cols.length}칸 · ${rows.length}줄`;
+  const ch = changed[view] || [];
+  let h = `<table><thead><tr>${t.cols.map(c => `<th class="${c.req ? "req" : ""}" title="${esc(c.desc)}">${esc(c.k)}<small>${esc(c.e)}</small></th>`).join("")}</tr></thead><tbody>`;
+  if (!rows.length) h += `<tr><td colspan="${t.cols.length}" class="null">아직 줄이 없습니다</td></tr>`;
+  for (const r of rows) {
+    const c = ch.filter(x => x.id === r[PK[view]]); const isNew = c.some(x => !x.cols); const cols = new Set(c.flatMap(x => x.cols || []));
+    h += `<tr class="${isNew ? "new" : ""}">` + t.cols.map(col => { const v = r[col.e]; const m = /^code\((\w+)\)$/.exec(col.ref);
+      const show = v == null ? "NULL" : (typeof v === "boolean" ? String(v) : (m && CODE[m[1]][v] ? `${v} ${CODE[m[1]][v]}` : (col.dom === "금액" ? Number(v).toLocaleString("ko-KR") : v)));
+      return `<td class="${v == null ? "null" : ""}${cols.has(col.e) ? " hi" : ""}">${esc(show)}</td>`; }).join("") + "</tr>";
+  }
+  document.getElementById("tw").innerHTML = h + "</tbody></table>";
+}
+function drawLog() {
+  const box = document.getElementById("log");
+  box.innerHTML = logs.length ? logs.map(l => `<div class="ev ${l.kind}"><span class="t">${l.t}</span><b>${esc(l.title)}</b>${l.rule ? `<div class="rule">막힘: ${esc(l.rule)}</div>` : ""}${(l.notes && l.notes.length) || (l.ch && l.ch.length) ? `<ul>${(l.notes || []).map(n => `<li>${esc(n)}</li>`).join("")}${l.ch && l.ch.length ? `<li>바뀐 표: ${l.ch.map(x => esc(T[x].kor)).join(", ")}</li>` : ""}</ul>` : ""}</div>`).join("") : `<p class="muted">버튼을 누르면 여기에 무슨 일이 있었는지 적힙니다.</p>`;
+}
+function drawBreaks() {
+  const box = document.getElementById("breaks"); box.innerHTML = "";
+  BREAK.forEach(([label, mk]) => box.append(btn(label, () => { const o = ord(sel); if (!o) { logs.unshift({ t: nowS(), title: label, kind: "err", notes: ["먼저 주문을 만들고 골라 주세요."] }); draw(); return; }
+    let spec; try { spec = mk(o); } catch (e) { logs.unshift({ t: nowS(), title: label, kind: "err", notes: [e.extra || e.message] }); draw(); return; } run(spec[0], spec[1]); }, "danger")));
+}
+function draw() { document.getElementById("clock").textContent = "시각 " + nowS(); drawOrders(); drawTable(); drawLog(); drawBreaks(); }
+function reset() { st = fresh(); sel = null; changed = {}; logs = []; view = "payment";
+  run("주문 1번을 만듦 (예시)", () => { const o = { order_id: 1, expected_payment_amount: 111200, ordered_at: nowS(), payment_expires_at: later(30) }; st.orders.push(o); sel = 1; return ["결제정책 7줄은 처음부터 들어 있음(결제기한 30분, 가상계좌 입금기한 1440분)"]; }); }
+document.getElementById("b-order").onclick = () => A.order();
+document.getElementById("b-tick").onclick = () => { tick(10); draw(); };
+document.getElementById("b-reset").onclick = reset;
+reset();
+</script>
