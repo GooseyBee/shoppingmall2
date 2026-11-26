@@ -39,7 +39,7 @@ payment_limit_minute_count|N|30|결제하거나 발급할 때까지 30분
 deposit_limit_minute_count|N|NULL|가상계좌만(2026-11-20부터 1440 = 24시간)
 #payment_card|결제 12번|2026-11-25 10:05|NULL
 payment_id|N|12|payment에서
-card_company_code|N|(미정)|대행사가 알려 준 카드사
+card_company_code|N|41|대행사가 알려 준 카드사(41 신한카드)
 card_type_code|N|CREDIT|신용·체크·기프트
 card_paid_amount|N|397,600|카드로 낸 금액
 masked_card_number|N|1234-****-****-5678|가린 번호만. 전체 번호는 저장 안 함
@@ -48,7 +48,7 @@ is_interest_free|N|true|무이자 할부인지
 card_approval_number|N|00001234|카드 승인번호
 #payment_virtual_account|주문 5번, 입금 전|2026-11-25 11:30|NULL
 payment_id|N|15|payment에서
-virtual_account_bank_code|N|(미정)|계좌를 발급한 은행
+virtual_account_bank_code|N|88|계좌를 발급한 은행(88 신한은행)
 virtual_account_number|N|00000000000005|발급된 계좌번호. 암호화해 저장
 depositor_name|N|NULL|입금하면 채움. 암호화해 저장
 deposit_expires_at|N|2026-11-26 11:30|발급 + 24시간
@@ -138,5 +138,5 @@ def pay(p):
 if __name__ == "__main__":
     D.save(sys.argv[1], [(["payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
         (["payment_hold", "payment_cancel"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
-        '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. "(미정)"은 대행사를 정하면 채울 코드. 개인정보 예시는 암호화하기 전 값',
-        ' &nbsp;·&nbsp; "(미정)"은 대행사를 정하면 채울 코드')
+        '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. 카드사·은행 코드는 토스 기관 코드. 개인정보 예시는 암호화하기 전 값',
+        ' &nbsp;·&nbsp; 카드사·은행 코드는 토스 기관 코드')

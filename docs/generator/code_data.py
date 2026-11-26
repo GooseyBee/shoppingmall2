@@ -43,7 +43,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and "--sync" not in sys.argv:
         print(X.osa(f'tell application "Numbers"\nset s to first sheet of document "{doc}" whose name starts with "{t} "\nset name of (first table of s whose name is "{old}") to "{new}"\nset value of cell 1 of row 1 of (first table of s whose name is "{new}") to "{new}"\nsave document "{doc}"\nreturn name of every table of s\nend tell'))
 
 def sync(doc):
-    """열린 문서의 '초기 데이터' 표를 설계 기록과 맞춘다. 줄은 더하기만 하고, 다른 칸만 고친다."""
+    """열린 문서의 '초기 데이터' 표를 설계 기록과 맞춘다. 줄을 더하거나 지우고, 다른 칸만 고친다. 코드 값은 글자 형식(03 같은 값이 3이 되지 않게)."""
     import difflib, example_data as X
     esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
     for t in ("code_group", "code"):
@@ -55,14 +55,17 @@ def sync(doc):
         want = [["NULL" if v is None else str(v) for v in r] for r in ROWS[t]]
         cur = grid(); L = ['tell application "Numbers"', f"set t to {ref}"]; new = [list(r) for r in cur]
         key = lambda g: [tuple(r[:2]) if t == "code" else (r[0],) for r in g]
-        for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, key(cur), key(want), autojunk=False).get_opcodes():
-            if op == "equal": continue
-            assert op == "insert", (t, op, cur[a1:a2], want[b1:b2])
-            for k in range(b1, b2): L.append(f"add row below row {k + 3} of t"); new.insert(k, [""] * n)
         e = 0
+        for op, a1, a2, b1, b2 in reversed(difflib.SequenceMatcher(None, key(cur), key(want), autojunk=False).get_opcodes()):
+            if op == "equal": continue
+            for k in reversed(range(a1, a2)) if op in ("delete", "replace") else (): L.append(f"delete row {k + 4} of t"); e += 1
+            for _ in range(b2 - b1) if op in ("insert", "replace") else (): L.append(f"add row below row {a1 + 3} of t"); e += 1
+            new[a1:a2] = [[""] * n for _ in range(b2 - b1)]
         for r, (x, y) in enumerate(zip(new, want)):
             for c in range(n):
-                if x[c] != y[c]: L.append(f'set value of cell {c + 1} of row {r + 4} of t to "{esc(y[c])}"'); e += 1
+                if x[c] != y[c]:
+                    if t == "code" and c == 1: L.append(f"set format of cell {c + 1} of row {r + 4} of t to text")
+                    L.append(f'set value of cell {c + 1} of row {r + 4} of t to "{esc(y[c])}"'); e += 1
         L += [f'save document "{esc(doc)}"', "end tell"]
         if e: X.osa("\n".join(L))
         assert grid() == want, t
