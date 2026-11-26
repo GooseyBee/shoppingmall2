@@ -159,3 +159,92 @@ open(os.path.join(DOCS, "점검", "결제_자동점검.md"), "w", encoding="utf-
 for r in sorted(R, key=lambda r: (order[r[1]], r[0])):
     if r[1] != "통과": print(r[1], "|", r[0], "|", r[2], "|", r[3][:300])
 print(out[4]); print(out[5])
+
+# ---------- 볼 수 있는 페이지(사용자 요청: "시스템 내가 볼수있게해줘") ----------
+import html as H, datetime as _dt
+GROUP = {"A": ("구조", "테이블 하나하나의 모양: 시스템 컬럼, PK, 이름 규칙, 도메인, 코드 그룹, FK"),
+         "B": ("기록과 일치", "설계 자료(payment_tables.py)와 설계 기록(설계_기록.md)의 표준용어·속성 표·조건 표가 같은지"),
+         "C": ("예시 데이터", "Numbers 예시 줄이 조건을 지키는지, 코드 값이 사전에 있는지"),
+         "D": ("요구사항", "PAY·RFD 요구사항이 설명·조건에 번호로 이어지는지"),
+         "E": ("개인정보", "암호문·가린번호 칸마다 파기나 분리보관 방법이 있는지(PAY-15)"),
+         "F": ("기록 상태", "결제 질문 중 아직 승인받지 않은 것")}
+cnt = {k: sum(r[1] == k for r in R) for k in ("문제", "확인 필요", "통과")}
+CLS = {"문제": "bad", "확인 필요": "warn", "통과": "ok"}
+def esc(x): return H.escape(str(x))
+cards = []
+for g, (gn, gd) in GROUP.items():
+    items = sorted([r for r in R if r[0].startswith(g)], key=lambda r: (order[r[1]], r[0]))
+    li = "".join(f'<li class="row {CLS[r[1]]}" data-s="{CLS[r[1]]}"><span class="chip {CLS[r[1]]}">{esc(r[1])}</span>'
+                 f'<div class="txt"><b>{esc(r[0])}</b>{f"<span class=where>{esc(r[2])}</span>" if r[2] else ""}'
+                 f'{f"<p>{esc(r[3])}</p>" if r[3] else ""}</div></li>' for r in items)
+    bad = sum(r[1] != "통과" for r in items)
+    cards.append(f'<section class="grp"><header><h2><span class="g">{g}</span>{esc(gn)}</h2><span class="n">{len(items) - bad}/{len(items)} 통과</span></header><p class="gd">{esc(gd)}</p><ul>{li}</ul></section>')
+page = f'''<title>결제 자동 점검</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 점검표: 위에 요약 숫자, 아래에 묶음별 점검 줄. 상태는 색 칩으로 */
+:root {{ --bg:#f6f7f9; --panel:#ffffff; --fg:#1d2430; --mute:#5d6878; --line:#dde2ea; --accent:#2f5fb3;
+  --ok:#1f7a4d; --ok-bg:#e3f3ea; --warn:#9a5b00; --warn-bg:#fdf0d9; --bad:#b3261e; --bad-bg:#fbe4e2;
+  --sans:"Noto Sans KR",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace; }}
+@media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ --bg:#12161d; --panel:#1a2029; --fg:#e4e8ef; --mute:#9aa5b5; --line:#2c3440; --accent:#7fa6ea;
+  --ok:#6fd09d; --ok-bg:#163326; --warn:#f0b75a; --warn-bg:#3a2b12; --bad:#f28b82; --bad-bg:#3d1c1a; color-scheme:dark }} }}
+:root[data-theme="dark"] {{ --bg:#12161d; --panel:#1a2029; --fg:#e4e8ef; --mute:#9aa5b5; --line:#2c3440; --accent:#7fa6ea;
+  --ok:#6fd09d; --ok-bg:#163326; --warn:#f0b75a; --warn-bg:#3a2b12; --bad:#f28b82; --bad-bg:#3d1c1a; color-scheme:dark }}
+body {{ background:var(--bg); color:var(--fg); font-family:var(--sans); line-height:1.6 }}
+.wrap {{ max-width:960px; margin:0 auto; padding-block:28px 48px; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); display:grid; gap:20px }}
+h1 {{ font-size:1.6rem; margin:0; text-wrap:balance }}
+.sub {{ color:var(--mute); margin:4px 0 0 }}
+.sum {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px }}
+.stat {{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px }}
+.stat b {{ display:block; font-size:1.8rem; font-variant-numeric:tabular-nums; line-height:1.2 }}
+.stat.bad b {{ color:var(--bad) }} .stat.warn b {{ color:var(--warn) }} .stat.ok b {{ color:var(--ok) }}
+.stat span {{ color:var(--mute); font-size:.85rem }}
+.filter {{ display:flex; flex-wrap:wrap; gap:8px }}
+.filter button {{ font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--fg); padding:6px 12px; border-radius:999px; cursor:pointer }}
+.filter button[aria-pressed="true"] {{ border-color:var(--accent); color:var(--accent); font-weight:700 }}
+.filter button:focus-visible {{ outline:2px solid var(--accent); outline-offset:2px }}
+.grp {{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; min-width:0 }}
+.grp header {{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap }}
+.grp h2 {{ font-size:1.1rem; margin:0; display:flex; gap:8px; align-items:center }}
+.g {{ font-family:var(--mono); font-size:.8rem; border:1px solid var(--line); border-radius:4px; padding:0 6px; color:var(--mute) }}
+.n {{ color:var(--mute); font-size:.85rem; font-variant-numeric:tabular-nums }}
+.gd {{ color:var(--mute); margin:4px 0 10px; font-size:.9rem }}
+ul {{ list-style:none; margin:0; padding:0; display:grid; gap:6px }}
+.row {{ display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line) }}
+.txt {{ min-width:0; overflow-wrap:anywhere }}
+.txt b {{ font-weight:500 }}
+.where {{ margin-left:8px; font-family:var(--mono); font-size:.8rem; color:var(--mute) }}
+.txt p {{ margin:4px 0 0; font-size:.88rem; color:var(--mute) }}
+.chip {{ flex:none; font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap }}
+.chip.ok {{ background:var(--ok-bg); color:var(--ok) }} .chip.warn {{ background:var(--warn-bg); color:var(--warn) }} .chip.bad {{ background:var(--bad-bg); color:var(--bad) }}
+.how {{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; display:grid; gap:8px }}
+.how h2 {{ font-size:1.05rem; margin:0 }}
+code {{ font-family:var(--mono); font-size:.85rem; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:1px 6px; overflow-wrap:anywhere }}
+.how ul {{ list-style:disc; padding-left:20px; gap:2px; color:var(--mute) }}
+</style>
+<div class="wrap">
+<div><h1>결제 영역 자동 점검</h1><p class="sub">설계 자료·설계 기록·예시 데이터·코드 사전을 서로 맞춰 본 결과. 실행 {_dt.datetime.now().strftime("%Y-%m-%d %H:%M")}</p></div>
+<div class="sum">
+<div class="stat bad"><b>{cnt["문제"]}</b><span>문제</span></div>
+<div class="stat warn"><b>{cnt["확인 필요"]}</b><span>확인 필요</span></div>
+<div class="stat ok"><b>{cnt["통과"]}</b><span>통과</span></div>
+<div class="stat"><b>{len(M.T)} · {sum(len(t["cols"]) for t in M.T)}</b><span>테이블 · 컬럼</span></div>
+<div class="stat"><b>{len(gen)}</b><span>검증 조건</span></div>
+<div class="stat"><b>{sum(len(PE.D[t["name"]]) for t in M.T)}</b><span>예시 줄</span></div>
+</div>
+<div class="filter" role="group" aria-label="보기">
+<button id="f-all" aria-pressed="true" data-f="all">모두</button><button id="f-bad" aria-pressed="false" data-f="bad">문제만</button><button id="f-warn" aria-pressed="false" data-f="warn">확인 필요만</button><button id="f-ok" aria-pressed="false" data-f="ok">통과만</button>
+</div>
+{"".join(cards)}
+<div class="how"><h2>이 점검이 보지 못하는 것</h2><ul><li>토스 문서와 맞는지 (사람이 대조함, Q111·Q113)</li><li>실제 DB에 넣어 보는 시험 (D116, 모든 영역을 만든 뒤)</li><li>요구사항이 뜻으로 담겼는지 (번호로 이어졌는지만 봄)</li><li>배송·환불처럼 아직 없는 영역과의 연결</li></ul>
+<h2>다시 돌리는 방법</h2><p style="margin:0">터미널에서 <code>python3 docs/generator/payment_audit.py</code> → 결과는 <code>docs/점검/결제_자동점검.md</code>와 이 페이지</p></div>
+</div>
+<script>
+const bs=[...document.querySelectorAll('.filter button')];
+bs.forEach(b=>b.addEventListener('click',()=>{{const f=b.dataset.f;bs.forEach(x=>x.setAttribute('aria-pressed',x===b));
+document.querySelectorAll('.row').forEach(r=>r.hidden=!(f==='all'||r.dataset.s===f));
+document.querySelectorAll('.grp').forEach(g=>g.hidden=![...g.querySelectorAll('.row')].some(r=>!r.hidden));}}));
+</script>
+'''
+open(os.path.join(DOCS, "점검", "결제_자동점검.html"), "w", encoding="utf-8").write(page)
