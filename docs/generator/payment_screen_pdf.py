@@ -15,6 +15,9 @@ provider_payment_key|N|pk12|대행사가 준 결제 번호
 payment_method_code|S|CARD|고른 결제수단
 payment_status_code|N|PARTIAL_CANCELED|상품 하나를 취소해 일부취소
 is_escrow|C|false|에스크로 계좌이체·가상계좌를 고르면 true
+provider_escrow_key|N|NULL|에스크로일 때 대행사가 준 번호
+escrow_status_code|N|NULL|에스크로일 때 대행사가 알려 준 상태
+escrow_confirmed_at|N|NULL|고객이 대행사에서 구매확정한 일시
 requested_payment_amount|S|397,600|최종 결제 금액. 주문의 결제예정금액과 같음
 approved_payment_amount|N|397,600|대행사가 승인한 금액
 instant_discount_amount|N|0|카드사·은행이 깎은 금액
