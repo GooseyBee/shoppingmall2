@@ -22,6 +22,8 @@ canceled_total_amount|N|111,200|완료한 취소의 합
 payment_bank_code|N|NULL|계좌이체일 때만
 payment_requested_at|C|2026-11-25 10:00|결제하기를 누른 일시
 payment_approved_at|N|2026-11-25 10:05|대행사가 승인한 일시
+payment_failed_at|N|NULL|실패했을 때만
+payment_expired_at|N|NULL|기한이 지났을 때만
 payment_failure_code|N|NULL|실패했을 때만
 payment_failure_content|N|NULL|실패했을 때만
 sales_slip_url|N|https://pay.example.com/s/12|대행사가 준 매출전표 주소
@@ -51,15 +53,6 @@ deposited_at|N|NULL|입금하면 채움
 payment_id|N|22|payment에서
 easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
 easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
-#payment_status_history|결제 12번의 마지막 줄|2026-11-25 18:00|NULL
-payment_status_history_id|N|71|DB가 자동으로 붙임
-payment_id|N|12|상태가 바뀐 결제
-previous_status_code|N|PAID|바뀌기 전
-changed_status_code|N|PARTIAL_CANCELED|바뀐 뒤. 결제의 현재 상태와 같음
-status_changed_at|N|2026-11-25 18:00:00.000001|바뀐 일시
-change_actor_code|N|SYSTEM|취소가 끝나 시스템이 바꿈
-worker_id|N|NULL|관리자가 바꿨을 때만
-change_reason_content|N|NULL|설명이 있을 때만
 #payment_cancel|결제 12번, 데님 팬츠|2026-11-25 18:00|NULL
 payment_cancel_id|N|4|DB가 자동으로 붙임
 payment_id|N|12|취소하는 결제
@@ -138,6 +131,6 @@ def pay(p):
     return shop("주문서 · 결제", "order/orderform", f'<div class="pad">{sec("결제 예정 금액", s)}{sec("결제수단", r)}{f}{e}</div>')
 if __name__ == "__main__":
     D.save(sys.argv[1], [(["payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
-        (["payment_status_history", "payment_hold", "payment_cancel"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
+        (["payment_hold", "payment_cancel"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
         '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. "(미정)"은 대행사를 정하면 채울 코드. 개인정보 예시는 암호화하기 전 값',
         ' &nbsp;·&nbsp; "(미정)"은 대행사를 정하면 채울 코드')

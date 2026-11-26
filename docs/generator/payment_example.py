@@ -12,17 +12,13 @@ ARC = {r[0]: r for r in X.DATA["order_archive"]}
 def later(t, n): return (dt.datetime.fromisoformat(t) + dt.timedelta(minutes=n)).strftime("%Y-%m-%d %H:%M")
 def sysc(a, u=N, by=N, uby=N): return [a, by, u or a, uby]
 D = {t["name"]: [] for t in M.T}
-H = []
 def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N):
     """steps: (상태, 일시, 주체, 작업자)"""
     esc = method in ("TRANSFER", "VIRTUAL_ACCOUNT")
     first = [("READY", at, "CUSTOMER", N)]
-    tm = {}; prev = N
-    for st, t, who, w in first + steps:
-        tm[t] = tm.get(t, 0) + 1
-        H.append([len(H) + 1, i, prev, st, f"{t}:00.{tm[t]:06d}", who, w, N, *sysc(t, t, w, w)]); prev = st
+    prev = (first + steps)[-1][0]; when = {st: t for st, t, _, _ in first + steps}
     D["payment"].append([i, o, f"pr{i:02d}", TBD, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(),
-        ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, TBD if method == "TRANSFER" else N, at, ok, *fail,
+        ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, TBD if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
         f"https://pay.example.com/s/{i}" if ok else N, *sysc(at, steps[-1][1], N, by)])
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
 def paid(t): return ("PAID", t, "SYSTEM", N)
@@ -49,7 +45,7 @@ for o in OLD:
     D["payment_virtual_account"].append([o, TBD, N, N, ORD[o]["payment_expires_at"], ok, *sysc(at, ARC[o][2])])
     D["payment_archive"].append([o, *ARC[o][1:4], f"{o:014d}", ARC[o][4], *sysc(ARC[o][2])])
 D["payment_virtual_account"].insert(0, [5, TBD, f"{5:014d}", N, ORD[5]["payment_expires_at"], N, *sysc(d + "11:30")])
-D["payment"].sort(); D["payment_status_history"] = H
+D["payment"].sort()
 P = {r[0]: r for r in D["payment"]}
 for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false")):
     D["payment_card"].append([i, TBD, kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][14])])
@@ -98,9 +94,8 @@ def renumber(t, at, own, refs):
     return m
 cols = lambda t: [c[1] for c in X.TABLES[t]["cols"]]
 ix = lambda t, c: cols(t).index(c)
-renumber("payment", 13, {2: "pr", 4: "pk", 17: "https://pay.example.com/s/"}, [(t, cols(t).index("payment_id")) for t in D if t not in ("payment", "payment_policy")])
+renumber("payment", 13, {2: "pr", 4: "pk", 19: "https://pay.example.com/s/"}, [(t, cols(t).index("payment_id")) for t in D if t not in ("payment", "payment_policy")])
 for t in ("payment_card", "payment_virtual_account", "payment_easy", "payment_archive"): D[t].sort()
-renumber("payment_status_history", 4, {}, [])
 renumber("payment_cancel", ix("payment_cancel", "cancel_requested_at"), {2: "cr", 3: "ck"}, [("cash_receipt", 2)])
 renumber("payment_hold", 2, {}, [])
 renumber("payment_provider_notification", 6, {3: "nk"}, [])
@@ -122,15 +117,13 @@ def check():
     assert len(act) == len(set(act))                                                                                      # 87
     card = {r["payment_id"]: r["card_paid_amount"] for r in R["payment_card"]}; easy = {r["payment_id"]: r["easy_payment_paid_amount"] + r["easy_payment_discount_amount"] for r in R["payment_easy"]}
     va = {r["payment_id"]: r for r in R["payment_virtual_account"]}; arc = {r["payment_id"] for r in R["payment_archive"]}
-    allow = {("READY", "IN_PROGRESS"), ("IN_PROGRESS", "PAID"), ("IN_PROGRESS", "FAILED"), ("READY", "WAITING_DEPOSIT"), ("WAITING_DEPOSIT", "PAID"), ("READY", "EXPIRED"), ("PAID", "PARTIAL_CANCELED"), ("PAID", "CANCELED")}
     for p in R["payment"]:
         i, s, a, c, m = p["payment_id"], p["payment_status_code"], p["approved_payment_amount"], p["canceled_total_amount"], p["payment_method_code"]
         assert (a is not N) == (s in ("PAID", "PARTIAL_CANCELED", "CANCELED")) and (a or 0) >= c                           # 89·90
         assert {"PAID": c == 0, "PARTIAL_CANCELED": 0 < c < (a or 0), "CANCELED": c == a}.get(s, c == 0), p                # 91
         assert (p["payment_bank_code"] is not N) == (m == "TRANSFER") and (s != "FAILED" or p["payment_failure_code"])     # 92·94
-        h = [x for x in R["payment_status_history"] if x["payment_id"] == i]
-        assert h[0]["previous_status_code"] is N and h[-1]["changed_status_code"] == s
-        for x, y in zip(h, h[1:]): assert x["changed_status_code"] == y["previous_status_code"] and x["status_changed_at"] < y["status_changed_at"] and (y["previous_status_code"], y["changed_status_code"]) in allow, (i, x, y)   # 100·110
+        assert (p["payment_failed_at"] is not N) == (s == "FAILED") and (p["payment_expired_at"] is not N) == (s == "EXPIRED"), i   # 138
+        assert all(t is N or t >= p["payment_requested_at"] for t in (p["payment_failed_at"], p["payment_expired_at"])), i
         done = [x for x in R["payment_cancel"] if x["payment_id"] == i and x["cancel_status_code"] == "DONE"]
         assert sum(x["cancel_amount"] for x in done) == c and (not done or done[-1]["remaining_amount"] == a - c)          # 117
         live = sum(x["cancel_amount"] for x in R["payment_cancel"] if x["payment_id"] == i and x["cancel_status_code"] != "FAILED"); assert live <= (a or 0)
@@ -152,7 +145,7 @@ def check():
         m, d = x["installment_month_count"], sum(ch.isdigit() for ch in x["masked_card_number"])
         assert m != 1 and not (m and x["card_type_code"] in ("DEBIT", "GIFT")) and "*" in x["masked_card_number"] and d <= 12, x
     for x in R["payment_policy"]: assert x["policy_start_at"] > x["created_at"] and (x["payment_method_code"] == "VIRTUAL_ACCOUNT") == (x["deposit_limit_minute_count"] is not N)                                            # 102
-    for x in R["payment_cancel"] + R["payment_status_history"]: assert (x["worker_id"] is not N) == ((x.get("cancel_actor_code") or x.get("change_actor_code")) == "ADMIN")   # 109·115
+    for x in R["payment_cancel"]: assert (x["worker_id"] is not N) == ((x.get("cancel_actor_code") or x.get("change_actor_code")) == "ADMIN")   # 109·115
     op = [x["payment_id"] for x in R["payment_hold"] if not x["hold_released_at"]]; assert len(op) == len(set(op))          # 118
     for x in R["cash_receipt"]:
         assert "*" in x["masked_issue_number"] and P[x["payment_id"]][5] in ("TRANSFER", "VIRTUAL_ACCOUNT") and (x["issue_type_code"] == "CANCEL") == (x["origin_cash_receipt_id"] is not N)
@@ -160,7 +153,7 @@ def check():
     for pid in P:                                                                                                         # 136
         q = [x for x in R["cash_receipt"] if x["payment_id"] == pid and x["cash_receipt_status_code"] != "FAILED"]
         assert sum(x["cash_receipt_amount"] * (1 if x["issue_type_code"] == "ISSUE" else -1) for x in q) <= (P[pid][9] or 0) - P[pid][11], pid
-    for t, c in (("payment", "payment_requested_at"), ("payment_status_history", "status_changed_at"), ("payment_cancel", "cancel_requested_at"), ("payment_hold", "held_at"), ("payment_provider_notification", "notification_received_at"), ("cash_receipt", "issue_requested_at")):
+    for t, c in (("payment", "payment_requested_at"), ("payment_cancel", "cancel_requested_at"), ("payment_hold", "held_at"), ("payment_provider_notification", "notification_received_at"), ("cash_receipt", "issue_requested_at")):
         v = [x[c] for x in R[t]]; assert v == sorted(v) and [r[0] for r in D[t]] == list(range(1, len(v) + 1)), t
     for x in R["cash_receipt"]:
         if x["origin_cash_receipt_id"]: assert x["origin_cash_receipt_id"] < x["cash_receipt_id"] and R["cash_receipt"][x["origin_cash_receipt_id"] - 1]["payment_id"] == x["payment_id"]
