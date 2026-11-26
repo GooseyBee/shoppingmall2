@@ -1,5 +1,5 @@
 """코드 사전(code_group, code)의 초기 데이터. 설계_기록.md의 '표준코드' 절을 읽어 만든다(Q104).
-실행: python3 docs/generator/code_data.py "상품_전시_테이블.numbers"   인자 없으면 점검만.
+실행: python3 docs/generator/code_data.py "공통_테이블.numbers" [--sync]   인자 없으면 점검만. --sync는 이미 넣은 표를 맞춤.
 DB를 처음 만들 때 SQL INSERT로 넣을 값과 같다(SQL은 D116에 따라 모든 영역 뒤)."""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
@@ -33,7 +33,7 @@ AT = "2026-11-26 00:00"
 ROWS = {"code_group": [[g, n, "true", AT, None, AT, None] for g, n in groups],
         "code": [[g, c, n, k, "true", AT, None, AT, None] for g, c, n, k in codes]}
 
-if __name__ == "__main__" and len(sys.argv) > 1:
+if __name__ == "__main__" and len(sys.argv) > 1 and "--sync" not in sys.argv:
     import example_data as X
     doc = sys.argv[1]
     for t in ("code_group", "code"):
@@ -41,3 +41,31 @@ if __name__ == "__main__" and len(sys.argv) > 1:
         print(t, X.add(doc, t), flush=True)
         old, new = f"예시 데이터 {t} {X.TABLES[t]['kor']}", f"초기 데이터 {t} {X.TABLES[t]['kor']} (DB를 만들 때 넣는 값, 설계_기록 표준코드)"
         print(X.osa(f'tell application "Numbers"\nset s to first sheet of document "{doc}" whose name starts with "{t} "\nset name of (first table of s whose name is "{old}") to "{new}"\nset value of cell 1 of row 1 of (first table of s whose name is "{new}") to "{new}"\nsave document "{doc}"\nreturn name of every table of s\nend tell'))
+
+def sync(doc):
+    """열린 문서의 '초기 데이터' 표를 설계 기록과 맞춘다. 줄은 더하기만 하고, 다른 칸만 고친다."""
+    import difflib, example_data as X
+    esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
+    for t in ("code_group", "code"):
+        ref = f'(first table of (first sheet of document "{esc(doc)}" whose name starts with "{t} ") whose name starts with "초기 데이터")'
+        n = len(ROWS[t][0])
+        def grid():
+            out = X.osa(f'tell application "Numbers"\nset t to {ref}\nset o to ""\nrepeat with r from 4 to row count of t\nrepeat with c from 1 to {n}\nset v to value of cell c of row r of t\nif v is missing value then\nset o to o & (character id 31)\nelse\nset o to o & (v as text) & (character id 31)\nend if\nend repeat\nset o to o & (character id 30)\nend repeat\nreturn o & "END"\nend tell')
+            return [[c[:-2] if c.endswith(".0") and c[:-2].isdigit() else c for c in r.split("\x1f")[:-1]] for r in out.split("\x1e")[:-1]]
+        want = [["NULL" if v is None else str(v) for v in r] for r in ROWS[t]]
+        cur = grid(); L = ['tell application "Numbers"', f"set t to {ref}"]; new = [list(r) for r in cur]
+        key = lambda g: [tuple(r[:2]) if t == "code" else (r[0],) for r in g]
+        for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, key(cur), key(want), autojunk=False).get_opcodes():
+            if op == "equal": continue
+            assert op == "insert", (t, op, cur[a1:a2], want[b1:b2])
+            for k in range(b1, b2): L.append(f"add row below row {k + 3} of t"); new.insert(k, [""] * n)
+        e = 0
+        for r, (x, y) in enumerate(zip(new, want)):
+            for c in range(n):
+                if x[c] != y[c]: L.append(f'set value of cell {c + 1} of row {r + 4} of t to "{esc(y[c])}"'); e += 1
+        L += [f'save document "{esc(doc)}"', "end tell"]
+        if e: X.osa("\n".join(L))
+        assert grid() == want, t
+        print(t, "고친 칸", e, flush=True)
+
+if __name__ == "__main__" and "--sync" in sys.argv: sync(sys.argv[1])

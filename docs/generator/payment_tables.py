@@ -20,7 +20,7 @@ table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 �
     pk("결제번호", "payment_id", "결제 시도를"),
     ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "결제할 주문의 번호. 다시 시도하면 같은 주문에 줄이 늘어난다"),
     ("결제요청키", "payment_request_key", "UK", "Y", "식별키", "", "", "시도마다 우리가 만드는 무작위 키. 대행사에 주문 식별값으로 보내고 두 번 처리되지 않게 막는다(PAY-05)"),
-    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 목록은 대행사를 정하면 추가한다"),
+    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 지금은 TOSS_PAYMENTS 토스페이먼츠 한 곳(D179)"),
     ("대행사결제키", "provider_payment_key", "UK", "", "외부키", "", "", "대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다"),
     ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나"),
     ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료, VOIDED 입금전취소 중 하나"),

@@ -10,7 +10,7 @@ D = Doc("결제 화면과 컬럼 위치", M.T, """
 payment_id|N|12|DB가 자동으로 붙임
 order_id|N|1|결제하는 주문의 번호
 payment_request_key|N|pr12|결제하기를 누를 때마다 만드는 무작위 키
-payment_provider_code|N|(미정)|결제를 맡긴 대행사
+payment_provider_code|N|TOSS_PAYMENTS|결제를 맡긴 대행사(토스페이먼츠 한 곳, D179)
 provider_payment_key|N|pk12|대행사가 준 결제 번호
 payment_method_code|S|CARD|고른 결제수단
 payment_status_code|N|PARTIAL_CANCELED|상품 하나를 취소해 일부취소
@@ -85,7 +85,7 @@ release_reason_content|N|본인 사용 확인|푼 이유
 #payment_provider_notification|결제 12번|2026-11-25 10:05|NULL
 payment_provider_notification_id|N|3|DB가 자동으로 붙임
 payment_id|N|12|통지와 맞는 결제. 못 찾으면 NULL
-payment_provider_code|N|(미정)|통지를 보낸 대행사
+payment_provider_code|N|TOSS_PAYMENTS|통지를 보낸 대행사
 notification_key|N|nk03|통지 번호. 없으면 원문의 해시
 notification_type_code|N|PAYMENT|결제·입금·취소·기타
 notification_raw_text|N|(암호문)|받은 글 전체. 암호화해 저장

@@ -1,11 +1,12 @@
 """결제 테이블 탭 맨 아래의 예시 데이터 표(D120, D156). 주문 예시(example_data)의 주문에 맞춤.
 실행: python3 docs/generator/payment_example.py <열린 문서 이름> [테이블 ...]   인자 없이 실행하면 점검만.
-눈으로 보는 예시이며 DB 시험이 아님(D116). 사람·번호는 지어낸 값, 대행사·카드사·은행 코드는 "(미정)".
+눈으로 보는 예시이며 DB 시험이 아님(D116). 사람·번호는 지어낸 값, 대행사는 TOSS_PAYMENTS(D179), 카드사·은행 코드는 "(미정)".
 """
 import sys
 import datetime as dt
 import payment_tables as M, example_data as X
 N, TBD = None, "(미정)"
+PG = "TOSS_PAYMENTS"  # 대행사는 토스페이먼츠 한 곳(D179)
 X.TABLES.update({t["name"]: t for t in M.T})
 ORD = {r[0]: dict(zip([c[1] for c in X.TABLES["orders"]["cols"]], r)) for r in X.DATA["orders"]}
 ARC = {r[0]: r for r in X.DATA["order_archive"]}
@@ -26,7 +27,7 @@ def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N):
     esc = method in ("TRANSFER", "VIRTUAL_ACCOUNT")
     first = [("READY", at, "CUSTOMER", N)]
     prev = (first + steps)[-1][0]; when = {st: t for st, t, _, _ in first + steps}
-    D["payment"].append([i, o, f"pr{i:02d}", TBD, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
+    D["payment"].append([i, o, f"pr{i:02d}", PG, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
         ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, TBD if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
         f"https://pay.example.com/s/{i}" if ok else N, *sysc(at, steps[-1][1], N, by)])
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
@@ -72,7 +73,7 @@ def hold(i, p, a, why, b=N, rel=N): D["payment_hold"].append([i, p, a, 3, why, b
 hold(1, 12, d + "14:00", "도난 카드 의심", d + "15:00", "본인 사용 확인"); hold(2, 2, d + "10:30", "같은 카드로 잇따라 결제", d + "10:50", "고객과 통화해 확인")
 hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름"); hold(4, 2, d + "17:00", "카드사에서 확인 요청")
 def noti(i, p, typ, t, st, raw="(암호문)", n=1, fail=N, upd=N):
-    D["payment_provider_notification"].append([i, p, TBD, f"nk{i:02d}", typ, raw, t, n, st, t if st == "DONE" else N, fail, later(t, 90 * 1440), *sysc(t, upd)])
+    D["payment_provider_notification"].append([i, p, PG, f"nk{i:02d}", typ, raw, t, n, st, t if st == "DONE" else N, fail, later(t, 90 * 1440), *sysc(t, upd)])
 noti(1, 1, "PAYMENT", d + "10:05", "DONE"); noti(2, 3, "PAYMENT", d + "11:05", "DONE", n=3, upd=d + "11:09")
 noti(3, 8, "DEPOSIT", P[8][17], "DONE", N, upd=ARC[8][2]); noti(4, 14, "DEPOSIT", P[14][17], "DONE", N, upd=ARC[14][2])
 noti(5, N, "PAYMENT", d + "12:30", "UNMATCHED"); noti(6, 6, "PAYMENT", d + "12:03", "DONE"); noti(7, 24, "CANCEL", d + "12:02", "DONE")
