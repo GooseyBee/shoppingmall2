@@ -38,8 +38,8 @@ LAYOUT = {
  "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
              ["orders", "payment", "refund", "order_item"],
              ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt", "refund_item", "return_request"]],
- "delivery": [["carrier", "delivery_issue", "delivery_archive", "delivery_fee_policy", "extra_delivery_fee_area", "return_policy"],
-              ["delivery", "orders"], ["delivery_item", "return_request"],
+ "delivery": [["carrier", "delivery_archive", "delivery_fee_policy", "extra_delivery_fee_area", "return_policy"],
+              ["delivery", "orders"], ["delivery_item", "delivery_issue", "return_request"],
               ["escrow_delivery", "order_item", "product_variant", "return_item", "return_image", "return_request_status_history"]],
  "common": [["code_group", "holiday"], ["code"]],
 }

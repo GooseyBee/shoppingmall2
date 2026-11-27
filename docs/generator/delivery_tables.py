@@ -75,6 +75,7 @@ table("escrow_delivery", "에스크로배송", "파생(상세).\n에스크로 �
 table("delivery_issue", "배송문제", "파생(상세).\n보내는 중에 생긴 문제 1건과 처리, 택배사 배상.\n받은 뒤 알게 된 오배송·불량·파손은 반품요청의 사유로 담고, 파손의 택배사 배상만 여기에 둔다(D198)", [
     pk("배송문제번호", "delivery_issue_id", "배송 문제를"),
     ("배송번호", "delivery_id", "FK", "Y", "번호", "", "delivery.delivery_id", "문제가 생긴 송장의 번호"),
+    ("반품요청번호", "return_request_id", "FK", "", "번호", "", "return_request.return_request_id", "받은 뒤 알게 된 파손·분실을 택배사에 청구할 때 그 반품요청의 번호(사진·검수를 찾음). 보내는 중의 문제면 비어 있다(Q128)"),
     ("문제유형코드", "issue_type_code", "", "Y", "코드", "", "code(ISSUE_TYPE)", "DELAY 지연, ADDRESS_ERROR 주소 오류, ABSENT 부재, REFUSED 수취 거부, LOST 분실, DAMAGED 파손, MISSING_ITEM 덜 보냄, NOT_RECEIVED 못 받음(DLV-08)"),
     ("문제발견일시", "issue_found_at", "", "Y", "일시", "now()", "", "문제를 알게 된 일시"),
     ("책임코드", "responsibility_code", "", "", "코드", "", "code(RESPONSIBILITY)", "SELLER 우리, CUSTOMER 고객, CARRIER 택배사. 확인 전에는 비어 있다"),
@@ -112,6 +113,7 @@ table("return_request", "반품요청", "핵심(대상).\n고객이 받은 뒤 �
     ("반품완료일시", "return_completed_at", "", "", "일시", "", "", "환불이나 교환품 발송까지 끝난 일시"),
     ("반품배송비금액", "return_delivery_fee_amount", "", "Y", "금액", "0", "", "고객 책임이면 반품정책의 반품 배송비, 우리 책임이면 0(원). 실제로 빼는 일은 환불이 한다(D185)"),
     ("교환왕복배송비금액", "exchange_round_trip_delivery_fee_amount", "", "Y", "금액", "0", "", "고객 책임 교환이면 반품정책의 교환 왕복 배송비, 아니면 0(원). 받는 방법은 PAY-16에서 정한다"),
+    *[("회수"+k, "pickup_"+e, "", n, d, "", "", ds.replace("회수할 곳의 받는 사람", "회수 때 물건을 내주는 사람").replace("주소의 우편번호", "우편번호")) for k, e, _, n, d, _, _, ds in recipient("회수할 곳의", nn="", tail=". 분리보관하면 비우므로 그 전에만 필수(조건 205)")],
 ])
 
 table("return_item", "반품상품", "파생(교차).\n반품요청에 담은 주문상품·수량, 교환이면 바꿀 단품, 검수 결과(RFD-06, D194)", [
@@ -206,14 +208,14 @@ CHECKS = {
         ('규칙', 'provider_escrow_product_key', '178. 같은 토스 상품은 성공한 등록 하나. 다시 보내면 토스 배송 수정(송장 정정)으로 바꿈(애플리케이션, 토스 에스크로 가이드)'),
         DEL],
     "delivery_issue": [
-        ('FK', 'delivery_id', '156. 배송 번호는 배송 표에 있어야 함'),
+        ('FK', 'delivery_id, return_request_id', '156. 배송·반품요청 번호는 그 표에 있어야 함(206: 반품요청번호, Q128)'),
         ('CHECK', '금액·일시', '179. 금액은 0 이상. 배상수령금액이 있으면 배상청구일시 NOT NULL. 문제해결일시 ≥ 문제발견일시'),
         ('규칙', '배상 청구 기한', '180. 파손·일부 분실은 받은 날부터 14일 안에 청구하도록 관리자에게 알림(애플리케이션, 택배 약관 25조, DLV-17)'),
         ('규칙', '못 받음', '181. NOT_RECEIVED는 택배사확인내용을 채워야 해결. 못 찾으면 LOST로 새 줄(애플리케이션, D189)'),
         ('규칙', '고객 부담', '182. ADDRESS_ERROR(고객이 잘못 적음)·ABSENT·REFUSED로 되돌아오면 왕복 배송비는 고객 부담(애플리케이션, D187)'),
         DEL],
     "delivery_archive": [
-        ('규칙', '옮기기', '183. 옮길 때 같은 트랜잭션에서 배송의 수령인 칸을 비움. 보존기한일자는 같은 주문의 주문분리보관과 같고, 지나면 삭제(애플리케이션, DLV-15)'),
+        ('규칙', '옮기기', '183. 옮길 때 같은 트랜잭션에서 배송의 수령인 칸과 반품요청의 회수지 칸을 비움. 보존기한일자는 같은 주문의 주문분리보관과 같고, 지나면 삭제(애플리케이션, DLV-15)'),
         ('CHECK', 'postal_code', '163. 숫자 5자리')],
     "return_request": [
         ('FK', 'order_id', '184. 주문 번호는 주문 표에 있어야 함. 지우기 금지'),
@@ -224,6 +226,9 @@ CHECKS = {
         ('규칙', 'return_request_status_code', '189. 상태 순서: REQUESTED → PICKING_UP → ARRIVED → INSPECTED → COMPLETED, REQUESTED → REVOKED·REJECTED(애플리케이션)'),
         ('규칙', '에스크로', '190. 에스크로 결제는 구매확정 전에는 주문 전체만 반품(애플리케이션, RFD-17)'),
         ('규칙', '자동 구매확정', '191. 반품이 진행 중(REQUESTED~INSPECTED)인 주문상품은 자동 구매확정하지 않음(애플리케이션, 주문 Q37, Q125)'),
+        ('CHECK', 'responsibility_code', '204. 반품의 책임은 SELLER·CUSTOMER만. 택배사 탓은 우리가 고객 대신 처리하므로 SELLER(Q128)'),
+        ('규칙', '회수지', '205. 회수지 4칸(이름·휴대전화·우편번호·기본주소)은 분리보관 전에는 필수. 처음에는 주문배송지를 보여 주고 고객이 고칠 수 있음. 회수 송장을 만들 때 배송 수령인 칸에 복사(D203). 분리보관할 때 비움(회수 송장의 주소는 배송분리보관에 남음)(애플리케이션, Q128)'),
+        ('CHECK', 'pickup_postal_code', '163. 숫자 5자리'),
         ('규칙', '환불 기한', '192. 환불기한 = 반품도착일시 + 3영업일(휴일 표로 셈, 결제 조건 150과 함께)'),
         DEL],
     "return_item": [
@@ -263,6 +268,7 @@ INDEXES = {
     ],
     "escrow_delivery": [('idx_escrow_delivery_request', 'escrow_delivery_request_status_code, escrow_delivery_requested_at', '실패한 등록 다시 시도')],
     "delivery_issue": [
+        ('idx_delivery_issue_return', 'return_request_id', '반품의 택배사 청구'),
         ('idx_delivery_issue_delivery', 'delivery_id, issue_found_at', '송장의 문제 조회'),
         ('idx_delivery_issue_open', 'issue_resolved_at, issue_found_at', '처리 중인 문제'),
     ],
