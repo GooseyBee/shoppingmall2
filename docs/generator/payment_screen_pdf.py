@@ -7,7 +7,7 @@ import payment_tables as M
 from screen_pdf import Doc, sec, shop
 D = Doc("결제 화면과 컬럼 위치", M.T, """
 #payment|주문 1번, 카드|2026-11-25 10:00>2026-11-25 18:00|NULL
-payment_id|N|12|DB가 자동으로 붙임
+payment_id|N|15|DB가 자동으로 붙임
 order_id|N|1|결제하는 주문의 번호
 payment_request_key|N|pr12|결제하기를 누를 때마다 만드는 무작위 키
 payment_provider_code|N|TOSS_PAYMENTS|결제를 맡긴 대행사(토스페이먼츠 한 곳, D179)
@@ -37,8 +37,8 @@ payment_method_code|N|CARD|이 기한을 쓰는 결제수단
 policy_start_at|N|2020-01-01 00:00|이때부터 적용
 payment_limit_minute_count|N|30|결제하거나 발급할 때까지 30분
 deposit_limit_minute_count|N|NULL|가상계좌만(2026-11-20부터 1440 = 24시간)
-#payment_card|결제 12번|2026-11-25 10:05|NULL
-payment_id|N|12|payment에서
+#payment_card|결제 15번|2026-11-25 10:05|NULL
+payment_id|N|15|payment에서
 card_company_code|N|41|대행사가 알려 준 카드사(41 신한카드)
 card_type_code|N|CREDIT|신용·체크·기프트
 card_paid_amount|N|397,600|카드로 낸 금액
@@ -47,19 +47,20 @@ installment_month_count|N|3|할부 개월. 일시불은 0
 is_interest_free|N|true|무이자 할부인지
 card_approval_number|N|00001234|카드 승인번호
 #payment_virtual_account|주문 5번, 입금 전|2026-11-25 11:30|NULL
-payment_id|N|15|payment에서
+payment_id|N|19|payment에서
 virtual_account_bank_code|N|88|계좌를 발급한 은행(88 신한은행)
 virtual_account_number|N|00000000000005|발급된 계좌번호. 암호화해 저장
 depositor_name|N|NULL|입금하면 채움. 암호화해 저장
 deposit_expires_at|N|2026-11-26 11:30|발급 + 24시간
 deposited_at|N|NULL|입금하면 채움
 #payment_easy|주문 11번, 토스페이|2026-11-25 13:25|NULL
-payment_id|N|22|payment에서
+payment_id|N|26|payment에서
 easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
 easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
 #refund|주문 1번, 데님 팬츠|2026-11-25 18:00|2026-11-25 18:00
-refund_id|N|3|DB가 자동으로 붙임
+refund_id|N|5|DB가 자동으로 붙임
 order_id|N|1|orders에서
+return_request_id|N|NULL|반품으로 돌려줄 때만(출고 전 취소라 없음)
 refund_reason_code|N|CUSTOMER|고객 변심
 refund_item_total_amount|N|111,200|refund_item 금액의 합
 delivery_fee_refund_amount|N|0|함께 돌려주는 배송비
@@ -75,15 +76,15 @@ refund_account_holder_name|N|NULL|가상계좌 결제일 때만. 암호화
 refund_requested_at|N|2026-11-25 18:00|환불을 만든 일시
 refund_completed_at|N|2026-11-25 18:00|돈을 모두 돌려준 일시
 worker_id|N|NULL|관리자가 만들었을 때만
-#refund_item|환불 3번의 상품|2026-11-25 18:00|NULL
-refund_id|N|3|refund에서
+#refund_item|환불 5번의 상품|2026-11-25 18:00|NULL
+refund_id|N|5|refund에서
 order_item_id|N|3|데님 팬츠(order_item)
 refund_quantity|N|1|돌려주는 수량
 refund_item_amount|N|111,200|이 상품의 결제 몫
-#payment_cancel|결제 12번, 데님 팬츠|2026-11-25 18:00|NULL
-payment_cancel_id|N|4|DB가 자동으로 붙임
-payment_id|N|12|취소하는 결제
-refund_id|N|3|이 취소가 돌려주는 환불
+#payment_cancel|결제 15번, 데님 팬츠|2026-11-25 18:00|NULL
+payment_cancel_id|N|6|DB가 자동으로 붙임
+payment_id|N|15|취소하는 결제
+refund_id|N|5|이 취소가 돌려주는 환불
 cancel_request_key|N|cr04|우리가 만드는 무작위 키
 provider_cancel_key|N|ck04|대행사가 준 취소 번호
 cancel_amount|N|111,200|취소한 금액
@@ -103,16 +104,16 @@ cancel_failure_code|N|NULL|실패했을 때만
 cancel_failure_content|N|NULL|실패했을 때만
 #payment_hold|주문 12번, 해제함|2026-11-25 14:00>2026-11-25 15:00|3
 payment_hold_id|N|3|DB가 자동으로 붙임
-payment_id|N|23|보류한 결제
+payment_id|N|27|보류한 결제
 held_at|N|2026-11-25 14:00|관리자가 보류한 일시
 hold_worker_id|N|3|보류한 관리자
 hold_reason_content|N|도난 카드 의심|보류한 이유
 hold_released_at|N|2026-11-25 15:00|푼 일시. 그 전에는 출고하지 않음
 release_worker_id|N|3|푼 관리자
 release_reason_content|N|본인 사용 확인|푼 이유
-#payment_provider_notification|결제 12번|2026-11-25 10:05|NULL
+#payment_provider_notification|결제 15번|2026-11-25 10:05|NULL
 payment_provider_notification_id|N|3|DB가 자동으로 붙임
-payment_id|N|12|통지와 맞는 결제. 못 찾으면 NULL
+payment_id|N|15|통지와 맞는 결제. 못 찾으면 NULL
 payment_provider_code|N|TOSS_PAYMENTS|통지를 보낸 대행사
 notification_key|N|nk03|통지 번호. 없으면 원문의 해시
 notification_type_code|N|PAYMENT|결제·입금·취소·기타

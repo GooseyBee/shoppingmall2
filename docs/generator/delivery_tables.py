@@ -199,7 +199,7 @@ CHECKS = {
     "delivery_item": [
         ('FK', 'delivery_id, order_item_id, sent_product_variant_id', '156. 배송·주문상품·단품 번호는 그 표에 있어야 함'),
         ('CHECK', 'delivery_quantity', '173. 1 이상'),
-        ('규칙', '수량 합', '174. 한 주문상품의 보낸 수량 합(CANCELED 송장, 다시 보낸 원래 송장 제외) ≤ 주문 수량(애플리케이션, DLV-02)'),
+        ('규칙', '수량 합', '174. 한 주문상품의 처음·다시 보냄 송장 수량 합(CANCELED 송장, 다시 보낸 원래 송장 제외) ≤ 주문 수량. 회수·교환품·반송 송장은 반품요청을 따름(애플리케이션, DLV-02, D212)'),
         ('규칙', 'sent_product_variant_id', '175. EXCHANGE가 아니면 주문상품의 단품과 같고, EXCHANGE이면 반품상품의 교환단품(애플리케이션, D206)'),
         DEL],
     "escrow_delivery": [

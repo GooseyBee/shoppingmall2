@@ -44,6 +44,11 @@ pay(24, 6, "KAKAOPAY", d + "12:01", [go(d + "12:01"), paid(d + "12:02"), ("CANCE
 pay(6, 6, "KAKAOPAY", d + "12:02", [go(d + "12:02"), paid(d + "12:03")], d + "12:03")
 pay(7, 7, "CARD", d + "12:10", [go(d + "12:10"), ("FAILED", d + "12:11", "SYSTEM", N)], fail=("LIMIT", "한도 초과"))
 pay(23, 7, "NAVERPAY", d + "12:20", [("EXPIRED", d + "12:40", "SYSTEM", N)])
+# 반품·교환 예시 주문(D212)과 주문 4번의 추가배송비. 번호는 아래에서 시간순으로 다시 붙음
+pay(25, 22, "CARD", "2026-11-10 10:00", [go("2026-11-10 10:00"), paid("2026-11-10 10:05"), ("PARTIAL_CANCELED", "2026-11-18 16:05", "SYSTEM", N)], "2026-11-10 10:05", 105200)
+pay(26, 23, "CARD", "2026-11-12 11:00", [go("2026-11-12 11:00"), paid("2026-11-12 11:05"), ("CANCELED", "2026-11-17 13:05", "SYSTEM", N)], "2026-11-12 11:05", 223200)
+pay(27, 24, "CARD", "2026-11-13 12:00", [go("2026-11-13 12:00"), paid("2026-11-13 12:05")], "2026-11-13 12:05")
+pay(28, 4, "CARD", d + "11:10", [go(d + "11:10"), paid(d + "11:10")], d + "11:10")
 new(9, "TRANSFER", "2020-11-10 15:05"); new(10, "CARD", d + "13:05"); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45")
 OLD = sorted(ARC)
 CANCEL15 = X.DATA["order_item"][[r[1] for r in X.DATA["order_item"]].index(15)][-2]
@@ -57,7 +62,7 @@ for o in OLD:
 D["payment_virtual_account"].insert(0, [5, "81", f"{5:014d}", N, ORD[5]["payment_expires_at"], N, *sysc(d + "11:30")])
 D["payment"].sort()
 P = {r[0]: r for r in D["payment"]}
-for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false")):
+for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false"), (25, 111200, "CREDIT", 0, "false"), (26, 223200, "CREDIT", 6, "true"), (27, 63200, "DEBIT", 0, "false"), (28, 3000, "CREDIT", 0, "false")):
     D["payment_card"].append([i, {1: "41", 2: "11", 3: "61", 6: "51", 10: "21", 12: "71", 24: "91"}.get(i, "41"), kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][18])])
 D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
@@ -69,6 +74,8 @@ cancel(3, 15, 42000, 0, "DONE", "OUT_OF_STOCK", "ADMIN", CANCEL15, 3)
 cancel(4, 24, 30000, 0, "DONE", "AMOUNT_MISMATCH", "SYSTEM", d + "12:02")
 cancel(5, 2, 87200, N, "FAILED", "CUSTOMER", "CUSTOMER", d + "18:10", n=3, f=("BANK_ERROR", "카드사 점검 중"))
 cancel(6, 11, 63200, N, "REQUESTED", "ETC", "ADMIN", d + "18:20", 3, txt="고객 전화 요청")
+cancel(7, 25, 105200, 6000, "DONE", "RETURN", "ADMIN", "2026-11-18 16:05", 3)   # 반품요청 2번: 111,200 − 반품 배송비 3,000 − 처음 배송비 3,000
+cancel(8, 26, 223200, 0, "DONE", "RETURN", "ADMIN", "2026-11-17 13:05", 3)     # 반품요청 1번: 파손, 우리 책임이라 전액
 def hold(i, p, a, why, b=N, rel=N): D["payment_hold"].append([i, p, a, 3, why, b, 3 if b else N, rel, *sysc(a, b, 3, 3)])
 hold(1, 12, d + "14:00", "도난 카드 의심", d + "15:00", "본인 사용 확인"); hold(2, 2, d + "10:30", "같은 카드로 잇따라 결제", d + "10:50", "고객과 통화해 확인")
 hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름"); hold(4, 2, d + "17:00", "카드사에서 확인 요청")
@@ -113,7 +120,9 @@ def bday(t, n):
     while n:
         d += dt.timedelta(days=1); n -= d.weekday() < 5
     return d.strftime("%Y-%m-%d %H:%M")
-IT = {1: [3], 3: [10], 15: [18], 2: [4], 11: [14]}
+IT = {1: [3], 3: [10], 15: [18], 2: [4], 11: [14], 22: [25], 23: [26]}
+# 반품 환불(D197): 주문 → (반품요청번호, 반품도착일시, 반품 배송비 차감, 처음 배송비 차감). 반품요청 번호는 delivery_example과 같음
+RET = {22: (2, "2026-11-18 14:00", 3000, 3000), 23: (1, "2026-11-17 11:00", 0, 0)}
 OI = {r[0]: r for r in X.DATA["order_item"]}
 C = {c: k for k, c in enumerate(cols("payment_cancel"))}
 for x in D["payment_cancel"]:
@@ -121,7 +130,9 @@ for x in D["payment_cancel"]:
     p = {r[0]: r for r in D["payment"]}[x[1]]; o = p[1]; items = [OI[k] for k in IT[o]]; part = sum(r[14] for r in items); ship = x[C["cancel_amount"]] - part
     rid = len(D["refund"]) + 1; at = x[C["cancel_requested_at"]]; st = {"DONE": "DONE", "FAILED": "IN_PROGRESS", "REQUESTED": "IN_PROGRESS"}[x[C["cancel_status_code"]]]
     va = p[5] == "VIRTUAL_ACCOUNT"; old = o in ARC
-    D["refund"].append([rid, o, N, x[C["cancel_reason_code"]] if x[C["cancel_reason_code"]] != "ETC" else "CUSTOMER", part, ship, 0, 0, 0, x[C["cancel_amount"]], bday(at, 3), st,
+    rr, arrived, ret, init = RET.get(o, (N, at, 0, 0))
+    if rr: ship = 0
+    D["refund"].append([rid, o, rr, x[C["cancel_reason_code"]] if x[C["cancel_reason_code"]] != "ETC" else "CUSTOMER", part, ship, ret, init, 0, x[C["cancel_amount"]], bday(arrived, 3), st,
         ("88" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, at,
         x[C["cancel_completed_at"]] if st == "DONE" else N, x[C["worker_id"]], *sysc(at, x[-2], x[C["worker_id"]], x[C["worker_id"]])])
     for r in items: D["refund_item"].append([rid, r[0], r[8], r[14], *sysc(at)])
