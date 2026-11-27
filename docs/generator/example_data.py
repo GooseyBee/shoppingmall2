@@ -14,7 +14,7 @@ def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@e
 NOBODY = [N, N, N, N]
 CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
 def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N):
-    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, *person, pw, fail, lock, removed, *money, at, N, updated or at, N]
+    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, *person, pw, fail, lock, removed, *money[:4], 0, *money[4:], at, N, updated or at, N]   # 0 = 추가배송비(D200)
 
 # 비회원 개인정보 동의를 철회한 주문(2번은 진행 중, 16·19번은 바로 분리보관)
 REVOKED = {(2, 2): "2026-11-25 14:00", (16, 2): "2026-07-01 11:00", (19, 2): "2026-08-01 15:00"}

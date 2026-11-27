@@ -6,6 +6,7 @@ import html, importlib, os, subprocess, sys, tempfile
 
 AREAS = [("customer", "고객", "#1d4ed8", "#eff4ff"), ("product", "상품·전시", "#047857", "#ecfdf5"),
          ("order", "주문", "#b45309", "#fff7ed"), ("payment", "결제", "#be123c", "#fff1f2"),
+         ("delivery", "배송", "#6d28d9", "#f5f3ff"),
          ("common", "공통", "#4b5563", "#f3f4f6")]
 KOR = {a[0]: a[1] for a in AREAS}; COL = {a[0]: a[2:] for a in AREAS}
 TB, AREA, FK = {}, {}, []
@@ -36,11 +37,14 @@ LAYOUT = {
            ["product_variant", "order_item_status_history", "terms"]],
  "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
              ["orders", "payment", "refund", "order_item"],
-             ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt", "refund_item"]],
- "common": [["code_group"], ["code"]],
+             ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "cash_receipt", "refund_item", "return_request"]],
+ "delivery": [["carrier", "delivery_issue", "delivery_archive", "delivery_fee_policy", "extra_delivery_fee_area", "return_policy"],
+              ["delivery", "orders"], ["delivery_item", "return_request"],
+              ["escrow_delivery", "order_item", "product_variant", "return_item", "return_image", "return_request_status_history"]],
+ "common": [["code_group", "holiday"], ["code"]],
 }
-OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "refund", "stock_change_history"],
-        ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item", "refund_item"]]
+OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment", "refund", "delivery", "return_request", "stock_change_history"],
+        ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item", "refund_item", "delivery_item", "return_item"]]
 DASH = ' stroke-dasharray="6 4"'
 W, H, RH, HH = 1580, 1060, 24, 30
 

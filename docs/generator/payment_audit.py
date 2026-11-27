@@ -9,7 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); DOCS = os.path.dirname(HERE)
 with contextlib.redirect_stdout(io.StringIO()):
     import payment_tables as M, example_data as X, code_data as CD, table_builder as TB
 LOG = open(os.path.join(DOCS, "설계_기록.md"), encoding="utf-8").read()
-ALL = dict(X.TABLES); ALL.update({t["name"]: t for t in M.T})
+with contextlib.redirect_stdout(io.StringIO()):
+    import delivery_tables as DT
+ALL = dict(X.TABLES); ALL.update({t["name"]: t for t in DT.T}); ALL.update({t["name"]: t for t in M.T})
 R = []   # (점검, 결과, 대상, 내용)
 def add(chk, ok, where="", what=""): R.append((chk, "통과" if ok is True else ("확인 필요" if ok == "warn" else "문제"), where, what))
 

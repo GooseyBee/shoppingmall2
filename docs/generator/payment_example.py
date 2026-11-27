@@ -121,7 +121,7 @@ for x in D["payment_cancel"]:
     p = {r[0]: r for r in D["payment"]}[x[1]]; o = p[1]; items = [OI[k] for k in IT[o]]; part = sum(r[14] for r in items); ship = x[C["cancel_amount"]] - part
     rid = len(D["refund"]) + 1; at = x[C["cancel_requested_at"]]; st = {"DONE": "DONE", "FAILED": "IN_PROGRESS", "REQUESTED": "IN_PROGRESS"}[x[C["cancel_status_code"]]]
     va = p[5] == "VIRTUAL_ACCOUNT"; old = o in ARC
-    D["refund"].append([rid, o, x[C["cancel_reason_code"]] if x[C["cancel_reason_code"]] != "ETC" else "CUSTOMER", part, ship, 0, 0, 0, x[C["cancel_amount"]], bday(at, 3), st,
+    D["refund"].append([rid, o, N, x[C["cancel_reason_code"]] if x[C["cancel_reason_code"]] != "ETC" else "CUSTOMER", part, ship, 0, 0, 0, x[C["cancel_amount"]], bday(at, 3), st,
         ("88" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, ("(암호문)" if not old else N) if va else N, at,
         x[C["cancel_completed_at"]] if st == "DONE" else N, x[C["worker_id"]], *sysc(at, x[-2], x[C["worker_id"]], x[C["worker_id"]])])
     for r in items: D["refund_item"].append([rid, r[0], r[8], r[14], *sysc(at)])

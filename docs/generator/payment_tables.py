@@ -80,6 +80,7 @@ table("payment_easy", "결제간편", "파생(상세).\n간편결제의 금액.\
 table("refund", "환불", "핵심(행위).\n고객에게 돌려줄 돈 1건: 어느 주문의 무엇을, 얼마를 빼고 얼마를 돌려주는지.\n실제로 돈을 돌려주는 일은 결제취소가 하고, 결제취소가 이 환불을 가리킨다.\n반품 신청·회수·검수는 주문·배송 영역에 있다(D182, D185)", [
     pk("환불번호", "refund_id", "환불을"),
     ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "환불하는 주문의 번호"),
+    ("반품요청번호", "return_request_id", "FK", "", "번호", "", "return_request.return_request_id", "반품·교환으로 돌려주는 돈이면 그 반품요청의 번호. 출고 전 취소·품절이면 비어 있다. 반품도착일시부터 환불 기한을 센다(D197)"),
     ("환불사유코드", "refund_reason_code", "", "Y", "코드", "", "code(PAY_CANCEL_RSN)", "CUSTOMER 고객 변심, OUT_OF_STOCK 품절, RETURN 반품(불량·오배송 포함) 등. 결제취소 사유와 같은 코드"),
     ("환불상품금액", "refund_item_total_amount", "", "Y", "금액", "", "", "돌려줄 주문상품 몫의 합(원). 환불상품 금액의 합과 같다(RFD-07)"),
     ("배송비환불금액", "delivery_fee_refund_amount", "", "Y", "금액", "0", "", "함께 돌려주는 배송비(원). 출고 전 전체 취소·품절·광고와 다른 상품이면 낸 배송비. 없으면 0(D185, 환불_설계방법.md 7번 Magento shipping_amount 등)"),
@@ -242,6 +243,7 @@ CHECKS = {
     ],
     "refund": [
         ('FK', 'order_id', '146. 환불의 주문은 주문 표에 있어야 함'),
+        ('FK', 'return_request_id', '202. 반품요청 번호는 반품요청 표에 있어야 함(D197)'),
         ('CHECK', '금액', '147. 금액 칸은 모두 0 이상, 환불금액 = 환불상품금액 + 배송비환불금액 − 반품배송비차감 − 처음배송비차감 + 지연배상금. 0보다 작아지면 만들지 않고 관리자에게 알림(RFD-07, D185)'),
         ('CHECK', '환불 계좌', '148. 환불은행·계좌번호·예금주는 셋 다 있거나 셋 다 빈칸. 가상계좌로 입금된 결제를 우리가 결제취소로 돌려주면 파기 전까지 셋 다 필수. 에스크로 결제를 고객이 토스에서 취소 요청해 받아 준 것이면 계좌는 고객이 토스에 적고 우리에게 보이지 않아 빈칸(애플리케이션, 토스 refundReceiveAccount·에스크로 가이드, D185, D190)'),
         ('CHECK', 'refund_status_code, refund_completed_at', '149. 완료이면 완료일시 필수이고 요청일시 이후, 아니면 빈칸. 완료이면 이 환불을 가리키는 완료 결제취소 금액의 합 = 환불금액(합은 애플리케이션, D185)'),
@@ -329,6 +331,7 @@ INDEXES = {
     ],
     "refund": [
         ('idx_refund_order', 'order_id, refund_requested_at', '주문의 환불 조회'),
+        ('idx_refund_return_request', 'return_request_id', '반품의 환불 조회(조건 192)'),
         ('idx_refund_status_due', 'refund_status_code, refund_due_at', '기한이 가까운 환불을 먼저 보여 줌(RFD-08)'),
     ],
     "refund_item": [

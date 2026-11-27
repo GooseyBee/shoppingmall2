@@ -1,7 +1,7 @@
 """7. 물리 모델링 — 배송 테이블을 Numbers로 만듦.
 실행: python3 docs/generator/delivery_tables.py  → docs/테이블/배송_테이블.numbers
 근거: docs/설계_기록.md (D159~D164, D186~D207). 칸 이름은 D202~D204, 코드는 D205.
-휴일(holiday)은 공통 영역(D193)이라 여기에 두지 않고 HOLIDAY에 따로 둔다.
+휴일(holiday)은 공통 영역(D193)이라 common_tables.py에 둔다.
 """
 from table_builder import SYS, build
 
@@ -20,7 +20,7 @@ def recipient(what, enc="암호화", nn="Y", tail=""):
             ("수령인전화번호", "recipient_phone_number", "", "", "암호문", "", "", f"{what} 받는 사람 일반 전화번호({enc}). 없으면 비어 있다"),
             ("우편번호", "postal_code", "", nn, "우편번호", "", "", f"{what} 주소의 우편번호 다섯 자리{tail}"),
             ("기본주소", "base_address", "", nn, "암호문", "", "", f"{what} 도로명 주소({enc}){tail}"),
-            ("나머지주소", "detail_address", "", nn, "암호문", "", "", f"{what} 동·호수 등 나머지 주소({enc}){tail}")]
+            ("나머지주소", "detail_address", "", "", "암호문", "", "", f"{what} 동·호수 등 나머지 주소({enc}). 입력하지 않았으면 비어 있다(주문배송지와 같음)")]
 
 table("delivery", "배송", "핵심(대상).\n송장 1장 = 1줄. 처음 보냄·다시 보냄·교환품·검수 불합격 반송·반품 회수를 모두 담는다.\n송장을 출력하면(회수는 택배사에 접수해 송장번호를 받으면) 생기고, 송장을 취소해도 남는다.\n받는 곳은 보낸 그때의 값을 복사해 둔다(D160). 상태의 누가·언제·왜는 주문상품상태이력이 남긴다(D196).\n삭제하지 않는다(D159, D188)", [
     pk("배송번호", "delivery_id", "송장 1장을"),
@@ -30,7 +30,7 @@ table("delivery", "배송", "핵심(대상).\n송장 1장 = 1줄. 처음 보냄�
     ("배송사유코드", "delivery_reason_code", "", "Y", "코드", "", "code(DELIVERY_RSN)", "FIRST 처음, RESEND 다시 보냄, EXCHANGE 교환품, RETURN_BACK 검수 불합격 반송, PICKUP 반품 회수(DLV-09)"),
     ("원배송번호", "origin_delivery_id", "FK", "", "번호", "", "delivery.delivery_id", "다시 보냄이면 되돌아오거나 잃어버린 원래 송장의 번호. 처음 보냄이면 비어 있다"),
     ("반품요청번호", "return_request_id", "FK", "", "번호", "", "return_request.return_request_id", "회수·교환품·반송이면 그 반품요청의 번호. 그 밖에는 비어 있다(D188)"),
-    *recipient("이 송장을", nn="", tail=". 분리보관하면 비우므로 그 전에만 필수(조건)"),
+    *recipient("이 송장을", nn="", tail=". 분리보관하면 비우므로 그 전에만 필수(조건 162)"),
     ("배송메시지", "delivery_message", "", "", "암호문", "", "", "택배 기사에게 남기는 요청(암호화). 주문배송지에서 복사하며 없으면 비어 있다"),
     ("배송상태코드", "delivery_status_code", "", "Y", "코드", "'PRINTED'", "code(DELIVERY_STATUS)", "PRINTED 송장출력, IN_TRANSIT 배송중, DELIVERED 배송완료, RETURNED 되돌아옴, CANCELED 송장취소"),
     ("송장출력일시", "tracking_printed_at", "", "Y", "일시", "now()", "", "송장을 출력한(회수는 접수해 송장번호를 받은) 일시"),
@@ -170,16 +170,116 @@ table("return_policy", "반품정책", "핵심(업무규칙).\n반품·교환에
     ("교환왕복배송비금액", "exchange_round_trip_delivery_fee_amount", "", "Y", "금액", "", "", "고객 책임 교환의 왕복 배송비(원)"),
 ])
 
-# 공통 영역(D193): 공통_테이블.numbers에 넣는다
-HOLIDAY = dict(name="holiday", kor="휴일", ent="휴일", desc="핵심(업무규칙, 공통).\n공휴일·대체공휴일·회사 휴무. 토·일은 넣지 않고 계산으로 뺀다.\n출고 3영업일(DLV-01), 환불 3영업일(RFD-08)을 셀 때 쓴다(D193)", cols=[
-    ("휴일일자", "holiday_date", "PK", "Y", "일자", "", "", "쉬는 날짜"),
-    ("휴일명", "holiday_name", "", "Y", "명", "", "", "쉬는 날 이름(예: 설날)"),
-    ("휴일유형코드", "holiday_type_code", "", "Y", "코드", "", "code(HOLIDAY_TYPE)", "PUBLIC 공휴일, SUBSTITUTE 대체공휴일, COMPANY 회사 휴무"),
-] + SYS, checks=[], idx=[])
-
-CHECKS, INDEXES = {}, {}   # 조건 목록은 사용자 확인(안내 6번) 뒤에 채운다
+# 무결성(D209, 조건 156~201)과 인덱스. 202는 결제(refund), 203은 주문(orders), 201은 공통(holiday)
+DEL = ('삭제', '', '배송·반품 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제')
+CHECKS = {
+    "delivery": [
+        ('FK', 'order_id, carrier_id, origin_delivery_id, return_request_id', '156. 주문·택배사·원배송·반품요청 번호는 그 표에 있어야 함. 지우기 금지(RESTRICT)'),
+        ('UK', 'carrier_id, tracking_number', '157. 같은 택배사의 송장번호 중복 금지(D163)'),
+        ('CHECK', 'origin_delivery_id', '158. 배송사유가 RESEND이면 NOT NULL, FIRST이면 NULL'),
+        ('CHECK', 'return_request_id', '159. 배송사유가 EXCHANGE·RETURN_BACK·PICKUP이면 NOT NULL, FIRST·RESEND이면 NULL'),
+        ('CHECK', '상태와 일시', '160. IN_TRANSIT·DELIVERED·RETURNED이면 택배사인계일시 NOT NULL, DELIVERED이면 배송완료일시·배송완료주체코드 NOT NULL, CANCELED이면 배송취소일시 NOT NULL이고 택배사인계일시 NULL'),
+        ('CHECK', '일시 순서', '161. 송장출력일시 ≤ 택배사인계일시 ≤ 배송완료일시'),
+        ('규칙', '수령인 5칸', '162. 수령인명·수령인휴대전화번호·우편번호·기본주소는 배송분리보관 전에는 필수(애플리케이션)'),
+        ('CHECK', 'postal_code, 글자 칸', '163. 우편번호는 숫자 5자리. 송장번호·수령장소 등 글자 칸은 NULL이 아니면 빈 글자 금지'),
+        ('규칙', 'delivery_status_code', '164. 상태 순서: PRINTED → IN_TRANSIT → DELIVERED·RETURNED, PRINTED → CANCELED(애플리케이션)'),
+        ('규칙', '출고 대상', '165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만(애플리케이션, DLV-01, 조건 120)'),
+        ('규칙', '동시 처리', '166. 인계와 고객 취소가 동시에 오면 주문상품 줄을 잠가 먼저 처리된 쪽을 따름(애플리케이션, DLV-05)'),
+        ('규칙', '받는 곳 복사', '167. FIRST·RESEND는 주문배송지에서, PICKUP은 고객이 적은 회수지에서 복사(애플리케이션, D160)'),
+        ('규칙', '주문상품 상태', '168. 하나라도 인계되면 주문상품은 SHIPPING, 모든 수량이 도착하면 DELIVERED. 주문상품상태이력에 남김(애플리케이션, D163, D196)'),
+        ('규칙', '에스크로 나눠 보내기', '169. 에스크로 결제는 한 주문상품을 두 송장에 나눠 보내지 않음(애플리케이션, 토스 상품 하나 = 배송 하나, Q125)'),
+        ('규칙', '인계 뒤 취소', '170. 택배사에 넘긴 뒤에는 바로 취소할 수 없고 반품으로 처리(애플리케이션, DLV-05)'),
+        DEL],
+    "carrier": [
+        ('UK', 'provider_carrier_code', '171. 토스 택배사 코드 중복 금지. 지우지 않고 사용여부만 끔'),
+        ('CHECK', 'carrier_name, delivery_lookup_url', '172. NULL이 아니면 빈 글자 금지'),
+        ('삭제', 'carrier', '171. 송장이 있는 택배사는 삭제 거부(RESTRICT)')],
+    "delivery_item": [
+        ('FK', 'delivery_id, order_item_id, sent_product_variant_id', '156. 배송·주문상품·단품 번호는 그 표에 있어야 함'),
+        ('CHECK', 'delivery_quantity', '173. 1 이상'),
+        ('규칙', '수량 합', '174. 한 주문상품의 보낸 수량 합(CANCELED 송장, 다시 보낸 원래 송장 제외) ≤ 주문 수량(애플리케이션, DLV-02)'),
+        ('규칙', 'sent_product_variant_id', '175. EXCHANGE가 아니면 주문상품의 단품과 같고, EXCHANGE이면 반품상품의 교환단품(애플리케이션, D206)'),
+        DEL],
+    "escrow_delivery": [
+        ('FK', 'delivery_id, order_item_id', '176. 배송상품에 있어야 함(1:1). 에스크로 결제의 배송상품만(애플리케이션)'),
+        ('CHECK', '요청 결과', '177. 요청상태 DONE이면 대행사배송키·요청완료일시 NOT NULL, FAILED이면 요청실패코드 NOT NULL. 요청시도횟수 1 이상'),
+        ('규칙', 'provider_escrow_product_key', '178. 같은 토스 상품은 성공한 등록 하나. 다시 보내면 토스 배송 수정(송장 정정)으로 바꿈(애플리케이션, 토스 에스크로 가이드)'),
+        DEL],
+    "delivery_issue": [
+        ('FK', 'delivery_id', '156. 배송 번호는 배송 표에 있어야 함'),
+        ('CHECK', '금액·일시', '179. 금액은 0 이상. 배상수령금액이 있으면 배상청구일시 NOT NULL. 문제해결일시 ≥ 문제발견일시'),
+        ('규칙', '배상 청구 기한', '180. 파손·일부 분실은 받은 날부터 14일 안에 청구하도록 관리자에게 알림(애플리케이션, 택배 약관 25조, DLV-17)'),
+        ('규칙', '못 받음', '181. NOT_RECEIVED는 택배사확인내용을 채워야 해결. 못 찾으면 LOST로 새 줄(애플리케이션, D189)'),
+        ('규칙', '고객 부담', '182. ADDRESS_ERROR(고객이 잘못 적음)·ABSENT·REFUSED로 되돌아오면 왕복 배송비는 고객 부담(애플리케이션, D187)'),
+        DEL],
+    "delivery_archive": [
+        ('규칙', '옮기기', '183. 옮길 때 같은 트랜잭션에서 배송의 수령인 칸을 비움. 보존기한일자는 같은 주문의 주문분리보관과 같고, 지나면 삭제(애플리케이션, DLV-15)'),
+        ('CHECK', 'postal_code', '163. 숫자 5자리')],
+    "return_request": [
+        ('FK', 'order_id', '184. 주문 번호는 주문 표에 있어야 함. 지우기 금지'),
+        ('CHECK', '상태와 일시', '185. ARRIVED·INSPECTED·COMPLETED이면 반품도착일시 NOT NULL, REVOKED이면 반품요청철회일시 NOT NULL, COMPLETED이면 반품완료일시 NOT NULL'),
+        ('CHECK', '금액', '186. 두 금액은 0 이상. 책임이 SELLER이면 둘 다 0, 유형이 RETURN이면 교환왕복배송비금액 0'),
+        ('규칙', '신청 기한', '187. 변심(CHANGE_OF_MIND·SIZE_COLOR)은 배송완료일부터 반품정책의 일수 안, 광고와 다름은 받은 날부터 3개월·안 날부터 30일 안(애플리케이션, 법 17조, RFD-02)'),
+        ('규칙', '철회', '188. 철회는 REQUESTED일 때만(애플리케이션, RFD-04)'),
+        ('규칙', 'return_request_status_code', '189. 상태 순서: REQUESTED → PICKING_UP → ARRIVED → INSPECTED → COMPLETED, REQUESTED → REVOKED·REJECTED(애플리케이션)'),
+        ('규칙', '에스크로', '190. 에스크로 결제는 구매확정 전에는 주문 전체만 반품(애플리케이션, RFD-17)'),
+        ('규칙', '자동 구매확정', '191. 반품이 진행 중(REQUESTED~INSPECTED)인 주문상품은 자동 구매확정하지 않음(애플리케이션, 주문 Q37, Q125)'),
+        ('규칙', '환불 기한', '192. 환불기한 = 반품도착일시 + 3영업일(휴일 표로 셈, 결제 조건 150과 함께)'),
+        DEL],
+    "return_item": [
+        ('FK', 'return_request_id, order_item_id, exchange_product_variant_id', '184. 반품요청·주문상품·단품 번호는 그 표에 있어야 함'),
+        ('CHECK', '수량·검수', '193. 반품요청수량 1 이상. 검수합격수량은 0~반품요청수량(PASS이면 같음, REJECT이면 0). 검수결과·검수일시·검수작업자번호는 함께 채움'),
+        ('CHECK', 'exchange_product_variant_id', '194. 유형이 EXCHANGE이면 NOT NULL이고 같은 상품의 다른 단품(애플리케이션), RETURN이면 NULL'),
+        ('규칙', '수량 합', '195. 한 주문상품의 반품 수량 합(REVOKED·REJECTED 제외) ≤ 배송완료된 수량(애플리케이션)'),
+        DEL],
+    "return_image": [
+        ('FK', 'return_request_id', '184. 반품요청 번호는 그 표에 있어야 함'),
+        ('UK', 'return_request_id, return_image_sequence', '196. 같은 반품의 순번 중복 금지. 순번 1 이상')],
+    "return_request_status_history": [
+        ('CHECK', 'previous_status_code', '197. changed_status_code와 달라야 함. 변경주체가 ADMIN이면 작업자번호 NOT NULL, 아니면 NULL(주문 조건 24·61과 같음)'),
+        DEL],
+    "delivery_fee_policy": [
+        ('UK', 'policy_start_at', '198. 중복 금지. 금액은 0 이상'),
+        ('삭제', 'delivery_fee_policy', '적용한 정책은 삭제하지 않음')],
+    "extra_delivery_fee_area": [
+        ('CHECK', '범위', '199. 시작우편번호 ≤ 종료우편번호(숫자 5자리), 추가배송비금액 1 이상, 지역시작일시 < 지역종료일시'),
+        ('규칙', '겹침', '199. 같은 때에 우편번호 범위가 겹치지 않음(애플리케이션)')],
+    "return_policy": [
+        ('UK', 'policy_start_at', '200. 중복 금지. 변심반품일수 1 이상, 금액 0 이상'),
+        ('삭제', 'return_policy', '적용한 정책은 삭제하지 않음')],
+}
+INDEXES = {
+    "delivery": [
+        ('uk_delivery_tracking', 'carrier_id, tracking_number', '송장번호 중복 방지(조건 157)'),
+        ('idx_delivery_order', 'order_id, tracking_printed_at', '주문의 송장 조회'),
+        ('idx_delivery_status', 'delivery_status_code, tracking_printed_at', '배송중인 송장의 택배 조회'),
+        ('idx_delivery_origin', 'origin_delivery_id', '다시 보낸 송장 찾기'),
+        ('idx_delivery_return', 'return_request_id', '반품의 회수·교환품 송장'),
+    ],
+    "carrier": [('uk_carrier_provider_code', 'provider_carrier_code', '조건 171')],
+    "delivery_item": [
+        ('idx_delivery_item_order_item', 'order_item_id', '주문상품의 보낸 수량 합(조건 174)'),
+        ('idx_delivery_item_variant', 'sent_product_variant_id', '단품의 출고 조회(재고)'),
+    ],
+    "escrow_delivery": [('idx_escrow_delivery_request', 'escrow_delivery_request_status_code, escrow_delivery_requested_at', '실패한 등록 다시 시도')],
+    "delivery_issue": [
+        ('idx_delivery_issue_delivery', 'delivery_id, issue_found_at', '송장의 문제 조회'),
+        ('idx_delivery_issue_open', 'issue_resolved_at, issue_found_at', '처리 중인 문제'),
+    ],
+    "delivery_archive": [('idx_delivery_archive_retention', 'retention_until_date', '기한이 지난 행 파기')],
+    "return_request": [
+        ('idx_return_request_order', 'order_id, return_requested_at', '주문의 반품 조회'),
+        ('idx_return_request_status', 'return_request_status_code, return_requested_at', '처리할 반품 목록'),
+    ],
+    "return_item": [('idx_return_item_order_item', 'order_item_id', '주문상품의 반품 수량 합(조건 195)')],
+    "return_image": [('uk_return_image_sequence', 'return_request_id, return_image_sequence', '조건 196')],
+    "return_request_status_history": [('idx_return_history_request', 'return_request_id, status_changed_at', '반품의 이력 조회')],
+    "delivery_fee_policy": [('uk_delivery_fee_policy_start', 'policy_start_at', '조건 198')],
+    "extra_delivery_fee_area": [('idx_extra_area_postal', 'start_postal_code, end_postal_code', '우편번호로 추가금액 찾기')],
+    "return_policy": [('uk_return_policy_start', 'policy_start_at', '조건 200')],
+}
 for t in T:
-    t["checks"], t["idx"] = CHECKS.get(t["name"], []), INDEXES.get(t["name"], [])
+    t["checks"], t["idx"] = CHECKS[t["name"]], INDEXES[t["name"]]
 
 if __name__ == "__main__":
     build(T, "배송_테이블")

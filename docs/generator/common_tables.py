@@ -23,5 +23,11 @@ table("code", "코드", "코드 사전", "핵심(유형·분류).\n화면에서 
 ], [("UK", "code_group_code, code_name", "같은 그룹 안에서 코드 이름 중복 불가"),
     ("삭제", "code_group_code", "코드가 있는 그룹은 삭제 거부(RESTRICT)")], [])
 
+table("holiday", "휴일", "휴일", "핵심(업무규칙, 공통).\n공휴일·대체공휴일·회사 휴무. 토·일은 넣지 않고 계산으로 뺀다.\n출고 3영업일(DLV-01), 환불 3영업일(RFD-08)을 셀 때 결제·주문·배송이 함께 쓴다.\n관리자가 해마다 미리 등록한다(D193)", [
+    ("휴일일자", "holiday_date", "PK", "Y", "일자", "", "", "쉬는 날짜"),
+    ("휴일명", "holiday_name", "", "Y", "명", "", "", "쉬는 날 이름(예: 설날)"),
+    ("휴일유형코드", "holiday_type_code", "", "Y", "코드", "", "code(HOLIDAY_TYPE)", "PUBLIC 공휴일, SUBSTITUTE 대체공휴일, COMPANY 회사 휴무"),
+], [("PK", "holiday_date", "201. 날짜 중복 금지(식별자)"), ("CHECK", "holiday_name", "201. 빈 글자 금지")], [])
+
 if __name__ == "__main__":
     build(T, "공통_테이블")
