@@ -62,9 +62,9 @@ refund_id|N|3|DB가 자동으로 붙임
 order_id|N|1|orders에서
 refund_reason_code|N|CUSTOMER|고객 변심
 refund_item_total_amount|N|111,200|refund_item 금액의 합
-shipping_fee_refund_amount|N|0|함께 돌려주는 배송비
-return_shipping_fee_deduction_amount|N|0|변심 반품이면 반품 배송비
-initial_shipping_fee_deduction_amount|N|0|무료 배송 기준이 깨지면 처음 배송비
+delivery_fee_refund_amount|N|0|함께 돌려주는 배송비
+return_delivery_fee_deduction_amount|N|0|변심 반품이면 반품 배송비
+initial_delivery_fee_deduction_amount|N|0|무료 배송 기준이 깨지면 처음 배송비
 delay_compensation_amount|N|0|기한을 넘기면 연 15%
 refund_amount|N|111,200|111,200 + 0 − 0 − 0 + 0
 refund_due_at|N|2026-11-30 18:00|3영업일 뒤

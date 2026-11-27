@@ -185,8 +185,8 @@ function validate() {
     if (x.cancel_status_code === "FAILED" && !x.cancel_failure_code && !x.cancel_failure_content) throw new Rule("114");
   }
   for (const f of db.refund) {
-    const sum = f.refund_item_total_amount + f.shipping_fee_refund_amount - f.return_shipping_fee_deduction_amount - f.initial_shipping_fee_deduction_amount + f.delay_compensation_amount;
-    if ([f.refund_item_total_amount, f.shipping_fee_refund_amount, f.return_shipping_fee_deduction_amount, f.initial_shipping_fee_deduction_amount, f.delay_compensation_amount].some(v => v < 0) || f.refund_amount !== sum || sum < 0) throw new Rule("147");
+    const sum = f.refund_item_total_amount + f.delivery_fee_refund_amount - f.return_delivery_fee_deduction_amount - f.initial_delivery_fee_deduction_amount + f.delay_compensation_amount;
+    if ([f.refund_item_total_amount, f.delivery_fee_refund_amount, f.return_delivery_fee_deduction_amount, f.initial_delivery_fee_deduction_amount, f.delay_compensation_amount].some(v => v < 0) || f.refund_amount !== sum || sum < 0) throw new Rule("147");
     const acc = [f.refund_bank_code, f.refund_account_number, f.refund_account_holder_name].map(v => v == null);
     if (new Set(acc).size !== 1) throw new Rule("148");
     const its = db.refund_item.filter(i => i.refund_id === f.refund_id);
@@ -313,12 +313,12 @@ const refunded = oid => st.db.refund_item.filter(r => r.order_item_id === oid &&
 function makeRefund(p, pick, why, deduct, shipBack, fail, worker) {
   if (!pick.length) throw new Rule("상품", "돌려줄 상품을 하나 이상 골라 주세요");
   const o = ord(p.order_id), itemTotal = pick.reduce((a, i) => a + i.amount, 0);
-  const shipPaid = st.db.refund.filter(f => f.order_id === o.order_id && f.refund_status_code !== "FAILED").reduce((a, f) => a + f.shipping_fee_refund_amount, 0);
+  const shipPaid = st.db.refund.filter(f => f.order_id === o.order_id && f.refund_status_code !== "FAILED").reduce((a, f) => a + f.delivery_fee_refund_amount, 0);
   const ship = shipBack ? o.shipping - shipPaid : 0, amt = itemTotal + ship - deduct;
   if (amt < 0) throw new Rule("147", `돌려줄 돈이 ${won(amt)}로 0보다 작음. 관리자에게 알림`);
   const va = p.payment_method_code === "VIRTUAL_ACCOUNT";
-  const f = ins("refund", { order_id: o.order_id, refund_reason_code: why, refund_item_total_amount: itemTotal, shipping_fee_refund_amount: ship, return_shipping_fee_deduction_amount: deduct,
-    initial_shipping_fee_deduction_amount: 0, delay_compensation_amount: 0, refund_amount: amt, refund_due_at: later(3 * 1440), refund_status_code: "IN_PROGRESS",
+  const f = ins("refund", { order_id: o.order_id, refund_reason_code: why, refund_item_total_amount: itemTotal, delivery_fee_refund_amount: ship, return_delivery_fee_deduction_amount: deduct,
+    initial_delivery_fee_deduction_amount: 0, delay_compensation_amount: 0, refund_amount: amt, refund_due_at: later(3 * 1440), refund_status_code: "IN_PROGRESS",
     refund_bank_code: va ? "88" : null, refund_account_number: va ? "(암호문) 110-123-456789" : null, refund_account_holder_name: va ? "(암호문) 김고객" : null, refund_requested_at: nowS(), worker_id: worker });
   pick.forEach(i => ins("refund_item", { refund_id: f.refund_id, order_item_id: i.order_item_id, refund_quantity: 1, refund_item_amount: i.amount }));
   const n = [`환불 ${f.refund_id}: 상품 ${won(itemTotal)} + 배송비 ${won(ship)} − 반품배송비 ${won(deduct)} = ${won(amt)}`];

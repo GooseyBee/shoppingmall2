@@ -143,7 +143,7 @@ def check():
             if "FK" in c[2] and c[6].split(".")[0] in D and t["name"] != "payment":
                 ks = {x[0] for x in D[c[6].split(".")[0]]}; assert all(r[c[1]] is N or r[c[1]] in ks for r in rs), (t["name"], c[1])
     for f in R["refund"]:                                                                                                 # 147·149·153
-        assert f["refund_amount"] == f["refund_item_total_amount"] + f["shipping_fee_refund_amount"] - f["return_shipping_fee_deduction_amount"] - f["initial_shipping_fee_deduction_amount"] + f["delay_compensation_amount"] >= 0, f
+        assert f["refund_amount"] == f["refund_item_total_amount"] + f["delivery_fee_refund_amount"] - f["return_delivery_fee_deduction_amount"] - f["initial_delivery_fee_deduction_amount"] + f["delay_compensation_amount"] >= 0, f
         assert sum(i["refund_item_amount"] for i in R["refund_item"] if i["refund_id"] == f["refund_id"]) == f["refund_item_total_amount"], f
         done = sum(c["cancel_amount"] for c in R["payment_cancel"] if c["refund_id"] == f["refund_id"] and c["cancel_status_code"] == "DONE")
         assert (f["refund_status_code"] == "DONE") == (f["refund_completed_at"] is not N) and (f["refund_status_code"] != "DONE" or done == f["refund_amount"]), f
