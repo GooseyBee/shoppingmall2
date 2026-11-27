@@ -45,12 +45,12 @@ pay(6, 6, "KAKAOPAY", d + "12:02", [go(d + "12:02"), paid(d + "12:03")], d + "12
 pay(7, 7, "CARD", d + "12:10", [go(d + "12:10"), ("FAILED", d + "12:11", "SYSTEM", N)], fail=("LIMIT", "한도 초과"))
 pay(23, 7, "NAVERPAY", d + "12:20", [("EXPIRED", d + "12:40", "SYSTEM", N)])
 # 반품·교환 예시 주문(D212)과 주문 4번의 추가배송비. 번호는 아래에서 시간순으로 다시 붙음
-pay(125, 22, "CARD", "2026-11-10 10:00", [go("2026-11-10 10:00"), paid("2026-11-10 10:05"), ("PARTIAL_CANCELED", "2026-11-18 16:05", "SYSTEM", N)], "2026-11-10 10:05", 105200)
-pay(126, 23, "CARD", "2026-11-12 11:00", [go("2026-11-12 11:00"), paid("2026-11-12 11:05"), ("CANCELED", "2026-11-17 13:05", "SYSTEM", N)], "2026-11-12 11:05", 223200)
-pay(127, 24, "CARD", "2026-11-13 12:00", [go("2026-11-13 12:00"), paid("2026-11-13 12:05")], "2026-11-13 12:05")
-pay(128, 4, "CARD", d + "11:10", [go(d + "11:10"), paid(d + "11:10")], d + "11:10")
-for i, o, t in ((129, 25, "2026-11-17 10:"), (130, 27, "2026-11-18 11:"), (131, 28, "2026-11-19 12:")): pay(i, o, "CARD", t + "00", [go(t + "00"), paid(t + "05")], t + "05")
-new(9, "TRANSFER", "2020-11-10 15:05"); new(10, "CARD", d + "13:05"); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45")
+pay(125, 22, "KAKAOPAY", "2026-11-10 10:00", [go("2026-11-10 10:00"), paid("2026-11-10 10:05"), ("PARTIAL_CANCELED", "2026-11-18 16:05", "SYSTEM", N)], "2026-11-10 10:05", 105200)
+pay(126, 23, "NAVERPAY", "2026-11-12 11:00", [go("2026-11-12 11:00"), paid("2026-11-12 11:05"), ("CANCELED", "2026-11-17 13:05", "SYSTEM", N)], "2026-11-12 11:05", 223200)
+pay(127, 24, "TOSSPAY", "2026-11-13 12:00", [go("2026-11-13 12:00"), paid("2026-11-13 12:05")], "2026-11-13 12:05")
+pay(128, 4, "PAYCO", d + "11:10", [go(d + "11:10"), paid(d + "11:10")], d + "11:10")
+for i, o, t, m in ((129, 25, "2026-11-17 10:", "TOSSPAY"), (130, 27, "2026-11-18 11:", "KAKAOPAY"), (131, 28, "2026-11-19 12:", "NAVERPAY")): pay(i, o, m, t + "00", [go(t + "00"), paid(t + "05")], t + "05")
+new(9, "TRANSFER", "2020-11-10 15:05"); new(10, "CARD", d + "13:05", ("CANCELED", d + "18:40", "SYSTEM", N), cancel=111200); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45", ("CANCELED", "2026-11-26 10:30", "SYSTEM", N), cancel=87200)
 OLD = sorted(ARC)
 CANCEL15 = X.DATA["order_item"][[r[1] for r in X.DATA["order_item"]].index(15)][-2]
 for o in OLD:
@@ -63,9 +63,9 @@ for o in OLD:
 D["payment_virtual_account"].insert(0, [5, "81", f"{5:014d}", N, ORD[5]["payment_expires_at"], N, *sysc(d + "11:30")])
 D["payment"].sort()
 P = {r[0]: r for r in D["payment"]}
-for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false"), (125, 111200, "CREDIT", 0, "false"), (126, 223200, "CREDIT", 6, "true"), (127, 63200, "DEBIT", 0, "false"), (128, 3000, "CREDIT", 0, "false"), (129, 87200, "CREDIT", 0, "false"), (130, 63200, "CREDIT", 2, "false"), (131, 223200, "CREDIT", 3, "true")):
+for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false"), (125, 111200, "CREDIT", 0, "false"), (126, 223200, "CREDIT", 6, "true"), (127, 63200, "DEBIT", 0, "false"), (128, 3000, "CREDIT", 0, "false"), (130, 63200, "CREDIT", 2, "false"), (131, 220200, "CREDIT", 3, "true")):
     D["payment_card"].append([i, {1: "41", 2: "11", 3: "61", 6: "51", 10: "21", 12: "71", 24: "91"}.get(i, "41"), kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][18])])
-D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0))]
+D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0), (125, 0, 0), (126, 0, 0), (127, 0, 0), (128, 0, 0), (129, 84200, 3000), (130, 0, 0), (131, 0, 3000))]   # 0 = 카드로 냄(카드 표에 금액)
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
     done = t if st == "DONE" else N
     D["payment_cancel"].append([i, p, N, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, "COMPLETED" if done and P[p][5] == "VIRTUAL_ACCOUNT" else N, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
@@ -76,10 +76,17 @@ cancel(4, 24, 30000, 0, "DONE", "AMOUNT_MISMATCH", "SYSTEM", d + "12:02")
 cancel(5, 2, 87200, N, "FAILED", "CUSTOMER", "CUSTOMER", d + "18:10", n=3, f=("BANK_ERROR", "카드사 점검 중"))
 cancel(6, 11, 63200, N, "REQUESTED", "ETC", "ADMIN", d + "18:20", 3, txt="고객 전화 요청")
 cancel(7, 125, 105200, 6000, "DONE", "RETURN", "ADMIN", "2026-11-18 16:05", 3)   # 반품요청 5번: 111,200 − 반품 배송비 3,000 − 처음 배송비 3,000
-cancel(8, 126, 223200, 0, "DONE", "RETURN", "ADMIN", "2026-11-17 13:05", 3)     # 반품요청 4번: 파손, 우리 책임이라 전액
+cancel(8, 126, 223200, 0, "DONE", "RETURN", "ADMIN", "2026-11-17 13:05", 3)
+cancel(9, 10, 111200, 0, "DONE", "FRAUD", "ADMIN", d + "18:40", 3, txt="주문자와 카드 주인이 달라 확인했으나 연락이 안 됨")
+cancel(10, 12, 87200, 0, "DONE", "CUSTOMER", "CUSTOMER", "2026-11-26 10:30")
+cancel(11, 129, 87200, N, "REQUESTED", "RETURN", "ADMIN", "2026-11-25 15:00", 3)   # 반품요청 8번: 불량, 창고 도착 뒤 환불 요청     # 반품요청 4번: 파손, 우리 책임이라 전액
 def hold(i, p, a, why, b=N, rel=N): D["payment_hold"].append([i, p, a, 3, why, b, 3 if b else N, rel, *sysc(a, b, 3, 3)])
 hold(1, 12, d + "14:00", "도난 카드 의심", d + "15:00", "본인 사용 확인"); hold(2, 2, d + "10:30", "같은 카드로 잇따라 결제", d + "10:50", "고객과 통화해 확인")
-hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름"); hold(4, 2, d + "17:00", "카드사에서 확인 요청")
+hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름", d + "18:40", "결제를 취소해 보류를 끝냄"); hold(4, 2, d + "17:00", "카드사에서 확인 요청")
+for i, p_, a, why, b, rel in ((5, 125, "2026-11-10 10:10", "배송지가 자주 바뀐 계정", "2026-11-10 11:00", "고객과 통화해 확인"), (6, 126, "2026-11-12 11:10", "고액 결제", "2026-11-12 11:40", "같은 카드로 예전에 산 기록 확인"),
+                              (7, 127, "2026-11-13 12:10", "해외 접속에서 결제", "2026-11-13 13:00", "고객이 여행 중이라고 확인"), (8, 129, "2026-11-17 10:10", "짧은 시간에 결제를 여러 번 시도", "2026-11-17 10:40", "고객과 통화해 확인"),
+                              (9, 130, "2026-11-18 11:10", "새로 가입한 계정의 결제", "2026-11-18 11:30", "본인 인증 확인"), (10, 131, "2026-11-19 12:10", "고액 결제", "2026-11-19 13:00", "같은 카드로 예전에 산 기록 확인")):
+    hold(i, p_, a, why, b, rel)
 def noti(i, p, typ, t, st, raw="(암호문)", n=1, fail=N, upd=N):
     D["payment_provider_notification"].append([i, p, PG, f"nk{i:02d}", typ, raw, t, n, st, t if st == "DONE" else N, fail, later(t, 90 * 1440), *sysc(t, upd)])
 noti(1, 1, "PAYMENT", d + "10:05", "DONE"); noti(2, 3, "PAYMENT", d + "11:05", "DONE", n=3, upd=d + "11:09")
@@ -121,9 +128,9 @@ def bday(t, n):
     while n:
         d += dt.timedelta(days=1); n -= d.weekday() < 5
     return d.strftime("%Y-%m-%d %H:%M")
-IT = {1: [3], 3: [10], 15: [18], 2: [4], 11: [14], 22: [25], 23: [26]}
+IT = {1: [3], 3: [10], 15: [18], 2: [4], 11: [14], 22: [25], 23: [26], 10: [13], 12: [15], 25: [28]}
 # 반품 환불(D197): 주문 → (반품요청번호, 반품도착일시, 반품 배송비 차감, 처음 배송비 차감). 반품요청 번호는 delivery_example과 같음
-RET = {22: (5, "2026-11-18 14:00", 3000, 3000), 23: (4, "2026-11-17 11:00", 0, 0)}
+RET = {22: (5, "2026-11-18 14:00", 3000, 3000), 23: (4, "2026-11-17 11:00", 0, 0), 25: (8, "2026-11-25 11:00", 0, 0)}
 OI = {r[0]: r for r in X.DATA["order_item"]}
 C = {c: k for k, c in enumerate(cols("payment_cancel"))}
 for x in D["payment_cancel"]:

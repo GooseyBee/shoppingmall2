@@ -58,7 +58,7 @@ payment_id|N|30|payment에서
 easy_payment_paid_amount|N|60,200|간편결제 머니로 낸 금액
 easy_payment_discount_amount|N|3,000|간편결제사가 깎은 금액
 #refund|주문 1번, 데님 팬츠|2026-11-25 18:00|2026-11-25 18:00
-refund_id|N|5|DB가 자동으로 붙임
+refund_id|N|6|DB가 자동으로 붙임
 order_id|N|1|orders에서
 return_request_id|N|NULL|반품으로 돌려줄 때만(출고 전 취소라 없음)
 refund_reason_code|N|CUSTOMER|고객 변심
@@ -76,15 +76,15 @@ refund_account_holder_name|N|NULL|가상계좌 결제일 때만. 암호화
 refund_requested_at|N|2026-11-25 18:00|환불을 만든 일시
 refund_completed_at|N|2026-11-25 18:00|돈을 모두 돌려준 일시
 worker_id|N|NULL|관리자가 만들었을 때만
-#refund_item|환불 5번의 상품|2026-11-25 18:00|NULL
-refund_id|N|5|refund에서
+#refund_item|환불 6번의 상품|2026-11-25 18:00|NULL
+refund_id|N|6|refund에서
 order_item_id|N|3|데님 팬츠(order_item)
 refund_quantity|N|1|돌려주는 수량
 refund_item_amount|N|111,200|이 상품의 결제 몫
 #payment_cancel|결제 19번, 데님 팬츠|2026-11-25 18:00|NULL
-payment_cancel_id|N|6|DB가 자동으로 붙임
+payment_cancel_id|N|7|DB가 자동으로 붙임
 payment_id|N|19|취소하는 결제
-refund_id|N|5|이 취소가 돌려주는 환불
+refund_id|N|6|이 취소가 돌려주는 환불
 cancel_request_key|N|cr04|우리가 만드는 무작위 키
 provider_cancel_key|N|ck04|대행사가 준 취소 번호
 cancel_amount|N|111,200|취소한 금액
@@ -103,7 +103,7 @@ cancel_attempt_count|N|1|다시 시도하면 늘어남
 cancel_failure_code|N|NULL|실패했을 때만
 cancel_failure_content|N|NULL|실패했을 때만
 #payment_hold|주문 12번, 해제함|2026-11-25 14:00>2026-11-25 15:00|3
-payment_hold_id|N|3|DB가 자동으로 붙임
+payment_hold_id|N|9|DB가 자동으로 붙임
 payment_id|N|31|보류한 결제
 held_at|N|2026-11-25 14:00|관리자가 보류한 일시
 hold_worker_id|N|3|보류한 관리자
