@@ -157,29 +157,46 @@ def add_old():
     DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]
 add_old()
 
-# 반품·교환 예시용 주문 3개(D212). 22 변심 반품(송장에 나머지주소가 빠져 다시 보냄), 23 파손 반품(택배사 청구), 24 사이즈 교환(S → M)
+# 반품·교환 예시용 주문(D213). 22 변심 반품(송장에 나머지주소가 빠져 다시 보냄), 23 파손 반품(택배사 청구), 24 사이즈 교환(S → M),
+# 25 불량 반품(창고 도착), 26 불량 신청이 검수 불합격으로 반송(뒤에 탈퇴해 분리보관), 27 교환 회수 중, 28 변심 반품 신청만
 def add_returns():
-    CHANNEL.extend(["PC", "MOBILE", "APP"])
+    CHANNEL.extend(["PC", "MOBILE", "APP", "MOBILE", "PC", "APP", "MOBILE"])
     DATA["orders"] += [
         order(22, "20261110-R2D7KM", 1, who(1, "김하늘"), N, "2026-11-10 10:00", "2026-11-10 10:30", (139000, 27800, 0, 0, 0, 111200), updated="2026-11-10 10:05"),
         order(23, "20261112-J8V3PW", 4, who(7, "한별"), N, "2026-11-12 11:00", "2026-11-12 11:30", (279000, 55800, 0, 0, 0, 223200), updated="2026-11-12 11:05"),
-        order(24, "20261113-C5N9TB", 2, who(3, "박바다"), N, "2026-11-13 12:00", "2026-11-13 12:30", (79000, 15800, 0, 0, 0, 63200), updated="2026-11-13 12:05")]
+        order(24, "20261113-C5N9TB", 2, who(3, "박바다"), N, "2026-11-13 12:00", "2026-11-13 12:30", (79000, 15800, 0, 0, 0, 63200), updated="2026-11-13 12:05"),
+        order(25, "20261117-K4P7DS", 3, who(4, "최구름"), N, "2026-11-17 10:00", "2026-11-17 10:30", (109000, 21800, 0, 0, 0, 87200), updated="2026-11-17 10:05"),
+        order(26, "20261012-G6H2XN", 6, NOBODY, N, "2026-10-12 10:00", "2026-10-12 10:30", (79000, 0, 0, 0, 0, 79000), removed="2026-11-10 21:00", updated="2026-11-10 21:00"),
+        order(27, "20261118-T3W8LQ", 5, who(11, "문하나"), N, "2026-11-18 11:00", "2026-11-18 11:30", (79000, 15800, 0, 0, 0, 63200), updated="2026-11-18 11:05"),
+        order(28, "20261119-N8B5VY", 1, who(1, "김하늘"), N, "2026-11-19 12:00", "2026-11-19 12:30", (279000, 55800, 0, 0, 0, 223200), updated="2026-11-19 12:05")]
     DATA["order_item"] += [
         item(25, 22, 5, N, PANTS, 1, 139000, 111200, 0, 0, (1100, 1112, 0), "RETURNED", "2026-11-10 10:00", "2026-11-18 16:00"),
         item(26, 23, 3, N, JACKET, 1, 279000, 223200, 0, 0, (2200, 2232, 0), "RETURNED", "2026-11-12 11:00", "2026-11-17 13:00"),
-        item(27, 24, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "EXCHANGED", "2026-11-13 12:00", "2026-11-20 15:00")]
+        item(27, 24, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "EXCHANGED", "2026-11-13 12:00", "2026-11-20 15:00"),
+        item(28, 25, 7, N, ANORAK, 1, 109000, 87200, 0, 0, (800, 872, 0), "DELIVERED", "2026-11-17 10:00", "2026-11-20 14:00"),
+        item(29, 26, 8, N, KNIT, 1, 79000, 79000, 0, 0, (300, 390, 0), "CONFIRMED", "2026-10-12 10:00", "2026-10-27 14:00"),
+        item(30, 27, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "DELIVERED", "2026-11-18 11:00", "2026-11-21 14:00"),
+        item(31, 28, 3, N, JACKET, 1, 279000, 223200, 0, 0, (2200, 2232, 0), "DELIVERED", "2026-11-19 12:00", "2026-11-24 14:00")]
     steps = [(25, [("PENDING", "2026-11-10 10:00:00.000000", C), ("PREPARING", "2026-11-10 10:05:00.000000", SY), ("SHIPPING", "2026-11-11 15:00:00.000000", AD),
                    ("DELIVERED", "2026-11-14 14:00:00.000000", SY), ("RETURNED", "2026-11-18 16:00:00.000000", AD, "CHANGE_OF_MIND")]),
              (26, [("PENDING", "2026-11-12 11:00:00.000000", C), ("PREPARING", "2026-11-12 11:05:00.000000", SY), ("SHIPPING", "2026-11-13 15:00:00.000000", AD),
                    ("DELIVERED", "2026-11-14 14:00:00.000000", SY), ("RETURNED", "2026-11-17 13:00:00.000000", AD, "ETC")]),
              (27, [("PENDING", "2026-11-13 12:00:00.000000", C), ("PREPARING", "2026-11-13 12:05:00.000000", SY), ("SHIPPING", "2026-11-14 15:00:00.000000", AD),
                    ("DELIVERED", "2026-11-16 14:00:00.000000", SY), ("EXCHANGED", "2026-11-20 15:00:00.000000", AD, "CHANGE_OF_MIND")])]
+    for it, o, ship, got, conf in ((28, "2026-11-17 10:00", "2026-11-18 15:00", "2026-11-20 14:00", N), (29, "2026-10-12 10:00", "2026-10-13 15:00", "2026-10-15 14:00", "2026-10-27 14:00"),
+                                   (30, "2026-11-18 11:00", "2026-11-19 15:00", "2026-11-21 14:00", N), (31, "2026-11-19 12:00", "2026-11-23 15:00", "2026-11-24 14:00", N)):
+        s = [("PENDING", o + ":00.000000", C), ("PREPARING", o[:14] + "05:00.000000", SY), ("SHIPPING", ship + ":00.000000", AD), ("DELIVERED", got + ":00.000000", SY)]
+        steps.append((it, s + ([("CONFIRMED", conf + ":00.000000", SY)] if conf else [])))   # 26번은 반품이 끝난 뒤 자동 구매확정(조건 191)
     n = len(DATA["order_item_status_history"])
     DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]
     DATA["order_address"] += [
         addr(22, 1, "김하늘", N, "06236", "서울 강남구 예시로 1", "101호", "문 앞에 놓아 주세요", "2026-11-10 10:00"),
         addr(23, 7, "한별", N, "61475", "광주 동구 예시로 7", "707호", N, "2026-11-12 11:00"),
-        addr(24, 3, "박바다", N, "34126", "대전 유성구 예시로 6", "606호", N, "2026-11-13 12:00")]
+        addr(24, 3, "박바다", N, "34126", "대전 유성구 예시로 6", "606호", N, "2026-11-13 12:00"),
+        addr(25, 4, "최구름", N, "04001", "서울 마포구 예시로 25", "2층", N, "2026-11-17 10:00"),
+        addr(27, 11, "문하나", N, "21554", "인천 남동구 예시로 12", "1102호", N, "2026-11-18 11:00"),
+        addr(28, 1, "김하늘", N, "06236", "서울 강남구 예시로 1", "101호", "문 앞에 놓아 주세요", "2026-11-19 12:00")]
+    DATA["order_archive"].append(arch(26, 6, 6, "송여섯", "2026-10-27 14:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 26"))
 add_returns()
 DATA["order_policy"] = [[i, at, d, k, 30, w, 3, w, 3] for i, at, d, k, w in [
     (1, "2020-01-01 00:00", 7, 7, "2019-12-20 10:00"), (2, "2021-01-01 00:00", 7, 10, "2020-12-20 10:00"), (3, "2022-01-01 00:00", 7, 14, "2021-12-20 10:00"),
@@ -208,19 +225,19 @@ def add(doc, name):
          'set a to table 1 of s', f'set y to (item 2 of (position of a as list)) + (height of a) + {AREA}',
          'tell s', f'set t to make new table with properties {{row count:{R}, column count:{K}}}', 'end tell', f'set name of t to "{title}"',
          'set footer row count of t to 0', 'set header column count of t to 1', 'set header columns frozen of t to true', 'set header row count of t to 3',
-         'set position of t to {0, y}', 'set format of cell range of t to text', 'set font size of cell range of t to 10']
+         'set position of t to {0, y}', 'set format of cell range of t to text', 'set font size of cell range of t to 14']
     # 글자 폭에 맞춘 칸 너비(한글은 2배)
     w = lambda x: sum(2 if ord(ch) > 255 else 1 for ch in x)
     for c in range(K):
-        L.append(f"set width of column {c+1} of t to {max(64, 6 * max([w(g[c]) for g in grid[2:]] + [len(grid[1][c]) * 0.62]) + 14)}")
+        L.append(f"set width of column {c+1} of t to {max(84, 8.5 * max([w(g[c]) for g in grid[2:]] + [len(grid[1][c]) * 0.62]) + 18)}")
     for r, g in enumerate(grid, 1):
         for c, v in enumerate(g, 1):
             if v: L.append(f'set value of cell {c} of row {r} of t to "{esc(v)}"')
     head = "{56797, 59367, 62451}"
     L += ["repeat with r from 1 to 3", f"set background color of row r of t to {head}", "set font name of row r of t to \"Helvetica-Bold\"", "end repeat",
-          "set font size of cell 1 of row 1 of t to 16", "set alignment of cell 1 of row 1 of t to left", f"set background color of column 1 of t to {head}",
+          "set font size of cell 1 of row 1 of t to 20", "set alignment of cell 1 of row 1 of t to left", f"set background color of column 1 of t to {head}",
           f'set text wrap of cell 1 of row 1 of t to false',
-          "set text wrap of row 2 of t to true", "set height of row 2 of t to 34", "set height of row 1 of t to 32", "save d", 'return (count of tables of s) & " " & (name of table 1 of s)', "end tell"]
+          "set text wrap of row 2 of t to true", "set height of row 2 of t to 44", "set height of row 1 of t to 36", "save d", 'return (count of tables of s) & " " & (name of table 1 of s)', "end tell"]
     return osa("\n".join(L))
 
 

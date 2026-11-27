@@ -24,41 +24,47 @@ SYS = [("등록일시", "created_at", "", "Y", "일시", "now()", "", "행을 �
 
 # ---------- xlsx ----------
 HF = PatternFill("solid", fgColor="DDE7F3"); SF = PatternFill("solid", fgColor="F2F2F2")
-B = Font(bold=True); thin = Side(style="thin", color="BBBBBB"); BOX = Border(top=thin, bottom=thin, left=thin, right=thin)
+FS = 14  # 모든 표 글자 크기(사용자 지시 2026-11-27, D215)
+B = Font(bold=True, size=FS); BLUE = Font(color="1D4ED8", size=FS); thin = Side(style="thin", color="BBBBBB"); BOX = Border(top=thin, bottom=thin, left=thin, right=thin)
 def write(ws, r, vals, head=False):
     for c, v in enumerate(vals, 1):
         x = ws.cell(row=r, column=c, value=v); x.border = BOX
-        x.alignment = Alignment(vertical="top", wrap_text=True)
+        x.alignment = Alignment(vertical="top", wrap_text=True); x.font = Font(size=FS)
         if head: x.font = B; x.fill = HF
 
 # 레이아웃(사용자 요청 2026-11-24): 이름 → 키·필수 → 설명을 왼쪽에, 기술 정보(타입·기본값·참조·도메인)는 오른쪽.
 # 1행 = 테이블 이름, 2행 = 자세한 설명(사용자 요청 2026-11-25), 3행 = 머리글, 무결성·인덱스는 같은 열 위치(B·C·F)에 맞춰 아래에.
 H = ["No", "컬럼(물리)", "컬럼(논리)", "키", "필수", "설명", "데이터 타입", "기본값", "참조", "도메인"]
-W = [5, 26, 16, 9, 6, 52, 14, 14, 22, 9]
+W = [6, 34, 22, 11, 8, 66, 18, 16, 28, 11]
 NC = len(H)
 def row(ws, r, cells, head=False, fill=None):
     """cells: {열번호: 값}. 빈 칸도 테두리를 그려 표가 끊기지 않게."""
     for c in range(1, NC + 1):
         x = ws.cell(row=r, column=c, value=cells.get(c, "")); x.border = BOX
-        x.alignment = Alignment(vertical="top", wrap_text=True, horizontal="center" if c in (1, 4, 5) else None)
+        x.alignment = Alignment(vertical="top", wrap_text=True, horizontal="center" if c in (1, 4, 5) else None); x.font = Font(size=FS)
         if head: x.font = B; x.fill = HF
         elif fill: x.fill = fill
 
 
-def make_xlsx(T, XLSX):
+def make_xlsx(T, XLSX, base=""):
+    # 테이블 목록: 1행 제목, 엔티티 칸 없음, 핵심 테이블은 글자를 파란색으로(사용자 지시 2026-11-27, D215)
     wb = Workbook(); ws = wb.active; ws.title = "테이블 목록"
-    write(ws, 1, ["No", "테이블", "한글 이름", "엔티티", "구분", "유형", "설명", "컬럼 수"], True)
+    write(ws, 1, [f"{base.replace('_', ' ')} 목록 ({len(T)}개)"] + [""] * 6, True)
+    ws["A1"].font = Font(bold=True, size=20); ws["A1"].alignment = Alignment(vertical="center"); ws.merge_cells("A1:G1"); ws.row_dimensions[1].height = 36
+    write(ws, 2, ["No", "테이블", "한글 이름", "구분", "유형", "설명", "컬럼 수"], True)
     for i, t in enumerate(T, 1):
-        write(ws, i + 1, [i, t["name"], t["kor"], t["ent"], *split(t)[:2], SUMMARY[t["name"]], len(t["cols"])])
-    for col, w in zip("ABCDEFGH", [5, 24, 18, 18, 8, 12, 70, 8]): ws.column_dimensions[col].width = w
+        write(ws, i + 2, [i, t["name"], t["kor"], *split(t)[:2], SUMMARY[t["name"]], len(t["cols"])])
+        if split(t)[0] == "핵심":
+            for c in range(1, 8): ws.cell(row=i + 2, column=c).font = BLUE
+    for col, w in zip("ABCDEFG", [6, 34, 22, 9, 14, 80, 10]): ws.column_dimensions[col].width = w
 
     for t in T:
         ws = wb.create_sheet(f"{t['name']} {t['kor']}"[:31])
         row(ws, 1, {1: f"{t['name']} {t['kor']}"}, head=True)
-        ws["A1"].font = Font(bold=True, size=16); ws["A1"].alignment = Alignment(vertical="center")
-        ws.merge_cells("A1:J1"); ws.row_dimensions[1].height = 32
+        ws["A1"].font = Font(bold=True, size=20); ws["A1"].alignment = Alignment(vertical="center")
+        ws.merge_cells("A1:J1"); ws.row_dimensions[1].height = 36
         detail = split(t)[2]
-        row(ws, 2, {1: detail}); ws.merge_cells("A2:J2"); ws.row_dimensions[2].height = 16 * (detail.count("\n") + 1) + 8
+        row(ws, 2, {1: detail}); ws.merge_cells("A2:J2"); ws.row_dimensions[2].height = 20 * (detail.count("\n") + 1) + 10
         ws["A2"].alignment = Alignment(vertical="center", horizontal="left", wrap_text=True)
         row(ws, 3, dict(enumerate(H, 1)), head=True); r = 4
         for i, (lg, ph, k, nn, dm, df, ref, ds) in enumerate(t["cols"], 1):
@@ -91,7 +97,7 @@ def build(T, base):
     """docs/테이블/<base>.numbers를 만든다. 그 파일이 Numbers에 열려 있으면 멈춘다(--reopen이면 닫고 바꾼 뒤 다시 연다)."""
     XLSX = os.path.join(os.environ.get("TMPDIR", "/tmp"), base + ".xlsx")
     NUMBERS = os.path.join(DOCS, "테이블", base + ".numbers")
-    make_xlsx(T, XLSX)
+    make_xlsx(T, XLSX, base)
     if "--xlsx" in sys.argv:
         return print("xlsx only →", XLSX)
     APP = 'tell application "Numbers"'
@@ -125,7 +131,7 @@ def build(T, base):
       set d to first document whose name starts with "{name}"
       repeat with s in sheets of d
         if name of s is "테이블 목록" then
-          set header row count of table 1 of s to 1
+          set header row count of table 1 of s to 2
         else
           set header row count of table 1 of s to 3
         end if
