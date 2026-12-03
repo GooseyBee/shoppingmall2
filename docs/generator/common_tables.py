@@ -1,5 +1,5 @@
 """7. 물리 모델링 — 모든 영역이 함께 쓰는 공통 테이블(코드 사전)을 xlsx로 만들고 Numbers로 바꿈.
-실행: python3 docs/generator/common_tables.py  → docs/테이블/공통_테이블.numbers
+실행: python3 docs/generator/common_tables.py  → docs/[테이블]/공통_테이블.numbers
 상품 설계 때 만든 코드 사전(D45)을 공통으로 옮김(D175). 초기 데이터는 code_data.py
 """
 from table_builder import SYS, build

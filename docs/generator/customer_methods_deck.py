@@ -1,4 +1,4 @@
-"""영역 설계방법 Keynote를 docs/설계방법 MD/ 의 노트에서 만든다(D171). 글은 노트에 있는 것만 쓴다(D168).
+"""영역 설계방법 Keynote를 docs/[설계방법 MD]/ 의 노트에서 만든다(D171). 글은 노트에 있는 것만 쓴다(D168).
 
 실행: python customer_methods_deck.py <만들 pptx 경로> [만들 key 경로]   (python-pptx 필요)
 다른 영역은 price_·order_·payment_·delivery_methods_deck.py 를 같은 방법으로 실행한다.
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def read_note(note, only=None):
     """노트의 주제 표, 읽은 자료, 근거 없는 주제를 읽는다."""
-    s = open(os.path.join(ROOT, "설계방법 MD", note + "_설계방법.md"), encoding="utf-8").read()
+    s = open(os.path.join(ROOT, "[설계방법 MD]", note + "_설계방법.md"), encoding="utf-8").read()
     topics = []
     body = s[s.index("## 주제와 방법"):].split("\n## ")[0]
     for num, name, cell in re.findall(r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$", body, re.M):  # 편집기가 칸을 공백으로 맞춰도 읽음
@@ -138,7 +138,7 @@ def build(path, area, note, only=None):
     s = new()
     header(s, "부록", "읽은 자료 (읽은 날 2026-11-25)")
     table(s, 0.6, 1.6, [2.6, 9.4], [["이름", "저장소와 커밋"]] + [[a, b] for a, b in src], 13, 0.4)
-    text(s, 0.6, 6.4, 12.1, 0.8, f"파일 이름과 하지 못한 것은 docs/설계방법 MD/{note}_설계방법.md 에 있다.", 13)
+    text(s, 0.6, 6.4, 12.1, 0.8, f"파일 이름과 하지 못한 것은 docs/[설계방법 MD]/{note}_설계방법.md 에 있다.", 13)
     prs.save(path)
     return len(prs.slides)
 

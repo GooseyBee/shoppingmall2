@@ -1,5 +1,5 @@
 """7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
-실행: python3 docs/generator/payment_tables.py  → docs/테이블/결제_테이블.numbers
+실행: python3 docs/generator/payment_tables.py  → docs/[테이블]/결제_테이블.numbers
 근거: docs/설계_기록.md (D136~D153). 조건 번호 85~136은 승인받은 무결성 목록의 번호
 """
 from table_builder import SYS, build

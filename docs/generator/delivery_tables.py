@@ -1,5 +1,5 @@
 """7. 물리 모델링 — 배송 테이블을 Numbers로 만듦.
-실행: python3 docs/generator/delivery_tables.py  → docs/테이블/배송_테이블.numbers
+실행: python3 docs/generator/delivery_tables.py  → docs/[테이블]/배송_테이블.numbers
 근거: docs/설계_기록.md (D159~D164, D186~D207). 칸 이름은 D202~D204, 코드는 D205.
 휴일(holiday)은 공통 영역(D193)이라 common_tables.py에 둔다.
 """
