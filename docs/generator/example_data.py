@@ -13,8 +13,8 @@ AREA = 24  # 본 표와 예시 표 사이 간격
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
 NOBODY = [N, N, N, N]
 CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
-def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N, extra=0):
-    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, *person, pw, fail, lock, removed, *money[:4], extra, *money[4:], at, N, updated or at, N]   # extra = 추가배송비(D200)
+def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N, extra=0, linked=N):
+    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, linked, *person, pw, fail, lock, removed, *money[:4], extra, *money[4:], at, N, updated or at, N]   # extra = 추가배송비(D200)
 
 # 비회원 개인정보 동의를 철회한 주문(2번은 진행 중, 16·19번은 바로 분리보관)
 REVOKED = {(2, 2): "2026-11-25 14:00", (16, 2): "2026-07-01 11:00", (19, 2): "2026-08-01 15:00"}
@@ -55,7 +55,7 @@ DATA = {
         order(9, "20201110-P4N5HD", N, NOBODY, N, "2020-11-10 15:00", "2020-11-10 15:30", (79000, 0, 0, 0, 0, 79000), removed="2025-11-26 03:00", updated="2025-11-26 03:00"),
         order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
         order(11, "20261125-Z5E2MY", 5, who(11, "문하나"), N, "2026-11-25 13:20", "2026-11-25 13:50", (79000, 15800, 0, 0, 0, 63200)),
-        order(12, "20261125-A9U6KT", N, who(12, "강두리"), "pw12", "2026-11-25 13:40", "2026-11-25 14:10", (109000, 21800, 0, 0, 0, 87200)),
+        order(12, "20261125-A9U6KT", 7, who(12, "강두리"), N, "2026-11-25 13:40", "2026-11-25 14:10", (109000, 21800, 0, 0, 0, 87200), linked="2026-11-26 09:00", updated="2026-11-26 09:00"),   # 비회원으로 주문 → 다음 날 가입해 이어붙임(D225)
     ],
     "order_item": [
         item(1, 1, 1, N, HOOD, 1, 79000, 63200, 0, 0, (600, 632, 0), "SHIPPING", "2026-11-25 10:00", "2026-11-26 15:00"),

@@ -22,11 +22,13 @@ CHECKS = {
  "orders": [("14", "member_password", "member_id IS NULL OR guest_password_hash IS NULL"),
   ("15", "guest_password", "member_id IS NOT NULL OR personal_data_removed_at IS NOT NULL OR guest_password_hash IS NOT NULL"),
   ("16", "orderer", f"(personal_data_removed_at IS NULL AND {notnull(*PERSON)}) OR (personal_data_removed_at IS NOT NULL AND {null(*PERSON, 'guest_password_hash')})"),
-  ("17", "amounts", ge0("normal_total_amount", "product_discount_total_amount", "coupon_discount_total_amount", "delivery_fee_amount", "used_point_amount", "expected_payment_amount", "guest_lookup_failure_count")),
-  ("18", "expected_payment", "expected_payment_amount = normal_total_amount - product_discount_total_amount - coupon_discount_total_amount - used_point_amount + delivery_fee_amount"),
+  ("17", "amounts", ge0("normal_total_amount", "product_discount_total_amount", "coupon_discount_total_amount", "delivery_fee_amount", "used_point_amount", "expected_payment_amount", "guest_lookup_failure_count", "extra_delivery_fee_amount")),
+  ("18", "expected_payment", "expected_payment_amount = normal_total_amount - product_discount_total_amount - coupon_discount_total_amount - used_point_amount + delivery_fee_amount + extra_delivery_fee_amount"),
   ("19", "payment_expires", "payment_expires_at IS NULL OR payment_expires_at > ordered_at"), ("27", "number_text", text("order_number", "order_request_key")),
   ("48", "payment_deadline", "(expected_payment_amount > 0) = (payment_expires_at IS NOT NULL)"), ("49", "removed_at", "personal_data_removed_at IS NULL OR personal_data_removed_at > ordered_at"),
   ("50", "orderer_text", text("guest_password_hash", *PERSON)), ("51", "guest_lookup", "member_id IS NULL OR (guest_lookup_failure_count = 0 AND guest_lookup_locked_until_at IS NULL)"),
+  ("219", "linked_member", "member_linked_at IS NULL OR member_id IS NOT NULL"), ("220", "linked_at", "member_linked_at IS NULL OR member_linked_at > ordered_at"),
+  ("221", "linked_before_removed", "member_linked_at IS NULL OR personal_data_removed_at IS NULL OR member_linked_at < personal_data_removed_at"),
   ("52", "point_limit", "used_point_amount <= normal_total_amount - product_discount_total_amount - coupon_discount_total_amount AND (member_id IS NOT NULL OR (used_point_amount = 0 AND coupon_discount_total_amount = 0))")],
  "order_item": [("20", "amounts", "order_quantity >= 1 AND " + ge0("normal_unit_price", "sale_unit_price", "product_discount_amount", "coupon_discount_amount", "point_discount_amount", "order_item_payment_amount", "expected_product_point_amount", "expected_member_point_amount", "expected_coupon_point_amount")),
   ("21", "sale_price", "sale_unit_price <= normal_unit_price"), ("22", "product_discount", "product_discount_amount = (normal_unit_price - sale_unit_price) * order_quantity"),
@@ -83,7 +85,7 @@ def main():
         p = os.path.join(OUT, f"{i:02d}_{t['name']}.sql")
         if os.path.exists(p):
             first, body = open(p).read().split("\n", 1)
-            if first != f"-- 내용확인 {sha(body)}": sys.exit(f"사람이 고친 파일이라 멈췄습니다: {p}")
+            if first != f"-- 내용확인 {sha(body)}" and "--force" not in sys.argv: sys.exit(f"사람이 고친 파일이라 멈췄습니다: {p} (확인 뒤 --force)")
         b = sql(t); new[p] = f"-- 내용확인 {sha(b)}\n{b}"
     os.makedirs(OUT, exist_ok=True)
     for p, b in new.items(): open(p, "w").write(b)

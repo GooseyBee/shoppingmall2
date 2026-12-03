@@ -17,7 +17,7 @@ PLACE = {
   "order_request_key": ("N", "주문서를 열 때 자동. 두 번 눌러도 한 번만 주문"), "member_id": ("N", "로그인한 회원. 비회원이면 비어 있음"),
   "guest_lookup_failure_count": ("N", "비회원 주문조회 때 씀"), "guest_lookup_locked_until_at": ("N", "비회원 주문조회 때 씀"),
   "ordered_at": ("N", "결제하기를 누른 일시"), "order_channel_code": ("N", "접속한 곳을 자동 저장"), "payment_expires_at": ("N", "결제수단에 따라 정함(결제 영역)"),
-  "personal_data_removed_at": ("N", "탈퇴·파기할 때")},
+  "personal_data_removed_at": ("N", "탈퇴·파기할 때"), "extra_delivery_fee_amount": ("N", "주소가 추가배송비지역이면 서버가 계산(DLV-12, D200). 예시 주문 1은 0원"), "member_linked_at": ("N", "가입한 뒤 '내 주문 가져오기'에서 채움(D225)")},
  "order_item": {
   "product_name": ("S", "상품 줄"), "color_name": ("S", "상품 줄"), "size_name": ("S", "상품 줄"), "order_quantity": ("S", "상품 줄"),
   "normal_unit_price": ("S", "상품 줄의 할인 전 가격"), "sale_unit_price": ("S", "상품 줄의 판매 가격"),
