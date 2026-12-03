@@ -6,9 +6,18 @@ sys.path.insert(0, os.path.dirname(__file__))
 import payment_tables as M
 from screen_pdf import Doc, sec, shop
 D = Doc("결제 화면과 컬럼 위치", M.T, """
+#payment_collection|주문 1번, 받을 돈|2026-11-25 10:00>2026-11-25 10:05|NULL
+payment_collection_id|N|21|DB가 자동으로 붙임
+order_id|N|1|orders에서
+collection_reason_code|N|ORDER|주문 결제(교환 배송비면 EXCHANGE_DELIVERY)
+collection_amount|N|397,600|결제할 금액 = 주문의 결제예정금액
+return_request_id|N|NULL|교환 배송비일 때만
+collection_status_code|N|PAID|결제가 완료되면 완료
+collection_due_at|N|NULL|추가 결제만(주문 결제는 주문의 결제기한)
+worker_id|N|NULL|관리자가 추가 수납을 만들 때만
 #payment|주문 1번, 카드|2026-11-25 10:00>2026-11-25 18:00|NULL
 payment_id|N|19|DB가 자동으로 붙임
-order_id|N|1|결제하는 주문의 번호
+payment_collection_id|N|21|결제할 받을 돈(결제수납)의 번호. 주문 1번은 결제수납을 거쳐 찾음(D219)
 payment_request_key|N|pr12|결제하기를 누를 때마다 만드는 무작위 키
 payment_provider_code|N|TOSS_PAYMENTS|결제를 맡긴 대행사(토스페이먼츠 한 곳, D179)
 provider_payment_key|N|pk12|대행사가 준 결제 번호
@@ -162,7 +171,7 @@ def pay(p):
     e = '<div class="note" style="margin-top:3mm">결제하기를 누르면 <b>payment 1행</b>이 생기고, 실패해 다시 누르면 1행이 더 생김(성공은 주문마다 하나). 앞의 금액은 orders의 값. 적립금으로 전액 내면 payment가 생기지 않음.<br>핀이 없는 컬럼은 결제창에서 정해지거나 대행사 응답으로 채워짐. <b>결제창·주문완료·주문 상세 화면은 캡처가 없어 그리지 않음.</b></div>'
     return shop("주문서 · 결제", "order/orderform", f'<div class="pad">{sec("결제 예정 금액", s)}{sec("결제수단", r)}{f}{e}</div>')
 if __name__ == "__main__":
-    D.save(sys.argv[1], [(["payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
+    D.save(sys.argv[1], [(["payment_collection", "payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
         (["refund", "refund_item", "payment_cancel"], None), (["payment_hold"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
         '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. 카드사·은행 코드는 토스 기관 코드. 개인정보 예시는 암호화하기 전 값',
         ' &nbsp;·&nbsp; 카드사·은행 코드는 토스 기관 코드')

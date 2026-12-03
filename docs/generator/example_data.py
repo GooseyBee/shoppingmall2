@@ -206,7 +206,9 @@ DATA["order_policy"] = [[i, at, d, k, 30, w, 3, w, 3] for i, at, d, k, w in [
 
 
 
+NUMBERS_APP = 'application id "com.apple.Numbers"'
 def osa(s):
+    s = s.replace('application "Numbers"', NUMBERS_APP)  # 문서를 여는 앱은 Numbers Creator Studio(com.apple.Numbers)
     r = subprocess.run(["osascript", "-e", s], capture_output=True, text=True, timeout=280)
     if r.returncode: sys.exit("오류 " + r.stderr)
     return r.stdout.strip()

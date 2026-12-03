@@ -22,13 +22,13 @@ def escrow(i, o, esc, ok, st):
     its = ITEMS[o]
     if all(r[-5] == "CONFIRMED" for r in its): return [f"ek{i:02d}", "CONFIRMED", max(r[-2] for r in its)]
     return [f"ek{i:02d}", "IN_PROGRESS", N]
-def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N):
+def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N, req=N):
     """steps: (상태, 일시, 주체, 작업자)"""
     esc = method in ("TRANSFER", "VIRTUAL_ACCOUNT")
     first = [("READY", at, "CUSTOMER", N)]
     prev = (first + steps)[-1][0]; when = {st: t for st, t, _, _ in first + steps}
     D["payment"].append([i, o, f"pr{i:02d}", PG, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
-        ORD[o]["expected_payment_amount"], (amount or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, N if not ok else str(not esc).lower(), "20" if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
+        req or ORD[o]["expected_payment_amount"], (amount or req or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, N if not ok else str(not esc).lower(), "20" if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
         f"https://pay.example.com/s/{i}" if ok else N, *sysc(at, steps[-1][1], N, by)])
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
 def paid(t): return ("PAID", t, "SYSTEM", N)
@@ -61,10 +61,29 @@ for o in OLD:
     D["payment_virtual_account"].append([o, "88", N, N, ORD[o]["payment_expires_at"], ok, *sysc(at, ARC[o][2])])
     D["payment_archive"].append([o, *ARC[o][1:4], f"{o:014d}", ARC[o][4], *sysc(ARC[o][2])])
 D["payment_virtual_account"].insert(0, [5, "81", f"{5:014d}", N, ORD[5]["payment_expires_at"], N, *sysc(d + "11:30")])
+# 결제수납(D219~D222): 결제가 있는 주문마다 ORDER 1건 + 교환 왕복 배송비(반품요청 7·9번, delivery_example과 같은 번호·금액)
+EXCH = {7: (24, 6000, "2026-11-17 09:00"), 9: (27, 6000, "2026-11-24 09:00")}
+pay(132, 24, "CARD", "2026-11-17 09:05", [go("2026-11-17 09:05"), paid("2026-11-17 09:06")], "2026-11-17 09:06", req=6000)   # 반품요청 7번 교환 배송비
+XPAY = {132: 7}
+D["payment_collection"] = []
+for o in sorted({r[1] for r in D["payment"] if r[0] not in XPAY}):
+    ps = [r for r in D["payment"] if r[1] == o and r[0] not in XPAY]; sts = {r[6] for r in ps}
+    st = "PAID" if sts & {"PAID", "PARTIAL_CANCELED", "CANCELED"} else "PENDING" if sts & {"READY", "IN_PROGRESS", "WAITING_DEPOSIT"} else "CANCELED" if "VOIDED" in sts else "EXPIRED"
+    D["payment_collection"].append([("O", o), o, "ORDER", ORD[o]["expected_payment_amount"], N, st, N, N, *sysc(ORD[o]["ordered_at"], max(r[-2] for r in ps) if st != "PENDING" else N)])
+for rr, (o, amt, at) in EXCH.items():
+    st = "PAID" if rr in XPAY.values() else "PENDING"
+    D["payment_collection"].append([("X", rr), o, "EXCHANGE_DELIVERY", amt, rr, st, later(at, 3 * 1440), 3, *sysc(at, "2026-11-17 09:06" if st == "PAID" else N, 3)])
+D["payment_collection"].sort(key=lambda r: (r[-4], str(r[0])))
+CID = {r[0]: i for i, r in enumerate(D["payment_collection"], 1)}
+for r in D["payment_collection"]: r[0] = CID[r[0]]
+COL = {r[0]: r for r in D["payment_collection"]}
+for r in D["payment"]: r[1] = CID[("X", XPAY[r[0]])] if r[0] in XPAY else CID[("O", r[1])]
 D["payment"].sort()
+OF = lambda p: COL[p[1]][1]   # 결제 → 주문(결제수납을 거쳐)
 P = {r[0]: r for r in D["payment"]}
 for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false"), (125, 111200, "CREDIT", 0, "false"), (126, 223200, "CREDIT", 6, "true"), (127, 63200, "DEBIT", 0, "false"), (128, 3000, "CREDIT", 0, "false"), (130, 63200, "CREDIT", 2, "false"), (131, 220200, "CREDIT", 3, "true")):
     D["payment_card"].append([i, {1: "41", 2: "11", 3: "61", 6: "51", 10: "21", 12: "71", 24: "91"}.get(i, "41"), kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][18])])
+D["payment_card"].append([132, "41", "CREDIT", 6000, "1234-****-****-5809", 0, "false", "00001365", *sysc(P[132][18])])
 D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0), (125, 0, 0), (126, 0, 0), (127, 0, 0), (128, 0, 0), (129, 84200, 3000), (130, 0, 0), (131, 0, 3000))]   # 0 = 카드로 냄(카드 표에 금액)
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
     done = t if st == "DONE" else N
@@ -135,7 +154,7 @@ OI = {r[0]: r for r in X.DATA["order_item"]}
 C = {c: k for k, c in enumerate(cols("payment_cancel"))}
 for x in D["payment_cancel"]:
     if x[C["cancel_reason_code"]] == "AMOUNT_MISMATCH": continue
-    p = {r[0]: r for r in D["payment"]}[x[1]]; o = p[1]; items = [OI[k] for k in IT[o]]; part = sum(r[14] for r in items); ship = x[C["cancel_amount"]] - part
+    p = {r[0]: r for r in D["payment"]}[x[1]]; o = OF(p); items = [OI[k] for k in IT[o]]; part = sum(r[14] for r in items); ship = x[C["cancel_amount"]] - part
     rid = len(D["refund"]) + 1; at = x[C["cancel_requested_at"]]; st = {"DONE": "DONE", "FAILED": "IN_PROGRESS", "REQUESTED": "IN_PROGRESS"}[x[C["cancel_status_code"]]]
     va = p[5] == "VIRTUAL_ACCOUNT"; old = o in ARC
     rr, arrived, ret, init = RET.get(o, (N, at, 0, 0))
@@ -167,8 +186,17 @@ def check():
         done = sum(c["cancel_amount"] for c in R["payment_cancel"] if c["refund_id"] == f["refund_id"] and c["cancel_status_code"] == "DONE")
         assert (f["refund_status_code"] == "DONE") == (f["refund_completed_at"] is not N) and (f["refund_status_code"] != "DONE" or done == f["refund_amount"]), f
         assert len({f["refund_bank_code"] is N, f["refund_account_number"] is N, f["refund_account_holder_name"] is N}) == 1, f
-    act = [p["order_id"] for p in R["payment"] if p["payment_status_code"] in ("IN_PROGRESS", "WAITING_DEPOSIT", "PAID", "PARTIAL_CANCELED")]
+    act = [p["payment_collection_id"] for p in R["payment"] if p["payment_status_code"] in ("IN_PROGRESS", "WAITING_DEPOSIT", "PAID", "PARTIAL_CANCELED")]
     assert len(act) == len(set(act))                                                                                      # 87
+    CL = {c["payment_collection_id"]: c for c in R["payment_collection"]}
+    assert len([c["order_id"] for c in CL.values() if c["collection_reason_code"] == "ORDER"]) == len({c["order_id"] for c in CL.values() if c["collection_reason_code"] == "ORDER"})   # 210
+    for c in CL.values():
+        o, k = ORD[c["order_id"]], c["collection_reason_code"]; ps = [p for p in R["payment"] if p["payment_collection_id"] == c["payment_collection_id"]]
+        assert c["collection_amount"] >= 1 and (c["return_request_id"] is not N) == (k == "EXCHANGE_DELIVERY") and (c["collection_due_at"] is N) == (k == "ORDER"), c   # 211·212
+        assert k != "ORDER" or c["collection_amount"] == o["expected_payment_amount"], c                                 # 213
+        assert all(p["requested_payment_amount"] == c["collection_amount"] for p in ps), c                                # 95
+        assert (c["collection_status_code"] == "PAID") == any(p["payment_status_code"] in ("PAID", "PARTIAL_CANCELED", "CANCELED") for p in ps), c   # 215
+        assert k == "ORDER" or all(p["is_escrow"] == "false" and p["payment_requested_at"] <= c["collection_due_at"] for p in ps), c   # 214·95
     card = {r["payment_id"]: r["card_paid_amount"] for r in R["payment_card"]}; easy = {r["payment_id"]: r["easy_payment_paid_amount"] + r["easy_payment_discount_amount"] for r in R["payment_easy"]}
     va = {r["payment_id"]: r for r in R["payment_virtual_account"]}; arc = {r["payment_id"] for r in R["payment_archive"]}
     for p in R["payment"]:
@@ -184,7 +212,8 @@ def check():
         live = sum(x["cancel_amount"] for x in R["payment_cancel"] if x["payment_id"] == i and x["cancel_status_code"] != "FAILED"); assert live <= (a or 0)
         if a and m not in ("TRANSFER", "VIRTUAL_ACCOUNT"): assert card.get(i, 0) + easy.get(i, 0) == a, i                 # 108
         assert (i in va) == (m == "VIRTUAL_ACCOUNT") and not (i in arc and va[i]["virtual_account_number"])                 # 106·129
-        if i in va: assert va[i]["deposit_expires_at"] == ORD[p["order_id"]]["payment_expires_at"]
+        cc = CL[p["payment_collection_id"]]; first = cc["collection_reason_code"] == "ORDER"
+        if i in va and first: assert va[i]["deposit_expires_at"] == ORD[cc["order_id"]]["payment_expires_at"]
         ok = s in ("PAID", "PARTIAL_CANCELED", "CANCELED"); amt = p["approved_payment_amount"]                                     # 88·89·91·94 (D165)
         assert (amt is not N) == ok == (p["payment_approved_at"] is not N) and (amt is N or amt >= 1) and p["instant_discount_amount"] <= (amt or 0), i
         assert p["provider_payment_key"] is not N or not (ok or s in ("WAITING_DEPOSIT", "VOIDED")), i
@@ -194,7 +223,8 @@ def check():
         k, e, c = p["provider_escrow_key"], p["escrow_status_code"], p["escrow_confirmed_at"]
         assert p["is_escrow"] == "true" or k is e is c is N, i                                                                 # 139
         assert (k is N) == (e is N) and (c is not N) == (e == "CONFIRMED") and (c is N or c >= p["payment_approved_at"]), i   # 139
-        o = ORD[p["order_id"]]; assert p["payment_requested_at"] <= o["payment_expires_at"] and (p["payment_approved_at"] or "") <= o["payment_expires_at"]
+        if not first: continue
+        o = ORD[cc["order_id"]]; assert p["payment_requested_at"] <= o["payment_expires_at"] and (p["payment_approved_at"] or "") <= o["payment_expires_at"]
         pol = max((x for x in R["payment_policy"] if x["payment_method_code"] == m and x["policy_start_at"] <= o["ordered_at"]), key=lambda x: x["policy_start_at"])
         if m == "VIRTUAL_ACCOUNT":                                                                                         # D166
             assert i not in va or later(va[i]["created_at"], pol["deposit_limit_minute_count"]) == va[i]["deposit_expires_at"], i

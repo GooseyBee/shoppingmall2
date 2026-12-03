@@ -86,7 +86,9 @@ def make_xlsx(T, XLSX, base=""):
 
 # 임시 이름으로 변환한 뒤 내용만 교체한다. 다른 문서는 닫지 않고 파일도 삭제하지 않는다.
 # 이 파일이 열려 있으면: 저장하지 않은 수정이 있을 때 멈추고, 없으면 같은 창 위치·탭으로 다시 연다.
+NUMBERS_APP = 'application id "com.apple.Numbers"'
 def osa(script):
+    script = script.replace('application "Numbers"', NUMBERS_APP)  # 문서를 여는 앱은 Numbers Creator Studio(com.apple.Numbers)
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=90)
     if r.returncode:
         sys.exit("Numbers 오류: " + r.stderr.strip())
@@ -101,7 +103,7 @@ def build(T, base):
     if "--xlsx" in sys.argv:
         return print("xlsx only →", XLSX)
     APP = 'tell application "Numbers"'
-    if "--reopen" not in sys.argv and subprocess.run(["pgrep", "-x", "Numbers"], capture_output=True).returncode == 0:
+    if "--reopen" not in sys.argv and subprocess.run(["pgrep", "-f", "Numbers.*\\.app"], capture_output=True).returncode == 0:
         opened = osa(f'''{APP}
       repeat with i from 1 to count of documents
         set p to ""

@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 결제 테이블을 Numbers로 만듦.
 실행: python3 docs/generator/payment_tables.py  → docs/[테이블]/결제_테이블.numbers
-근거: docs/설계_기록.md (D136~D153). 조건 번호 85~136은 승인받은 무결성 목록의 번호
+근거: docs/설계_기록.md (D136~D153, D219~D222). 조건 번호 85~136·207~218은 승인받은 무결성 목록의 번호
 """
 from table_builder import SYS, build
 
@@ -16,19 +16,30 @@ def pay(what): return ("결제번호", "payment_id", "FK", "Y", "번호", "", PI
 def pk11(what): return ("결제번호", "payment_id", "PK,FK", "Y", "번호", "", PID, what + "의 번호(1:1)")
 def worker(kor, col, ds, nn=""): return (kor, col, "", nn, "번호", "", "관리자 영역", ds)
 
-table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 생기는 결제 시도 1건.\n실패하거나 취소해도 남고, 성공한 결제는 주문마다 하나다.\n적립금으로 전액 내면 생기지 않는다.\n삭제하지 않는다(D138, D140, D145)", [
+table("payment_collection", "결제수납", "핵심(행위).\n고객에게 받을 돈 1건: 처음 주문 결제, 교환 왕복 배송비, 결제 뒤 배송지 변경에 따른 추가배송비.\n결제는 이 수납을 가리키며, 진행 중이거나 성공한 결제는 수납마다 하나다.\n적립금으로 전액 낸 주문에는 만들지 않는다.\n삭제하지 않는다(PAY-16, D219~D222, Medusa PaymentCollection)", [
+    pk("결제수납번호", "payment_collection_id", "받을 돈 1건을"),
+    ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "받을 돈이 속한 주문의 번호"),
+    ("수납사유코드", "collection_reason_code", "", "Y", "코드", "", "code(COLLECT_REASON)", "받는 까닭. ORDER 주문 결제, EXCHANGE_DELIVERY 교환 왕복 배송비, EXTRA_DELIVERY 결제 뒤 배송지 변경에 따른 추가배송비 중 하나. ORDER는 주문마다 하나(D220)"),
+    ("수납금액", "collection_amount", "", "Y", "금액", "", "", "받을 금액(원). ORDER이면 주문의 결제예정금액과 같고, EXCHANGE_DELIVERY이면 반품요청의 교환왕복배송비금액과 같다. 예: 6000(D222)"),
+    ("반품요청번호", "return_request_id", "FK", "", "번호", "", "return_request.return_request_id", "교환 왕복 배송비를 받는 반품요청(교환)의 번호. EXCHANGE_DELIVERY가 아니면 비어 있다(D220)"),
+    ("수납상태코드", "collection_status_code", "", "Y", "코드", "'PENDING'", "code(COLLECT_STAT)", "현재 상태. PENDING 대기, PAID 완료, CANCELED 취소, EXPIRED 기한만료 중 하나. 결제가 완료(가상계좌는 입금)되면 같은 트랜잭션에서 PAID로 바꾼다. 완료 뒤 돌려주는 돈은 환불·결제취소가 맡고 상태는 PAID 그대로다(D222)"),
+    ("납부기한일시", "collection_due_at", "", "", "일시", "", "", "추가 결제(EXCHANGE_DELIVERY·EXTRA_DELIVERY)를 내야 하는 기한(제안값: 만든 일시 + 3일). ORDER이면 주문의 결제기한(orders.payment_expires_at)을 따르므로 비어 있다(D220)"),
+    worker("작업자번호", "worker_id", "추가 수납을 만든 관리자의 번호. 고객 주문이나 시스템이 만들었으면 비어 있다(D220)"),
+])
+
+table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 생기는 결제 시도 1건.\n실패하거나 취소해도 남고, 진행 중이거나 성공한 결제는 결제수납마다 하나다.\n적립금으로 전액 내면 생기지 않는다.\n삭제하지 않는다(D138, D140, D145, D219)", [
     pk("결제번호", "payment_id", "결제 시도를"),
-    ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "결제할 주문의 번호. 다시 시도하면 같은 주문에 줄이 늘어난다"),
+    ("결제수납번호", "payment_collection_id", "FK", "Y", "번호", "", "payment_collection.payment_collection_id", "이 결제로 내는 받을 돈(결제수납)의 번호. 주문은 결제수납을 거쳐 찾는다. 다시 시도하면 같은 수납에 줄이 늘어난다(D219)"),
     ("결제요청키", "payment_request_key", "UK", "Y", "식별키", "", "", "시도마다 우리가 만드는 무작위 키. 대행사에 주문 식별값으로 보내고 두 번 처리되지 않게 막는다(PAY-05)"),
     ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 지금은 TOSS_PAYMENTS 토스페이먼츠 한 곳(D179)"),
     ("대행사결제키", "provider_payment_key", "UK", "", "외부키", "", "", "대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다"),
     ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나"),
     ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료, VOIDED 입금전취소 중 하나"),
-    ("에스크로여부", "is_escrow", "", "Y", "여부", "false", "", "에스크로로 결제했으면 true. 계좌이체·가상계좌에서 고객이 고른다(PAY-09)"),
+    ("에스크로여부", "is_escrow", "", "Y", "여부", "false", "", "에스크로로 결제했으면 true. 계좌이체·가상계좌에서 고객이 고른다. 추가 결제(수납사유가 ORDER가 아님)는 에스크로를 쓰지 않는다(PAY-09, D222)"),
     ("대행사에스크로키", "provider_escrow_key", "", "", "외부키", "", "", "대행사가 에스크로 거래에 붙인 번호. 에스크로가 아니거나 아직 거래가 열리지 않았으면(가상계좌 입금 전) 비어 있다(D174)"),
     ("에스크로상태코드", "escrow_status_code", "", "", "코드", "", "code(ESCROW_STAT)", "대행사가 알려 준 에스크로 진행 상태. IN_PROGRESS 진행, CANCEL_REQUESTED 취소요청, CONFIRMED 구매확정, CANCELED 취소 중 하나. 에스크로키가 없으면 비어 있다(D174)"),
     ("에스크로확정일시", "escrow_confirmed_at", "", "", "일시", "", "", "고객이 대행사에서 구매를 확정한 일시. 우리 쇼핑몰의 구매확정과 따로 남긴다. 에스크로가 아니거나 확정 전이면 비어 있다(D161, D174)"),
-    ("결제요청금액", "requested_payment_amount", "", "Y", "금액", "", "", "대행사에 결제를 요청한 금액(원). 주문의 결제예정금액과 같다. 예: 397600"),
+    ("결제요청금액", "requested_payment_amount", "", "Y", "금액", "", "", "대행사에 결제를 요청한 금액(원). 결제수납의 수납금액과 같다(주문 결제이면 주문의 결제예정금액). 예: 397600(D219)"),
     ("결제승인금액", "approved_payment_amount", "", "", "금액", "", "", "대행사가 승인한 금액(원). 즉시할인을 빼기 전 금액이며 승인되지 않았으면 비어 있다(토스 문서: 카드 금액에 즉시할인 포함, Q111)"),
     ("즉시할인금액", "instant_discount_amount", "", "Y", "금액", "0", "", "카드사·은행이 바로 깎아 준 금액(원). 없으면 0(D152)"),
     ("취소합계금액", "canceled_total_amount", "", "Y", "금액", "0", "", "완료한 취소 금액의 합(원). 없으면 0(D148)"),
@@ -185,10 +196,25 @@ table("payment_archive", "결제분리보관", "파생(상세).\n탈퇴하거나
 
 # 무결성(D154, 조건 85~134)과 인덱스(Q74)
 CHECKS = {
+    "payment_collection": [
+        ('FK', 'order_id', '208. 결제수납의 주문은 주문 표에 있어야 함(D220)'),
+        ('FK', 'return_request_id', '209. 반품요청 번호는 반품요청 표에 있어야 함(D220)'),
+        ('UK', 'order_id', '210. 수납사유가 ORDER인 줄은 주문마다 하나(함수 인덱스, D220)'),
+        ('CHECK', 'collection_amount', '211. 수납금액 1 이상'),
+        ('CHECK', 'collection_reason_code, return_request_id, collection_due_at', '212. 반품요청번호는 EXCHANGE_DELIVERY일 때만 필수이고 그 밖이면 빈칸. 납부기한일시는 ORDER이면 빈칸, 그 밖이면 필수이고 등록일시보다 뒤(D220)'),
+        ('규칙', '금액 맞춤', '213. ORDER의 수납금액 = 주문의 결제예정금액. 주문 수납이 대기일 때(결제 전) 배송지를 바꾸면 둘을 함께 고치고, 완료 뒤에는 주문 금액을 고치지 않고 EXTRA_DELIVERY 수납을 만듦. EXCHANGE_DELIVERY의 수납금액 = 반품요청의 교환왕복배송비금액(애플리케이션, D222)'),
+        ('규칙', '상태 순서', '215. 대기 → 완료·취소·기한만료. 결제가 완료(가상계좌는 입금)되면 같은 트랜잭션에서 완료. 주문을 입금 전에 취소하거나 교환을 철회하면 취소, 납부기한이 지나면 기한만료(애플리케이션, D222)'),
+        ('규칙', '안 낸 추가 결제', '216. 교환 왕복 배송비 수납이 완료되기 전에는 교환품을 출고하지 않음. 기한만료이면 교환을 취소함(배송 영역 반품요청, 애플리케이션, D220)'),
+        ('규칙', '적립금·수단', '217. 적립금으로 전액 낸 주문에는 ORDER 수납을 만들지 않음(조건 98). 추가 수납은 적립금이 아닌 결제수단으로만 냄(애플리케이션, D220)'),
+        ('규칙', '총 결제액', '218. 화면의 총 결제액 = 주문의 결제예정금액 + 완료된 추가 수납의 금액 합. 낸 추가 배송비를 돌려줄 때는 환불의 배송비환불금액 + 그 결제의 결제취소(애플리케이션, D222)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_collection', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
     "payment": [
         ('UK', 'payment_request_key', '85. payment_request_key 중복 금지'),
         ('UK', 'payment_provider_code, provider_payment_key', '86. 대행사 + 대행사결제키 중복 금지(비어 있으면 제외)'),
-        ('UK', 'order_id', '87. 진행 중이거나 성공한 결제(승인중·입금대기·완료·일부취소)는 주문마다 하나(함수 인덱스)'),
+        ('FK', 'payment_collection_id', '207. 결제의 결제수납은 결제수납 표에 있어야 함(D219)'),
+        ('UK', 'payment_collection_id', '87. 진행 중이거나 성공한 결제(승인중·입금대기·완료·일부취소)는 결제수납마다 하나(함수 인덱스, D219)'),
         ('CHECK', '금액', '88. 요청금액 1 이상, 승인금액은 빈칸이거나 1 이상, 즉시할인·취소합계 0 이상, 즉시할인 ≤ 승인금액(승인금액이 빈칸이면 0)'),
         ('CHECK', 'approved_payment_amount, payment_approved_at', '89. 승인금액·승인일시는 완료·일부취소·전체취소이면 둘 다 필수, 그 밖이면 둘 다 빈칸. 이 세 상태와 입금대기·입금전취소이면 대행사결제키 필수'),
         ('CHECK', 'canceled_total_amount', '90. 승인금액이 있으면 취소합계 ≤ 승인금액, 없으면 취소합계 0'),
@@ -200,12 +226,13 @@ CHECKS = {
         ('규칙', '에스크로 상태', '140. 에스크로 상태는 대행사 통지로 바꾸며, 통지가 도착한 순서가 아니라 통지 안의 상태로 판단(D174)(애플리케이션)'),
         ('CHECK', 'payment_failed_at, payment_expired_at', '138. 실패일시는 실패일 때만, 만료일시는 기한만료일 때만 필수이고 그 밖이면 빈칸. 둘 다 요청일시 이후(D172)'),
         ('CHECK', 'payment_approved_at, 실패 이유', '94. 승인일시 ≥ 요청일시. 실패 상태이면 실패코드나 실패내용 중 하나 필수, 그 밖이면 둘 다 빈칸'),
-        ('규칙', '승인 전 확인', '95. 승인 전에 주문의 결제 기한과 금액(요청금액 = 결제예정금액)을 확인. 승인금액이 요청금액과 다르면 바로 취소(애플리케이션)'),
+        ('규칙', '승인 전 확인', '95. 승인 전에 결제수납의 기한(주문 결제는 주문의 결제기한, 추가 결제는 납부기한)과 금액(요청금액 = 수납금액)을 확인. 승인금액이 요청금액과 다르면 바로 취소(애플리케이션, D219)'),
         ('규칙', '기한과 겹침', '96. 기한과 결제가 겹치면 주문 줄을 잠그고 먼저 처리된 쪽을 따름. 취소된 주문에 돈이 들어오면 전액 취소(애플리케이션)'),
         ('규칙', '응답 끊김', '97. 응답이 끊기면 새로 요청하지 않고 대행사에 다시 조회(애플리케이션)'),
         ('규칙', '전액 적립금', '98. 전액 적립금 주문에는 결제를 만들지 않음(애플리케이션)'),
         ('규칙', '입금 전 취소', '99. 입금 전에는 주문 전체만 취소하며 상태만 입금전취소로 바꾸고 결제취소는 만들지 않음(D151, D157)(애플리케이션)'),
         ('규칙', '상태 순서', '100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비 → 실패, 준비·승인중 → 입금대기 → 완료·기한만료·입금전취소, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소, 가상계좌의 입금 오류이면 완료 → 입금대기(토스 문서, D183). 기한만료·입금전취소 → 완료는 늦은 입금·승인일 때만이며 곧바로 전액 취소(애플리케이션)'),
+        ('규칙', '추가 결제 에스크로', '214. 수납사유가 ORDER가 아닌 결제는 에스크로 false(토스 에스크로는 상품마다 배송을 등록해야 함, 애플리케이션, D222)'),
         ('규칙', '에스크로 취소', '137. 에스크로 결제는 구매 확정 전에는 전체만 취소하고 일부취소로 바꾸지 않음(D161)(애플리케이션)'),
         ('CHECK', 'payment_request_key, provider_payment_key, provider_escrow_key, payment_failure_code, payment_failure_content, sales_slip_url', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'payment_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈(애플리케이션)'),
@@ -229,7 +256,7 @@ CHECKS = {
     ],
     "payment_virtual_account": [
         ('CHECK', 'deposit_expires_at', '105. 입금기한은 등록일시보다 뒤'),
-        ('규칙', '가상계좌 발급', '106. 발급할 때 계좌번호 필수이며 orders.payment_expires_at을 입금기한으로 함께 바꿈(한 트랜잭션, D142). 입금기한 = 발급일시 + 입금기한분수(애플리케이션)'),
+        ('규칙', '가상계좌 발급', '106. 발급할 때 계좌번호 필수이며 주문 결제이면 orders.payment_expires_at을 입금기한으로 함께 바꿈(한 트랜잭션, D142). 입금기한 = 발급일시 + 입금기한분수. 추가 결제이면 입금기한 ≤ 납부기한(넘으면 납부기한으로 줄임)(애플리케이션, D222)'),
         ('규칙', '수단별 상세', '108. 수단에 맞는 상세만 두고, 카드·간편결제는 승인할 때 한 트랜잭션에서 만듦. 승인된 카드·간편결제의 금액 합 = 승인금액(대행사를 정하면 확인)(애플리케이션)'),
         ('CHECK', 'virtual_account_number, depositor_name', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'virtual_account_number, depositor_name', '132. 미결제 주문 파기(30일) 때 가상계좌번호·입금자명도 비움(D151)(애플리케이션)'),
@@ -311,11 +338,17 @@ CHECKS = {
     ],
 }
 INDEXES = {
+    "payment_collection": [
+        ('uk_payment_collection_order', '(함수) 수납사유가 ORDER일 때만 order_id', '주문 결제 수납은 주문마다 하나(조건 210)'),
+        ('idx_payment_collection_order', 'order_id', '주문의 받을 돈 조회'),
+        ('idx_payment_collection_due', 'collection_status_code, collection_due_at', '납부기한이 지난 대기 수납 처리'),
+        ('idx_payment_collection_return', 'return_request_id', '반품요청의 교환 배송비 수납 조회'),
+    ],
     "payment": [
         ('uk_payment_request', 'payment_request_key', '이중 결제 방지'),
         ('uk_payment_provider_key', 'payment_provider_code, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
-        ('uk_payment_active', '(함수) 진행·성공 상태일 때만 order_id', '주문마다 하나(조건 87)'),
-        ('idx_payment_order', 'order_id, payment_requested_at', '주문의 결제 시도 조회'),
+        ('uk_payment_active', '(함수) 진행·성공 상태일 때만 payment_collection_id', '결제수납마다 하나(조건 87)'),
+        ('idx_payment_collection', 'payment_collection_id, payment_requested_at', '수납의 결제 시도 조회'),
         ('idx_payment_status', 'payment_status_code, payment_requested_at', '관리자 상태별 조회, 승인중 재조회'),
     ],
     "payment_policy": [

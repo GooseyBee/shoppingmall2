@@ -142,7 +142,7 @@ for i, x in enumerate(DL, 1):
         a = ARC[o]
         put("delivery_archive", delivery_id=i, archive_reason_code=a["archive_reason_code"], archived_at=a["archived_at"], retention_until_date=a["retention_until_date"],
             **rec(a), at=a["archived_at"])
-    pay = [p for p in PE.D["payment"] if p[1] == o and p[7] == "true" and p[6] in ("PAID", "PARTIAL_CANCELED")]
+    pay = [p for p in PE.D["payment"] if PE.OF(p) == o and p[7] == "true" and p[6] in ("PAID", "PARTIAL_CANCELED")]
     if pay and x["why"] == "FIRST":                                                    # 에스크로 결제는 인계할 때 토스에 등록(조건 176)
         n = len(D["escrow_delivery"]) + 1; two = o == 17
         put("escrow_delivery", delivery_id=i, order_item_id=x["items"][0][0], provider_escrow_product_key=f"ep{n:02d}", provider_delivery_key=f"dk{n:02d}",
@@ -221,7 +221,7 @@ def check():
         assert all(r[k] is not N for k in REC if k not in ("recipient_phone_number", "detail_address")) != (arc or bool(gone)), r     # 162·183
         assert r["postal_code"] is N or (len(r["postal_code"]) == 5 and r["postal_code"].isdigit())                              # 163
         if r["delivery_reason_code"] == "FIRST" and s != "CANCELED":                                                            # 165
-            assert any(p[1] == r["order_id"] and p[6] in ("PAID", "PARTIAL_CANCELED", "CANCELED") for p in PE.D["payment"])
+            assert any(PE.OF(p) == r["order_id"] and p[6] in ("PAID", "PARTIAL_CANCELED", "CANCELED") for p in PE.D["payment"])
     for it in OI:                                                                                                                # 174 (처음·다시 보냄만)
         out = [x for x in R["delivery_item"] if x["order_item_id"] == it and dv[x["delivery_id"]]["delivery_reason_code"] in ("FIRST", "RESEND")
                and dv[x["delivery_id"]]["delivery_status_code"] != "CANCELED" and not any(y["origin_delivery_id"] == x["delivery_id"] for y in R["delivery"])]
@@ -236,7 +236,7 @@ def check():
         want = [y for y in R["return_item"] if y["return_request_id"] == d["return_request_id"]][0]["exchange_product_variant_id"] if d["delivery_reason_code"] == "EXCHANGE" else OI[x["order_item_id"]]["product_variant_id"]
         assert x["sent_product_variant_id"] == want, x
     for e in R["escrow_delivery"]:                                                                                              # 176·177
-        o = dv[e["delivery_id"]]["order_id"]; assert any(p[1] == o and p[7] == "true" for p in PE.D["payment"])
+        o = dv[e["delivery_id"]]["order_id"]; assert any(PE.OF(p) == o and p[7] == "true" for p in PE.D["payment"])
         assert (e["escrow_delivery_request_status_code"] == "DONE") <= (e["provider_delivery_key"] is not N and e["escrow_delivery_request_completed_at"] is not N) and e["request_attempt_count"] >= 1
     for x in R["delivery_issue"]:                                                                                               # 179·206
         assert all(v is N or v >= 0 for v in (x["compensation_claim_amount"], x["compensation_received_amount"])) and (x["compensation_received_amount"] is N or x["compensation_claimed_at"])
@@ -261,6 +261,12 @@ def check():
         ref = [f for f in PE.D["refund"] if f[2] == r["return_request_id"]]                                                     # 192·202
         if ref: assert ref[0][10] == PE.bday(r["return_arrived_at"], 3), ref
     assert all(R["return_request"][rr - 1]["order_id"] == o for o, (rr, *_) in PE.RET.items())                                # 결제 예시의 반품요청 번호
+    for c in PE.D["payment_collection"]:                                                                                       # 결제수납 213·216(D222)
+        if c[2] != "EXCHANGE_DELIVERY": continue
+        r = R["return_request"][c[4] - 1]; assert r["order_id"] == c[1] and r["return_request_type_code"] == "EXCHANGE" and r["exchange_round_trip_delivery_fee_amount"] == c[3], c
+        sent = [d["created_at"] for d in R["delivery"] if d["return_request_id"] == c[4] and d["delivery_reason_code"] == "EXCHANGE"]
+        assert not sent or (c[5] == "PAID" and all(t >= c[-2] for t in sent)), (c, sent)
+    assert all(c[4] in [x[4] for x in PE.D["payment_collection"]] for c in [[*([N] * 4), r["return_request_id"]] for r in R["return_request"] if r["return_request_type_code"] == "EXCHANGE" and r["exchange_round_trip_delivery_fee_amount"]])
     assert len({(x["return_request_id"], x["return_image_sequence"]) for x in R["return_image"]}) == len(R["return_image"])   # 196
     for x in R["return_request_status_history"]:                                                                               # 197
         assert x["previous_status_code"] != x["changed_status_code"] and (x["worker_id"] is not N) == (x["change_actor_code"] == "ADMIN")
