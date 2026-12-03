@@ -54,14 +54,14 @@ box(31, 0, 22, ["member_grade", "회원등급"])
 grid[3][42] = "┬"
 vline(42, 4, 4); put(44, 4, "1")
 hline(19, 65, 5); grid[5][19] = "┌"; grid[5][65] = "┐"; grid[5][42] = "┴"
-vline(19, 6, 6); put(21, 6, "N")
-vline(65, 6, 6); put(67, 6, "N")
+vline(19, 6, 6); put(21, 6, "0..N")
+vline(65, 6, 6); put(67, 6, "0..N")
 
 box(8, 7, 23, ["member", "회원"])
 box(52, 7, 27, ["member_grade_history", "회원등급이력"])
 grid[7][19] = "┴"; grid[7][65] = "┴"
 hline(31, 50, 8); grid[8][30] = "├"; grid[8][51] = "►"
-put(33, 7, "1"); put(48, 7, "N")
+put(33, 7, "1"); put(47, 7, "0..N")
 
 # ── 회원에 붙는 7개 ───────────────────────────────
 grid[10][19] = "┬"
@@ -91,30 +91,30 @@ for i, (name, kor, card, note) in enumerate(KIDS):
 
 # ── 약관·상품 ─────────────────────────────────────
 y = 26
-put(4, y, "member 1 ──< N  member_terms_agreement 약관동의이력  N >── 1  terms 약관")
-put(74, y + 1, "│ 1")
-put(74, y + 2, "└──< N  order_terms_agreement 주문약관동의 (주문 영역)")
+put(4, y, "member 1 ──< 0..N  member_terms_agreement 약관동의이력  0..N >── 1  terms 약관")
+put(80, y + 1, "│ 1")
+put(80, y + 2, "└──< 0..N  order_terms_agreement 주문약관동의 (주문 영역)")
 y = 31
-put(4, y,     "member 1 ──< N  product_like  좋아요      (member_id+product_id = PK)  N >── 1  product")
-put(4, y + 1, "member 1 ──< N  wishlist      위시리스트  (member_id+product_id = PK)  N >── 1  product")
-put(4, y + 2, "member 1 ──< N  restock_alert 재입고알림                               N >── 1  product_variant")
+put(4, y,     "member 1 ──< 0..N  product_like  좋아요      (member_id+product_id = PK)  0..N >── 1  product")
+put(4, y + 1, "member 1 ──< 0..N  wishlist      위시리스트  (member_id+product_id = PK)  0..N >── 1  product")
+put(4, y + 2, "member 1 ──< 0..N  restock_alert 재입고알림  (기다리는 신청은 회원·단품당 1개)  0..N >── 1  product_variant")
 
 # ── 다른 영역 ─────────────────────────────────────
 y = 36
 put(2, y, "── 다른 영역 " + "─" * 70)
 put(4, y + 2, "member 0..1 ── 0..1  cart   장바구니 (member_id UK, 비회원 장바구니는 빈칸)")
-put(4, y + 3, "member 0..1 ──<  N   orders 주문     (비회원 주문은 member_id 빈칸)")
+put(4, y + 3, "member 0..1 ──< 0..N orders 주문     (비회원 주문은 member_id 빈칸, 가입 뒤 붙이면 채움 D224)")
 put(25, y + 4, "│")
-put(25, y + 5, "└─< payment_collection 결제수납 ─< payment 결제 …(결제 영역)")
+put(25, y + 5, "└─ 1 ──< 0..N payment_collection 결제수납 1 ──< 0..N payment 결제 …(결제 영역)")
 
 # ── 읽는 법 ──────────────────────────────────────
 y = 44
 put(2, y, "읽는 법")
 for i, s in enumerate([
-        "A : B   : 왼쪽(회원) 한 줄에 붙는 오른쪽 줄 수가 B, 오른쪽 한 줄의 주인 회원 수가 A",
-        "1 ──< N : 회원 1명에 여러 줄이 붙음",
-        "0..1    : 회원 칸이 빌 수 있음 (비회원 주문·장바구니, 없는 아이디로 로그인 시도, 가입 전 인증)",
-        "PK=FK   : member_password는 회원 1명에 많아야 1줄 (1:1 관계, 소셜만 쓰면 0줄)",
+        "A : B      : 왼쪽(회원) 한 줄에 붙는 오른쪽 줄 수가 B, 오른쪽 한 줄의 주인 회원 수가 A",
+        "1 ──< 0..N : 왼쪽 1줄에 오른쪽이 0줄 이상 붙음. 화살표 끝(<, >)이 여러 줄 쪽",
+        "0..1       : 회원 칸이 빌 수 있음 (비회원 주문·장바구니, 없는 아이디로 로그인 시도, 가입 전 인증)",
+        "PK=FK      : member_password는 회원 1명에 많아야 1줄 (1:1 관계, 소셜만 쓰면 0줄)",
         "좋아요·위시리스트 : (회원번호+상품번호)가 기본키라 같은 상품에 한 번만",
         "결제는 회원을 직접 가리키지 않음 : 주문 → 결제수납 → 결제 (D219)"]):
     put(4, y + 1 + i, s)
