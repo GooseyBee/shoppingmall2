@@ -14,7 +14,7 @@ CODE = "code 테이블 해당 그룹에 등록된 값만 허용(애플리케이�
 BLANK = "빈 문자열과 공백만 있는 값을 허용하지 않음(D67)"
 WD = "탈퇴 처리 때 함께 삭제(D75). 회원 행 자체는 삭제하지 않음(RESTRICT)"
 
-table("member", "회원", "회원", "핵심(대상).\n가입한 개인 고객 1명에 1줄.\n비회원은 주문에만 저장하고 법인은 받지 않는다(D77).\n이름, 연락처, 생년월일, 현재 상태와 등급을 담고 이름·연락처는 암호화한다.\n휴대전화 1개로 계정 1개만 만들 수 있다(D76).\n생김: 약관 동의와 휴대전화 인증을 마치고 가입할 때.\n탈퇴해도 줄은 지우지 않고 개인정보를 비운다.\n재가입 확인 값은 30일 뒤 비운다(D75)", [
+table("member", "회원", "회원", "핵심(대상).\n가입한 개인 고객 1명에 1줄.\n비회원은 주문에만 저장하고 법인은 받지 않는다(D77).\n이름, 연락처, 생년월일, 현재 상태와 등급을 담고 이름·연락처는 암호화한다.\n휴대전화 1개로 계정 1개만 만들 수 있다(D76).\n생김: 약관 동의와 휴대전화 인증을 마치고 가입할 때.\n탈퇴해도 줄은 지우지 않고 개인정보를 비운다. 진행 중인 주문이 있으면 그 주문이 모두 끝난 뒤 비운다(D231).\n재가입 확인 값은 30일 뒤 비운다(D75)", [
     ("회원번호", "member_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "회원을 식별하는 일련번호. DB가 자동으로 부여하며 탈퇴 후에도 주문 연결을 위해 유지한다(D75)"),
     ("회원명", "member_name", "", "", "암호문", "", "", "회원 이름(예: 김하늘). 암호화해 저장한다. 소셜 가입에서 제공되지 않았거나 탈퇴하면 비어 있다(D74, D75)"),
     ("휴대전화번호", "mobile_phone_number", "", "", "암호문", "", "", "휴대전화 번호. 하이픈 없이 한 칸에 저장(예: 01012345678)하고 암호화한다. 탈퇴하면 비운다(D72)"),
@@ -30,18 +30,21 @@ table("member", "회원", "회원", "핵심(대상).\n가입한 개인 고객 1�
     ("최종로그인일시", "last_login_at", "", "", "일시", "", "", "마지막으로 로그인에 성공한 일시. 가입 후 로그인한 적이 없으면 비어 있다"),
     ("탈퇴일시", "withdrawn_at", "", "", "일시", "", "", "탈퇴 처리를 완료한 일시. 탈퇴 회원에게만 값이 있다(D75)"),
     ("탈퇴휴대전화해시", "withdrawn_phone_hash", "", "", "해시값", "", "", "재가입 확인용 휴대전화 해시. 탈퇴 시 저장하고 30일이 지나면 비운다(D75)"),
+    ("개인정보제거일시", "personal_data_removed_at", "", "", "일시", "", "", "탈퇴한 회원의 개인정보를 비운 일시. 진행 중인 주문이 있으면 그 주문이 모두 끝나 주문자 정보를 주문분리보관으로 복사한 뒤 비운다. 비우지 않았으면 비어 있다(D102, D231)"),
 ], [("CHECK", "member_status_code·withdrawn_at", "WITHDRAWN이면 withdrawn_at NOT NULL, 아니면 withdrawn_at·withdrawn_phone_hash NULL"),
-    ("CHECK", "탈퇴 익명화", "WITHDRAWN이면 member_name·mobile_phone_number·mobile_phone_hash·mobile_phone_verified_at·email·email_hash·birth_date·gender_code 모두 NULL(D75)"),
+    ("CHECK", "탈퇴 익명화", "personal_data_removed_at이 있으면 member_name·mobile_phone_number·mobile_phone_hash·mobile_phone_verified_at·email·email_hash·birth_date·gender_code 모두 NULL(D75, D231)"),
+    ("CHECK", "personal_data_removed_at", "NULL이 아니면 WITHDRAWN이고 withdrawn_at 이후(D231)"),
     ("CHECK", "휴대전화", "WITHDRAWN이 아니면 mobile_phone_number·mobile_phone_hash·mobile_phone_verified_at NOT NULL(D76)"),
     ("CHECK", "이메일", "email과 email_hash는 함께 있거나 함께 NULL"),
     ("UK", "mobile_phone_hash", "한 휴대전화로 한 계정만 허용. NULL은 중복 허용(D76)"),
     ("규칙", "필수 입력", "아이디 가입은 회원명·이메일·생년월일 필수(애플리케이션). 소셜 가입은 휴대전화와 필수 약관만 필수(D74)"),
     ("규칙", "14세 미만", "가입 불가. 생년월일이 있으면 계산해 검사하고, 없으면 만 14세 이상 확인(terms의 AGE14) 동의를 받는다(개인정보 보호법 제22조의2, D78)"),
+    ("규칙", "탈퇴 처리", "탈퇴하면 바로 WITHDRAWN으로 바꿔 로그인을 막음. 진행 중인 주문이 없으면 바로, 있으면 마지막 주문이 끝날 때 주문자 정보를 주문분리보관으로 복사하고 개인정보를 비움. 그 사이에는 같은 휴대전화로 다시 가입할 수 없음(애플리케이션, D102, D231)"),
     ("규칙", "재가입", "탈퇴 후 30일 안에 같은 번호로 가입하면 withdrawn_phone_hash로 확인한다. 첫 구매 쿠폰 등 제한 방법은 혜택·이벤트 영역에서 정한다(D75)"),
     ("규칙", "거래기록 보존", "계약·청약철회 5년, 대금결제·공급 5년, 소비자 불만·분쟁 3년, 표시·광고 6개월 보존은 주문 이후 영역에서 분리 저장(전자상거래법 시행령 제6조)"),
     ("규칙", "암호화", "키는 DB 밖에 보관. 이름·연락처 암호화는 법정 의무 항목이 아니지만 보호를 위해 적용(안전성 확보조치 기준 제7조, D79)"),
     ("규칙", "코드 컬럼", "gender_code(GENDER)·member_status_code(MEMBER_STATUS)는 " + CODE),
-    ("삭제", "member", "회원 행은 삭제하지 않고 WITHDRAWN으로 변경하며 개인정보를 비운다(D75)")],
+    ("삭제", "member", "회원 행은 삭제하지 않고 WITHDRAWN으로 변경하며 개인정보를 비운다. 진행 중인 주문이 있으면 끝난 뒤 비운다(D75, D231)")],
   [("uk_member_phone", "mobile_phone_hash", "휴대전화 중복 검사와 아이디 찾기"),
    ("idx_member_email", "email_hash", "이메일로 아이디 찾기"),
    ("idx_member_grade", "member_grade_id", "등급별 회원 조회"),

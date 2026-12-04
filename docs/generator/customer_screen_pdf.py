@@ -21,6 +21,7 @@ joined_at|C|2026-01-05 10:00|가입하기를 누른 일시
 last_login_at|N|2026-11-25 09:20|마지막 로그인 성공 일시
 withdrawn_at|N|NULL|탈퇴할 때
 withdrawn_phone_hash|N|NULL|탈퇴할 때. 30일 뒤 비움
+personal_data_removed_at|N|NULL|탈퇴 뒤 개인정보를 비울 때. 진행 중 주문이 있으면 끝난 뒤(D231)
 #member_password|회원 1번|2026-01-05 10:00|NULL
 member_id|N|1|member에서
 password_hash|C|ph01|비밀번호 칸을 해시. 원문은 저장 안 함
