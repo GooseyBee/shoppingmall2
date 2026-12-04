@@ -13,8 +13,13 @@ AREA = 24  # 본 표와 예시 표 사이 간격
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
 NOBODY = [N, N, N, N]
 CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
-def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N, extra=0, linked=N):
-    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, linked, *person, pw, fail, lock, removed, *money[:4], extra, *money[4:], at, N, updated or at, N]   # extra = 추가배송비(D200)
+GUEST = {}   # 비회원주문(D227): 주문 → [주문자 4칸, 조회비밀번호, 실패횟수, 잠금, 수정일시]
+def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N, updated=N, extra=0, linked=N, gupdated=N):
+    """person·pw·fail·lock은 비회원주문 칸. 회원 주문은 주문자를 저장하지 않음(D227).
+    비회원주문 줄은 개인정보를 지웠거나(removed) 회원에 이어붙이면(linked) 없음(조건 226)"""
+    if member is N and removed is N and linked is N:
+        GUEST[i] = [i, *person, pw, fail, lock, at, N, gupdated or at, N]
+    return [i, no, f"req{i:02d}", at, CHANNEL[i - 1], until, member, linked, removed, *money[:4], extra, *money[4:], at, N, updated or at, N]   # extra = 추가배송비(D200)
 
 # 비회원 개인정보 동의를 철회한 주문(2번은 진행 중, 16·19번은 바로 분리보관)
 REVOKED = {(2, 2): "2026-11-25 14:00", (16, 2): "2026-07-01 11:00", (19, 2): "2026-08-01 15:00"}
@@ -53,7 +58,7 @@ DATA = {
         order(7, "20261125-F3Y6SG", 4, who(7, "한별"), N, "2026-11-25 12:10", "2026-11-25 12:40", (279000, 55800, 0, 0, 0, 223200)),
         order(8, "20261001-T7C9XB", 6, NOBODY, N, "2026-10-01 09:00", "2026-10-01 09:30", (139000, 27800, 0, 0, 0, 111200), removed="2026-11-10 21:00", updated="2026-11-10 21:00"),
         order(9, "20201110-P4N5HD", N, NOBODY, N, "2020-11-10 15:00", "2020-11-10 15:30", (79000, 0, 0, 0, 0, 79000), removed="2025-11-26 03:00", updated="2025-11-26 03:00"),
-        order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", updated="2026-11-25 13:10"),
+        order(10, "20261125-W1L8QR", N, who(10, "오산들"), "pw10", "2026-11-25 13:00", "2026-11-25 13:30", (139000, 27800, 0, 0, 0, 111200), fail=5, lock="2026-11-25 13:40", gupdated="2026-11-25 13:10"),
         order(11, "20261125-Z5E2MY", 5, who(11, "문하나"), N, "2026-11-25 13:20", "2026-11-25 13:50", (79000, 15800, 0, 0, 0, 63200)),
         order(12, "20261125-A9U6KT", 7, who(12, "강두리"), N, "2026-11-25 13:40", "2026-11-25 14:10", (109000, 21800, 0, 0, 0, 87200), linked="2026-11-26 09:00", updated="2026-11-26 09:00"),   # 비회원으로 주문 → 다음 날 가입해 이어붙임(D225)
     ],
@@ -198,6 +203,28 @@ def add_returns():
         addr(28, 1, "김하늘", N, "06236", "서울 강남구 예시로 1", "101호", "문 앞에 놓아 주세요", "2026-11-19 12:00")]
     DATA["order_archive"].append(arch(26, 6, 6, "송여섯", "2026-10-27 14:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 26"))
 add_returns()
+# 비회원 주문 예시 7개(29~35, D227). 비회원주문 표를 10줄로 채우려고 더함. 모두 결제를 마치고 배송준비중
+NEWG = [(29, "20261126-G2K7MA", "윤가람", "2026-11-26 10:", HOOD, 1, (79000, 15800, 0, 0, 0, 63200), 63200, "06236", "서울 강남구 예시로 29", 0, N, N),
+        (30, "20261127-G5P3RB", "서다온", "2026-11-27 11:", CAP, 6, (39000, 0, 0, 3000, 0, 42000), 39000, "13494", "경기 성남시 예시로 30", 2, N, "2026-11-28 09:12"),
+        (31, "20261128-G8T1SC", "남보라", "2026-11-28 14:", PANTS, 5, (139000, 27800, 0, 0, 0, 111200), 111200, "04001", "서울 마포구 예시로 31", 0, N, N),
+        (32, "20261129-G3W6TD", "백하람", "2026-11-29 09:", KNIT, 8, (79000, 0, 0, 0, 0, 79000), 79000, "21554", "인천 남동구 예시로 32", 5, "2026-12-01 10:40", "2026-12-01 10:10"),
+        (33, "20261130-G6Y4UE", "진소윤", "2026-11-30 20:", ANORAK, 7, (109000, 21800, 0, 0, 0, 87200), 87200, "34126", "대전 유성구 예시로 33", 1, N, "2026-12-01 08:00"),
+        (34, "20261201-G9B2VF", "구나래", "2026-12-01 13:", JACKET, 3, (279000, 55800, 0, 0, 0, 223200), 223200, "61475", "광주 동구 예시로 34", 0, N, N),
+        (35, "20261202-G4D8WG", "엄이슬", "2026-12-02 16:", CAP, 6, (39000, 0, 0, 3000, 0, 42000), 39000, "48058", "부산 해운대구 예시로 35", 0, N, N)]
+def add_guests():
+    CHANNEL.extend(["MOBILE", "PC", "MOBILE", "APP", "MOBILE", "PC", "MOBILE"])
+    steps = []
+    for o, no, name, t, prod, var, money, sale, post, base, fail, lock, gup in NEWG:
+        at, ok = t + "00", t + "05"
+        DATA["orders"].append(order(o, no, N, who(o, name), f"pw{o}", at, t + "30", money, fail=fail, lock=lock, gupdated=gup, updated=ok))
+        DATA["order_item"].append(item(o + 3, o, var, N, prod, 1, money[0], sale, 0, 0, (0, 0, 0), "PREPARING", at, ok))
+        steps.append((o + 3, [("PENDING", at + ":00.000000", C), ("PREPARING", ok + ":00.000000", SY)]))
+        DATA["order_address"].append(addr(o, o, name, N, post, base, N, N, at))
+        DATA["order_terms_agreement"] += [[o, k, at, N, at, N, at, N] for k in (1, 2, 3)]
+    n = len(DATA["order_item_status_history"])
+    DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]
+add_guests()
+DATA["guest_order"] = [GUEST[o] for o in sorted(GUEST)]
 DATA["order_policy"] = [[i, at, d, k, 30, w, 3, w, 3] for i, at, d, k, w in [
     (1, "2020-01-01 00:00", 7, 7, "2019-12-20 10:00"), (2, "2021-01-01 00:00", 7, 10, "2020-12-20 10:00"), (3, "2022-01-01 00:00", 7, 14, "2021-12-20 10:00"),
     (4, "2023-01-01 00:00", 7, 14, "2022-12-20 10:00"), (5, "2024-01-01 00:00", 7, 20, "2023-12-20 10:00"), (6, "2025-01-01 00:00", 7, 20, "2024-12-20 10:00"),

@@ -33,7 +33,7 @@ LAYOUT = {
              ["product_variant", "display_product", "common_notice"],
              ["stock_change_history"], ["orders"]],
  "order": [["member", "order_policy"], ["cart", "orders"],
-           ["cart_item", "order_item", "order_address", "order_memo", "order_archive", "order_terms_agreement"],
+           ["cart_item", "order_item", "order_address", "guest_order", "order_memo", "order_archive", "order_terms_agreement"],
            ["product_variant", "order_item_status_history", "terms"]],
  "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
              ["orders", "payment_collection", "payment", "refund", "order_item"],

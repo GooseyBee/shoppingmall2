@@ -1,4 +1,4 @@
-"""주문 테이블 10개의 MySQL 8.4 SQL을 테이블당 파일 하나로 만든다(D133).
+"""주문 테이블 11개(guest_order는 D227로 11번)의 MySQL 8.4 SQL을 테이블당 파일 하나로 만든다(D133).
 실행: python3 docs/generator/order_sql.py   → sql/테이블/주문/NN_테이블.sql (내용이 같은 파일은 그대로, 사람이 고친 파일은 덮어쓰지 않고 멈춤)
 파일 안의 '-- 내용확인' 값이 본문과 다르면 사람이 고친 것으로 본다."""
 import hashlib, os, sys
@@ -19,14 +19,10 @@ CHECKS = {
  "cart": [("1", "owner", "(member_id IS NULL) <> (guest_token_hash IS NULL)"), ("3", "guest_expires", "(member_id IS NULL) = (expires_at IS NOT NULL)"),
           ("44", "token_text", text("guest_token_hash")), ("45", "expires", "expires_at IS NULL OR expires_at > created_at")],
  "cart_item": [("5", "quantity", "cart_quantity >= 1")],
- "orders": [("14", "member_password", "member_id IS NULL OR guest_password_hash IS NULL"),
-  ("15", "guest_password", "member_id IS NOT NULL OR personal_data_removed_at IS NOT NULL OR guest_password_hash IS NOT NULL"),
-  ("16", "orderer", f"(personal_data_removed_at IS NULL AND {notnull(*PERSON)}) OR (personal_data_removed_at IS NOT NULL AND {null(*PERSON, 'guest_password_hash')})"),
-  ("17", "amounts", ge0("normal_total_amount", "product_discount_total_amount", "coupon_discount_total_amount", "delivery_fee_amount", "used_point_amount", "expected_payment_amount", "guest_lookup_failure_count", "extra_delivery_fee_amount")),
+ "orders": [("17", "amounts", ge0("normal_total_amount", "product_discount_total_amount", "coupon_discount_total_amount", "delivery_fee_amount", "used_point_amount", "expected_payment_amount", "extra_delivery_fee_amount")),
   ("18", "expected_payment", "expected_payment_amount = normal_total_amount - product_discount_total_amount - coupon_discount_total_amount - used_point_amount + delivery_fee_amount + extra_delivery_fee_amount"),
   ("19", "payment_expires", "payment_expires_at IS NULL OR payment_expires_at > ordered_at"), ("27", "number_text", text("order_number", "order_request_key")),
   ("48", "payment_deadline", "(expected_payment_amount > 0) = (payment_expires_at IS NOT NULL)"), ("49", "removed_at", "personal_data_removed_at IS NULL OR personal_data_removed_at > ordered_at"),
-  ("50", "orderer_text", text("guest_password_hash", *PERSON)), ("51", "guest_lookup", "member_id IS NULL OR (guest_lookup_failure_count = 0 AND guest_lookup_locked_until_at IS NULL)"),
   ("219", "linked_member", "member_linked_at IS NULL OR member_id IS NOT NULL"), ("220", "linked_at", "member_linked_at IS NULL OR member_linked_at > ordered_at"),
   ("221", "linked_before_removed", "member_linked_at IS NULL OR personal_data_removed_at IS NULL OR member_linked_at < personal_data_removed_at"),
   ("52", "point_limit", "used_point_amount <= normal_total_amount - product_discount_total_amount - coupon_discount_total_amount AND (member_id IS NOT NULL OR (used_point_amount = 0 AND coupon_discount_total_amount = 0))")],
@@ -41,6 +37,7 @@ CHECKS = {
  "order_memo": [("27", "content_text", text("memo_content"))],
  "order_archive": [("26", "postal_code", "postal_code REGEXP '^[0-9]{5}$'"), ("77", "retention", "retention_until_date > DATE(archived_at)"),
   ("78", "text", text(*PERSON, *RECV))],
+ "guest_order": [("223", "failure_count", "guest_lookup_failure_count >= 0"), ("224", "text", text(*PERSON, "guest_password_hash"))],
  "order_policy": [("25", "days", "auto_confirm_day_count >= 1 AND guest_cart_keep_day_count >= 1 AND unpaid_order_keep_day_count >= 1"), ("81", "start", "policy_start_at > created_at")],
 }
 UK_NO = {"uk_cart_member": "2", "uk_cart_guest": "2", "uk_cart_item_variant": "4", "uk_orders_number": "12", "uk_orders_request": "13", "uk_order_item_variant": "56", "uk_order_policy_start": "25"}

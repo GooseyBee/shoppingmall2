@@ -1,5 +1,5 @@
 """주문 화면과 테이블 컬럼을 나란히 놓은 PDF를 만든다. 실행: python3 docs/generator/order_screen_pdf.py 결과.pdf
-화면은 캡처의 칸만 참고해 새로 그린 와이어프레임. 예시 값은 example_data.py에서 읽는다. 10개 테이블, 5쪽."""
+화면은 캡처의 칸만 참고해 새로 그린 와이어프레임. 예시 값은 example_data.py에서 읽는다. 11개 테이블, 5쪽."""
 import html, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import example_data as X
@@ -7,17 +7,17 @@ import example_data as X
 # 컬럼 → (종류, 설명). S 화면에 보임·입력, C 화면 값으로 계산·복사, 없으면 화면에 없음
 PLACE = {
  "orders": {
-  "orderer_name": ("C", "비회원·이름 없는 회원은 '받으시는 분'을 복사. 그 밖의 회원은 회원 정보"),
-  "orderer_mobile_phone_number": ("C", "비회원은 '휴대전화'를 복사. 회원은 회원 정보"),
-  "orderer_mobile_phone_hash": ("C", "주문자 휴대전화를 해시"),
-  "orderer_email": ("S", "이메일 칸"), "guest_password_hash": ("C", "조회 비밀번호 칸(비회원만)을 해시"),
   "normal_total_amount": ("S", "상품금액"), "product_discount_total_amount": ("S", "상품할인"), "coupon_discount_total_amount": ("S", "쿠폰"),
   "delivery_fee_amount": ("S", "배송비"), "used_point_amount": ("S", "적립금"), "expected_payment_amount": ("S", "결제예정금액"),
   "order_id": ("N", "DB가 자동으로 붙임"), "order_number": ("N", "주문할 때 만듦. 주문 완료·상세 화면에 보일 값(캡처 없음)"),
   "order_request_key": ("N", "주문서를 열 때 자동. 두 번 눌러도 한 번만 주문"), "member_id": ("N", "로그인한 회원. 비회원이면 비어 있음"),
-  "guest_lookup_failure_count": ("N", "비회원 주문조회 때 씀"), "guest_lookup_locked_until_at": ("N", "비회원 주문조회 때 씀"),
   "ordered_at": ("N", "결제하기를 누른 일시"), "order_channel_code": ("N", "접속한 곳을 자동 저장"), "payment_expires_at": ("N", "결제수단에 따라 정함(결제 영역)"),
-  "personal_data_removed_at": ("N", "탈퇴·파기할 때"), "extra_delivery_fee_amount": ("N", "주소가 추가배송비지역이면 서버가 계산(DLV-12, D200). 예시 주문 1은 0원"), "member_linked_at": ("N", "가입한 뒤 '내 주문 가져오기'에서 채움(D225)")},
+  "personal_data_removed_at": ("N", "비회원주문 줄·주문배송지를 분리보관·파기할 때"), "extra_delivery_fee_amount": ("N", "주소가 추가배송비지역이면 서버가 계산(DLV-12, D200). 예시 주문 1은 0원"), "member_linked_at": ("N", "가입한 뒤 '내 주문 가져오기'에서 채움(D225)")},
+ "guest_order": {"order_id": ("N", "orders에서. 비회원 주문만 줄이 있음(D227)"),
+  "orderer_name": ("C", "'받으시는 분'을 복사. 회원 주문은 저장하지 않고 회원 정보를 읽음(D227)"),
+  "orderer_mobile_phone_number": ("C", "'휴대전화'를 복사"), "orderer_mobile_phone_hash": ("C", "주문자 휴대전화를 해시"),
+  "orderer_email": ("S", "이메일 칸. 예시 값은 비회원 주문 2번"), "guest_password_hash": ("C", "조회 비밀번호 칸을 해시"),
+  "guest_lookup_failure_count": ("N", "비회원 주문조회 때 씀"), "guest_lookup_locked_until_at": ("N", "비회원 주문조회 때 씀")},
  "order_item": {
   "product_name": ("S", "상품 줄"), "color_name": ("S", "상품 줄"), "size_name": ("S", "상품 줄"), "order_quantity": ("S", "상품 줄"),
   "normal_unit_price": ("S", "상품 줄의 할인 전 가격"), "sale_unit_price": ("S", "상품 줄의 판매 가격"),
@@ -38,7 +38,7 @@ PLACE = {
   "change_reason_code": ("N", "취소하면 꼭 남김"), "change_reason_content": ("N", "사유가 기타이면 꼭 남김")},
  "order_memo": {"order_memo_id": ("N", "DB가 자동으로 붙임"), "order_id": ("N", "메모를 남긴 주문"), "memo_writer_id": ("N", "메모를 쓴 상담사·관리자"), "memo_content": ("N", "상담사·관리자가 적은 내용")},
  "order_archive": {"order_id": ("N", "옮긴 주문"), "archive_reason_code": ("N", "탈퇴 또는 동의 철회"), "archived_at": ("N", "옮긴 일시"), "retention_until_date": ("N", "주문이 끝난 날 + 5년"),
-  **{c: ("N", "orders에서 옮김") for c in ("orderer_name", "orderer_mobile_phone_number", "orderer_mobile_phone_hash", "orderer_email")},
+  **{c: ("N", "비회원은 guest_order, 회원은 회원 표에서 옮김(D227)") for c in ("orderer_name", "orderer_mobile_phone_number", "orderer_mobile_phone_hash", "orderer_email")},
   **{c: ("N", "order_address에서 옮김") for c in ("recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "postal_code", "base_address", "detail_address")}},
  "order_policy": {"order_policy_id": ("N", "DB가 자동으로 붙임"), "policy_start_at": ("N", "관리자가 정한 적용 시작"), "auto_confirm_day_count": ("N", "관리자가 정함"),
   "guest_cart_keep_day_count": ("N", "관리자가 정함"), "unpaid_order_keep_day_count": ("N", "관리자가 정함")},
@@ -49,10 +49,10 @@ EX = {"order_terms_agreement": (lambda d: (d["order_id"], d["terms_id"]) == (2, 
       "order_memo": (lambda d: d["order_memo_id"] == 1, "메모 1번"), "order_archive": (lambda d: d["order_id"] == 8, "주문 8번"), "order_policy": (lambda d: d["order_policy_id"] == 8, "정책 8번")}
 SYS = {"created_at": "줄이 생긴 일시", "created_by": "관리자가 만들었을 때만", "updated_at": "줄을 고친 일시", "updated_by": "관리자가 고쳤을 때만"}
 COLOR = {"orders": "#1d4ed8", "order_item": "#047857", "order_address": "#b45309", "order_terms_agreement": "#7e22ce", "cart": "#be123c", "cart_item": "#0f766e",
-         "order_item_status_history": "#4338ca", "order_memo": "#a16207", "order_archive": "#9f1239", "order_policy": "#15803d"}
+         "order_item_status_history": "#4338ca", "order_memo": "#a16207", "order_archive": "#9f1239", "order_policy": "#15803d", "guest_order": "#0e7490"}
 CART = ["cart", "cart_item"]
 REST = ["order_item_status_history", "order_policy", "order_archive", "order_memo"]
-PAGES = [CART, ["orders"], ["order_item"], ["order_address", "order_terms_agreement"], REST]
+PAGES = [CART, ["orders", "guest_order"], ["order_item"], ["order_address", "order_terms_agreement"], REST]
 used = set()
 def cols(t): return [c[1] for c in X.TABLES[t]["cols"]]
 def kor(t, c): return next(x[0] for x in X.TABLES[t]["cols"] if x[1] == c)
@@ -83,6 +83,7 @@ def frame(title, url, step, body, login):
 def screen(page):
     H = lambda body, *r, cls="": hot(page, body, *r, cls=cls)
     O = dict(zip(cols("orders"), X.DATA["orders"][0])); A = dict(zip(cols("order_address"), X.DATA["order_address"][0]))
+    G = dict(zip(cols("guest_order"), X.DATA["guest_order"][0]))
     its = [d for d in (dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]) if d["order_id"] == 1]
     OI = lambda n, *c: ["order_item." + x for x in c] if n == 0 else []
     sec = lambda t, b, tag="": f'<div class="sec"><div class="sh">{t}{f"<em>{tag}</em>" if tag else ""}</div>{b}</div>'
@@ -93,18 +94,18 @@ def screen(page):
     left = sec(f"주문 상품 {len(its)}", g)
     m = "010", "0000", "0001"
     d = '<div class="rad"><span class="ro on"></span>회원 정보와 같음 &nbsp;&nbsp;<span class="ro"></span>새 배송지 &nbsp;&nbsp;<span class="sb">주소록</span></div>'
-    d += fr("받는 분 <q>*</q>", inp(page, A["recipient_name"], "order_address.recipient_name", "orders.orderer_name", w="width:46mm"))
+    d += fr("받는 분 <q>*</q>", inp(page, A["recipient_name"], "order_address.recipient_name", "guest_order.orderer_name", w="width:46mm"))
     d += fr("주소 <q>*</q>", inp(page, A["postal_code"], "order_address.postal_code", w="width:26mm") + '<span class="sb">우편번호 찾기</span>')
     d += fr("", inp(page, A["base_address"], "order_address.base_address", w="width:88mm"))
     d += fr("", inp(page, A["detail_address"], "order_address.detail_address", w="width:88mm"))
     tel = lambda a, b, c: f'<span class="sel" style="width:15mm">{a}</span>-<span class="el inp" style="width:17mm">{b}</span>-<span class="el inp" style="width:17mm">{c}</span>'
-    d += fr("휴대전화 <q>*</q>", H(tel(*m), "order_address.recipient_mobile_phone_number", "orders.orderer_mobile_phone_number", "orders.orderer_mobile_phone_hash", cls="grp"))
+    d += fr("휴대전화 <q>*</q>", H(tel(*m), "order_address.recipient_mobile_phone_number", "guest_order.orderer_mobile_phone_number", "guest_order.orderer_mobile_phone_hash", cls="grp"))
     assert A["recipient_phone_number"] is None
     d += fr("일반전화", H(tel("선택", "&nbsp;", "&nbsp;"), "order_address.recipient_phone_number", cls="grp"))
-    d += fr("이메일 <q>*</q>", inp(page, O["orderer_email"], "orders.orderer_email", w="width:62mm"))
+    d += fr("이메일 <q>*</q>", inp(page, G["orderer_email"], "guest_order.orderer_email", w="width:62mm"))
     d += fr("배송메시지", inp(page, A["delivery_message"], "order_address.delivery_message", w="width:88mm"))
     left += sec("배송 정보", d)
-    left += sec("주문조회 비밀번호", fr("비밀번호 <q>*</q>", inp(page, None, "orders.guest_password_hash", w="width:36mm", ph="••••••••") + '<span class="el inp" style="width:34mm"><u>한 번 더 입력</u></span>'), "비회원일 때만")
+    left += sec("주문조회 비밀번호", fr("비밀번호 <q>*</q>", inp(page, None, "guest_order.guest_password_hash", w="width:36mm", ph="••••••••") + '<span class="el inp" style="width:34mm"><u>한 번 더 입력</u></span>'), "비회원일 때만")
     c = fr("쿠폰", f'<span class="sel" style="width:46mm">사용할 쿠폰 선택</span>') + fr("적립금", f'<span class="el inp r" style="width:32mm">{O["used_point_amount"]:,}</span>원 <span class="sb">전액 사용</span>')
     left += sec("할인 · 적립금", c, "회원일 때만")
     pm = "".join(f'<span class="pm{" on" if n == 0 else ""}">{x}</span>' for n, x in enumerate(("카드", "계좌이체", "가상계좌", "카카오페이", "토스페이", "페이코", "네이버페이")))

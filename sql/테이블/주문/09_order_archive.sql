@@ -1,13 +1,14 @@
--- 내용확인 8dd5bb182bb267bf
+-- 내용확인 0690c778c9006e94
 -- order_archive 주문분리보관 (파생 · 상세)
 --   탈퇴한 회원이나 동의를 철회한 비회원의 주문자·받는 사람 정보를 따로 보존하는 곳.
---   진행 중인 주문은 끝난 뒤에 옮기고 주문에서는 비운다.
+--   주문자는 회원 주문이면 회원 표에서, 비회원 주문이면 비회원주문에서 복사한다(D227).
+--   진행 중인 주문은 끝난 뒤에 옮긴다.
 --   분쟁·법정 확인 때만 조회하며 주문이 끝나고 5년 뒤 삭제한다(전자상거래법 시행령 제6조, 시작일은 법 확인 필요, D97, D102)
 --
 -- MySQL 8.4 / 먼저 있어야 하는 테이블: orders
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
---   [규칙] 옮기기: 41. 이곳에 저장, 주문에서 비우기, 주문배송지 삭제를 한 트랜잭션에서 처리. 배송메시지는 옮기지 않음
+--   [규칙] 옮기기: 41. 이곳에 저장, 비회원주문 줄과 주문배송지 삭제, 주문의 개인정보제거일시 기록을 한 트랜잭션에서 처리. 회원은 탈퇴로 회원 표를 비우기 전에 복사. 배송메시지는 옮기지 않음(D227)
 --   [규칙] 옮기지 않는 주문: 79. 미결제로 취소된 주문과 주문이 끝나고 5년이 지난 주문은 옮기지 않고 바로 비움(법 확인 필요, 애플리케이션, D128)
 --   [규칙] 열람 기록: 80. 열어 본 사람·일시·이유는 관리자 영역에서 남김(ADM-01, D128)
 --   [규칙] 접근: 분쟁·법정 확인 때만 조회하도록 권한을 따로 줌
@@ -19,10 +20,10 @@ CREATE TABLE order_archive (
   archive_reason_code VARCHAR(30) NOT NULL COMMENT '보관사유코드: 분리보관 사유. WITHDRAWN 탈퇴, CONSENT_REVOKED 동의철회 중 하나',
   archived_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '보관일시: 주문에서 이곳으로 옮긴 일시. 진행 중이던 주문은 끝난 뒤에 옮긴다(D102)',
   retention_until_date DATE NOT NULL COMMENT '보존기한일자: 파기할 날짜. 주문이 끝난 날 + 5년(시작일은 법 확인 필요)',
-  orderer_name VARCHAR(500) NOT NULL COMMENT '주문자명: 주문자의 이름(암호화)',
+  orderer_name VARCHAR(500) NOT NULL COMMENT '주문자명: 주문자의 이름(암호화). 이름이 없는 회원은 받는 분의 이름(조건 47, D227)',
   orderer_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '주문자휴대전화번호: 주문자의 휴대전화 번호(암호화)',
-  orderer_mobile_phone_hash VARCHAR(255) NOT NULL COMMENT '주문자휴대전화해시: 주문자 휴대전화 번호를 비밀 키로 해시한 값. 주문번호를 모르는 사람의 보관 주문을 휴대전화로 찾을 때 사용한다. 주문에서 옮긴 값(D134)',
-  orderer_email VARCHAR(500) NOT NULL COMMENT '주문자이메일: 주문자의 이메일(암호화). 주문에서 필수이므로 항상 있다(D128)',
+  orderer_mobile_phone_hash VARCHAR(255) NOT NULL COMMENT '주문자휴대전화해시: 주문자 휴대전화 번호를 비밀 키로 해시한 값. 주문번호를 모르는 사람의 보관 주문을 휴대전화로 찾을 때 사용한다(D134)',
+  orderer_email VARCHAR(500) NULL COMMENT '주문자이메일: 주문자의 이메일(암호화). 비회원은 항상 있고, 이메일 없이 가입한 회원(소셜)은 비어 있다(D128, D227)',
   recipient_name VARCHAR(500) NOT NULL COMMENT '수령인명: 받는 사람 이름(암호화). 주문배송지에서 옮긴 값',
   recipient_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '수령인휴대전화번호: 받는 사람 휴대전화 번호(암호화). 필수(D91)',
   recipient_phone_number VARCHAR(500) NULL COMMENT '수령인전화번호: 받는 사람 일반전화 번호(암호화). 선택 입력이며 입력하지 않으면 비어 있다(D91)',

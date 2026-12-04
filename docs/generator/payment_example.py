@@ -51,6 +51,7 @@ pay(127, 24, "TOSSPAY", "2026-11-13 12:00", [go("2026-11-13 12:00"), paid("2026-
 pay(128, 4, "PAYCO", d + "11:10", [go(d + "11:10"), paid(d + "11:10")], d + "11:10")
 for i, o, t, m in ((129, 25, "2026-11-17 10:", "TOSSPAY"), (130, 27, "2026-11-18 11:", "KAKAOPAY"), (131, 28, "2026-11-19 12:", "NAVERPAY")): pay(i, o, m, t + "00", [go(t + "00"), paid(t + "05")], t + "05")
 new(9, "TRANSFER", "2020-11-10 15:05"); new(10, "CARD", d + "13:05", ("CANCELED", d + "18:40", "SYSTEM", N), cancel=111200); new(11, "TOSSPAY", d + "13:25"); new(12, "CARD", d + "13:45", ("CANCELED", "2026-11-26 10:30", "SYSTEM", N), cancel=87200)
+for o, m in ((29, "CARD"), (30, "KAKAOPAY"), (31, "TOSSPAY"), (32, "NAVERPAY"), (33, "CARD"), (34, "CARD"), (35, "PAYCO")): new(o, m, X.DATA["orders"][o - 1][3][:14] + "05")   # 비회원 주문 예시(D227)
 OLD = sorted(ARC)
 CANCEL15 = X.DATA["order_item"][[r[1] for r in X.DATA["order_item"]].index(15)][-2]
 for o in OLD:
@@ -84,7 +85,9 @@ P = {r[0]: r for r in D["payment"]}
 for i, part, kind, mon, free in ((1, 397600, "CREDIT", 3, "true"), (2, 87200, "DEBIT", 0, "false"), (6, 35000, "CREDIT", 0, "false"), (3, 116000, "CREDIT", 0, "false"), (10, 111200, "CREDIT", 2, "false"), (12, 87200, "GIFT", 0, "false"), (24, 30000, N, 0, "false"), (125, 111200, "CREDIT", 0, "false"), (126, 223200, "CREDIT", 6, "true"), (127, 63200, "DEBIT", 0, "false"), (128, 3000, "CREDIT", 0, "false"), (130, 63200, "CREDIT", 2, "false"), (131, 220200, "CREDIT", 3, "true")):
     D["payment_card"].append([i, {1: "41", 2: "11", 3: "61", 6: "51", 10: "21", 12: "71", 24: "91"}.get(i, "41"), kind, part, f"1234-****-****-{5677 + i}", mon, free, f"{1233 + i:08d}", *sysc(P[i][18])])
 D["payment_card"].append([132, "41", "CREDIT", 6000, "1234-****-****-5809", 0, "false", "00001365", *sysc(P[132][18])])
-D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0), (125, 0, 0), (126, 0, 0), (127, 0, 0), (128, 0, 0), (129, 84200, 3000), (130, 0, 0), (131, 0, 3000))]   # 0 = 카드로 냄(카드 표에 금액)
+for i, part, kind in ((29, 63200, "CREDIT"), (33, 87200, "DEBIT"), (34, 223200, "CREDIT")):   # 비회원 주문 예시(D227)
+    D["payment_card"].append([i, "41", kind, part, f"1234-****-****-{5677 + i}", 0, "false", f"{1233 + i:08d}", *sysc(P[i][18])])
+D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0), (125, 0, 0), (126, 0, 0), (127, 0, 0), (128, 0, 0), (129, 84200, 3000), (130, 0, 0), (131, 0, 3000), (30, 42000, 0), (31, 111200, 0), (32, 79000, 0), (35, 42000, 0))]   # 0 = 카드로 냄(카드 표에 금액)
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
     done = t if st == "DONE" else N
     D["payment_cancel"].append([i, p, N, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, "COMPLETED" if done and P[p][5] == "VIRTUAL_ACCOUNT" else N, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
