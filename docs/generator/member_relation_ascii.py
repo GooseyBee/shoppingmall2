@@ -104,8 +104,9 @@ y = 36
 put(2, y, "── 다른 영역 " + "─" * 70)
 put(4, y + 2, "member 0..1 ── 0..1  cart   장바구니 (member_id UK, 비회원 장바구니는 빈칸)")
 put(4, y + 3, "member 0..1 ──< 0..N orders 주문     (비회원 주문은 member_id 빈칸, 가입 뒤 붙이면 채움 D224)")
-put(25, y + 4, "│")
-put(25, y + 5, "└─ 1 ──< 0..N payment_collection 결제수납 1 ──< 0..N payment 결제 …(결제 영역)")
+put(25, y + 4, "├─ 1 ──< 0..N payment_collection 결제수납 1 ──< 0..N payment 결제 …(결제 영역)")
+put(25, y + 5, "└─ 1 ──── 0..1 guest_order 비회원주문 (비회원 주문의 주문자·조회 비밀번호만, D227)")
+put(4, y + 6, "회원 주문의 주문자(이름·휴대전화·이메일)는 주문에 복사하지 않고 member에서 읽음. 지난 값은 member_change_history (D227)")
 
 # ── 읽는 법 ──────────────────────────────────────
 y = 44
@@ -113,7 +114,7 @@ put(2, y, "읽는 법")
 for i, s in enumerate([
         "A : B      : 왼쪽(회원) 한 줄에 붙는 오른쪽 줄 수가 B, 오른쪽 한 줄의 주인 회원 수가 A",
         "1 ──< 0..N : 왼쪽 1줄에 오른쪽이 0줄 이상 붙음. 화살표 끝(<, >)이 여러 줄 쪽",
-        "0..1       : 회원 칸이 빌 수 있음 (비회원 주문·장바구니, 없는 아이디로 로그인 시도, 가입 전 인증)",
+        "0..1       : 회원 칸이 빌 수 있음 (비회원 주문·장바구니, 없는 아이디로 로그인 시도, 가입 전 인증). guest_order는 회원 주문이면 0줄",
         "PK=FK      : member_password는 회원 1명에 많아야 1줄 (1:1 관계, 소셜만 쓰면 0줄)",
         "좋아요·위시리스트 : (회원번호+상품번호)가 기본키라 같은 상품에 한 번만",
         "결제는 회원을 직접 가리키지 않음 : 주문 → 결제수납 → 결제 (D219)"]):
@@ -140,7 +141,7 @@ page = f"""<!doctype html><meta charset="utf-8"><title>회원 관계도</title>
 <style>@page {{ size: A4 landscape; margin: 10mm; }} body {{ margin: 0; font-family: 'Apple SD Gothic Neo', sans-serif; }}
 h1 {{ font-size: 16px; margin: 0 0 6px; }} p {{ font-size: 10px; color: #555; margin: 0 0 8px; }}
 svg {{ display: block; width: 100%; height: 172mm; }} text {{ font-family: Menlo, 'Apple SD Gothic Neo', monospace; font-size: 12px; text-anchor: middle; fill: #111; }}</style>
-<h1>회원 관련 테이블 관계도</h1><p>고객 영역 15개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-03).</p>
+<h1>회원 관련 테이블 관계도</h1><p>고객 영역 15개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-04, D227 반영).</p>
 <svg viewBox="0 0 {sw:.0f} {sh:.0f}" xmlns="http://www.w3.org/2000/svg">{''.join(svg)}</svg>"""
 h = os.path.join(tempfile.mkdtemp(), "m.html"); open(h, "w").write(page)
 out = os.path.join(ROOT, "회원_관계도.pdf")
