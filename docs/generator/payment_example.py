@@ -70,10 +70,12 @@ D["payment_collection"] = []
 for o in sorted({r[1] for r in D["payment"] if r[0] not in XPAY}):
     ps = [r for r in D["payment"] if r[1] == o and r[0] not in XPAY]; sts = {r[6] for r in ps}
     st = "PAID" if sts & {"PAID", "PARTIAL_CANCELED", "CANCELED"} else "PENDING" if sts & {"READY", "IN_PROGRESS", "WAITING_DEPOSIT"} else "CANCELED" if "VOIDED" in sts else "EXPIRED"
-    D["payment_collection"].append([("O", o), o, "ORDER", ORD[o]["expected_payment_amount"], N, st, N, N, *sysc(ORD[o]["ordered_at"], max(r[-2] for r in ps) if st != "PENDING" else N)])
+    PC = [c[1] for c in M.T[[t["name"] for t in M.T].index("payment")]["cols"]]; ap = PC.index("payment_approved_at")
+    done = min(r[ap] for r in ps if r[ap]) if st == "PAID" else N; canc = max(r[-2] for r in ps) if st == "CANCELED" else N
+    D["payment_collection"].append([("O", o), o, "ORDER", ORD[o]["expected_payment_amount"], N, st, N, done, canc, N, *sysc(ORD[o]["ordered_at"], max(r[-2] for r in ps) if st != "PENDING" else N)])
 for rr, (o, amt, at) in EXCH.items():
     st = "PAID" if rr in XPAY.values() else "PENDING"
-    D["payment_collection"].append([("X", rr), o, "EXCHANGE_DELIVERY", amt, rr, st, later(at, 3 * 1440), 3, *sysc(at, "2026-11-17 09:06" if st == "PAID" else N, 3)])
+    D["payment_collection"].append([("X", rr), o, "EXCHANGE_DELIVERY", amt, rr, st, later(at, 3 * 1440), "2026-11-17 09:06" if st == "PAID" else N, N, 3, *sysc(at, "2026-11-17 09:06" if st == "PAID" else N, 3)])
 D["payment_collection"].sort(key=lambda r: (r[-4], str(r[0])))
 CID = {r[0]: i for i, r in enumerate(D["payment_collection"], 1)}
 for r in D["payment_collection"]: r[0] = CID[r[0]]
@@ -196,6 +198,7 @@ def check():
     for c in CL.values():
         o, k = ORD[c["order_id"]], c["collection_reason_code"]; ps = [p for p in R["payment"] if p["payment_collection_id"] == c["payment_collection_id"]]
         assert c["collection_amount"] >= 1 and (c["return_request_id"] is not N) == (k == "EXCHANGE_DELIVERY") and (c["collection_due_at"] is N) == (k == "ORDER"), c   # 211·212
+        st = c["collection_status_code"]; assert (c["collection_completed_at"] is not N) == (st == "PAID") and (c["collection_canceled_at"] is not N) == (st == "CANCELED") and all(x is N or x >= c["created_at"] for x in (c["collection_completed_at"], c["collection_canceled_at"])), c   # 230
         assert k != "ORDER" or c["collection_amount"] == o["expected_payment_amount"], c                                 # 213
         assert all(p["requested_payment_amount"] == c["collection_amount"] for p in ps), c                                # 95
         assert (c["collection_status_code"] == "PAID") == any(p["payment_status_code"] in ("PAID", "PARTIAL_CANCELED", "CANCELED") for p in ps), c   # 215

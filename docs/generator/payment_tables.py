@@ -24,6 +24,8 @@ table("payment_collection", "결제수납", "핵심(행위).\n고객에게 받�
     ("반품요청번호", "return_request_id", "FK", "", "번호", "", "return_request.return_request_id", "교환 왕복 배송비를 받는 반품요청(교환)의 번호. EXCHANGE_DELIVERY가 아니면 비어 있다(D220)"),
     ("수납상태코드", "collection_status_code", "", "Y", "코드", "'PENDING'", "code(COLLECT_STAT)", "현재 상태. PENDING 대기, PAID 완료, CANCELED 취소, EXPIRED 기한만료 중 하나. 결제가 완료(가상계좌는 입금)되면 같은 트랜잭션에서 PAID로 바꾼다. 완료 뒤 돌려주는 돈은 환불·결제취소가 맡고 상태는 PAID 그대로다(D222)"),
     ("납부기한일시", "collection_due_at", "", "", "일시", "", "", "추가 결제(EXCHANGE_DELIVERY·EXTRA_DELIVERY)를 내야 하는 기한(제안값: 만든 일시 + 3일). ORDER이면 주문의 결제기한(orders.payment_expires_at)을 따르므로 비어 있다(D220)"),
+    ("수납완료일시", "collection_completed_at", "", "", "일시", "", "", "수납이 완료된 일시. 결제가 승인(가상계좌는 입금)된 때와 같다. 완료되지 않았으면 비어 있다(D238, Medusa PaymentCollection.completed_at)"),
+    ("수납취소일시", "collection_canceled_at", "", "", "일시", "", "", "수납을 취소한 일시(입금 전 주문 취소, 교환 철회). 취소되지 않았으면 비어 있다. 기한만료된 때는 납부기한일시·주문 결제기한으로 안다(D238)"),
     worker("작업자번호", "worker_id", "추가 수납을 만든 관리자의 번호. 고객 주문이나 시스템이 만들었으면 비어 있다(D220)"),
 ])
 
@@ -203,6 +205,7 @@ CHECKS = {
         ('CHECK', 'collection_amount', '211. 수납금액 1 이상'),
         ('CHECK', 'collection_reason_code, return_request_id, collection_due_at', '212. 반품요청번호는 EXCHANGE_DELIVERY일 때만 필수이고 그 밖이면 빈칸. 납부기한일시는 ORDER이면 빈칸, 그 밖이면 필수이고 등록일시보다 뒤(D220)'),
         ('규칙', '금액 맞춤', '213. ORDER의 수납금액 = 주문의 결제예정금액. 주문 수납이 대기일 때(결제 전) 배송지를 바꾸면 둘을 함께 고치고, 완료 뒤에는 주문 금액을 고치지 않고 EXTRA_DELIVERY 수납을 만듦. EXCHANGE_DELIVERY의 수납금액 = 반품요청의 교환왕복배송비금액(애플리케이션, D222)'),
+        ('CHECK', 'collection_status_code, collection_completed_at, collection_canceled_at', '230. 수납완료일시는 PAID일 때만, 수납취소일시는 CANCELED일 때만 값이 있음. 둘 다 등록일시 이후(D238)'),
         ('규칙', '상태 순서', '215. 대기 → 완료·취소·기한만료. 결제가 완료(가상계좌는 입금)되면 같은 트랜잭션에서 완료. 주문을 입금 전에 취소하거나 교환을 철회하면 취소, 납부기한이 지나면 기한만료(애플리케이션, D222)'),
         ('규칙', '안 낸 추가 결제', '216. 교환 왕복 배송비 수납이 완료되기 전에는 교환품을 출고하지 않음. 기한만료이면 교환을 취소함(배송 영역 반품요청, 애플리케이션, D220)'),
         ('규칙', '적립금·수단', '217. 적립금으로 전액 낸 주문에는 ORDER 수납을 만들지 않음(조건 98). 추가 수납은 적립금이 아닌 결제수단으로만 냄(애플리케이션, D220)'),

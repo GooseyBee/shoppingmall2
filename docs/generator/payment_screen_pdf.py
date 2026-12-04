@@ -14,6 +14,8 @@ collection_amount|N|397,600|결제할 금액 = 주문의 결제예정금액
 return_request_id|N|NULL|교환 배송비일 때만
 collection_status_code|N|PAID|결제가 완료되면 완료
 collection_due_at|N|NULL|추가 결제만(주문 결제는 주문의 결제기한)
+collection_completed_at|N|NULL|결제가 승인(가상계좌는 입금)되면(D238)
+collection_canceled_at|N|NULL|입금 전 주문 취소·교환 철회 때(D238)
 worker_id|N|NULL|관리자가 추가 수납을 만들 때만
 #payment|주문 1번, 카드|2026-11-25 10:00>2026-11-25 18:00|NULL
 payment_id|N|19|DB가 자동으로 붙임
