@@ -167,6 +167,20 @@ table("payment_provider_notification", "결제대행사통지", "파생(상세).
     ("원문파기예정일시", "raw_text_destroy_due_at", "", "Y", "일시", "", "", "원문을 비울 일시. 받은 일시 + 90일(90일은 제안값, D148)"),
 ])
 
+table("payment_provider_request", "결제대행사요청", "파생(이력).\n우리가 결제 대행사에 보낸 요청 1건과 받은 응답: 결제 승인, 결제 취소, 결과 재조회, 가상계좌 발급.\n보낼 때마다 1줄이며 응답을 못 받아도 남긴다. 응답이 없으면 재조회로 결과를 확정한다(PAY-06).\n원문은 기한(처음 90일) 뒤 비운다(D242)", [
+    pk("결제대행사요청번호", "payment_provider_request_id", "대행사 요청을"),
+    pay("요청한 결제의 번호"),
+    ("결제취소번호", "payment_cancel_id", "FK", "", "번호", "", "payment_cancel.payment_cancel_id", "취소 요청일 때 그 결제취소의 번호. 다른 요청이면 비어 있다"),
+    ("대행사요청유형코드", "provider_request_type_code", "", "Y", "코드", "", "code(PROVIDER_REQUEST_TYPE)", "APPROVE 결제 승인, CANCEL 결제 취소, LOOKUP 결과 재조회, VIRTUAL_ACCOUNT 가상계좌 발급 중 하나(D242: 현금영수증·에스크로 배송 요청은 넣지 않음)"),
+    ("대행사요청원문", "provider_request_raw_text", "", "", "긴암호문", "", "", "보낸 글 전체(암호화). 예정일이 지나거나 탈퇴·동의 철회하면 비운다"),
+    ("대행사응답원문", "provider_response_raw_text", "", "", "긴암호문", "", "", "받은 글 전체(암호화). 응답을 못 받았거나 원문을 비웠으면 비어 있다"),
+    ("대행사응답코드", "provider_response_code", "", "", "코드", "", "", "대행사가 준 결과 코드(대행사 값을 그대로, 코드 사전에 넣지 않음). 성공했거나 응답을 못 받았으면 비어 있다"),
+    ("대행사요청결과코드", "provider_request_result_code", "", "Y", "코드", "", "code(PROVIDER_REQUEST_RESULT)", "SUCCESS 성공, FAILED 실패, NO_RESPONSE 응답 없음 중 하나"),
+    ("대행사요청일시", "provider_requested_at", "", "Y", "일시", "now()", "", "요청을 보낸 일시"),
+    ("대행사응답일시", "provider_responded_at", "", "", "일시", "", "", "응답을 받은 일시. 응답을 못 받았으면 비어 있다"),
+    ("원문파기예정일시", "raw_text_destroy_due_at", "", "Y", "일시", "", "", "원문을 비울 일시. 요청 일시 + 90일(통지와 같음, D148)"),
+])
+
 table("cash_receipt", "현금영수증", "파생(상세).\n현금영수증 발급 1건 또는 취소 1건.\n다시 발급하거나 일부 취소하면 줄이 늘고, 취소 줄은 원래 영수증을 가리킨다.\n발급번호는 가린 값만 저장한다(D141, D147, D148)", [
     pk("현금영수증번호", "cash_receipt_id", "현금영수증을"),
     pay("영수증을 발급한 결제의 번호"),
@@ -320,6 +334,15 @@ CHECKS = {
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
         ('삭제', 'payment_provider_notification', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
     ],
+    "payment_provider_request": [
+        ('CHECK', '요청 유형, 결제취소번호', '231. 취소 요청(CANCEL)이면 결제취소번호 필수, 다른 요청이면 비어 있음'),
+        ('CHECK', '결과, 응답일시, 응답코드, 파기예정', '232. 응답 없음(NO_RESPONSE)이면 응답일시·응답원문·응답코드가 비어 있고, 아니면 응답일시 필수이며 응답일시 >= 요청일시. 파기예정 > 요청일시'),
+        ('규칙', '응답 없음', '233. 응답 없음이면 같은 결제를 재조회(LOOKUP)하는 줄을 새로 남겨 결과를 확정하고, 확정 전에는 다시 승인·취소를 보내지 않음(애플리케이션, PAY-06)'),
+        ('규칙', '원문 파기', '124. 통지 원문과 같게, 예정일이 지나거나 탈퇴·동의 철회하면 두 원문을 비움(애플리케이션, D242)'),
+        ('CHECK', 'provider_request_raw_text, provider_response_raw_text, provider_response_code', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_provider_request', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
+    ],
     "cash_receipt": [
         ('UK', 'cash_receipt_request_key', '135. cash_receipt_request_key 중복 금지(비어 있으면 제외)'),
         ('CHECK', 'cash_receipt_amount, 원번호', '125. 금액 1 이상, 취소 줄은 원현금영수증번호 필수, 발급 줄은 원번호·결제취소번호 빈칸'),
@@ -388,6 +411,12 @@ INDEXES = {
         ('idx_payment_notification_payment', 'payment_id, notification_received_at', '결제의 통지 조회'),
         ('idx_payment_notification_status', 'notification_status_code, notification_received_at', '처리하지 못한 통지 다시 처리'),
         ('idx_payment_notification_destroy', 'raw_text_destroy_due_at', '원문 파기'),
+    ],
+    "payment_provider_request": [
+        ('idx_payment_request_payment', 'payment_id, provider_requested_at', '결제의 요청 조회'),
+        ('idx_payment_request_cancel', 'payment_cancel_id', '취소의 요청 조회'),
+        ('idx_payment_request_result', 'provider_request_result_code, provider_requested_at', '응답 없는 요청 재조회'),
+        ('idx_payment_request_destroy', 'raw_text_destroy_due_at', '원문 파기'),
     ],
     "cash_receipt": [
         ('uk_cash_receipt_request', 'cash_receipt_request_key', '이중 발급 방지'),

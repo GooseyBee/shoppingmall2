@@ -69,6 +69,7 @@ SUMMARY = {
     "payment_cancel": "결제를 취소한 요청과 결과를 저장한다",
     "payment_hold": "의심 결제를 보류하고 푼 기록을 저장한다",
     "payment_provider_notification": "결제 대행사가 보낸 통지와 처리 결과를 저장한다",
+    "payment_provider_request": "우리가 결제 대행사에 보낸 요청과 받은 응답을 저장한다",
     "cash_receipt": "현금영수증 발급과 취소를 저장한다",
     "payment_archive": "탈퇴한 사람의 가상계좌번호·입금자명을 따로 저장한다",
 }

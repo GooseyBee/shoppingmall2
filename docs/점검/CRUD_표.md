@@ -116,6 +116,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | payment_virtual_account |  |  |  |  | CU |  |
 | payment_easy |  |  |  |  | C |  |
 | payment_provider_notification |  |  |  |  | C |  |
+| payment_provider_request |  |  |  |  | C |  |
 | cash_receipt |  |  |  |  | C |  |
 
 | 테이블 | S7 출고·배송 | S8 구매확정 | S9 반품 | S10 교환 | S11 비회원 조회·이어붙이기 |
@@ -124,6 +125,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | refund |  |  | C |  |  |
 | refund_item |  |  | C |  |  |
 | payment_cancel |  |  | C |  |  |
+| payment_provider_request |  |  | C |  |  |
 
 | 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
 |---|---|---|---|---|---|
@@ -134,6 +136,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | payment_cancel |  |  | X |  | X |
 | payment_hold |  |  | X |  | X |
 | payment_provider_notification | X |  | X |  | X |
+| payment_provider_request | X |  | X |  |  |
 | cash_receipt |  |  | X |  | X |
 | payment_archive |  |  | C | D |  |
 
@@ -211,6 +214,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S5 | payment_virtual_account | CU | 가상계좌 발급·입금 |  |
 | S5 | payment_easy | C | 수단별 상세(조건 108) |  |
 | S5 | payment_provider_notification | C | 입금 통지(D183) |  |
+| S5 | payment_provider_request | C | 승인·가상계좌 발급 요청(D242) |  |
 | S5 | payment_collection | U | 완료 |  |
 | S5 | order_item | U | PREPARING |  |
 | S5 | order_item_status_history | C | 상태 변경 |  |
@@ -240,6 +244,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S9 | refund | C | 환불 |  |
 | S9 | refund_item | C | 환불상품 |  |
 | S9 | payment_cancel | C | 결제 취소 |  |
+| S9 | payment_provider_request | C | 취소 요청(D242) |  |
 | S9 | order_item | U | RETURNED |  |
 | S9 | return_policy | R | 반품 배송비 |  |
 | S10 | return_request | C | 교환 신청(EXCHANGE) |  |
@@ -254,6 +259,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | P1 | member | X | 탈퇴휴대전화해시 30일 뒤(D75) | withdrawn_phone_hash |
 | P1 | refund | X | 환불 마친 날 + 90일(조건 151) | refund_account_number, refund_account_holder_name |
 | P1 | payment_provider_notification | X | 예정일 지나면 원문 비움(조건 124) | notification_raw_text |
+| P1 | payment_provider_request | X | 예정일 지나면 원문 비움(조건 124, D242) | provider_request_raw_text, provider_response_raw_text |
 | P1 | cart | D | 비회원 장바구니 만료(조건 11) | 행 |
 | P1 | payment_virtual_account | X | 미결제 주문 파기 30일(조건 132) | virtual_account_number, depositor_name |
 | W1 | member_login | D | 탈퇴 처리 때 함께 삭제(D75) | 행 |
@@ -278,6 +284,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | W2 | payment_virtual_account | X | 계좌번호 옮기고 비움(조건 129) | virtual_account_number, depositor_name |
 | W2 | payment_archive | C | 가상계좌 옮김(조건 129) |  |
 | W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | notification_raw_text, process_failure_content |
+| W2 | payment_provider_request | X | 탈퇴·철회하면 원문 비움(조건 124, D242) | provider_request_raw_text, provider_response_raw_text |
 | W2 | refund | X | 탈퇴하면 환불 마친 뒤 곧바로 비움(조건 151) | refund_account_number, refund_account_holder_name |
 | W2 | order_terms_agreement | U | 철회일시(D135, 비회원) |  |
 | W3 | order_archive | D | 보존기한일자가 지나면 삭제 | 행 |

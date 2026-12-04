@@ -135,6 +135,18 @@ notification_status_code|N|DONE|처리를 마침
 notification_processed_at|N|2026-11-25 10:05|처리를 마친 일시
 process_failure_content|N|NULL|처리에 실패했을 때만
 raw_text_destroy_due_at|N|2027-02-23 10:05|받은 일시 + 90일
+#payment_provider_request|결제 13번, 응답을 못 받음|2026-11-10 10:00|NULL
+payment_provider_request_id|N|4|DB가 자동으로 붙임
+payment_id|N|13|요청한 결제
+payment_cancel_id|N|NULL|취소 요청일 때만
+provider_request_type_code|N|APPROVE|승인·취소·재조회·가상계좌 발급
+provider_request_raw_text|N|(암호문)|보낸 글 전체. 암호화해 저장
+provider_response_raw_text|N|NULL|응답을 못 받아 비어 있음
+provider_response_code|N|NULL|실패했을 때 대행사 코드
+provider_request_result_code|N|NO_RESPONSE|응답 없음 → 재조회 줄(5번)로 확정
+provider_requested_at|N|2026-11-10 10:00|요청을 보낸 일시
+provider_responded_at|N|NULL|응답을 받은 일시
+raw_text_destroy_due_at|N|2027-02-08 10:00|요청 일시 + 90일
 #cash_receipt|주문 9번, 계좌이체|2020-11-10 15:05|NULL
 cash_receipt_id|N|1|DB가 자동으로 붙임
 payment_id|N|1|영수증을 발급한 결제
@@ -174,6 +186,6 @@ def pay(p):
     return shop("주문서 · 결제", "order/orderform", f'<div class="pad">{sec("결제 예정 금액", s)}{sec("결제수단", r)}{f}{e}</div>')
 if __name__ == "__main__":
     D.save(sys.argv[1], [(["payment_collection", "payment"], pay), (["payment_policy", "payment_card", "payment_virtual_account", "payment_easy"], None),
-        (["refund", "refund_item", "payment_cancel"], None), (["payment_hold"], None), (["payment_provider_notification", "payment_archive", "cash_receipt"], None)],
+        (["refund", "refund_item", "payment_cancel"], None), (["payment_hold"], None), (["payment_provider_notification", "payment_provider_request"], None), (["payment_archive", "cash_receipt"], None)],
         '캡처한 화면에 없는 테이블. 결제창·대행사 응답·통지로 채워지거나 시스템·관리자가 남긴다. <b>결제창·주문 상세·관리자 화면은 캡처가 없어 그리지 않음</b>. 카드사·은행 코드는 토스 기관 코드. 개인정보 예시는 암호화하기 전 값',
         ' &nbsp;·&nbsp; 카드사·은행 코드는 토스 기관 코드')

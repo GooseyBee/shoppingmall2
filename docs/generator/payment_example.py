@@ -173,6 +173,26 @@ renumber("payment_hold", 2, {}, [])
 renumber("payment_provider_notification", 6, {3: "nk"}, [])
 renumber("cash_receipt", ix("cash_receipt", "issue_requested_at"), {4: "cq", ix("cash_receipt", "provider_receipt_key"): "rk", ix("cash_receipt", "tax_approval_number"): "ta", ix("cash_receipt", "cash_receipt_url"): "https://pay.example.com/r/"}, [("cash_receipt", 3)])
 P = {r[0]: r for r in D["payment"]}
+# 결제대행사요청(D242): 번호를 다시 붙인 뒤의 결제·취소에서 만든다. 응답 없음 1건은 재조회로 확정(조건 233)
+PR, Cx = {c: k for k, c in enumerate(cols("payment"))}, {c: k for k, c in enumerate(cols("payment_cancel"))}
+def req(p, typ, t, res, c=N, code=N, back=0):
+    gone = later(t, 90 * 1440) < "2026-12-04"   # 기한이 지난 원문은 비움(조건 124)
+    D["payment_provider_request"].append([0, p, c, typ, N if gone else "(암호문)", N if res == "NO_RESPONSE" or gone else "(암호문)", code, res, t, N if res == "NO_RESPONSE" else later(t, back), later(t, 90 * 1440), *sysc(t)])
+ok = [r for r in D["payment"] if r[PR["payment_approved_at"]] and r[PR["payment_method_code"]] != "VIRTUAL_ACCOUNT"]
+lost = ok[1]
+for r in ok[:6]:
+    if r is lost: continue
+    req(r[0], "APPROVE", r[PR["payment_requested_at"]], "SUCCESS")
+t = lost[PR["payment_requested_at"]]; req(lost[0], "APPROVE", t, "NO_RESPONSE"); req(lost[0], "LOOKUP", later(t, 1), "SUCCESS")
+bad = next(r for r in D["payment"] if r[PR["payment_failure_code"]])
+req(bad[0], "APPROVE", bad[PR["payment_requested_at"]], "FAILED", code=bad[PR["payment_failure_code"]])
+va = next(r for r in D["payment"] if r[PR["payment_method_code"]] == "VIRTUAL_ACCOUNT")
+req(va[0], "VIRTUAL_ACCOUNT", va[PR["payment_requested_at"]], "SUCCESS")
+for c in [c for c in D["payment_cancel"] if c[Cx["cancel_status_code"]] in ("DONE", "FAILED")][:3]:
+    ok_ = c[Cx["cancel_status_code"]] == "DONE"
+    req(c[Cx["payment_id"]], "CANCEL", c[Cx["cancel_requested_at"]], "SUCCESS" if ok_ else "FAILED", c[0], N if ok_ else c[Cx["cancel_failure_code"]])
+D["payment_provider_request"].sort(key=lambda r: r[8])
+for k, r in enumerate(D["payment_provider_request"], 1): r[0] = k
 
 def check():
     R = {}
@@ -191,6 +211,12 @@ def check():
         done = sum(c["cancel_amount"] for c in R["payment_cancel"] if c["refund_id"] == f["refund_id"] and c["cancel_status_code"] == "DONE")
         assert (f["refund_status_code"] == "DONE") == (f["refund_completed_at"] is not N) and (f["refund_status_code"] != "DONE" or done == f["refund_amount"]), f
         assert len({f["refund_bank_code"] is N, f["refund_account_number"] is N, f["refund_account_holder_name"] is N}) == 1, f
+    for q in R["payment_provider_request"]:                                                                              # 231·232·233
+        assert (q["payment_cancel_id"] is not N) == (q["provider_request_type_code"] == "CANCEL") and q["raw_text_destroy_due_at"] > q["provider_requested_at"], q
+        assert (q["provider_request_result_code"] == "NO_RESPONSE") == (q["provider_responded_at"] is N) and (q["provider_responded_at"] is N or q["provider_responded_at"] >= q["provider_requested_at"]), q
+        assert q["provider_request_result_code"] != "NO_RESPONSE" or (q["provider_response_raw_text"] is N and q["provider_response_code"] is N), q
+        if q["provider_request_result_code"] == "NO_RESPONSE":
+            assert any(x["payment_id"] == q["payment_id"] and x["provider_request_type_code"] == "LOOKUP" and x["provider_requested_at"] > q["provider_requested_at"] for x in R["payment_provider_request"]), q
     act = [p["payment_collection_id"] for p in R["payment"] if p["payment_status_code"] in ("IN_PROGRESS", "WAITING_DEPOSIT", "PAID", "PARTIAL_CANCELED")]
     assert len(act) == len(set(act))                                                                                      # 87
     CL = {c["payment_collection_id"]: c for c in R["payment_collection"]}

@@ -43,7 +43,7 @@ put("S4", "cart_item", "D", "주문한 상품 빼기(" + NS + ")"); put("S4", "p
 put("S4", "product_variant", "R", "단품·가격"); put("S4", "product_price_history", "R", "주문 당시 가격(D88)"); put("S4", "delivery_fee_policy", "R", "배송비")
 put("S4", "extra_delivery_fee_area", "R", "도서산간 추가배송비"); put("S4", "payment_policy", "R", "결제 기한")
 put("S5", "payment", "U", "승인"); put("S5", "payment_card", "C", "수단별 상세(조건 108)"); put("S5", "payment_virtual_account", "CU", "가상계좌 발급·입금")
-put("S5", "payment_easy", "C", "수단별 상세(조건 108)"); put("S5", "payment_provider_notification", "C", "입금 통지(D183)"); put("S5", "payment_collection", "U", "완료")
+put("S5", "payment_easy", "C", "수단별 상세(조건 108)"); put("S5", "payment_provider_notification", "C", "입금 통지(D183)"); put("S5", "payment_provider_request", "C", "승인·가상계좌 발급 요청(D242)"); put("S5", "payment_collection", "U", "완료")
 put("S5", "order_item", "U", "PREPARING"); put("S5", "order_item_status_history", "C", "상태 변경"); put("S5", "cash_receipt", "C", "현금영수증")
 put("S5", "stock_change_history", "C", "재고 줄임(" + NS + ")")
 put("S6", "order_item", "U", "CANCELED"); put("S6", "order_item_status_history", "C", "상태 변경"); put("S6", "payment", "U", "만료")
@@ -54,7 +54,7 @@ put("S7", "delivery_issue", "C", "배송 문제"); put("S7", "order_address", "R
 put("S8", "order_item", "U", "CONFIRMED(조건 39)"); put("S8", "order_item_status_history", "C", "상태 변경"); put("S8", "order_policy", "R", "자동 확정 일수(조건 83)")
 put("S9", "return_request", "C", "반품 신청"); put("S9", "return_item", "C", "반품상품"); put("S9", "return_image", "C", "사진(RFD-03)")
 put("S9", "return_request_status_history", "C", "상태 변경"); put("S9", "delivery", "C", "회수 송장 PICKUP"); put("S9", "refund", "C", "환불"); put("S9", "refund_item", "C", "환불상품")
-put("S9", "payment_cancel", "C", "결제 취소"); put("S9", "order_item", "U", "RETURNED"); put("S9", "return_policy", "R", "반품 배송비")
+put("S9", "payment_cancel", "C", "결제 취소"); put("S9", "payment_provider_request", "C", "취소 요청(D242)"); put("S9", "order_item", "U", "RETURNED"); put("S9", "return_policy", "R", "반품 배송비")
 put("S10", "return_request", "C", "교환 신청(EXCHANGE)"); put("S10", "payment_collection", "C", "교환 왕복 배송비(D220)"); put("S10", "delivery", "C", "회수·교환품 송장")
 put("S10", "delivery_item", "C", "교환 단품(D206)"); put("S10", "order_item", "U", "EXCHANGED")
 put("S11", "guest_order", "RUD", "조회 실패 횟수(조건 40), 이어붙이면 줄 지움(조건 226)", ["행"]); put("S11", "orders", "U", "member_id·member_linked_at(D224)")
@@ -65,6 +65,7 @@ put("P1", "member_verification", "D", "만료 뒤 삭제, 기간 미정", ["행"
 put("P1", "member", "X", "탈퇴휴대전화해시 30일 뒤(D75)", ["withdrawn_phone_hash"])
 put("P1", "refund", "X", "환불 마친 날 + 90일(조건 151)", ["refund_account_number", "refund_account_holder_name"])
 put("P1", "payment_provider_notification", "X", "예정일 지나면 원문 비움(조건 124)", ["notification_raw_text"])
+put("P1", "payment_provider_request", "X", "예정일 지나면 원문 비움(조건 124, D242)", ["provider_request_raw_text", "provider_response_raw_text"])
 put("P1", "cart", "D", "비회원 장바구니 만료(조건 11)", ["행"])
 put("P1", "payment_virtual_account", "X", "미결제 주문 파기 30일(조건 132)", ["virtual_account_number", "depositor_name"])
 
@@ -82,6 +83,7 @@ put("W2", "return_request", "X", "회수지 비움(조건 205)", ["pickup_recipi
 put("W2", "payment_virtual_account", "X", "계좌번호 옮기고 비움(조건 129)", ["virtual_account_number", "depositor_name"])
 put("W2", "payment_archive", "C", "가상계좌 옮김(조건 129)")
 put("W2", "payment_provider_notification", "X", "탈퇴·철회하면 원문 비움(조건 124)", ["notification_raw_text"])
+put("W2", "payment_provider_request", "X", "탈퇴·철회하면 원문 비움(조건 124, D242)", ["provider_request_raw_text", "provider_response_raw_text"])
 put("W2", "refund", "X", "탈퇴하면 환불 마친 뒤 곧바로 비움(조건 151)", ["refund_account_number", "refund_account_holder_name"])
 put("W2", "order_terms_agreement", "U", "철회일시(D135, 비회원)")
 for t in ("order_archive", "delivery_archive", "payment_archive"):

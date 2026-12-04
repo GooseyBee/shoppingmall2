@@ -61,7 +61,7 @@ TRACE = {
  "PAY-03": ("✅", "payment payment_collection", "성공은 수납마다 하나(조건 87)"),
  "PAY-04": ("✅", "payment.requested_payment_amount payment.approved_payment_amount", ""),
  "PAY-05": ("✅", "payment.payment_request_key payment_provider_notification.notification_key", ""),
- "PAY-06": ("⚠", "payment.payment_status_code", "다시 조회한 요청·응답을 남길 곳이 없음. PAY-19(대행사요청 표) 제안이 답을 못 받은 채 대기"),
+ "PAY-06": ("✅", "payment_provider_request.provider_request_result_code payment_provider_request.provider_request_type_code", "응답 없음 → 재조회로 확정(조건 233, D242)"),
  "PAY-07": ("✅", "payment_policy.payment_limit_minute_count payment_policy.deposit_limit_minute_count", ""),
  "PAY-08": ("✅", "payment_virtual_account.deposit_expires_at payment_virtual_account.deposited_at", ""),
  "PAY-09": ("✅", "payment.is_escrow", ""),
@@ -111,7 +111,7 @@ TRACE = {
  "ADM-01": ("⏸", "", "관리자 영역(미설계). 개인정보 열람 기록이라 관리자 영역에서 꼭 다시 봄"),
  # 결제 보강 제안(Q76 무렵, PAY-16만 D219로 정함). 나머지는 답을 받지 못한 채 대기
  "PAY-17": ("❔", "", "제안: 결제수단 표. 답 대기"), "PAY-18": ("❔", "", "제안: 결제대행사 표. 답 대기"),
- "PAY-19": ("❔", "", "제안: 대행사요청 표. 답 대기(PAY-06과 이어짐)"), "PAY-21": ("❔", "", "제안: 보류사유코드·접속 IP. 답 대기"),
+ "PAY-19": ("✅", "payment_provider_request", "D242"), "PAY-21": ("❔", "", "제안: 보류사유코드·접속 IP. 답 대기"),
 }
 INFRA = {"code_group", "code"}  # 코드 사전: 모든 코드 칸이 쓰는 기반(D49 등)
 
