@@ -76,7 +76,7 @@ put("W1", "member_status_history", "C", "상태 변경"); put("W1", "member_chan
 put("W2", "member", "X", "마지막 주문이 끝날 때 비움(D231)", ["member_name", "mobile_phone_number", "mobile_phone_hash", "email", "email_hash"])
 put("W2", "order_archive", "C", "주문자·받는 사람 복사(조건 41, D227)"); put("W2", "order_address", "D", "옮기면 삭제(조건 41)", ["행"])
 put("W2", "guest_order", "D", "옮기면 삭제(조건 226)", ["행"]); put("W2", "orders", "U", "개인정보제거일시(조건 41)")
-put("W2", "delivery", "X", "수령인 칸 비움(조건 183)", ["recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "base_address", "detail_address"])
+put("W2", "delivery", "X", "수령인 칸·배송메시지 비움(조건 183, D235)", ["recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "base_address", "detail_address", "delivery_message"])
 put("W2", "delivery_archive", "C", "송장 수령인 옮김(조건 183)")
 put("W2", "return_request", "X", "회수지 비움(조건 205)", ["pickup_recipient_name", "pickup_recipient_mobile_phone_number", "pickup_recipient_phone_number", "pickup_base_address", "pickup_detail_address"])
 put("W2", "payment_virtual_account", "X", "계좌번호 옮기고 비움(조건 129)", ["virtual_account_number", "depositor_name"])
@@ -90,13 +90,17 @@ for t in ("order_archive", "delivery_archive", "payment_archive"):
 # ── 탈퇴하지 않은 사람(N) ──
 put("N1", "order_address", "D", "끝나고 5년 뒤 지움(조건 54, D228)", ["행"]); put("N1", "guest_order", "D", "끝나고 5년 뒤 지움(조건 54)", ["행"])
 put("N1", "orders", "U", "개인정보제거일시(조건 54)")
+put("N1", "delivery", "X", "수령인 칸·배송메시지 비움(조건 54, D235)", ["recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "base_address", "detail_address", "delivery_message"])
+put("N1", "return_request", "X", "회수지 비움(조건 54·205, D235)", ["pickup_recipient_name", "pickup_recipient_mobile_phone_number", "pickup_recipient_phone_number", "pickup_base_address", "pickup_detail_address"])
+PAYX = {"payment": ["payment_failure_content"], "payment_cancel": ["cancel_reason_content", "cancel_failure_content"],
+        "payment_hold": ["hold_reason_content", "release_reason_content"], "payment_provider_notification": ["process_failure_content"],
+        "cash_receipt": ["masked_issue_number", "issue_failure_content"], "payment_card": ["masked_card_number"]}
+for t, cols in PAYX.items():
+    for s in ("W2", "N1"):
+        old = C.get((s, t)); put(s, t, "X", ((old[1] + " / ") if old else "") + "파기할 때 글·가린 번호 바꿈(조건 131·145, D235)", (old[2] if old else ()) + tuple(cols))
 
 # '개인정보를 파기할 때' 글을 바꾸는 규칙(때가 장면에 매여 있지 않음) → 확인 필요로만 표시
-WHEN_UNSET = {
-    "payment": ["payment_failure_content"], "payment_cancel": ["cancel_reason_content", "cancel_failure_content"],
-    "payment_hold": ["hold_reason_content", "release_reason_content"], "payment_provider_notification": ["process_failure_content"],
-    "cash_receipt": ["masked_issue_number", "issue_failure_content"], "payment_card": ["masked_card_number"],
-    "order_memo": ["memo_content"]}  # 조건 131·145, order_memo 설명
+WHEN_UNSET = {"order_memo": ["memo_content"]}  # order_memo 설명 "개인정보를 파기할 때만 내용을 바꾼다"(때가 장면에 매여 있지 않음)
 
 # 개인정보 칸: 관리자가 만드는 기준 표·상품 표는 뺌
 MASTER = {"code_group", "code", "holiday", "member_grade", "terms", "product", "product_image", "display_group", "product_notice",
@@ -141,7 +145,7 @@ out = ["# CRUD 표 (D234)", "",
        "## 1. 자동 점검 결과", "",
        "### 개인정보가 끝까지 남는 칸 (어느 장면에서도 비우지 않음)", "", "| 테이블 | 길 | 남는 칸 |", "|---|---|---|"]
 out += [f"| {t} | {l} | {', '.join(c)} |" for t, l, c in gaps] or ["| (없음) | | |"]
-out += ["", "### 비우는 규칙은 있으나 '언제'가 장면에 매여 있지 않은 칸 (조건 131·145, order_memo)", "", "| 테이블 | 길 | 칸 |", "|---|---|---|"]
+out += ["", "### 비우는 규칙은 있으나 '언제'가 장면에 매여 있지 않은 칸 (order_memo)", "", "| 테이블 | 길 | 칸 |", "|---|---|---|"]
 out += [f"| {t} | {l} | {', '.join(c)} |" for t, l, c in unset] or ["| (없음) | | |"]
 out += ["", "### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)", "", ", ".join(noc), ""]
 out += ["## 2. CRUD 표", ""]

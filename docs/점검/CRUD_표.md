@@ -15,14 +15,12 @@
 | payment | 탈퇴 안 함 | sales_slip_url |
 | cash_receipt | 탈퇴·철회 | cash_receipt_url |
 | cash_receipt | 탈퇴 안 함 | cash_receipt_url |
-| delivery | 탈퇴·철회 | delivery_message |
-| delivery | 탈퇴 안 함 | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address, delivery_message |
 | escrow_delivery | 탈퇴·철회 | request_failure_content |
 | escrow_delivery | 탈퇴 안 함 | request_failure_content |
 | delivery_issue | 탈퇴·철회 | handling_content, carrier_check_content |
 | delivery_issue | 탈퇴 안 함 | handling_content, carrier_check_content |
 | return_request | 탈퇴·철회 | return_reason_content |
-| return_request | 탈퇴 안 함 | return_reason_content, pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address |
+| return_request | 탈퇴 안 함 | return_reason_content |
 | return_item | 탈퇴·철회 | inspection_reject_reason_content |
 | return_item | 탈퇴 안 함 | inspection_reject_reason_content |
 | return_image | 탈퇴·철회 | return_image_url |
@@ -30,24 +28,12 @@
 | return_request_status_history | 탈퇴·철회 | change_reason_content |
 | return_request_status_history | 탈퇴 안 함 | change_reason_content |
 
-### 비우는 규칙은 있으나 '언제'가 장면에 매여 있지 않은 칸 (조건 131·145, order_memo)
+### 비우는 규칙은 있으나 '언제'가 장면에 매여 있지 않은 칸 (order_memo)
 
 | 테이블 | 길 | 칸 |
 |---|---|---|
 | order_memo | 탈퇴·철회 | memo_content |
 | order_memo | 탈퇴 안 함 | memo_content |
-| payment | 탈퇴·철회 | payment_failure_content |
-| payment | 탈퇴 안 함 | payment_failure_content |
-| payment_card | 탈퇴·철회 | masked_card_number |
-| payment_card | 탈퇴 안 함 | masked_card_number |
-| payment_cancel | 탈퇴·철회 | cancel_reason_content, cancel_failure_content |
-| payment_cancel | 탈퇴 안 함 | cancel_reason_content, cancel_failure_content |
-| payment_hold | 탈퇴·철회 | hold_reason_content, release_reason_content |
-| payment_hold | 탈퇴 안 함 | hold_reason_content, release_reason_content |
-| payment_provider_notification | 탈퇴·철회 | process_failure_content |
-| payment_provider_notification | 탈퇴 안 함 | process_failure_content |
-| cash_receipt | 탈퇴·철회 | masked_issue_number, issue_failure_content |
-| cash_receipt | 탈퇴 안 함 | masked_issue_number, issue_failure_content |
 
 ### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)
 
@@ -159,12 +145,15 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 
 | 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
 |---|---|---|---|---|---|
+| payment |  |  | X |  | X |
+| payment_card |  |  | X |  | X |
 | payment_virtual_account | X |  | X |  |  |
 | refund | X |  | X |  |  |
-| payment_provider_notification | X |  | X |  |  |
+| payment_cancel |  |  | X |  | X |
+| payment_hold |  |  | X |  | X |
+| payment_provider_notification | X |  | X |  | X |
+| cash_receipt |  |  | X |  | X |
 | payment_archive |  |  | C | D |  |
-
-장면에 나오지 않는 표: payment_hold
 
 ### delivery
 
@@ -188,9 +177,9 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 
 | 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
 |---|---|---|---|---|---|
-| delivery |  |  | X |  |  |
+| delivery |  |  | X |  | X |
 | delivery_archive |  |  | C | D |  |
-| return_request |  |  | X |  |  |
+| return_request |  |  | X |  | X |
 
 ## 3. 근거
 
@@ -296,12 +285,12 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | W2 | order_address | D | 옮기면 삭제(조건 41) | 행 |
 | W2 | guest_order | D | 옮기면 삭제(조건 226) | 행 |
 | W2 | orders | U | 개인정보제거일시(조건 41) |  |
-| W2 | delivery | X | 수령인 칸 비움(조건 183) | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address |
+| W2 | delivery | X | 수령인 칸·배송메시지 비움(조건 183, D235) | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address, delivery_message |
 | W2 | delivery_archive | C | 송장 수령인 옮김(조건 183) |  |
 | W2 | return_request | X | 회수지 비움(조건 205) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address |
 | W2 | payment_virtual_account | X | 계좌번호 옮기고 비움(조건 129) | virtual_account_number, depositor_name |
 | W2 | payment_archive | C | 가상계좌 옮김(조건 129) |  |
-| W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) | notification_raw_text |
+| W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) / 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | notification_raw_text, process_failure_content |
 | W2 | refund | X | 탈퇴하면 환불 마친 뒤 곧바로 비움(조건 151) | refund_account_number, refund_account_holder_name |
 | W2 | order_terms_agreement | U | 철회일시(D135, 비회원) |  |
 | W3 | order_archive | D | 보존기한일자가 지나면 삭제 | 행 |
@@ -310,6 +299,19 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | N1 | order_address | D | 끝나고 5년 뒤 지움(조건 54, D228) | 행 |
 | N1 | guest_order | D | 끝나고 5년 뒤 지움(조건 54) | 행 |
 | N1 | orders | U | 개인정보제거일시(조건 54) |  |
+| N1 | delivery | X | 수령인 칸·배송메시지 비움(조건 54, D235) | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address, delivery_message |
+| N1 | return_request | X | 회수지 비움(조건 54·205, D235) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address |
+| W2 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | payment_failure_content |
+| N1 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | payment_failure_content |
+| W2 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | cancel_reason_content, cancel_failure_content |
+| N1 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | cancel_reason_content, cancel_failure_content |
+| W2 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | hold_reason_content, release_reason_content |
+| N1 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | hold_reason_content, release_reason_content |
+| N1 | payment_provider_notification | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | process_failure_content |
+| W2 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_issue_number, issue_failure_content |
+| N1 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_issue_number, issue_failure_content |
+| W2 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_card_number |
+| N1 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_card_number |
 
 ## 4. 이 표가 보지 못한 것
 
