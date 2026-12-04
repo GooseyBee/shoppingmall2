@@ -191,6 +191,15 @@ req(va[0], "VIRTUAL_ACCOUNT", va[PR["payment_requested_at"]], "SUCCESS")
 for c in [c for c in D["payment_cancel"] if c[Cx["cancel_status_code"]] in ("DONE", "FAILED")][:3]:
     ok_ = c[Cx["cancel_status_code"]] == "DONE"
     req(c[Cx["payment_id"]], "CANCEL", c[Cx["cancel_requested_at"]], "SUCCESS" if ok_ else "FAILED", c[0], N if ok_ else c[Cx["cancel_failure_code"]])
+# 결제대행사상점(D244): 예시는 10줄 규칙(D237)에 맞춰 토스 상점아이디가 9번 바뀐 것으로 둠. 결제·통지는 그 일시의 상점을 가리킴(조건 236)
+MER = [("2014-01-01 00:00", "2015-07-01 00:00"), ("2015-07-01 00:00", "2017-01-01 00:00"), ("2017-01-01 00:00", "2018-01-01 00:00"), ("2018-01-01 00:00", "2019-01-01 00:00"),
+       ("2019-01-01 00:00", "2020-07-01 00:00"), ("2020-07-01 00:00", "2023-01-01 00:00"), ("2023-01-01 00:00", "2025-01-01 00:00"), ("2025-01-01 00:00", "2026-01-01 00:00"),
+       ("2026-01-01 00:00", "2026-11-01 00:00"), ("2026-11-01 00:00", N)]
+D["payment_provider_merchant"] = [[k, PG, f"shopmid{k:02d}", a_, b_, *sysc(a_, b_, 3, 3 if b_ else N)] for k, (a_, b_) in enumerate(MER, 1)]
+def mer(t): return next(k for k, (a_, b_) in enumerate(MER, 1) if a_ <= t and (b_ is N or t < b_))
+for r in D["payment"]: r[PR["payment_provider_merchant_id"]] = mer(r[PR["payment_requested_at"]])
+NX = {c: k for k, c in enumerate(cols("payment_provider_notification"))}
+for r in D["payment_provider_notification"]: r[NX["payment_provider_merchant_id"]] = mer(r[NX["notification_received_at"]])
 D["payment_provider_request"].sort(key=lambda r: r[8])
 for k, r in enumerate(D["payment_provider_request"], 1): r[0] = k
 
@@ -211,6 +220,12 @@ def check():
         done = sum(c["cancel_amount"] for c in R["payment_cancel"] if c["refund_id"] == f["refund_id"] and c["cancel_status_code"] == "DONE")
         assert (f["refund_status_code"] == "DONE") == (f["refund_completed_at"] is not N) and (f["refund_status_code"] != "DONE" or done == f["refund_amount"]), f
         assert len({f["refund_bank_code"] is N, f["refund_account_number"] is N, f["refund_account_holder_name"] is N}) == 1, f
+    MR = R["payment_provider_merchant"]                                                                                    # 235·236·237
+    for m in MR: assert m["merchant_end_at"] is N or m["merchant_end_at"] > m["merchant_start_at"], m
+    for x, y in zip(MR, MR[1:]): assert x["merchant_end_at"] == y["merchant_start_at"], (x, y)
+    MM = {m["payment_provider_merchant_id"]: m for m in MR}
+    for q, t in [(x, x["payment_requested_at"]) for x in R["payment"]] + [(x, x["notification_received_at"]) for x in R["payment_provider_notification"]]:
+        m = MM[q["payment_provider_merchant_id"]]; assert m["merchant_start_at"] <= t and (m["merchant_end_at"] is N or t < m["merchant_end_at"]), q
     for q in R["payment_provider_request"]:                                                                              # 231·232·233
         assert (q["payment_cancel_id"] is not N) == (q["provider_request_type_code"] == "CANCEL") and q["raw_text_destroy_due_at"] > q["provider_requested_at"], q
         assert (q["provider_request_result_code"] == "NO_RESPONSE") == (q["provider_responded_at"] is N) and (q["provider_responded_at"] is N or q["provider_responded_at"] >= q["provider_requested_at"]), q

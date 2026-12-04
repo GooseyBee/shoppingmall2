@@ -19,7 +19,7 @@
 
 ### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)
 
-code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy
+code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_provider_merchant, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy
 
 ## 2. CRUD 표
 
@@ -112,6 +112,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | payment_collection |  |  |  | C | U | U |
 | payment |  |  |  | C | U | U |
 | payment_policy |  |  |  | R |  |  |
+| payment_provider_merchant |  |  |  |  | R |  |
 | payment_card |  |  |  |  | C |  |
 | payment_virtual_account |  |  |  |  | CU |  |
 | payment_easy |  |  |  |  | C |  |
@@ -213,6 +214,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S5 | payment_card | C | 수단별 상세(조건 108) |  |
 | S5 | payment_virtual_account | CU | 가상계좌 발급·입금 |  |
 | S5 | payment_easy | C | 수단별 상세(조건 108) |  |
+| S5 | payment_provider_merchant | R | 지금 쓰는 상점(조건 236) |  |
 | S5 | payment_provider_notification | C | 입금 통지(D183) |  |
 | S5 | payment_provider_request | C | 승인·가상계좌 발급 요청(D242) |  |
 | S5 | payment_collection | U | 완료 |  |

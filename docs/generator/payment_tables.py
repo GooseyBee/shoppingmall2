@@ -33,7 +33,7 @@ table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 �
     pk("결제번호", "payment_id", "결제 시도를"),
     ("결제수납번호", "payment_collection_id", "FK", "Y", "번호", "", "payment_collection.payment_collection_id", "이 결제로 내는 받을 돈(결제수납)의 번호. 주문은 결제수납을 거쳐 찾는다. 다시 시도하면 같은 수납에 줄이 늘어난다(D219)"),
     ("결제요청키", "payment_request_key", "UK", "Y", "식별키", "", "", "시도마다 우리가 만드는 무작위 키. 대행사에 주문 식별값으로 보내고 두 번 처리되지 않게 막는다(PAY-05)"),
-    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "결제를 요청한 대행사. 지금은 TOSS_PAYMENTS 토스페이먼츠 한 곳(D179)"),
+    ("결제대행사상점번호", "payment_provider_merchant_id", "FK", "Y", "번호", "", "payment_provider_merchant.payment_provider_merchant_id", "결제를 요청한 대행사 상점(MID). 결제 요청 일시에 쓰던 상점이며 취소·조회도 이 상점으로 한다(D244)"),
     ("대행사결제키", "provider_payment_key", "UK", "", "외부키", "", "", "대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다"),
     ("결제수단코드", "payment_method_code", "", "Y", "코드", "", "code(PAY_METHOD)", "고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나"),
     ("결제상태코드", "payment_status_code", "", "Y", "코드", "'READY'", "code(PAY_STATUS)", "현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료, VOIDED 입금전취소 중 하나"),
@@ -62,6 +62,14 @@ table("payment_policy", "결제정책", "핵심(업무규칙).\n결제수단마�
     ("정책시작일시", "policy_start_at", "", "Y", "일시", "", "", "이 기준을 적용하기 시작하는 일시. 결제기한분수는 주문한 일시, 입금기한분수는 발급한 일시로 찾는다"),
     ("결제기한분수", "payment_limit_minute_count", "", "Y", "수량", "", "", "주문한 뒤 결제를 마치거나 가상계좌를 발급할 때까지의 시간(분). 처음 값은 30(D166)"),
     ("입금기한분수", "deposit_limit_minute_count", "", "", "수량", "", "", "가상계좌를 발급한 뒤 입금할 때까지의 시간(분). 가상계좌만 필수이고 처음 값은 1440. 그 밖의 수단은 비어 있다(D166)"),
+])
+
+table("payment_provider_merchant", "결제대행사상점", "핵심(업무주체).\n결제 대행사와 계약한 상점 1곳: 대행사와 대행사가 준 상점아이디(MID), 새 결제를 받는 기간.\n대행사나 상점아이디가 바뀌면 고치지 않고 새 줄을 더하므로, 예전 결제는 예전 상점으로 취소·조회한다.\n비밀키는 저장하지 않는다(.env, D179). 새 결제를 받는 상점은 한 번에 하나다(D244)", [
+    pk("결제대행사상점번호", "payment_provider_merchant_id", "대행사 상점을"),
+    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "상점을 연 대행사. 지금은 TOSS_PAYMENTS 토스페이먼츠"),
+    ("대행사상점아이디", "provider_merchant_code", "", "Y", "외부키", "", "", "대행사가 발급한 상점아이디(토스 Payment 객체의 mId)"),
+    ("상점사용시작일시", "merchant_start_at", "", "Y", "일시", "", "", "이 상점으로 새 결제를 받기 시작한 일시"),
+    ("상점사용종료일시", "merchant_end_at", "", "", "일시", "", "", "새 결제를 그만 받은 일시. 지금 쓰는 상점이면 비어 있다. 끝난 뒤에도 예전 결제의 취소·조회에는 쓴다"),
 ])
 
 table("payment_card", "결제카드", "파생(상세).\n카드로 승인된 결제의 카드 정보.\n결제와 1:1이며 간편결제를 카드로 낸 때도 생길 수 있다.\n카드번호 전체·CVC·비밀번호는 저장하지 않는다(D137, D140)", [
@@ -155,7 +163,7 @@ table("payment_hold", "결제보류", "파생(이력).\n의심 결제를 관리�
 table("payment_provider_notification", "결제대행사통지", "파생(상세).\n결제 대행사가 보낸 통지의 원문과 처리 결과.\n같은 통지가 또 오면 줄을 늘리지 않고 받은 횟수만 늘린다.\n맞는 결제를 못 찾아도 남기며 원문은 기한(처음 90일) 뒤 비운다(D141, D148, D150)", [
     pk("결제대행사통지번호", "payment_provider_notification_id", "통지를"),
     ("결제번호", "payment_id", "FK", "", "번호", "", PID, "통지와 맞는 결제의 번호. 찾지 못했으면 비어 있다"),
-    ("결제대행사코드", "payment_provider_code", "", "Y", "코드", "", "code(PAY_PROVIDER)", "통지를 보낸 대행사"),
+    ("결제대행사상점번호", "payment_provider_merchant_id", "FK", "Y", "번호", "", "payment_provider_merchant.payment_provider_merchant_id", "통지를 보낸 대행사 상점(통지 원문의 상점아이디로 찾음, D244)"),
     ("통지식별키", "notification_key", "", "Y", "외부키", "", "", "대행사가 준 통지 번호. 없으면 원문을 해시한 값(D152)"),
     ("통지유형코드", "notification_type_code", "", "Y", "코드", "", "code(NOTI_TYPE)", "PAYMENT 결제(토스 PAYMENT_STATUS_CHANGED, 국내 결제의 취소도 이것으로 옴), DEPOSIT 입금(DEPOSIT_CALLBACK), ESCROW 에스크로거래(escrow.changed), ESCROW_DELIVERY 에스크로배송(delivery.changed), ETC 기타 중 하나(D183)"),
     ("통지원문", "notification_raw_text", "", "", "긴암호문", "", "", "받은 글 전체(암호화). 예정일이 지나거나 탈퇴·동의 철회하면 비운다"),
@@ -229,7 +237,8 @@ CHECKS = {
     ],
     "payment": [
         ('UK', 'payment_request_key', '85. payment_request_key 중복 금지'),
-        ('UK', 'payment_provider_code, provider_payment_key', '86. 대행사 + 대행사결제키 중복 금지(비어 있으면 제외)'),
+        ('UK', 'payment_provider_merchant_id, provider_payment_key', '86. 대행사상점 + 대행사결제키 중복 금지(비어 있으면 제외, D244)'),
+        ('규칙', 'payment_provider_merchant_id', '236. 결제의 상점은 결제 요청 일시에 사용 기간 안인 상점(애플리케이션, D244)'),
         ('FK', 'payment_collection_id', '207. 결제의 결제수납은 결제수납 표에 있어야 함(D219)'),
         ('UK', 'payment_collection_id', '87. 진행 중이거나 성공한 결제(승인중·입금대기·완료·일부취소)는 결제수납마다 하나(함수 인덱스, D219)'),
         ('CHECK', '금액', '88. 요청금액 1 이상, 승인금액은 빈칸이거나 1 이상, 즉시할인·취소합계 0 이상, 즉시할인 ≤ 승인금액(승인금액이 빈칸이면 0)'),
@@ -262,6 +271,14 @@ CHECKS = {
         ('규칙', '첫 정책·수정', '103. 쇼핑몰을 열기 전에 수단 7개의 첫 정책 등록. 시작한 줄은 수정하지 않고, 시작 전 줄의 시작일시도 지난 때로 바꾸지 않음(애플리케이션)'),
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
         ('삭제', 'payment_policy', '적용한 정책은 삭제하지 않음'),
+    ],
+    "payment_provider_merchant": [
+        ('UK', 'payment_provider_code, provider_merchant_code', '234. 대행사 + 상점아이디 중복 금지'),
+        ('CHECK', 'merchant_start_at, merchant_end_at', '235. 종료일시가 있으면 종료일시 > 시작일시'),
+        ('규칙', '한 번에 하나', '237. 사용 기간이 겹치는 상점 금지. 새 상점을 더할 때 지금 상점의 종료일시를 새 상점의 시작일시로 같은 트랜잭션에서 채움(애플리케이션, D244)'),
+        ('CHECK', 'provider_merchant_code', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
+        ('삭제', 'payment_provider_merchant', '결제·통지가 가리키면 삭제 거부(RESTRICT). 그만 쓰면 종료일시를 채움'),
     ],
     "payment_card": [
         ('CHECK', '금액, 할부, 가린 번호', '104. 카드결제금액 0 이상, 할부개월수는 0이거나 2 이상, 체크·기프트이면 할부 0, 무이자이면 할부 2개월 이상, 가린 번호에 *가 있고 보이는 숫자는 12자리 이하'),
@@ -323,7 +340,7 @@ CHECKS = {
         ('삭제', 'payment_hold', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
     ],
     "payment_provider_notification": [
-        ('UK', 'payment_provider_code, notification_key', '121. 대행사 + 통지식별키 중복 금지'),
+        ('UK', 'payment_provider_merchant_id, notification_key', '121. 대행사상점 + 통지식별키 중복 금지(D244)'),
         ('규칙', '입금 오류', '155. 입금 오류 통지(완료 → 입금대기)를 받으면 그 결제의 현금영수증을 대행사에 다시 조회해 맞추고, 발급 완료로 남아 있으면 취소를 요청함. 토스 문서에서 영수증이 어떻게 되는지는 확인 못 함(애플리케이션, D185)'),
         ('규칙', '통지 등록', '144. 가상계좌 통지는 PAYMENT_STATUS_CHANGED와 DEPOSIT_CALLBACK 중 하나만 대행사에 등록함. 둘 다 등록하면 같은 일이 키가 다른 통지로 두 번 옴(운영, D183)'),
         ('CHECK', '처리 상태, 횟수, 파기예정', '122. 수신횟수 1 이상, 처리이면 처리일시·결제번호 필수, 실패이면 실패내용 필수, 파기예정 > 수신일시'),
@@ -372,13 +389,17 @@ INDEXES = {
     ],
     "payment": [
         ('uk_payment_request', 'payment_request_key', '이중 결제 방지'),
-        ('uk_payment_provider_key', 'payment_provider_code, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
+        ('uk_payment_provider_key', 'payment_provider_merchant_id, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
         ('uk_payment_active', '(함수) 진행·성공 상태일 때만 payment_collection_id', '결제수납마다 하나(조건 87)'),
         ('idx_payment_collection', 'payment_collection_id, payment_requested_at', '수납의 결제 시도 조회'),
         ('idx_payment_status', 'payment_status_code, payment_requested_at', '관리자 상태별 조회, 승인중 재조회'),
     ],
     "payment_policy": [
         ('uk_payment_policy_start', 'payment_method_code, policy_start_at', '그 시점의 기한 조회'),
+    ],
+    "payment_provider_merchant": [
+        ('uk_payment_provider_merchant', 'payment_provider_code, provider_merchant_code', '상점아이디로 찾기와 중복 방지'),
+        ('idx_payment_provider_merchant_period', 'merchant_start_at', '결제 일시의 상점 찾기'),
     ],
     "payment_card": [
         ('idx_payment_card_approval', 'card_approval_number', '승인번호로 조회(PAY-14)'),
@@ -407,7 +428,7 @@ INDEXES = {
         ('idx_payment_hold_payment', 'payment_id, held_at', '결제의 보류 조회'),
     ],
     "payment_provider_notification": [
-        ('uk_payment_notification', 'payment_provider_code, notification_key', '통지 중복 방지'),
+        ('uk_payment_notification', 'payment_provider_merchant_id, notification_key', '통지 중복 방지'),
         ('idx_payment_notification_payment', 'payment_id, notification_received_at', '결제의 통지 조회'),
         ('idx_payment_notification_status', 'notification_status_code, notification_received_at', '처리하지 못한 통지 다시 처리'),
         ('idx_payment_notification_destroy', 'raw_text_destroy_due_at', '원문 파기'),

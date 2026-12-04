@@ -35,7 +35,7 @@ LAYOUT = {
  "order": [["member", "order_policy"], ["cart", "orders"],
            ["cart_item", "order_item", "order_address", "guest_order", "order_memo", "order_archive", "order_terms_agreement"],
            ["product_variant", "order_item_status_history", "terms"]],
- "payment": [["payment_hold", "payment_provider_notification", "payment_archive", "payment_policy"],
+ "payment": [["payment_hold", "payment_provider_notification", "payment_provider_merchant", "payment_archive", "payment_policy"],
              ["orders", "payment_collection", "payment", "refund", "order_item"],
              ["payment_card", "payment_virtual_account", "payment_easy", "payment_cancel", "payment_provider_request", "cash_receipt", "refund_item", "return_request"]],
  "delivery": [["carrier", "delivery_archive", "delivery_fee_policy", "extra_delivery_fee_area", "return_policy"],

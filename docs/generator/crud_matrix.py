@@ -43,7 +43,7 @@ put("S4", "cart_item", "D", "주문한 상품 빼기(" + NS + ")"); put("S4", "p
 put("S4", "product_variant", "R", "단품·가격"); put("S4", "product_price_history", "R", "주문 당시 가격(D88)"); put("S4", "delivery_fee_policy", "R", "배송비")
 put("S4", "extra_delivery_fee_area", "R", "도서산간 추가배송비"); put("S4", "payment_policy", "R", "결제 기한")
 put("S5", "payment", "U", "승인"); put("S5", "payment_card", "C", "수단별 상세(조건 108)"); put("S5", "payment_virtual_account", "CU", "가상계좌 발급·입금")
-put("S5", "payment_easy", "C", "수단별 상세(조건 108)"); put("S5", "payment_provider_notification", "C", "입금 통지(D183)"); put("S5", "payment_provider_request", "C", "승인·가상계좌 발급 요청(D242)"); put("S5", "payment_collection", "U", "완료")
+put("S5", "payment_easy", "C", "수단별 상세(조건 108)"); put("S5", "payment_provider_merchant", "R", "지금 쓰는 상점(조건 236)"); put("S5", "payment_provider_notification", "C", "입금 통지(D183)"); put("S5", "payment_provider_request", "C", "승인·가상계좌 발급 요청(D242)"); put("S5", "payment_collection", "U", "완료")
 put("S5", "order_item", "U", "PREPARING"); put("S5", "order_item_status_history", "C", "상태 변경"); put("S5", "cash_receipt", "C", "현금영수증")
 put("S5", "stock_change_history", "C", "재고 줄임(" + NS + ")")
 put("S6", "order_item", "U", "CANCELED"); put("S6", "order_item_status_history", "C", "상태 변경"); put("S6", "payment", "U", "만료")
