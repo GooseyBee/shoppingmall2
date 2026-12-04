@@ -1,4 +1,4 @@
-"""주문 관련 테이블 관계도(글자 그림). 결과: docs/주문_관계도.txt, docs/주문_관계도.pdf
+"""주문 관련 테이블 관계도(글자 그림). 결과: 테이블간 관계도/주문_관계도.txt, 테이블간 관계도/주문_관계도.pdf
 관계(FK)와 관계수는 *_tables.py의 FK·PK·UK·조건·테이블 설명에서 확인한 것만 그렸다(2026-12-04, D227·D228 반영).
 실행: python3 docs/generator/order_relation_ascii.py
 """
@@ -6,6 +6,7 @@ import os
 from ascii_grid import Grid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(os.path.dirname(ROOT), "테이블간 관계도")  # 관계도 모음 폴더(사용자가 정함)
 G = Grid(150, 60)
 put, box, hline, vline, g = G.put, G.box, G.hline, G.vline, G.g
 
@@ -79,5 +80,5 @@ for i, s in enumerate([
         "개인정보 파기 : 끝나고 5년 뒤 주문배송지·비회원주문 줄을 지우고 orders.personal_data_removed_at에 남김 (D228)"]):
     put(4, y + 1 + i, s)
 
-print(G.save(os.path.join(ROOT, "주문_관계도"), "주문 관련 테이블 관계도",
+print(G.save(os.path.join(OUT, "주문_관계도"), "주문 관련 테이블 관계도",
              "주문 영역 11개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-04, D227·D228 반영)."))

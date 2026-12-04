@@ -1,5 +1,5 @@
 """전체 관계도(ERD) PDF. 선은 설계 자료(*_tables.py)의 FK에서 뽑는다(D149).
-실행: python3 docs/generator/erd_pdf.py <만들 pdf 경로>
+실행: python3 docs/generator/erd_pdf.py "테이블간 관계도/전체관계도.pdf"
 영역이 늘면 AREAS와 LAYOUT에 더한다. 빠진 테이블·FK가 있으면 멈춘다.
 """
 import html, importlib, os, subprocess, sys, tempfile

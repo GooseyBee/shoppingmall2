@@ -1,5 +1,5 @@
 """회원 관련 테이블 관계도(글자 그림). 한글이 2칸을 차지해도 줄이 어긋나지 않게
-칸(격자) 단위로 그린다. 결과: docs/회원_관계도.txt, docs/회원_관계도.pdf
+칸(격자) 단위로 그린다. 결과: 테이블간 관계도/회원_관계도.txt, 회원_관계도.pdf
 PDF는 글자를 한 칸씩 위치를 정해 찍으므로 어떤 글꼴에서도 깨지지 않는다.
 관계(FK)는 *_tables.py에서 확인한 것만 그렸다(2026-12-03).
 실행: python3 docs/generator/member_relation_ascii.py
@@ -7,6 +7,7 @@ PDF는 글자를 한 칸씩 위치를 정해 찍으므로 어떤 글꼴에서도
 import html, os, subprocess, tempfile, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(os.path.dirname(ROOT), "테이블간 관계도")  # 관계도 모음 폴더(사용자가 정함)
 W, H = 150, 60
 grid = [[" "] * W for _ in range(H)]
 CONT = None  # 넓은 글자의 둘째 칸
@@ -131,7 +132,7 @@ rows = grid[:last + 1]
 
 # 텍스트(고정폭 + 한글 2칸 글꼴에서 맞음)
 txt = "\n".join("".join(c for c in r if c is not CONT).rstrip() for r in rows) + "\n"
-open(os.path.join(ROOT, "회원_관계도.txt"), "w").write(txt)
+open(os.path.join(OUT, "회원_관계도.txt"), "w").write(txt)
 
 # PDF: 칸마다 위치를 정해 찍음
 CW, LH = 7.2, 15
@@ -150,7 +151,7 @@ svg {{ display: block; width: 100%; height: 172mm; }} text {{ font-family: Menlo
 <h1>회원 관련 테이블 관계도</h1><p>고객 영역 15개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-04, D227 반영).</p>
 <svg viewBox="0 0 {sw:.0f} {sh:.0f}" xmlns="http://www.w3.org/2000/svg">{''.join(svg)}</svg>"""
 h = os.path.join(tempfile.mkdtemp(), "m.html"); open(h, "w").write(page)
-out = os.path.join(ROOT, "회원_관계도.pdf")
+out = os.path.join(OUT, "회원_관계도.pdf")
 subprocess.run(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--headless", "--disable-gpu",
                 "--no-pdf-header-footer", f"--user-data-dir={tempfile.mkdtemp()}", f"--print-to-pdf={out}", "file://" + h],
                check=True, stderr=subprocess.DEVNULL, timeout=90)
