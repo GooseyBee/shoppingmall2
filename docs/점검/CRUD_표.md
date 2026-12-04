@@ -65,9 +65,13 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 
 | 테이블 | S1 가입 | S2 로그인 | S3 장바구니 | S4 주문(회원·비회원) | S5 결제·입금 | S6 미결제 기한 취소 |
 |---|---|---|---|---|---|---|
-| product_variant |  |  | R | R |  |  |
+| product_variant |  |  | R | RU |  | U |
 | product_price_history |  |  |  | R |  |  |
-| stock_change_history |  |  |  |  | C |  |
+
+| 테이블 | S7 출고·배송 | S8 구매확정 | S9 반품 | S10 교환 | S11 비회원 조회·이어붙이기 |
+|---|---|---|---|---|---|
+| product_variant | U |  | U | U |  |
+| stock_change_history | C |  | C | C |  |
 
 장면에 나오지 않는 표: product, product_image, product_measurement, product_material, sale_status_history, display_group, display_product, product_notice, common_notice
 
@@ -205,7 +209,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S4 | cart_item | D | 주문한 상품 빼기(출처 없음(Claude 생각)) |  |
 | S4 | payment_collection | C | ORDER 수납(D220) |  |
 | S4 | payment | C | 결제 시도 |  |
-| S4 | product_variant | R | 단품·가격 |  |
+| S4 | product_variant | RU | 단품·가격, 잡아 둔 개수 늘림(조건 240, D247) |  |
 | S4 | product_price_history | R | 주문 당시 가격(D88) |  |
 | S4 | delivery_fee_policy | R | 배송비 |  |
 | S4 | extra_delivery_fee_area | R | 도서산간 추가배송비 |  |
@@ -221,12 +225,14 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S5 | order_item | U | PREPARING |  |
 | S5 | order_item_status_history | C | 상태 변경 |  |
 | S5 | cash_receipt | C | 현금영수증 |  |
-| S5 | stock_change_history | C | 재고 줄임(출처 없음(Claude 생각)) |  |
 | S6 | order_item | U | CANCELED |  |
 | S6 | order_item_status_history | C | 상태 변경 |  |
 | S6 | payment | U | 만료 |  |
 | S6 | payment_collection | U | 취소 |  |
+| S6 | product_variant | U | 잡아 둔 개수 되돌림(조건 38) |  |
 | S7 | delivery | C | 송장 출력(delivery 설명) |  |
+| S7 | product_variant | U | 잡아 둔·창고 개수 뺌(조건 243, D251) |  |
+| S7 | stock_change_history | C | OUT 출고(조건 243) |  |
 | S7 | delivery_item | C | 송장에 담은 상품 |  |
 | S7 | carrier | R | 택배사 |  |
 | S7 | order_item | U | SHIPPING·DELIVERED |  |
@@ -239,6 +245,8 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S8 | order_item_status_history | C | 상태 변경 |  |
 | S8 | order_policy | R | 자동 확정 일수(조건 83) |  |
 | S9 | return_request | C | 반품 신청 |  |
+| S9 | product_variant | U | 도착 때 창고·묶인 개수 늘림, 검수 뒤 풂(조건 244·245) |  |
+| S9 | stock_change_history | C | RTN·RTN_OK·RTN_BACK(조건 244·245) |  |
 | S9 | return_item | C | 반품상품 |  |
 | S9 | return_image | C | 사진(RFD-03) |  |
 | S9 | return_request_status_history | C | 상태 변경 |  |
@@ -253,6 +261,8 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S10 | payment_collection | C | 교환 왕복 배송비(D220) |  |
 | S10 | delivery | C | 회수·교환품 송장 |  |
 | S10 | delivery_item | C | 교환 단품(D206) |  |
+| S10 | product_variant | U | 교환 단품 잡아 둠(조건 245, D255) |  |
+| S10 | stock_change_history | C | RTN·OUT(조건 244·243) |  |
 | S10 | order_item | U | EXCHANGED |  |
 | S11 | guest_order | RUD | 조회 실패 횟수(조건 40), 이어붙이면 줄 지움(조건 226) | 행 |
 | S11 | orders | U | member_id·member_linked_at(D224) |  |

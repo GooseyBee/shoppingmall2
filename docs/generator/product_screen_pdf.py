@@ -4,7 +4,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import product_tables as M, common_tables as CM  # 코드 사전은 공통으로 옮겼지만(D175) 상품 화면의 코드 이름 설명에 함께 둠
 from screen_pdf import Doc, PIC, fr, sec, shop
-D = Doc("상품·전시 화면과 컬럼 위치", M.T + CM.T, """
+D = Doc("상품·전시 화면과 컬럼 위치", M.T + [t for t in CM.T if t["name"] != "holiday"], """
 #product|상품 1번|2026-09-01 10:00|3
 product_id|N|1|DB가 자동으로 붙임
 product_code|S|T1|상품명 아래 품번
@@ -29,7 +29,10 @@ product_id|N|1|product에서
 color_code|S|NV|색상 버튼
 size_code|S|S|사이즈 버튼
 product_variant_code|N|T1NVS|상품코드+색상+사이즈로 자동
-stock_quantity|C|12|0이면 품절로 보이고 못 고름
+stock_quantity|N|12|창고에 있는 개수
+reserved_quantity|N|2|주문했지만 송장 전
+held_quantity|N|1|검수 중 반품·불량
+stock_alert_quantity|N|3|팔 수 있는 개수가 이하면 알림
 #product_image|이미지 1번|2026-09-01 10:10|3
 product_id|N|1|product에서
 image_sequence|C|1|보이는 순서. 1번이 큰 사진
@@ -81,12 +84,13 @@ sale_status_changed_at|N|2026-09-05 11:00|바뀐 일시
 previous_sale_status_code|N|READY|바뀌기 전. 처음이면 비어 있음
 changed_sale_status_code|N|ON_SALE|바뀐 뒤
 worker_id|N|NULL|관리자가 바꿨을 때만
-#stock_change_history|주문 1번|2026-11-25 10:00|NULL
+#stock_change_history|주문 1번 송장 출력|2026-11-26 10:00|NULL
 stock_change_id|N|21|DB가 자동으로 붙임
 product_variant_id|N|1|재고가 바뀐 단품
-stock_change_quantity|N|-1|늘면 +, 줄면 -
-stock_change_reason_code|N|SALE|입고·판매·취소·반품·불량·실사조정
-stock_changed_at|N|2026-11-25 10:00|바뀐 일시
+stock_change_quantity|N|-1|창고 개수 ±
+held_change_quantity|N|0|묶인 개수 ±
+stock_change_reason_code|N|OUT|출고(송장 출력)
+stock_changed_at|N|2026-11-26 10:00|바뀐 일시
 order_id|N|1|주문 때문이면 그 주문
 worker_id|N|NULL|관리자가 바꿨을 때만
 #code_group|색상|2026-08-01 09:00|3

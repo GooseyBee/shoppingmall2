@@ -248,7 +248,7 @@ table("restock_alert", "재입고알림", "재입고 알림", "파생(교차).\n
     ("취소일시", "canceled_at", "", "", "일시", "", "", "회원이 신청을 취소한 일시. 취소하지 않았으면 비어 있다"),
 ], [("UK", "member_id, product_variant_id (대기 중)", "알림도 취소도 되지 않은 신청은 회원·단품마다 하나만 허용"),
     ("CHECK", "notified_at, canceled_at", "둘 다 값을 가질 수 없고, 값이 있으면 requested_at 이후"),
-    ("규칙", "신청 조건", "stock_quantity가 0인 단품만 신청 가능(애플리케이션)"),
+    ("규칙", "신청 조건", "팔 수 있는 개수(창고 − 잡아 둔 − 묶인)가 0 이하인 단품만 신청 가능(애플리케이션, D256)"),
     ("규칙", "재신청", "알림을 받거나 취소한 뒤 다시 품절되면 새 행으로 신청"),
     ("삭제", "member_id", WD), ("삭제", "product_variant_id", "단품 삭제 거부(RESTRICT)")],
   [("uk_restock_alert_waiting", "member_id, product_variant_id (WHERE notified_at IS NULL AND canceled_at IS NULL)", "함수 기반 고유 인덱스(D80): 대기 중 신청 중복 방지"),

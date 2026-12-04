@@ -122,7 +122,7 @@ table("return_item", "반품상품", "파생(상세).\n반품요청에 담은 �
     ("반품요청수량", "return_request_quantity", "", "Y", "수량", "", "", "돌려보내는 개수"),
     ("교환단품번호", "exchange_product_variant_id", "FK", "", "번호", "", "product_variant.product_variant_id", "교환이면 새로 받을 단품(같은 상품의 다른 색상·사이즈). 반품이면 비어 있다"),
     ("검수결과코드", "inspection_result_code", "", "", "코드", "", "code(INSPECTION_RESULT)", "PASS 합격, PARTIAL 일부 합격, REJECT 불합격. 검수 전에는 비어 있다"),
-    ("검수합격수량", "inspection_pass_quantity", "", "", "수량", "", "", "검수에 합격한 개수. 이만큼 환불·교환하고 재고를 되돌린다(RFD-14)"),
+    ("검수합격수량", "inspection_pass_quantity", "", "", "수량", "", "", "검수에 합격한 개수. 이만큼 환불·교환하고 묶인 개수에서 풀어 팔 수 있게 한다(재고변동 RTN_OK, RFD-14, D253)"),
     ("검수불합격사유내용", "inspection_reject_reason_content", "", "", "내용", "", "", "불합격 까닭(사용 흔적 등). 불합격이면 안내하고 반송한다(RFD-06)"),
     ("검수일시", "inspected_at", "", "", "일시", "", "", "검수한 일시"),
     worker("검수작업자번호", "inspection_worker_id", "검수한 관리자의 번호"),
@@ -176,6 +176,7 @@ table("return_policy", "반품정책", "핵심(업무규칙).\n반품·교환에
 DEL = ('삭제', '', '배송·반품 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제')
 CHECKS = {
     "delivery": [
+        ('규칙', '재고', '243. 송장을 뽑으면 보낸 단품의 잡아 둔 개수와 창고 개수를 함께 빼고(재고변동 OUT), 송장을 취소하면 되돌림(OUT_CNCL). 재발송(REDELIVERY)은 잡아 두지 않았으므로 팔 수 있는 개수를 확인하고 창고 개수만 뺌(애플리케이션, D251, D255)'),
         ('FK', 'order_id, carrier_id, origin_delivery_id, return_request_id', '156. 주문·택배사·원배송·반품요청 번호는 그 표에 있어야 함. 지우기 금지(RESTRICT)'),
         ('UK', 'carrier_id, tracking_number', '157. 같은 택배사의 송장번호 중복 금지(D163)'),
         ('CHECK', 'origin_delivery_id', '158. 배송사유가 RESEND이면 NOT NULL, FIRST이면 NULL'),
@@ -220,6 +221,7 @@ CHECKS = {
         ('규칙', '옮기기', '183. 옮길 때 같은 트랜잭션에서 배송의 수령인 칸·배송메시지와 반품요청의 회수지 칸을 비움(배송메시지는 옮기지 않음, D235). 사람이 쓴 글(조건 228)과 반품 사진(조건 229)도 같은 때 처리(D236). 보존기한일자는 같은 주문의 주문분리보관과 같고, 지나면 삭제(애플리케이션, DLV-15)'),
         ('CHECK', 'postal_code', '163. 숫자 5자리')],
     "return_request": [
+        ('규칙', '재고', '244. 회수한 물건이 창고에 도착하면(return_arrived_at) 반품상품마다 창고 개수와 묶인 개수를 함께 늘림(재고변동 RTN, 애플리케이션, D253)'),
         ('FK', 'order_id', '184. 주문 번호는 주문 표에 있어야 함. 지우기 금지'),
         ('CHECK', '상태와 일시', '185. ARRIVED·INSPECTED·COMPLETED이면 반품도착일시 NOT NULL, REVOKED이면 반품요청철회일시 NOT NULL, COMPLETED이면 반품완료일시 NOT NULL'),
         ('CHECK', '금액', '186. 두 금액은 0 이상. 책임이 SELLER이면 둘 다 0, 유형이 RETURN이면 교환왕복배송비금액 0'),
@@ -235,6 +237,7 @@ CHECKS = {
         ('규칙', '환불 기한', '192. 환불기한 = 반품도착일시 + 3영업일(휴일 표로 셈, 결제 조건 150과 함께)'),
         DEL],
     "return_item": [
+        ('규칙', '재고', '245. 검수 합격은 묶인 개수에서 풂(RTN_OK), 불합격 반송은 창고·묶인 개수를 함께 뺌(RTN_BACK). 교환은 신청을 받아 줄 때 exchange_product_variant_id의 잡아 둔 개수를 늘리고, 없으면 RFD-13(애플리케이션, D253, D255)'),
         ('FK', 'return_request_id, order_item_id, exchange_product_variant_id', '184. 반품요청·주문상품·단품 번호는 그 표에 있어야 함'),
         ('CHECK', '수량·검수', '193. 반품요청수량 1 이상. 검수합격수량은 0~반품요청수량(PASS이면 같음, REJECT이면 0). 검수결과·검수일시·검수작업자번호는 함께 채움'),
         ('CHECK', 'exchange_product_variant_id', '194. 유형이 EXCHANGE이면 NOT NULL이고 같은 상품의 다른 단품(애플리케이션), RETURN이면 NULL'),
