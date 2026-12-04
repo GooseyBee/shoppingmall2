@@ -174,7 +174,7 @@ table("cash_receipt", "현금영수증", "파생(상세).\n현금영수증 발�
     ("원현금영수증번호", "origin_cash_receipt_id", "FK", "", "번호", "", "cash_receipt.cash_receipt_id", "취소 줄이면 원래 영수증의 번호. 발급 줄이면 비어 있다"),
     ("현금영수증요청키", "cash_receipt_request_key", "UK", "", "식별키", "", "", "우리가 만드는 무작위 키. 같은 발급·취소를 두 번 처리하지 않게 막는다. 대행사가 결제와 함께 처리했으면 비어 있다(D157)"),
     ("현금영수증용도코드", "cash_receipt_purpose_code", "", "Y", "코드", "", "code(RECEIPT_PURPOSE)", "INCOME 소득공제, EXPENSE 지출증빙 중 하나"),
-    ("발급구분코드", "issue_type_code", "", "Y", "코드", "", "code(RECEIPT_TYPE)", "ISSUE 발급, CANCEL 취소 중 하나"),
+    ("현금영수증발급구분코드", "cash_receipt_issue_type_code", "", "Y", "코드", "", "code(RECEIPT_TYPE)", "ISSUE 발급, CANCEL 취소 중 하나. 배송문제의 issue_type_code(문제유형)와 이름이 겹쳐 현금영수증 단어를 붙임(D241)"),
     ("가린발급번호", "masked_issue_number", "", "Y", "가린번호", "", "", "가운데를 가린 휴대전화·사업자번호(예: 010-****-5678). 개인정보를 파기하면 숫자를 모두 *로 바꾼다(D184)"),
     ("현금영수증금액", "cash_receipt_amount", "", "Y", "금액", "", "", "발급하거나 취소한 금액(원)"),
     ("현금영수증상태코드", "cash_receipt_status_code", "", "Y", "코드", "'REQUESTED'", "code(RECEIPT_STATUS)", "REQUESTED 요청, DONE 완료, FAILED 실패 중 하나"),

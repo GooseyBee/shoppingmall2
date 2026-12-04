@@ -242,11 +242,11 @@ def check():
     for x in R["payment_cancel"]: assert (x["worker_id"] is not N) == ((x.get("cancel_actor_code") or x.get("change_actor_code")) == "ADMIN")   # 109·115
     op = [x["payment_id"] for x in R["payment_hold"] if not x["hold_released_at"]]; assert len(op) == len(set(op))          # 118
     for x in R["cash_receipt"]:
-        assert "*" in x["masked_issue_number"] and P[x["payment_id"]][5] in ("TRANSFER", "VIRTUAL_ACCOUNT") and (x["issue_type_code"] == "CANCEL") == (x["origin_cash_receipt_id"] is not N)
+        assert "*" in x["masked_issue_number"] and P[x["payment_id"]][5] in ("TRANSFER", "VIRTUAL_ACCOUNT") and (x["cash_receipt_issue_type_code"] == "CANCEL") == (x["origin_cash_receipt_id"] is not N)
         assert (x["cash_receipt_status_code"] == "FAILED") == (x["issue_failure_code"] is not N)                            # 126
     for pid in P:                                                                                                         # 136
         q = [x for x in R["cash_receipt"] if x["payment_id"] == pid and x["cash_receipt_status_code"] != "FAILED"]
-        assert sum(x["cash_receipt_amount"] * (1 if x["issue_type_code"] == "ISSUE" else -1) for x in q) <= (P[pid][12] or 0) - P[pid][14], pid
+        assert sum(x["cash_receipt_amount"] * (1 if x["cash_receipt_issue_type_code"] == "ISSUE" else -1) for x in q) <= (P[pid][12] or 0) - P[pid][14], pid
     for t, c in (("payment", "payment_requested_at"), ("payment_cancel", "cancel_requested_at"), ("payment_hold", "held_at"), ("payment_provider_notification", "notification_received_at"), ("cash_receipt", "issue_requested_at")):
         v = [x[c] for x in R[t]]; assert v == sorted(v) and [r[0] for r in D[t]] == list(range(1, len(v) + 1)), t
     for x in R["cash_receipt"]:

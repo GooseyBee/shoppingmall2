@@ -142,7 +142,7 @@ payment_cancel_id|N|NULL|결제 취소 때문에 취소한 줄일 때만
 origin_cash_receipt_id|N|NULL|취소 줄일 때만 원래 영수증
 cash_receipt_request_key|N|cq01|우리가 만드는 무작위 키
 cash_receipt_purpose_code|N|INCOME|소득공제·지출증빙
-issue_type_code|N|ISSUE|발급·취소
+cash_receipt_issue_type_code|N|ISSUE|발급·취소
 masked_issue_number|N|010-****-0099|가린 번호만
 cash_receipt_amount|N|79,000|발급한 금액
 cash_receipt_status_code|N|DONE|요청·완료·실패
