@@ -116,7 +116,7 @@ table("return_request", "반품요청", "핵심(대상).\n고객이 받은 뒤 �
     *[("회수"+k, "pickup_"+e, "", n, d, "", "", ds.replace("회수할 곳의 받는 사람", "회수 때 물건을 내주는 사람").replace("주소의 우편번호", "우편번호")) for k, e, _, n, d, _, _, ds in recipient("회수할 곳의", nn="", tail=". 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 205, D235)")],
 ])
 
-table("return_item", "반품상품", "파생(교차).\n반품요청에 담은 주문상품·수량, 교환이면 바꿀 단품, 검수 결과(RFD-06, D194)", [
+table("return_item", "반품상품", "파생(상세).\n반품요청에 담은 주문상품·수량, 교환이면 바꿀 단품, 검수 결과(RFD-06, D194)", [
     ("반품요청번호", "return_request_id", "PK,FK", "Y", "번호", "", "return_request.return_request_id", "담긴 반품요청의 번호"),
     ("주문상품번호", "order_item_id", "PK,FK", "Y", "번호", "", "order_item.order_item_id", "돌려보내는 주문상품의 번호"),
     ("반품요청수량", "return_request_quantity", "", "Y", "수량", "", "", "돌려보내는 개수"),

@@ -74,7 +74,7 @@ tr.core td:nth-child(2), tr.core td:nth-child(3) {{ color: #1d4ed8; }} td.core {
 <h2>핵심(또는 부모)마다 딸린 파생 엔티티</h2>
 <p class=lead>파생 표가 가리키는 첫 번째 부모(FK) 아래에 놓았다. 부모가 파생이면(예: 주문상품 → 주문상품상태이력) 그 파생 아래에 놓았다.</p>
 <table><tr><th style="width:17%">부모</th><th>상세</th><th style="width:8%">상태</th><th>이력</th><th>교차</th></tr>{''.join(rows_sum)}</table>
-<div class=box><b>확인 대기 (사용자 결정 전)</b>: 같은 모양인데 종류가 다른 곳 3군데 — ① 주문상품(상세)과 장바구니상품(교차) ② 환불상품(상세)과 반품상품(교차) ③ 재입고알림(상세)과 좋아요(교차). 아래 표는 지금 설계 그대로다.</div>
+<div class=box><b>종류를 맞춘 기준 (D239)</b>: 부모 한 건에 딸린 줄이고 수량·금액 같은 자기 정보가 많으면 <b>상세</b>(주문상품·장바구니상품·환불상품·반품상품). 두 핵심을 잇기만 하면 <b>교차</b>(진열상품·좋아요·위시리스트·재입고알림·주문약관동의·배송상품). 이 기준은 출처 없음(Claude 생각).</div>
 <div class=brk></div><h1>영역별 테이블</h1><p class=lead>파란 글자 = 핵심. 부모(FK) = 이 표가 가리키는 다른 표(자기 자신 제외).</p>
 {''.join(area_html)}"""
 h = os.path.join(tempfile.mkdtemp(), "e.html"); open(h, "w").write(page)
