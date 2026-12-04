@@ -42,6 +42,7 @@ payment_expired_at|N|NULL|기한이 지났을 때만
 payment_failure_code|N|NULL|실패했을 때만
 payment_failure_content|N|NULL|실패했을 때만
 sales_slip_url|N|https://pay.example.com/s/12|대행사가 준 매출전표 주소
+payment_ip_address|N|203.0.113.25|결제한 고객의 IP. 90일 뒤 비움
 #payment_policy|카드|2019-12-20 10:00|3
 payment_policy_id|N|1|DB가 자동으로 붙임
 payment_method_code|N|CARD|이 기한을 쓰는 결제수단

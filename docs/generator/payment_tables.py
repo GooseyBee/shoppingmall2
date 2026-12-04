@@ -54,6 +54,7 @@ table("payment", "결제", "핵심(대상).\n결제하기를 누를 때마다 �
     ("결제실패코드", "payment_failure_code", "", "", "외부키", "", "", "대행사가 준 실패 코드. 실패하지 않았으면 비어 있다"),
     ("결제실패내용", "payment_failure_content", "", "", "내용", "", "", "대행사가 준 실패 이유(예: 한도 초과). 실패하지 않았으면 비어 있다"),
     ("매출전표주소", "sales_slip_url", "", "", "URL", "", "", "고객이 매출전표를 보는 주소(PAY-10). 없으면 비어 있다"),
+    ("결제접속IP주소", "payment_ip_address", "", "", "IP주소", "", "", "결제하기를 누른 고객의 IP 주소(IPv4·IPv6). 의심 결제를 보류할 근거로 쓴다. 개인정보라 결제요청일시 + 90일이 지나거나 탈퇴·동의 철회하면 비운다(90일은 제안값, D245)"),
 ])
 
 table("payment_policy", "결제정책", "핵심(업무규칙).\n결제수단마다 적용하는 결제 기한.\n바꿀 때 고치지 않고 적용 시작 일시를 정해 새 줄을 추가하므로 예전 기준이 남는다.\n다른 테이블과 선으로 잇지 않고 수단과 일시로 찾는다(D138, D147)", [
@@ -260,7 +261,8 @@ CHECKS = {
         ('규칙', '상태 순서', '100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비 → 실패, 준비·승인중 → 입금대기 → 완료·기한만료·입금전취소, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소, 가상계좌의 입금 오류이면 완료 → 입금대기(토스 문서, D183). 기한만료·입금전취소 → 완료는 늦은 입금·승인일 때만이며 곧바로 전액 취소(애플리케이션)'),
         ('규칙', '추가 결제 에스크로', '214. 수납사유가 ORDER가 아닌 결제는 에스크로 false(토스 에스크로는 상품마다 배송을 등록해야 함, 애플리케이션, D222)'),
         ('규칙', '에스크로 취소', '137. 에스크로 결제는 구매 확정 전에는 전체만 취소하고 일부취소로 바꾸지 않음(D161)(애플리케이션)'),
-        ('CHECK', 'payment_request_key, provider_payment_key, provider_escrow_key, payment_failure_code, payment_failure_content, sales_slip_url', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
+        ('규칙', 'payment_ip_address', '238. 결제요청일시 + 90일이 지나거나 탈퇴·동의 철회하면 IP를 비움. 개인정보처리방침에 수집 항목·기간을 적음(애플리케이션·운영, D245)'),
+        ('CHECK', 'payment_request_key, provider_payment_key, provider_escrow_key, payment_failure_code, payment_failure_content, sales_slip_url, payment_ip_address', '130. 글자 컬럼은 NULL이 아니면 빈 글자·공백 금지(D67)'),
         ('규칙', 'payment_failure_content', '131. 사유·실패 글은 개인정보를 파기할 때 (개인정보 파기)로 바꿈. 파기할 때 = 주문을 분리보관할 때(조건 41·129)나 끝나고 5년 뒤(주문 조건 54)(애플리케이션, D235)'),
         ('규칙', '코드 컬럼', '133. 코드 컬럼은 해당 그룹에 등록된 값만(애플리케이션)'),
         ('삭제', 'payment', '134. 거래 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제'),
@@ -388,6 +390,7 @@ INDEXES = {
         ('idx_payment_collection_return', 'return_request_id', '반품요청의 교환 배송비 수납 조회'),
     ],
     "payment": [
+        ('idx_payment_ip_destroy', 'payment_requested_at', 'IP 비우기(90일 지난 결제 찾기)'),
         ('uk_payment_request', 'payment_request_key', '이중 결제 방지'),
         ('uk_payment_provider_key', 'payment_provider_merchant_id, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
         ('uk_payment_active', '(함수) 진행·성공 상태일 때만 payment_collection_id', '결제수납마다 하나(조건 87)'),

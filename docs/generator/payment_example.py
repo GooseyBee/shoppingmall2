@@ -29,7 +29,7 @@ def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N, re
     prev = (first + steps)[-1][0]; when = {st: t for st, t, _, _ in first + steps}
     D["payment"].append([i, o, f"pr{i:02d}", PG, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
         req or ORD[o]["expected_payment_amount"], (amount or req or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, N if not ok else str(not esc).lower(), "20" if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
-        f"https://pay.example.com/s/{i}" if ok else N, *sysc(at, steps[-1][1], N, by)])
+        f"https://pay.example.com/s/{i}" if ok else N, N, *sysc(at, steps[-1][1], N, by)])
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
 def paid(t): return ("PAID", t, "SYSTEM", N)
 def new(i, m, ok, *more, **k):
@@ -198,6 +198,7 @@ MER = [("2014-01-01 00:00", "2015-07-01 00:00"), ("2015-07-01 00:00", "2017-01-0
 D["payment_provider_merchant"] = [[k, PG, f"shopmid{k:02d}", a_, b_, *sysc(a_, b_, 3, 3 if b_ else N)] for k, (a_, b_) in enumerate(MER, 1)]
 def mer(t): return next(k for k, (a_, b_) in enumerate(MER, 1) if a_ <= t and (b_ is N or t < b_))
 for r in D["payment"]: r[PR["payment_provider_merchant_id"]] = mer(r[PR["payment_requested_at"]])
+for r in D["payment"]: r[PR["payment_ip_address"]] = f"203.0.113.{r[0] % 250 + 1}" if later(r[PR["payment_requested_at"]], 90 * 1440) >= "2026-12-04" else N   # 90일 지나면 비움(조건 238)
 NX = {c: k for k, c in enumerate(cols("payment_provider_notification"))}
 for r in D["payment_provider_notification"]: r[NX["payment_provider_merchant_id"]] = mer(r[NX["notification_received_at"]])
 D["payment_provider_request"].sort(key=lambda r: r[8])

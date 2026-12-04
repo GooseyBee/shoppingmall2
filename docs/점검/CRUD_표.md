@@ -130,7 +130,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 
 | 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
 |---|---|---|---|---|---|
-| payment |  |  | X |  | X |
+| payment | X |  | X |  | X |
 | payment_card |  |  | X |  | X |
 | payment_virtual_account | X |  | X |  |  |
 | refund | X |  | X |  |  |
@@ -261,6 +261,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | P1 | member | X | 탈퇴휴대전화해시 30일 뒤(D75) | withdrawn_phone_hash |
 | P1 | refund | X | 환불 마친 날 + 90일(조건 151) | refund_account_number, refund_account_holder_name |
 | P1 | payment_provider_notification | X | 예정일 지나면 원문 비움(조건 124) | notification_raw_text |
+| P1 | payment | X | 결제 90일 뒤 IP 비움(조건 238, D245) | payment_ip_address |
 | P1 | payment_provider_request | X | 예정일 지나면 원문 비움(조건 124, D242) | provider_request_raw_text, provider_response_raw_text |
 | P1 | cart | D | 비회원 장바구니 만료(조건 11) | 행 |
 | P1 | payment_virtual_account | X | 미결제 주문 파기 30일(조건 132) | virtual_account_number, depositor_name |
@@ -286,6 +287,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | W2 | payment_virtual_account | X | 계좌번호 옮기고 비움(조건 129) | virtual_account_number, depositor_name |
 | W2 | payment_archive | C | 가상계좌 옮김(조건 129) |  |
 | W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | notification_raw_text, process_failure_content |
+| W2 | payment | X | 탈퇴·철회하면 IP 비움(조건 238, D245) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | payment_ip_address, payment_failure_content |
 | W2 | payment_provider_request | X | 탈퇴·철회하면 원문 비움(조건 124, D242) | provider_request_raw_text, provider_response_raw_text |
 | W2 | refund | X | 탈퇴하면 환불 마친 뒤 곧바로 비움(조건 151) | refund_account_number, refund_account_holder_name |
 | W2 | order_terms_agreement | U | 철회일시(D135, 비회원) |  |
@@ -299,7 +301,6 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | N1 | return_request | X | 회수지 비움(조건 54·205, D235) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address, return_reason_content |
 | W2 | return_image | D | 사진 파일과 줄을 지움(조건 229, D236) | 행 |
 | N1 | return_image | D | 사진 파일과 줄을 지움(조건 229, D236) | 행 |
-| W2 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | payment_failure_content |
 | N1 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | payment_failure_content |
 | W2 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | cancel_reason_content, cancel_failure_content |
 | N1 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | cancel_reason_content, cancel_failure_content |

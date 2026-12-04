@@ -111,7 +111,7 @@ TRACE = {
  "ADM-01": ("⏸", "", "관리자 영역(미설계). 개인정보 열람 기록이라 관리자 영역에서 꼭 다시 봄"),
  # 결제 보강 제안(Q76 무렵, PAY-16만 D219로 정함). 나머지는 답을 받지 못한 채 대기
  "PAY-17": ("✅", "code.is_used code.sort_sequence", "결제수단 표는 두지 않고 코드 사전 PAY_METHOD로 끄기·순서(D243). 안내 문구는 화면 글"), "PAY-18": ("✅", "payment_provider_merchant.provider_merchant_code payment_provider_merchant.merchant_end_at payment.payment_provider_merchant_id", "D244. 비밀키는 .env"),
- "PAY-19": ("✅", "payment_provider_request", "D242"), "PAY-21": ("❔", "", "제안: 보류사유코드·접속 IP. 답 대기"),
+ "PAY-19": ("✅", "payment_provider_request", "D242"), "PAY-21": ("✅", "payment.payment_ip_address payment_hold.hold_reason_content", "D245. 보류 사유 코드는 두지 않음(실무 3곳에 없음)"),
 }
 INFRA = {"code_group", "code"}  # 코드 사전: 모든 코드 칸이 쓰는 기반(D49 등)
 
