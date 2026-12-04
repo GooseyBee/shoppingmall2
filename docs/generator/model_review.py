@@ -67,7 +67,7 @@ TRACE = {
  "PAY-09": ("✅", "payment.is_escrow", ""),
  "PAY-10": ("✅", "payment.sales_slip_url", "발송은 알림 영역"),
  "PAY-11": ("✅", "payment_cancel.cancel_amount payment_cancel.cancel_attempt_count payment.is_partial_cancelable", ""),
- "PAY-12": ("✅", "cash_receipt.cash_receipt_purpose_code cash_receipt.cash_receipt_issue_type_code", "보강 제안(간편결제의 실제 수단 칸, 조건 127 판단용)은 답 대기"),
+ "PAY-12": ("✅", "cash_receipt.cash_receipt_purpose_code cash_receipt.cash_receipt_issue_type_code", "보강 제안(간편결제의 실제 수단)은 금액 칸(카드 card_paid_amount, 충전식 easy_payment_paid_amount, 적립식 easy_payment_discount_amount)으로 이미 담김(D246). 머니가 현금영수증 대상인지는 미확인"),
  "PAY-13": ("✅", "payment_hold.hold_reason_content payment_hold.hold_released_at", "보류 중 출고 금지는 애플리케이션"),
  "PAY-14": ("✅", "payment.provider_payment_key payment_card.card_approval_number", ""),
  "PAY-15": ("✅", "payment_archive payment_card.masked_card_number", "CVC·카드번호 전체는 저장 안 함"),
