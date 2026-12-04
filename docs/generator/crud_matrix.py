@@ -95,19 +95,24 @@ put("N1", "return_request", "X", "회수지 비움(조건 54·205, D235)", ["pic
 PAYX = {"payment": ["payment_failure_content"], "payment_cancel": ["cancel_reason_content", "cancel_failure_content"],
         "payment_hold": ["hold_reason_content", "release_reason_content"], "payment_provider_notification": ["process_failure_content"],
         "cash_receipt": ["masked_issue_number", "issue_failure_content"], "payment_card": ["masked_card_number"]}
+PAYX.update({"order_item_status_history": ["change_reason_content"], "order_memo": ["memo_content"], "escrow_delivery": ["request_failure_content"],
+             "delivery_issue": ["handling_content", "carrier_check_content"], "return_request": ["return_reason_content"],
+             "return_item": ["inspection_reject_reason_content"], "return_request_status_history": ["change_reason_content"]})  # 조건 228(D236)
+for s in ("W2", "N1"): put(s, "return_image", "D", "사진 파일과 줄을 지움(조건 229, D236)", ["행"])
 for t, cols in PAYX.items():
     for s in ("W2", "N1"):
-        old = C.get((s, t)); put(s, t, "X", ((old[1] + " / ") if old else "") + "파기할 때 글·가린 번호 바꿈(조건 131·145, D235)", (old[2] if old else ()) + tuple(cols))
+        old = C.get((s, t)); put(s, t, "X", ((old[1] + " / ") if old else "") + "파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236)", (old[2] if old else ()) + tuple(cols))
 
 # '개인정보를 파기할 때' 글을 바꾸는 규칙(때가 장면에 매여 있지 않음) → 확인 필요로만 표시
-WHEN_UNSET = {"order_memo": ["memo_content"]}  # order_memo 설명 "개인정보를 파기할 때만 내용을 바꾼다"(때가 장면에 매여 있지 않음)
+WHEN_UNSET = {}  # order_memo 설명 "개인정보를 파기할 때만 내용을 바꾼다"(때가 장면에 매여 있지 않음)
 
 # 개인정보 칸: 관리자가 만드는 기준 표·상품 표는 뺌
 MASTER = {"code_group", "code", "holiday", "member_grade", "terms", "product", "product_image", "display_group", "product_notice",
           "common_notice", "carrier", "extra_delivery_fee_area", "order_item"}
 PD_DOM = {"암호문", "해시값", "전화번호", "IP주소", "긴암호문", "가린번호", "URL"}
+NOT_PD = {"sales_slip_url", "cash_receipt_url"}  # 영수증 주소는 개인정보로 보지 않음(D236, 출처 없음)
 def personal(t):
-    return [c[1] for c in TB[t]["cols"] if c[4] in PD_DOM or c[1].endswith("_content") or c[1].endswith("_name") and c[4] != "코드"]
+    return [c[1] for c in TB[t]["cols"] if c[1] not in NOT_PD and (c[4] in PD_DOM or c[1].endswith("_content") or c[1].endswith("_name") and c[4] != "코드")]
 ARCH = {"order_archive", "delivery_archive", "payment_archive"}
 MEMBER_ONLY = {"member", "member_login", "member_password", "member_address", "member_verification", "member_change_history",
                "login_history", "product_like", "wishlist", "restock_alert"}

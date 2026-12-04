@@ -122,7 +122,7 @@ for n in TB:
     k = EX.get(n)
     if k is None: NOEX.append(n)
     elif k < 10: bad("8 예시 줄 수", n, f"{k}줄 < 10")
-    elif k > 20: check("8 예시 줄 수", n, f"{k}줄 (많음)")
+    elif k > 15: bad("8 예시 줄 수", n, f"{k}줄 > 15 (D237)")
 
 if NOEX: check("8 예시 줄 수", f"생성기에 예시가 없어 못 셈 {len(NOEX)}개", ", ".join(sorted({AREA[x] for x in NOEX})) + " 영역")
 

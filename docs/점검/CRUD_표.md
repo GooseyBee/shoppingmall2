@@ -9,31 +9,13 @@
 
 | 테이블 | 길 | 남는 칸 |
 |---|---|---|
-| order_item_status_history | 탈퇴·철회 | change_reason_content |
-| order_item_status_history | 탈퇴 안 함 | change_reason_content |
-| payment | 탈퇴·철회 | sales_slip_url |
-| payment | 탈퇴 안 함 | sales_slip_url |
-| cash_receipt | 탈퇴·철회 | cash_receipt_url |
-| cash_receipt | 탈퇴 안 함 | cash_receipt_url |
-| escrow_delivery | 탈퇴·철회 | request_failure_content |
-| escrow_delivery | 탈퇴 안 함 | request_failure_content |
-| delivery_issue | 탈퇴·철회 | handling_content, carrier_check_content |
-| delivery_issue | 탈퇴 안 함 | handling_content, carrier_check_content |
-| return_request | 탈퇴·철회 | return_reason_content |
-| return_request | 탈퇴 안 함 | return_reason_content |
-| return_item | 탈퇴·철회 | inspection_reject_reason_content |
-| return_item | 탈퇴 안 함 | inspection_reject_reason_content |
-| return_image | 탈퇴·철회 | return_image_url |
-| return_image | 탈퇴 안 함 | return_image_url |
-| return_request_status_history | 탈퇴·철회 | change_reason_content |
-| return_request_status_history | 탈퇴 안 함 | change_reason_content |
+| (없음) | | |
 
 ### 비우는 규칙은 있으나 '언제'가 장면에 매여 있지 않은 칸 (order_memo)
 
 | 테이블 | 길 | 칸 |
 |---|---|---|
-| order_memo | 탈퇴·철회 | memo_content |
-| order_memo | 탈퇴 안 함 | memo_content |
+| (없음) | | |
 
 ### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)
 
@@ -116,12 +98,12 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 |---|---|---|---|---|---|
 | cart | D | D |  |  |  |
 | orders |  |  | U |  | U |
+| order_item_status_history |  |  | X |  | X |
 | order_address |  |  | D |  | D |
 | order_terms_agreement |  |  | U |  |  |
+| order_memo |  |  | X |  | X |
 | order_archive |  |  | C | D |  |
 | guest_order |  |  | D |  | D |
-
-장면에 나오지 않는 표: order_memo
 
 ### payment
 
@@ -178,8 +160,13 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
 |---|---|---|---|---|---|
 | delivery |  |  | X |  | X |
+| escrow_delivery |  |  | X |  | X |
+| delivery_issue |  |  | X |  | X |
 | delivery_archive |  |  | C | D |  |
 | return_request |  |  | X |  | X |
+| return_item |  |  | X |  | X |
+| return_image |  |  | D |  | D |
+| return_request_status_history |  |  | X |  | X |
 
 ## 3. 근거
 
@@ -287,10 +274,10 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | W2 | orders | U | 개인정보제거일시(조건 41) |  |
 | W2 | delivery | X | 수령인 칸·배송메시지 비움(조건 183, D235) | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address, delivery_message |
 | W2 | delivery_archive | C | 송장 수령인 옮김(조건 183) |  |
-| W2 | return_request | X | 회수지 비움(조건 205) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address |
+| W2 | return_request | X | 회수지 비움(조건 205) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address, return_reason_content |
 | W2 | payment_virtual_account | X | 계좌번호 옮기고 비움(조건 129) | virtual_account_number, depositor_name |
 | W2 | payment_archive | C | 가상계좌 옮김(조건 129) |  |
-| W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) / 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | notification_raw_text, process_failure_content |
+| W2 | payment_provider_notification | X | 탈퇴·철회하면 원문 비움(조건 124) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | notification_raw_text, process_failure_content |
 | W2 | refund | X | 탈퇴하면 환불 마친 뒤 곧바로 비움(조건 151) | refund_account_number, refund_account_holder_name |
 | W2 | order_terms_agreement | U | 철회일시(D135, 비회원) |  |
 | W3 | order_archive | D | 보존기한일자가 지나면 삭제 | 행 |
@@ -300,18 +287,32 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | N1 | guest_order | D | 끝나고 5년 뒤 지움(조건 54) | 행 |
 | N1 | orders | U | 개인정보제거일시(조건 54) |  |
 | N1 | delivery | X | 수령인 칸·배송메시지 비움(조건 54, D235) | recipient_name, recipient_mobile_phone_number, recipient_phone_number, base_address, detail_address, delivery_message |
-| N1 | return_request | X | 회수지 비움(조건 54·205, D235) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address |
-| W2 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | payment_failure_content |
-| N1 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | payment_failure_content |
-| W2 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | cancel_reason_content, cancel_failure_content |
-| N1 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | cancel_reason_content, cancel_failure_content |
-| W2 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | hold_reason_content, release_reason_content |
-| N1 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | hold_reason_content, release_reason_content |
-| N1 | payment_provider_notification | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | process_failure_content |
-| W2 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_issue_number, issue_failure_content |
-| N1 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_issue_number, issue_failure_content |
-| W2 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_card_number |
-| N1 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145, D235) | masked_card_number |
+| N1 | return_request | X | 회수지 비움(조건 54·205, D235) / 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | pickup_recipient_name, pickup_recipient_mobile_phone_number, pickup_recipient_phone_number, pickup_base_address, pickup_detail_address, return_reason_content |
+| W2 | return_image | D | 사진 파일과 줄을 지움(조건 229, D236) | 행 |
+| N1 | return_image | D | 사진 파일과 줄을 지움(조건 229, D236) | 행 |
+| W2 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | payment_failure_content |
+| N1 | payment | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | payment_failure_content |
+| W2 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | cancel_reason_content, cancel_failure_content |
+| N1 | payment_cancel | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | cancel_reason_content, cancel_failure_content |
+| W2 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | hold_reason_content, release_reason_content |
+| N1 | payment_hold | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | hold_reason_content, release_reason_content |
+| N1 | payment_provider_notification | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | process_failure_content |
+| W2 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | masked_issue_number, issue_failure_content |
+| N1 | cash_receipt | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | masked_issue_number, issue_failure_content |
+| W2 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | masked_card_number |
+| N1 | payment_card | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | masked_card_number |
+| W2 | order_item_status_history | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | change_reason_content |
+| N1 | order_item_status_history | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | change_reason_content |
+| W2 | order_memo | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | memo_content |
+| N1 | order_memo | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | memo_content |
+| W2 | escrow_delivery | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | request_failure_content |
+| N1 | escrow_delivery | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | request_failure_content |
+| W2 | delivery_issue | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | handling_content, carrier_check_content |
+| N1 | delivery_issue | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | handling_content, carrier_check_content |
+| W2 | return_item | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | inspection_reject_reason_content |
+| N1 | return_item | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | inspection_reject_reason_content |
+| W2 | return_request_status_history | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | change_reason_content |
+| N1 | return_request_status_history | X | 파기할 때 글·가린 번호 바꿈(조건 131·145·228, D235·D236) | change_reason_content |
 
 ## 4. 이 표가 보지 못한 것
 
