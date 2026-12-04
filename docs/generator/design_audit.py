@@ -116,7 +116,9 @@ for n, t in TB.items():
 EX, NOEX = {}, []
 with contextlib.redirect_stdout(io.StringIO()):
     for mod, attr in (("example_data", "DATA"), ("payment_example", "D"), ("delivery_example", "D")):
-        try: EX.update({k: len(v) for k, v in getattr(importlib.import_module(mod), attr).items() if v})
+        try:
+            import example_data as XV
+            EX.update({k: len(XV.view(k, v, TB[k]["cols"])) for k, v in getattr(importlib.import_module(mod), attr).items() if v and k in TB})  # Numbers에 보이는 줄(D237)
         except Exception as e: check("8 예시 줄 수", mod, "읽지 못함", e)
 for n in TB:
     k = EX.get(n)

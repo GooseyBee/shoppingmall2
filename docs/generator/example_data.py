@@ -241,16 +241,68 @@ def osa(s):
     return r.stdout.strip()
 
 
+MAXROW, MINROW = 15, 10  # 예시 표는 10~15줄(D216, D237)
+
+
+def _all():
+    """주문·결제·배송 예시 전체(보여 줄 줄을 고를 때 주문마다 몇 표에 나오는지 셈)."""
+    import contextlib, io, importlib
+    d, tb = dict(DATA), dict(TABLES)
+    with contextlib.redirect_stdout(io.StringIO()):
+        for m in ("payment_example", "delivery_example"):
+            try:
+                mod = importlib.import_module(m); d.update(mod.D); tb.update({t["name"]: t for t in mod.M.T})
+            except Exception:
+                pass
+    return d, tb
+
+
+def view(name, rows, cols):
+    """보여 줄 줄(D237): 15줄 이하면 모두. 넘으면 '여러 표에 나오는 주문'의 줄부터 15줄. 표 안의 원래 순서는 지킴.
+    전체 예시(조건 점검에 쓰는 것)는 그대로 두고, Numbers에 넣는 줄만 고른다."""
+    if len(rows) <= MAXROW: return rows
+    d, tb = _all()
+    names = lambda t: [c[1] for c in tb[t]["cols"]]
+    # 표마다 줄 → 주문번호
+    up = {"order_item": "order_id", "payment_collection": "order_id", "refund": "order_id", "delivery": "order_id", "return_request": "order_id"}
+    idx = {t: {r[0]: r[names(t).index(c)] for r in d.get(t, [])} for t, c in up.items() if t in tb}
+    pay = {r[0]: idx.get("payment_collection", {}).get(r[names("payment").index("payment_collection_id")]) for r in d.get("payment", [])} if "payment" in tb else {}
+    def oid(t, r):
+        c = names(t)
+        if "order_id" in c: return r[c.index("order_id")]
+        for k, m in (("order_item_id", idx.get("order_item")), ("delivery_id", idx.get("delivery")), ("return_request_id", idx.get("return_request")),
+                     ("refund_id", idx.get("refund")), ("payment_collection_id", idx.get("payment_collection")), ("payment_id", pay)):
+            if k in c and m: return m.get(r[c.index(k)])
+        return None
+    rich = {}
+    for t, rs in d.items():
+        if t not in tb: continue
+        for o in {oid(t, r) for r in rs} - {None}: rich[o] = rich.get(o, 0) + 1
+    rank = {o: i for i, o in enumerate(sorted(rich, key=lambda o: (-rich[o], o)))}
+    tc = [c[1] for c in cols]
+    # 주문 하나의 줄은 통째로 넣음(흐름이 중간에 끊기지 않게). 넣으면 15줄을 넘는 주문은 건너뜀
+    groups = {}
+    for i, r in enumerate(rows): groups.setdefault(oid(name, r) if name in tb else i, []).append(i)
+    pick = []
+    for o in sorted(groups, key=lambda o: (rank.get(o, 10 ** 6), groups[o][0])):
+        if len(pick) + len(groups[o]) <= MAXROW: pick += groups[o]
+    if len(pick) < MINROW:  # 큰 주문 때문에 10줄이 안 되면 순서대로 채움
+        pick += [i for i in range(len(rows)) if i not in pick][:MAXROW - len(pick)]
+    pick = sorted(pick)
+    return [rows[i] for i in pick]
+
+
 def add(doc, name):
-    t = TABLES[name]; cols = t["cols"]; rows = DATA[name]
-    assert all(len(r) == len(cols) for r in rows)
-    title = f"예시 데이터 {name} {t['kor']}"
+    t = TABLES[name]; cols = t["cols"]; full = DATA[name]
+    assert all(len(r) == len(cols) for r in full)
+    rows = view(name, full, cols)
+    title = f"예시 데이터 {name} {t['kor']}" + (f" (일부만 보임: 전체 {len(full)}줄 중 {len(rows)}줄)" if len(rows) < len(full) else "")
     grid = [[title] + [""] * (len(cols) - 1), [c[1] for c in cols], [c[0] for c in cols]] + [["NULL" if v is N else str(v) for v in r] for r in rows]
     R, K = len(grid), len(cols)
     esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
     L = [f'tell application "Numbers"', f'set d to document "{esc(doc)}"', 'if modified of d then return "modified"',
          f'set s to first sheet of d whose name starts with "{name} "',
-         f'if (count of (tables of s whose name is "{title}")) > 0 then return "이미 있음"',
+         'if (count of (tables of s whose name starts with "예시 데이터")) > 0 then return "이미 있음"',
          'set a to table 1 of s', f'set y to (item 2 of (position of a as list)) + (height of a) + {AREA}',
          'tell s', f'set t to make new table with properties {{row count:{R}, column count:{K}}}', 'end tell', f'set name of t to "{title}"',
          'set footer row count of t to 0', 'set header column count of t to 1', 'set header columns frozen of t to true', 'set header row count of t to 3',
@@ -271,4 +323,5 @@ def add(doc, name):
 
 
 if __name__ == "__main__":
-    print(sys.argv[2], add(sys.argv[1], sys.argv[2]))
+    for n in sys.argv[2:] or list(DATA):  # 표 이름이 없으면 주문 예시 전부
+        print(n, add(sys.argv[1], n), flush=True)

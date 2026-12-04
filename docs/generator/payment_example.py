@@ -296,7 +296,7 @@ end tell""")
         bad = [(r + 4, c + 1) for r, (x, y) in enumerate(zip(grid(ref)[3:], want)) for c in range(10) if x[c] != y[c]]; assert not bad, (n, bad)
         # 예시 표
         ref = f'(first table of {sh} whose name starts with "예시 데이터")'
-        g = [[c[1] for c in t["cols"]], [c[0] for c in t["cols"]]] + [["NULL" if v is N else str(v) for v in r] for r in D[n]]
+        g = [[c[1] for c in t["cols"]], [c[0] for c in t["cols"]]] + [["NULL" if v is N else str(v) for v in r] for r in X.view(n, D[n], t["cols"])]  # 10~15줄만(D237)
         cur = grid(ref)[1:]; L = [f'tell application "Numbers"', f"set t to {ref}", f"set y to (item 2 of (position of (table 1 of {sh}) as list)) + (height of (table 1 of {sh})) + {X.AREA}", "set position of t to {0, y}"]
         for k, c in enumerate(g[0]):
             if c not in cur[0]:

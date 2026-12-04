@@ -181,3 +181,18 @@ def build(T, base):
       end repeat
     end tell''')
     print("ok", len(T), "tables,", sum(len(t["cols"]) for t in T), "columns →", NUMBERS, "열려 있었음: " + view)
+    add_examples(base, NUMBERS, app_path, view)
+
+
+# 예시 표를 넣는 프로그램(D237). 설계 Numbers를 다시 만들면 예시 표가 사라지므로 build가 이어서 넣는다.
+EXAMPLES = {"주문_테이블": "example_data.py", "결제_테이블": "payment_example.py", "배송_테이블": "delivery_example.py"}
+
+
+def add_examples(base, NUMBERS, app_path, view):
+    if base not in EXAMPLES or "--no-examples" in sys.argv:
+        return
+    if view == "closed":  # 예시는 열린 문서에 넣으므로 연다(넣은 뒤에도 열어 둠)
+        subprocess.run(["open", "-a", app_path, NUMBERS], check=True); time.sleep(5)
+    r = subprocess.run([sys.executable, os.path.join(HERE, EXAMPLES[base]), base + ".numbers"], capture_output=True, text=True)
+    added = [l for l in r.stdout.splitlines() if "Table 1" in l]  # add()가 '표 수, 첫 표 이름'을 돌려줌
+    print("예시 표:", ("실패 " + (r.stderr.strip().splitlines() or ["?"])[-1]) if r.returncode else f"{len(added)}개 넣음")
