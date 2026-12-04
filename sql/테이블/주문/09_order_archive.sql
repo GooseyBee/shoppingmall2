@@ -1,4 +1,4 @@
--- 내용확인 957ab7842be6f59e
+-- 내용확인 2cfe3f1eac5167d1
 -- order_archive 주문분리보관 (파생 · 상세)
 --   탈퇴한 회원이나 동의를 철회한 비회원의 주문자·받는 사람 정보를 따로 보존하는 곳.
 --   주문자는 회원 주문이면 회원 표에서, 비회원 주문이면 비회원주문에서 복사한다(D227).
@@ -19,7 +19,7 @@ CREATE TABLE order_archive (
   order_id BIGINT NOT NULL COMMENT '주문번호: 정보를 분리한 주문의 번호(1:1)',
   archive_reason_code VARCHAR(30) NOT NULL COMMENT '보관사유코드: 분리보관 사유. WITHDRAWN 탈퇴, CONSENT_REVOKED 동의철회 중 하나',
   archived_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '보관일시: 주문에서 이곳으로 옮긴 일시. 진행 중이던 주문은 끝난 뒤에 옮긴다(D102)',
-  retention_until_date DATE NOT NULL COMMENT '보존기한일자: 파기할 날짜. 주문이 끝난 날 + 5년(시작일은 법 확인 필요)',
+  retention_until_date DATE NOT NULL COMMENT '보존기한일자: 파기할 날짜. 주문이 끝난 날(조건 227) + 5년(시작일은 법 확인 필요)',
   orderer_name VARCHAR(500) NOT NULL COMMENT '주문자명: 주문자의 이름(암호화). 이름이 없는 회원은 받는 분의 이름(조건 47, D227)',
   orderer_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '주문자휴대전화번호: 주문자의 휴대전화 번호(암호화)',
   orderer_mobile_phone_hash VARCHAR(255) NOT NULL COMMENT '주문자휴대전화해시: 주문자 휴대전화 번호를 비밀 키로 해시한 값. 주문번호를 모르는 사람의 보관 주문을 휴대전화로 찾을 때 사용한다(D134)',
