@@ -37,6 +37,7 @@ public class MemberService {
     private final CryptoService crypto;
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbc;
+    private final CodeService codes;
 
     public record MyInfo(long memberId, String loginId, List<String> loginMethods, String name, String mobilePhone,
                          String email, LocalDate birthDate, String gender, String gradeName, LocalDateTime joinedAt,
@@ -86,17 +87,14 @@ public class MemberService {
         Member m = active(memberId);
         LocalDateTime now = LocalDateTime.now().withNano(0);
         if (c.name() != null) {
-            String name = Rules.trimToNull(c.name());
-            Rules.check(name != null && name.length() <= 30, "INVALID_NAME", "이름을 30자 안으로 입력해 주세요");
+            String name = Rules.requiredEncrypted(c.name(), "INVALID_NAME", "이름");
             if (!name.equals(m.getMemberName())) {
                 log(memberId, MemberChangeHistory.NAME, m.getMemberName(), name, now);
                 m.changeName(name);
             }
         }
         if (c.email() != null) {
-            String email = Rules.trimToNull(c.email());
-            Rules.check(email != null && email.length() <= 100 && email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"),
-                    "INVALID_EMAIL", "이메일을 확인해 주세요");
+            String email = Rules.email(c.email());
             if (!email.equals(m.getEmail())) {
                 log(memberId, MemberChangeHistory.EMAIL, m.getEmail(), email, now);
                 m.changeEmail(email, crypto.emailHash(email));
@@ -108,7 +106,7 @@ public class MemberService {
             m.changeBirthDate(c.birthDate());
         }
         if (c.gender() != null && !c.gender().equals(m.getGenderCode())) {
-            Rules.gender(c.gender());
+            codes.require("GENDER", c.gender(), "성별");
             log(memberId, MemberChangeHistory.GENDER, m.getGenderCode(), c.gender(), now);
             m.changeGender(c.gender());
         }
@@ -136,7 +134,6 @@ public class MemberService {
         if (current == null || !encoder.matches(current, pw.getPasswordHash()))
             throw ApiException.badRequest("WRONG_PASSWORD", "지금 비밀번호가 맞지 않습니다");
         Rules.password(next);
-        Rules.check(!encoder.matches(next, pw.getPasswordHash()), "SAME_PASSWORD", "지금과 다른 비밀번호를 입력해 주세요");
         LocalDateTime now = LocalDateTime.now().withNano(0);
         pw.change(encoder.encode(next), now);
         log(memberId, MemberChangeHistory.PASSWORD, null, null, now);   // 비밀번호는 바뀐 사실만
@@ -161,13 +158,18 @@ public class MemberService {
     }
 
     /**
-     * 탈퇴(D75, D102): 상태를 바꾸고 로그인 수단·비밀번호·배송지를 지운다.
-     * 주문이 없으면 개인정보를 바로 비운다. 주문이 있으면 주문자 정보를 주문분리보관에 옮긴 뒤 비워야 하므로
-     * 주문 기능(5-3)에서 처리한다. 그때까지 개인정보제거일시는 비어 있다.
+     * 탈퇴(member 무결성 '탈퇴 처리', D75·D102·D231).
+     * - 바로 WITHDRAWN(로그인 막음). 로그인수단·비밀번호·배송지·인증요청·좋아요·위시리스트·재입고알림 삭제(각 표 '삭제' 규칙)
+     * - 회원정보변경이력은 이전값·이후값을 비우고 변경 사실만 남김(member_change_history '탈퇴')
+     * - 주문이 하나도 없으면 개인정보를 바로 비움.
+     *   주문이 있으면 주문자 정보를 주문분리보관에 복사한 뒤 비워야 함(진행 중이면 마지막 주문이 끝날 때, 조건 227).
+     *   이 복사는 주문·결제·배송 분리보관(조건 41·129·183)과 함께 5-3~5-5에서 만든다. 그때까지 휴대전화 해시를 남겨
+     *   같은 번호로 다시 가입할 수 없게 한다(D231).
      */
     @Transactional
     public void withdraw(long memberId, String password) {
         Member m = active(memberId);
+        // ★ 탈퇴 때 비밀번호 확인은 설계에 없음(임시로 확인함)
         passwords.findById(memberId).ifPresent(pw -> {
             if (password == null || !encoder.matches(password, pw.getPasswordHash()))
                 throw ApiException.badRequest("WRONG_PASSWORD", "비밀번호가 맞지 않습니다");
@@ -176,14 +178,15 @@ public class MemberService {
         LocalDateTime now = LocalDateTime.now().withNano(0);
         logins.deleteAll(logins.findByMemberId(memberId));
         addresses.deleteAll(memberId);
+        for (String t : new String[]{"member_verification", "product_like", "wishlist", "restock_alert"}) {
+            jdbc.update("DELETE FROM " + t + " WHERE member_id = ?", memberId);
+        }
+        changes.findByMemberId(memberId).forEach(MemberChangeHistory::erase);
         statusHistories.save(new MemberStatusHistory(memberId, LocalDateTime.now(), m.getMemberStatusCode(),
                 Member.WITHDRAWN, "회원 탈퇴"));
         m.withdraw(now);
         Integer orders = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE member_id = ?", Integer.class, memberId);
-        if (orders == null || orders == 0) {
-            m.removePersonalData(now);
-            changes.findByMemberId(memberId).forEach(MemberChangeHistory::erase);
-        }
+        if (orders == null || orders == 0) m.removePersonalData(now);
     }
 
     private void log(long memberId, String item, String before, String after, LocalDateTime at) {

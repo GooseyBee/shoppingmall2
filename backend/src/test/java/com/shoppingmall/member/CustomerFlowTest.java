@@ -70,7 +70,7 @@ class CustomerFlowTest {
 
     String signupJson(long vid, String terms) {
         return """
-                {"loginId":"flowtest1","password":"Abcd1234!","name":"시험손님","mobilePhone":"%s","verificationId":%d,
+                {"loginId":"flowtest1","password":"Abcd12345!","name":"시험손님","mobilePhone":"%s","verificationId":%d,
                  "email":"flow@example.com","birthDate":"2000-01-01","agreedTermsIds":%s,
                  "address":{"recipientName":"시험손님","recipientMobilePhone":"%s","postalCode":"06236","baseAddress":"서울 강남구 테헤란로 1"}}
                 """.formatted(phone, vid, terms, phone);
@@ -87,7 +87,7 @@ class CustomerFlowTest {
         org.assertj.core.api.Assertions.assertThat(stored).startsWith("v1:").doesNotContain("시험손님");
 
         call(get("/api/members/me"), null).andExpect(status().isUnauthorized());
-        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd1234!\"}").andExpect(status().isOk());
+        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd12345!\"}").andExpect(status().isOk());
         call(get("/api/members/me"), null)
                 .andExpect(jsonPath("$.name").value("시험손님"))
                 .andExpect(jsonPath("$.mobilePhone").value(phone))
@@ -95,12 +95,12 @@ class CustomerFlowTest {
                 .andExpect(jsonPath("$.smsAgreed").value(false));
         call(get("/api/members/me/addresses"), null).andExpect(jsonPath("$[0].isDefault").value(true));
 
-        call(post("/api/members/me/withdraw"), "{\"password\":\"Abcd1234!\"}").andExpect(status().isOk());
+        call(post("/api/members/me/withdraw"), "{\"password\":\"Abcd12345!\"}").andExpect(status().isOk());
         em.flush();
         Integer left = jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE member_status_code = 'WITHDRAWN' "
                 + "AND member_name IS NULL AND personal_data_removed_at IS NOT NULL AND member_id = (SELECT MAX(member_id) FROM member)", Integer.class);
         org.assertj.core.api.Assertions.assertThat(left).isEqualTo(1);
-        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd1234!\"}").andExpect(status().isUnauthorized());
+        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd12345!\"}").andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -109,7 +109,7 @@ class CustomerFlowTest {
             call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Wrong123!\"}").andExpect(status().isUnauthorized());
         }
         call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Wrong123!\"}").andExpect(status().isLocked());
-        call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Test1234!\"}").andExpect(status().isLocked());
+        call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Test12345!\"}").andExpect(status().isLocked());
     }
 
     @Test
@@ -126,7 +126,7 @@ class CustomerFlowTest {
 
     @Test
     void 배송지는_10개까지() throws Exception {
-        call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test1234!\"}").andExpect(status().isOk());
+        call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         int have = jdbc.queryForObject("SELECT COUNT(*) FROM member_address WHERE member_id = 5", Integer.class);
         String addr = "{\"addressName\":\"집%d\",\"recipientName\":\"정하람\",\"recipientMobilePhone\":\"01011110005\",\"postalCode\":\"06236\",\"baseAddress\":\"서울\"}";
         for (int i = have; i < 10; i++) call(post("/api/members/me/addresses"), addr.formatted(i)).andExpect(status().isCreated());
@@ -135,7 +135,7 @@ class CustomerFlowTest {
 
     @Test
     void 수신동의_바꾸면_새줄이_쌓임() throws Exception {
-        call(post("/api/auth/login"), "{\"loginId\":\"user02\",\"password\":\"Test1234!\"}").andExpect(status().isOk());
+        call(post("/api/auth/login"), "{\"loginId\":\"user02\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         int before = jdbc.queryForObject("SELECT COUNT(*) FROM member_terms_agreement WHERE member_id = 2", Integer.class);
         boolean sms = call(get("/api/members/me"), null).andReturn().getResponse().getContentAsString().contains("\"smsAgreed\":true");
         call(put("/api/members/me/marketing"), "{\"sms\":" + !sms + "}")
@@ -143,5 +143,44 @@ class CustomerFlowTest {
         em.flush();
         int after = jdbc.queryForObject("SELECT COUNT(*) FROM member_terms_agreement WHERE member_id = 2", Integer.class);
         org.assertj.core.api.Assertions.assertThat(after).isEqualTo(before + 1);
+    }
+
+    @Test
+    void 비밀번호_규칙은_설계대로_10에서16자_2가지이상() throws Exception {
+        long vid = verify("JOIN", phone);
+        for (String bad : new String[]{"abc12345!", "abcdefghijk", "12345678901", "Abcdefghij1234567"}) {
+            call(post("/api/members"), signupJson(vid, "[1,10,3]").replace("Abcd12345!", bad))
+                    .andExpect(jsonPath("$.code").value("INVALID_PASSWORD"));
+        }
+        call(post("/api/members"), signupJson(vid, "[1,10,3]").replace("Abcd12345!", "abcdef1234")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void 기본배송지를_지우면_다른_배송지가_기본() throws Exception {
+        call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
+        Long def = jdbc.queryForObject("SELECT member_address_id FROM member_address WHERE member_id = 1 AND is_default", Long.class);
+        call(delete("/api/members/me/addresses/" + def), null).andExpect(status().isOk());
+        em.flush();
+        Integer defaults = jdbc.queryForObject("SELECT COUNT(*) FROM member_address WHERE member_id = 1 AND is_default", Integer.class);
+        org.assertj.core.api.Assertions.assertThat(defaults).isEqualTo(1);
+    }
+
+    @Test
+    void 주문있는_회원_탈퇴는_번호해시를_남겨_재가입을_막음() throws Exception {
+        call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
+        call(post("/api/members/me/withdraw"), "{\"password\":\"Test12345!\"}").andExpect(status().isOk());
+        em.flush();
+        var row = jdbc.queryForMap("SELECT member_status_code, mobile_phone_hash, withdrawn_phone_hash, personal_data_removed_at FROM member WHERE member_id = 1");
+        org.assertj.core.api.Assertions.assertThat(row.get("member_status_code")).isEqualTo("WITHDRAWN");
+        org.assertj.core.api.Assertions.assertThat(row.get("mobile_phone_hash")).isNotNull().isEqualTo(row.get("withdrawn_phone_hash"));
+        org.assertj.core.api.Assertions.assertThat(row.get("personal_data_removed_at")).isNull();
+        for (String t : new String[]{"member_login", "member_password", "member_address", "member_verification", "product_like", "wishlist", "restock_alert"}) {
+            org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + t + " WHERE member_id = 1", Integer.class)).as(t).isZero();
+        }
+        Integer kept = jdbc.queryForObject("SELECT COUNT(*) FROM member_change_history WHERE member_id = 1 AND (previous_value IS NOT NULL OR changed_value IS NOT NULL)", Integer.class);
+        org.assertj.core.api.Assertions.assertThat(kept).isZero();
+        // 같은 번호로 가입 시도 → 막힘(D231)
+        long vid = verify("JOIN", "01011110001");
+        call(post("/api/members"), signupJson(vid, "[1,10,3]").replace(phone, "01011110001")).andExpect(jsonPath("$.code").value("DUPLICATE_MOBILE"));
     }
 }

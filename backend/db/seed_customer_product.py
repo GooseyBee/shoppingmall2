@@ -10,7 +10,7 @@
 """
 N = None
 ADMIN = 1          # 관리자 번호(관리자 영역 테이블이 아직 없어 FK 없음)
-PW = "$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK"   # 모든 시험 계정 비밀번호: Test1234!
+PW = "$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6"   # 모든 시험 계정 비밀번호: Test12345! (설계 규칙 10~16자)
 
 
 def sysc(at, by=N, upd=N, uby=N):

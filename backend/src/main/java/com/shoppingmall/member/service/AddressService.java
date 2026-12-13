@@ -11,7 +11,7 @@ import com.shoppingmall.member.repository.MemberAddressRepository;
 
 import lombok.RequiredArgsConstructor;
 
-/** 배송지: 10개까지, 기본 배송지는 늘 1개(첫 배송지가 기본). 기본은 다른 걸 기본으로 바꾼 뒤 지울 수 있다 */
+/** 배송지(member_address 무결성): 10개까지(D77), 배송지가 있으면 1개는 기본, 기본을 지우면 다른 배송지를 기본으로 */
 @Service
 @RequiredArgsConstructor
 public class AddressService {
@@ -60,9 +60,11 @@ public class AddressService {
     @Transactional
     public void delete(long memberId, long addressId) {
         MemberAddress a = find(memberId, addressId);
-        if (a.getDefaultAddress() && addresses.countByMemberId(memberId) > 1)
-            throw ApiException.badRequest("DEFAULT_ADDRESS", "기본 배송지는 다른 배송지를 기본으로 정한 뒤 지울 수 있습니다");
+        boolean wasDefault = a.getDefaultAddress();
         addresses.delete(a);
+        addresses.flush();
+        // ★ 어느 배송지를 새 기본으로 할지는 설계에 없음. 임시로 가장 최근에 등록한 배송지
+        if (wasDefault) list(memberId).stream().findFirst().ifPresent(next -> next.setDefault(true));
     }
 
     /** 탈퇴 때 모두 지움 */
@@ -95,13 +97,13 @@ public class AddressService {
         String phone = Rules.trimToNull(in.recipientPhone());
         String base = Rules.trimToNull(in.baseAddress());
         String detail = Rules.trimToNull(in.detailAddress());
-        Rules.check(name != null && name.length() <= 20, "INVALID_ADDRESS_NAME", "배송지 이름을 20자 안으로 입력해 주세요");
-        Rules.check(recipient != null && recipient.length() <= 30, "INVALID_RECIPIENT", "받는 분 이름을 30자 안으로 입력해 주세요");
+        Rules.check(name != null && name.length() <= 100, "INVALID_ADDRESS_NAME", "배송지 이름을 확인해 주세요");   // D67, 칸 100자
+        Rules.check(recipient != null && Rules.fitsEncrypted(recipient), "INVALID_RECIPIENT", "받는 분 이름을 확인해 주세요");
         Rules.mobile(in.recipientMobilePhone());
         Rules.check(phone == null || Rules.PHONE.matcher(phone).matches(), "INVALID_PHONE", "일반전화 번호를 숫자만 입력해 주세요");
         Rules.check(in.postalCode() != null && Rules.POSTAL.matcher(in.postalCode()).matches(), "INVALID_POSTAL_CODE", "우편번호는 5자리 숫자입니다");
-        Rules.check(base != null && base.length() <= 100, "INVALID_ADDRESS", "주소를 확인해 주세요");
-        Rules.check(detail == null || detail.length() <= 100, "INVALID_ADDRESS", "나머지 주소는 100자까지입니다");
+        Rules.check(base != null && Rules.fitsEncrypted(base), "INVALID_ADDRESS", "주소를 확인해 주세요");
+        Rules.check(Rules.fitsEncrypted(detail), "INVALID_ADDRESS", "나머지 주소가 너무 깁니다");
         a.fill(name, recipient, in.recipientMobilePhone(), phone, in.postalCode(), base, detail, Boolean.TRUE.equals(in.fixed()));
     }
 }

@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 import com.shoppingmall.common.web.ApiException;
 
 /**
- * 고객 입력 규칙. 숫자 중 설계에 없는 것(비밀번호 규칙, 로그인 잠금 5회·30분, 인증번호 3분·5회)은
- * 구현에서 정한 값이라 docs/구현/설계에_알릴것.md에 적어 둔다.
+ * 고객 입력 규칙. 근거는 설계(고객_테이블.numbers 무결성 표, D번호, 컬럼 설명)이고,
+ * 설계가 정하지 않은 값(★ 표시)은 임시값이다. 대조표: docs/구현/설계_구현_대조_5-1.md
  */
 public final class Rules {
 
@@ -17,15 +17,19 @@ public final class Rules {
 
     /** 아이디: 영문 소문자+숫자 4~16자(설계 member_login.login_identifier 설명) */
     public static final Pattern LOGIN_ID = Pattern.compile("^[a-z0-9]{4,16}$");
-    /** 비밀번호: 8~20자, 영문·숫자·특수문자 모두 포함(구현에서 정함) */
-    public static final Pattern PASSWORD = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d\\s])\\S{8,20}$");
     /** 휴대전화: 하이픈 없이 01로 시작하는 10~11자리(D72) */
     public static final Pattern MOBILE = Pattern.compile("^01\\d{8,9}$");
     public static final Pattern PHONE = Pattern.compile("^0\\d{8,10}$");
     public static final Pattern POSTAL = Pattern.compile("^\\d{5}$");
 
+    /** ★ 설계 미정(member_password 무결성 "잠금 기준: 운영 정책으로 정한다(미정)"). 임시값 */
     public static final int LOGIN_MAX_FAILURES = 5, LOGIN_LOCK_MINUTES = 30;
+    /** ★ 설계 미정(인증 유효 시간·시도 한도는 attempt_count 칸만 있음). 임시값 */
     public static final int CODE_EXPIRE_MINUTES = 3, CODE_MAX_ATTEMPTS = 5, VERIFIED_VALID_MINUTES = 30;
+    /** 탈퇴휴대전화해시 보관 일수(member.withdrawn_phone_hash 설명, D75) */
+    public static final int WITHDRAWN_PHONE_HASH_DAYS = 30;
+    /** 암호문 칸(varchar 500)에 들어갈 수 있는 평문 크기. 정책이 아니라 칸 크기에서 나온 기술 한도(AES-GCM + base64) */
+    public static final int ENCRYPTED_MAX_BYTES = 340;
     public static final int MAX_ADDRESSES = 10;   // D77
     public static final int MIN_AGE = 14;         // D77 14세 미만 가입 불가
 
@@ -33,9 +37,33 @@ public final class Rules {
         if (!ok) throw ApiException.badRequest(code, message);
     }
 
+    /** 설계(member_password 무결성): 영문 대소문자·숫자·특수문자 중 2가지 이상, 10~16자(현행 키르시) */
     public static void password(String pw) {
-        check(pw != null && PASSWORD.matcher(pw).matches(), "INVALID_PASSWORD",
-                "비밀번호는 8~20자로 영문, 숫자, 특수문자를 모두 넣어 주세요");
+        boolean ok = pw != null && pw.length() >= 10 && pw.length() <= 16 && pw.chars().noneMatch(Character::isWhitespace);
+        if (ok) {
+            int kinds = (pw.matches(".*[A-Za-z].*") ? 1 : 0) + (pw.matches(".*\\d.*") ? 1 : 0)
+                    + (pw.matches(".*[^A-Za-z\\d].*") ? 1 : 0);
+            ok = kinds >= 2;
+        }
+        check(ok, "INVALID_PASSWORD", "비밀번호는 10~16자로 영문, 숫자, 특수문자 중 2가지 이상을 넣어 주세요");
+    }
+
+    /** 암호화해 저장하는 글자가 칸에 들어가는지(기술 한도) */
+    public static boolean fitsEncrypted(String s) {
+        return s == null || s.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= ENCRYPTED_MAX_BYTES;
+    }
+
+    /** 필수 글자: 빈 문자열·공백만 있는 값 금지(D67) + 칸에 들어가야 함 */
+    public static String requiredEncrypted(String s, String code, String what) {
+        String v = trimToNull(s);
+        check(v != null && fitsEncrypted(v), code, what + "을(를) 확인해 주세요");
+        return v;
+    }
+
+    public static String email(String s) {
+        String v = trimToNull(s);
+        check(v != null && fitsEncrypted(v) && v.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"), "INVALID_EMAIL", "이메일을 확인해 주세요");
+        return v;
     }
 
     public static void mobile(String phone) {
@@ -45,10 +73,6 @@ public final class Rules {
     public static void birthDate(LocalDate birth, LocalDate today) {
         check(birth != null && birth.isBefore(today), "INVALID_BIRTH_DATE", "생년월일을 확인해 주세요");
         check(Period.between(birth, today).getYears() >= MIN_AGE, "UNDER_14", "만 14세 미만은 가입할 수 없습니다");
-    }
-
-    public static void gender(String g) {
-        check(g == null || g.equals("F") || g.equals("M"), "INVALID_GENDER", "성별은 F 또는 M입니다");
     }
 
     public static String trimToNull(String s) {

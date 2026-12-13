@@ -579,16 +579,16 @@ INSERT INTO member_login (member_login_id, member_id, login_method_code, login_i
 
 -- member_password 비밀번호 (10줄)
 INSERT INTO member_password (member_id, password_hash, password_changed_at, login_failure_count, locked_until_at, created_at, created_by, updated_at, updated_by) VALUES
-  (1, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-03-02 10:00', 0, NULL, '2026-03-02 10:00', NULL, '2026-03-02 10:00', NULL),
-  (2, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-04-10 11:00', 0, NULL, '2026-04-10 11:00', NULL, '2026-04-10 11:00', NULL),
-  (3, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-05-01 09:00', 0, NULL, '2026-05-01 09:00', NULL, '2026-05-01 09:00', NULL),
-  (4, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-06-12 14:00', 0, NULL, '2026-06-12 14:00', NULL, '2026-06-12 14:00', NULL),
-  (5, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-07-07 07:00', 0, NULL, '2026-07-07 07:00', NULL, '2026-07-07 07:00', NULL),
-  (7, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-11-26 09:00', 0, NULL, '2026-11-26 09:00', NULL, '2026-11-26 09:00', NULL),
-  (8, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-01-05 13:00', 0, NULL, '2026-01-05 13:00', NULL, '2026-01-05 13:00', NULL),
-  (14, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-12-01 15:00', 5, '2026-12-13 23:59', '2026-12-01 15:00', NULL, '2026-12-01 15:00', NULL),
-  (15, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-09-01 10:00', 0, NULL, '2026-09-01 10:00', NULL, '2026-09-01 10:00', NULL),
-  (16, '$2y$10$Rf0pfXQrFoz7.wXAhCsYieIkwIwjRh8CoaE7/I.b9YwS5DqyrEddK', '2026-10-05 10:00', 0, NULL, '2026-10-05 10:00', NULL, '2026-10-05 10:00', NULL);
+  (1, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-03-02 10:00', 0, NULL, '2026-03-02 10:00', NULL, '2026-03-02 10:00', NULL),
+  (2, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-04-10 11:00', 0, NULL, '2026-04-10 11:00', NULL, '2026-04-10 11:00', NULL),
+  (3, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-05-01 09:00', 0, NULL, '2026-05-01 09:00', NULL, '2026-05-01 09:00', NULL),
+  (4, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-06-12 14:00', 0, NULL, '2026-06-12 14:00', NULL, '2026-06-12 14:00', NULL),
+  (5, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-07-07 07:00', 0, NULL, '2026-07-07 07:00', NULL, '2026-07-07 07:00', NULL),
+  (7, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-11-26 09:00', 0, NULL, '2026-11-26 09:00', NULL, '2026-11-26 09:00', NULL),
+  (8, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-01-05 13:00', 0, NULL, '2026-01-05 13:00', NULL, '2026-01-05 13:00', NULL),
+  (14, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-12-01 15:00', 5, '2026-12-13 23:59', '2026-12-01 15:00', NULL, '2026-12-01 15:00', NULL),
+  (15, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-09-01 10:00', 0, NULL, '2026-09-01 10:00', NULL, '2026-09-01 10:00', NULL),
+  (16, '$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6', '2026-10-05 10:00', 0, NULL, '2026-10-05 10:00', NULL, '2026-10-05 10:00', NULL);
 
 -- member_verification 인증요청 (10줄)
 INSERT INTO member_verification (member_verification_id, member_id, verification_purpose_code, verification_channel_code, verification_target, verification_hash, attempt_count, expires_at, verified_at, created_at, created_by, updated_at, updated_by) VALUES

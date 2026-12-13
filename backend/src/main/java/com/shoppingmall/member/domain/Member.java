@@ -100,18 +100,18 @@ public class Member extends BaseTimeEntity {
         mobilePhoneVerifiedAt = verifiedAt;
     }
 
-    /** 탈퇴: 상태를 바꾸고 번호 해시를 재가입 확인용 칸으로 옮긴다(D75). 같은 번호로 다시 가입할 수 있게 원래 해시 칸은 비움 */
+    /** 탈퇴: 상태를 바꾸고 재가입 확인용 해시를 저장(D75). 휴대전화 해시는 개인정보를 비울 때까지 남겨 재가입을 막음(D231) */
     public void withdraw(LocalDateTime now) {
         memberStatusCode = WITHDRAWN;
         withdrawnAt = now;
         withdrawnPhoneHash = mobilePhoneHash;
-        mobilePhoneHash = null;
     }
 
     /** 개인정보 제거: 회원번호만 남기고 비운다(D75, D102) */
     public void removePersonalData(LocalDateTime now) {
         memberName = null;
         mobilePhoneNumber = null;
+        mobilePhoneHash = null;
         mobilePhoneVerifiedAt = null;
         email = null;
         emailHash = null;

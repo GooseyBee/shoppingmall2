@@ -39,6 +39,7 @@ public class SignupService {
     private final AddressService addresses;
     private final CryptoService crypto;
     private final PasswordEncoder encoder;
+    private final CodeService codes;
 
     public record SignupCommand(String loginId, String password, String name, String mobilePhone,
                                 Long verificationId, String email, LocalDate birthDate, String gender,
@@ -61,15 +62,12 @@ public class SignupService {
         Rules.check(c.loginId() != null && Rules.LOGIN_ID.matcher(c.loginId()).matches(), "INVALID_LOGIN_ID",
                 "아이디는 영문 소문자와 숫자 4~16자입니다");
         Rules.password(c.password());
-        Rules.check(!c.password().contains(c.loginId()), "INVALID_PASSWORD", "비밀번호에 아이디를 넣을 수 없습니다");
-        String name = Rules.trimToNull(c.name());
-        Rules.check(name != null && name.length() <= 30, "INVALID_NAME", "이름을 30자 안으로 입력해 주세요");
+        // 아이디 가입은 회원명·이메일·생년월일 필수(member 무결성 '필수 입력')
+        String name = Rules.requiredEncrypted(c.name(), "INVALID_NAME", "이름");
         Rules.mobile(c.mobilePhone());
-        String email = Rules.trimToNull(c.email());
-        Rules.check(email != null && email.length() <= 100 && email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"),
-                "INVALID_EMAIL", "이메일을 확인해 주세요");   // 아이디 가입은 이메일 필수(설계 member.email 설명)
+        String email = Rules.email(c.email());
         Rules.birthDate(c.birthDate(), now.toLocalDate());
-        Rules.gender(c.gender());
+        codes.require("GENDER", c.gender(), "성별");
         Rules.check(c.verificationId() != null, "NOT_VERIFIED", "휴대전화 인증을 먼저 해 주세요");
 
         // 2) 약관: 가입 화면의 현재 약관 중 필수는 모두 동의해야 함
