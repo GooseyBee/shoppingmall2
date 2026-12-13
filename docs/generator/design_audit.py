@@ -115,12 +115,21 @@ for n, t in TB.items():
 # 8. 예시 데이터 줄 수(D216: 10줄 이상, 너무 많지 않게)
 EX, NOEX = {}, []
 with contextlib.redirect_stdout(io.StringIO()):
-    for mod, attr in (("example_data", "DATA"), ("payment_example", "D"), ("delivery_example", "D")):
+    for mod, attr in (("example_data", "DATA"), ("payment_example", "D"), ("delivery_example", "D"), ("customer_product_example", "DATA")):
         try:
             import example_data as XV
             EX.update({k: len(XV.view(k, v, TB[k]["cols"])) for k, v in getattr(importlib.import_module(mod), attr).items() if v and k in TB})  # Numbers에 보이는 줄(D237)
         except Exception as e: check("8 예시 줄 수", mod, "읽지 못함", e)
+# 줄 수 규칙 밖(D261): 코드 사전은 DB를 만들 때 넣는 값 전부(code_data.ROWS), 공통고시는 설계상 1줄
+OUTSIDE = {"code_group": "코드 사전 전부(초기 데이터)", "code": "코드 사전 전부(초기 데이터)", "common_notice": "설계상 1줄(D38)"}
+with contextlib.redirect_stdout(io.StringIO()):
+    import code_data as CDX
+for n, why in OUTSIDE.items():
+    k = len(CDX.ROWS[n]) if n in CDX.ROWS else EX.get(n)
+    if k: check("8 예시 줄 수", n, f"{k}줄, 규칙 밖: {why}")
+    EX.pop(n, None)
 for n in TB:
+    if n in OUTSIDE: continue
     k = EX.get(n)
     if k is None: NOEX.append(n)
     elif k < 10: bad("8 예시 줄 수", n, f"{k}줄 < 10")

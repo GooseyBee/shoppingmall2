@@ -24,11 +24,11 @@ def order(i, no, member, person, pw, at, until, money, fail=0, lock=N, removed=N
 # 비회원 개인정보 동의를 철회한 주문(2번은 진행 중, 16·19번은 바로 분리보관)
 REVOKED = {(2, 2): "2026-11-25 14:00", (16, 2): "2026-07-01 11:00", (19, 2): "2026-08-01 15:00"}
 HOOD = ["레이어드 후드", "네이비", "S", "T1NVS"]
-JACKET = ["소프트 자켓", "그레이", "F", "T2GRF"]
+JACKET = ["소프트 자켓", "그레이", "프리", "T2GR00F"]
 PANTS = ["데님 팬츠", "블랙", "M", "T3BKM"]
-CAP = ["볼캡", "블랙", "F", "T4BKF"]
-KNIT = ["니트", "아이보리", "F", "T6IVF"]
-ANORAK = ["플리스 아노락", "핑크", "F", "T5PKF"]
+CAP = ["볼캡", "블랙", "프리", "T4BK00F"]
+KNIT = ["니트", "아이보리", "프리", "T6IV00F"]
+ANORAK = ["플리스 아노락", "핑크", "프리", "T5PK00F"]
 def item(i, order_id, variant, origin, name, qty, normal, sale, coupon, point, earn, status, at, updated):
     return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, *earn, status, at, N, updated, N]
 
