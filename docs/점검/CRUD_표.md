@@ -19,7 +19,7 @@
 
 ### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)
 
-code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_provider_merchant, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy
+code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_link, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_provider_merchant, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy
 
 ## 2. CRUD 표
 
@@ -73,7 +73,7 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | product_variant | U |  | U | U |  |
 | stock_change_history | C |  | C | C |  |
 
-장면에 나오지 않는 표: product, product_image, product_measurement, product_material, sale_status_history, display_group, display_product, product_notice, common_notice
+장면에 나오지 않는 표: product, product_image, product_measurement, product_material, sale_status_history, display_group, display_product, product_link, product_notice, common_notice
 
 ### order
 

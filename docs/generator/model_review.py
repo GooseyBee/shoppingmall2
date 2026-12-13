@@ -23,6 +23,7 @@ TRACE = {
  "PRD-02": ("✅", "product_variant.color_code product_variant.size_code product_variant.product_variant_code product_variant.stock_quantity", ""),
  "PRD-03": ("✅", "product.sale_status_code product.sale_start_at sale_status_history", "오픈 일시가 되면 자동 판매중은 애플리케이션"),
  "PRD-04": ("✅", "product_price_history.discount_method_code product_price_history.discount_rate product_price_history.discount_price", ""),
+ "PRD-12": ("✅", "product_link.linked_product_id product_link.product_link_type_code product_link.link_sequence", "조건 246·247"),
  "PRD-05": ("✅", "display_group.parent_display_group_id display_product.display_sequence", ""),
  "PRD-06": ("✅", "stock_change_history.stock_change_reason_code stock_change_history.order_id", "INV-03으로 옮김"),
  "PRD-07": ("✅", "product.sale_start_at product_price_history stock_change_history", "인기 = 30일 판매량은 계산"),

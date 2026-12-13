@@ -1,5 +1,5 @@
 """상품 관련 테이블 관계도(글자 그림). 결과: 테이블간 관계도/상품_관계도.txt, 테이블간 관계도/상품_관계도.pdf
-관계(FK)와 관계수는 *_tables.py의 FK·PK·UK·조건·테이블 설명에서 확인한 것만 그렸다(2026-12-03).
+관계(FK)와 관계수는 *_tables.py의 FK·PK·UK·조건·테이블 설명에서 확인한 것만 그렸다(2026-12-03, product_link 2026-12-13).
 실행: python3 docs/generator/product_relation_ascii.py
 """
 import os
@@ -69,6 +69,7 @@ y = 40
 put(2, y, "── 상품(product)을 가리키는 표 " + "─" * 66)
 put(4, y + 2, "product 1 ──< 0..N  product_like  좋아요      (회원+상품 = PK)  0..N >── 1  member")
 put(4, y + 3, "product 1 ──< 0..N  wishlist      위시리스트  (회원+상품 = PK)  0..N >── 1  member")
+put(4, y + 4, "product 1 ──< 0..N  product_link  상품연결    (상품+연결상품+종류 = PK)  0..N >── 1  product (이어진 상품, 한 방향·자기 연결 금지, D259)")
 
 y = 46
 put(2, y, "── 그 밖 " + "─" * 88)
@@ -87,4 +88,4 @@ for i, s in enumerate([
     put(4, y + 1 + i, s)
 
 print(G.save(os.path.join(OUT, "상품_관계도"), "상품 관련 테이블 관계도",
-             "상품·전시 영역 12개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-03)."))
+             "상품·전시 영역 13개 + 다른 영역 연결. FK는 docs/generator/*_tables.py에서 확인(2026-12-13)."))

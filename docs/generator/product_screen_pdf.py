@@ -61,6 +61,11 @@ material_rate|S|100|비율(%)
 product_id|N|1|product에서
 notice_item_code|S|CERTIFICATION|고시 항목. 화면은 '인증'
 notice_content|S|해당 없음|고시 내용
+#product_link|후드 → 와이드 팬츠|2026-09-01 10:40|3
+product_id|N|1|product에서(보고 있는 상품)
+linked_product_id|S|4|함께 스타일링 칸의 상품
+product_link_type_code|C|STYLING|칸 제목 '함께 스타일링'
+link_sequence|C|1|칸 안의 순서(첫 번째)
 #common_notice|1번(하나뿐)|2026-08-01 10:00|3
 common_notice_id|N|1|항상 1
 quality_warranty_standard_content|S|소비자분쟁해결기준에 따름|고시의 품질보증기준
@@ -106,7 +111,7 @@ is_used|N|true|쓰지 않으면 false
 """)
 h = D.hot
 def detail(p):
-    P, V, I, R, Q, A, N, C = (x + "." for x in ("product", "product_variant", "product_image", "product_price_history", "product_measurement", "product_material", "product_notice", "common_notice"))
+    P, V, I, R, Q, A, N, C, K = (x + "." for x in ("product", "product_variant", "product_image", "product_price_history", "product_measurement", "product_material", "product_notice", "common_notice", "product_link"))
     g = f'{h(p, PIC, I + "image_url", I + "image_sequence", I + "color_code", cls="img")}<div class="ths">{PIC * 5}</div>'
     r = f'<div class="crumb">{h(p, "홈 › 상의 › 후드", P + "representative_display_group_id")}</div><div class="ttl">{h(p, "레이어드 후드", P + "product_name")}</div><div class="row2">{h(p, "LAYERED HOODIE", P + "product_english_name")} {h(p, "품번 T1", P + "product_code")}</div>'
     r += f'<div class="row2">{h(p, "<s>79,000원</s>", R + "normal_price")} <span class="big2">63,200원</span> {h(p, "20%", R + "discount_rate")}</div>'
@@ -115,6 +120,7 @@ def detail(p):
     r += f'<div class="row2">{h(p, "<span class=duo><span class=w>장바구니</span><span>바로구매</span></span>", P + "sale_status_code")}</div>'
     l = fr("설명", h(p, "두 겹으로 보이는 후드", P + "product_description")) + fr("소재", h(p, "겉감", A + "material_part_code") + h(p, "면", A + "fiber_code") + h(p, "100%", A + "material_rate"))
     l += f'<div class="fr" style="display:block"><label>실측 사이즈 (cm)</label><table style="margin-top:1.4mm"><tr><th></th><th>{h(p, "총장", Q + "measurement_part_code")}</th><th>어깨</th><th>가슴</th></tr><tr><td>{h(p, "S", Q + "size_code")}</td><td>{h(p, "66", Q + "measurement_length")}</td><td>54</td><td>58</td></tr><tr><td>M</td><td>68</td><td>56</td><td>60</td></tr></table></div>'
+    l += fr(h(p, "함께 스타일링", K + "product_link_type_code"), h(p, "와이드 팬츠", K + "linked_product_id", K + "link_sequence") + " 니트 비니 · 데님 셔츠")
     rows = [("제조사", h(p, "예시제조", P + "manufacture_company_name")), ("수입자", h(p, "예시상사", P + "importer_name")), ("제조국", h(p, "중국", P + "manufacture_country_code")), ("제조연월", h(p, "2026년 8월", P + "manufacture_year_month")), ("세탁 방법", h(p, "찬물 손세탁", P + "washing_method_content")),
         (h(p, "인증", N + "notice_item_code"), h(p, "해당 없음", N + "notice_content")), ("품질보증기준", h(p, "소비자분쟁해결기준에 따름", C + "quality_warranty_standard_content")), ("A/S", h(p, "고객지원팀", C + "as_manager_name") + h(p, "02-0000-0000", C + "as_phone_number"))]
     n = "<table>" + "".join(f"<tr><th>{a}</th><td>{b}</td></tr>" for a, b in rows) + "</table>"
@@ -131,5 +137,5 @@ def listing(p):
     c = "".join(f'<div>{h(p, PIC, X + "product_id", X + "display_sequence", cls="img") if k == 0 else PIC}<div class="nm">{a}</div><div>{f"<s>{b:,}원</s> " if b != s else ""}<b>{s:,}원</b></div></div>' for k, (a, b, s) in enumerate(it))
     return shop("상품 목록", "category/12", f'<div class="pad"><div class="hint" style="margin-bottom:1mm">메뉴를 펼친 모습 {h(p, "카테고리 / 기획전", G + "display_type_code")}</div>{menu}<div class="row2" style="justify-content:space-between"><span class="ttl">{h(p, "상의 › 후드", X + "display_group_id")}</span><span class="sel" style="width:38mm">기본 정렬</span></div><div class="gridp">{c}</div><div class="note" style="margin-top:4mm">상품명·사진·가격은 product, product_image, product_price_history에서 읽음(1·2쪽). 목록은 진열순번이 기본 정렬이고 신상품·가격·인기순은 계산(PRD-07).</div></div>')
 if __name__ == "__main__":
-    D.save(sys.argv[1], [(["product", "product_variant"], detail), (["product_image", "product_price_history"], detail), (["product_measurement", "product_material", "product_notice", "common_notice"], detail), (["display_group", "display_product"], listing),
+    D.save(sys.argv[1], [(["product", "product_variant"], detail), (["product_image", "product_price_history", "product_link"], detail), (["product_measurement", "product_material", "product_notice", "common_notice"], detail), (["display_group", "display_product"], listing),
         (["sale_status_history", "stock_change_history", "code_group", "code"], None)], '화면에 나오지 않고 시스템이 자동으로 남기거나 관리자가 넣는 테이블. 코드 이름(네이비, 면 등)은 code에서 읽어 화면에 보임. <b>관리자 화면은 캡처가 없어 그리지 않음</b>')

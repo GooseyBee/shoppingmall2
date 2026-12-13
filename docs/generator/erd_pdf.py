@@ -30,7 +30,7 @@ LAYOUT = {
               ["terms", "product", "product_variant"]],
  "product": [["product_image", "product_measurement", "product_material", "product_price_history", "sale_status_history", "product_notice"],
              ["product", "display_group"],
-             ["product_variant", "display_product", "common_notice"],
+             ["product_variant", "display_product", "product_link", "common_notice"],
              ["stock_change_history"], ["orders"]],
  "order": [["member", "order_policy"], ["cart", "orders"],
            ["cart_item", "order_item", "order_address", "guest_order", "order_memo", "order_archive", "order_terms_agreement"],

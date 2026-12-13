@@ -145,6 +145,17 @@ table("display_product", "진열상품", "진열 상품", "파생(교차).\n어�
 ], [("삭제", "display_group_id, product_id", "진열 묶음·상품 삭제 시 진열 상품이 있으면 거부(RESTRICT)")],
   [("idx_display_product_product", "product_id", "상품이 진열된 진열 묶음 목록 조회")])
 
+table("product_link", "상품연결", "상품 연결", "파생(교차).\n상품 상세에 함께 보일 다른 상품(함께 스타일링한 상품).\n상품 × 이어진 상품 × 연결 종류마다 1줄이며 연결은 한 방향이다(양쪽에서 보이려면 2줄, D259).\n순서는 관리자가 정한다.\n이어진 상품이 판매준비중·판매종료면 화면에 보이지 않고 품절이면 Sold Out으로 보인다.\n생김: 관리자가 연결할 때.\n지움: 연결을 뺄 때", [
+    ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "상세 화면을 보고 있는 상품의 번호"),
+    ("연결상품번호", "linked_product_id", "PK,FK", "Y", "번호", "", "product.product_id", "그 상품의 상세 화면에 함께 보일 상품의 번호. 자기 자신은 안 됨"),
+    ("상품연결종류코드", "product_link_type_code", "PK", "Y", "코드", "", "code(PRODUCT_LINK_TYPE)", "연결 종류. STYLING 함께 스타일링 하나(시리즈는 기획전으로 담음, D259)"),
+    ("연결순번", "link_sequence", "", "Y", "순번", "", "", "같은 상품·같은 종류 안에서 화면에 보이는 순서. 관리자가 지정한다"),
+], [("CHECK", "product_id, linked_product_id", "246. product_id <> linked_product_id(자기 자신과 연결 금지, D259)"),
+    ("규칙", "product_link_type_code", "code 테이블 PRODUCT_LINK_TYPE 그룹에 등록된 값만 허용(애플리케이션에서 검증)"),
+    ("규칙", "화면 표시", "247. 이어진 상품이 READY·END면 보이지 않고, 팔 수 있는 개수가 모두 0이면 Sold Out으로 보임(애플리케이션, D259)"),
+    ("삭제", "product_id, linked_product_id", "상품 삭제 시 연결이 있으면 거부(RESTRICT, D48). 상품은 삭제하지 않음(D69)")],
+  [("idx_product_link_linked", "linked_product_id", "이 상품을 연결한 상품 찾기(FK)")])
+
 table("product_notice", "상품고시", "상품 고시", "파생(상세).\n상품정보고시 중 품목(의류·신발·가방 등)마다 다른 항목의 내용.\n상품 × 항목마다 1줄(예: 굽높이 5cm).\n모든 품목에 있는 항목은 상품에, 품질보증·A/S는 공통고시에 둔다.\n생김: 관리자가 고시를 등록할 때.\n판매를 시작하기 전에 검사한다(D64).\n지움: 상품을 지우면 함께(D48).\n다만 상품은 지우지 않는다(D69)", [
     ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "고시 내용이 속한 상품의 번호"),
     ("고시항목코드", "notice_item_code", "PK", "Y", "코드", "", "code(NOTICE_ITEM)", "고시 항목. KIND 종류, MATERIAL 소재, HEEL_HEIGHT 굽높이, COMPOSITION 제품구성, FUNCTIONAL 기능성 성적서·허가서, CERTIFICATION 인증·허가(KC 등)"),
