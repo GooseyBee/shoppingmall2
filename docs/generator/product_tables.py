@@ -124,17 +124,17 @@ table("stock_change_history", "재고변동이력", "재고 변동 기록", "파
   [("idx_stock_change_variant", "product_variant_id, stock_changed_at", "단품별 재고 변동 이력을 일시순으로 조회"),
    ("idx_stock_change_order", "order_id", "주문 번호로 관련 재고 변동 이력 조회")])
 
-table("display_group", "진열묶음", "진열 묶음", "핵심(유형·분류).\n상품을 모아 보여 주는 묶음.\n카테고리와 기획전 2가지다.\n카테고리는 2단계까지(예: OUTER 아래 JACKET)이고 기간이 없다(D34).\n기획전은 노출 시작·종료 일시를 둘 수 있다.\n생김: 관리자가 만들 때.\n지움: 하위 묶음이나 진열한 상품이 있으면 삭제 거부(D27, D48)", [
+table("display_group", "진열묶음", "진열 묶음", "핵심(유형·분류).\n상품을 모아 보여 주는 묶음.\n카테고리와 기획전 2가지다.\n카테고리는 3단계까지(예: MEN 아래 OUTER 아래 JACKET)이고 기간이 없다(D34, D258).\n기획전은 노출 시작·종료 일시를 둘 수 있다.\n생김: 관리자가 만들 때.\n지움: 하위 묶음이나 진열한 상품이 있으면 삭제 거부(D27, D48)", [
     ("진열묶음번호", "display_group_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "진열 묶음(카테고리·기획전)을 식별하는 일련번호"),
     ("진열묶음명", "display_group_name", "", "Y", "명", "", "", "메뉴·페이지에 표시되는 진열 묶음 이름(예: OUTER, JACKET, WINTER DROP)"),
     ("진열유형코드", "display_type_code", "", "Y", "코드", "", "code(DISP_TP)", "진열 묶음 유형. CAT 카테고리, EXH 기획전 중 하나(D27)"),
-    ("상위진열묶음번호", "parent_display_group_id", "FK", "", "번호", "", "display_group.display_group_id", "상위 진열 묶음 번호(예: JACKET의 상위는 OUTER). 최상위면 비어 있으며 2단계까지만 허용한다(D34)"),
+    ("상위진열묶음번호", "parent_display_group_id", "FK", "", "번호", "", "display_group.display_group_id", "상위 진열 묶음 번호(예: JACKET의 상위는 OUTER). 최상위면 비어 있으며 3단계까지만 허용한다(D34, D258)"),
     ("진열시작일시", "display_start_at", "", "", "일시", "", "", "기획전 노출 시작 일시. 카테고리는 비워 둔다"),
     ("진열종료일시", "display_end_at", "", "", "일시", "", "", "기획전 노출 종료 일시. 카테고리는 비워 둔다"),
     ("정렬순번", "sort_sequence", "", "Y", "순번", "0", "", "메뉴에서 진열 묶음이 표시되는 순서"),
 ], [("CHECK", "display_end_at", "NULL이거나 display_start_at보다 이후"),
     ("CHECK", "display_type_code·기간", "카테고리(CAT)는 노출 기간을 NULL로 둠"),
-    ("규칙", "parent_display_group_id", "2단계까지만 허용(애플리케이션에서 검증, D34)"),
+    ("규칙", "parent_display_group_id", "3단계까지만 허용(애플리케이션에서 검증, D34, D258)"),
     ("삭제", "parent_display_group_id", "하위 진열 묶음이 있으면 상위 삭제 거부(RESTRICT)")],
   [("idx_display_group_parent", "parent_display_group_id", "상위 진열 묶음의 하위 목록 조회")])
 
