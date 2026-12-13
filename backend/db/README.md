@@ -10,3 +10,17 @@
 
 ## 시험 결과 (2026-12-13, MySQL 8.4 Docker, 빈 DB)
 - 테이블 70개, FK 87개, CHECK 36개 모두 오류 없이 생성
+
+## 예시 데이터 (2026-12-13)
+- `python3 db/generate_seed.py` → `seed.sql` + `src/main/resources/db/seed/V2__seed.sql`(개발 DB에 Flyway가 자동으로 넣음)
+- 70개 테이블, 1,508줄. FK 검사를 켠 채로 모두 들어감
+- 출처: 코드 사전·휴일·주문·결제·배송 = 설계 예시 그대로 / 고객·상품 = `seed_customer_product.py`(구현 쪽에서 만듦)
+- 시험 계정: 아이디 `user01`~`user16`(아이디 가입 회원만), 비밀번호 모두 `Test1234!`
+- 줄 수 규칙(10~15줄)과 다른 표: common_notice 1줄(설계상 한 행만), 코드 사전·회원 이력·설계 예시의 주문·결제·배송 일부는 15줄 초과(설계 예시를 그대로 쓰거나, 회원 16명에 맞춘 이력이라 줄이면 앞뒤가 안 맞음)
+
+## 제약 시험
+- `python3 db/test_constraints.py` → 18/18 통과(FK·복합 FK·CASCADE·고유·부분 고유·CHECK). 시험마다 되돌려서 데이터는 그대로
+
+## Workbench로 보기
+- 새 연결: Hostname `127.0.0.1`, Port `3307`, Username `shop`, 비밀번호는 `backend/.env`의 `DB_PASSWORD`, 기본 스키마 `shoppingmall`
+- 관계도: Database → Reverse Engineer… → 위 연결 → `shoppingmall` 선택

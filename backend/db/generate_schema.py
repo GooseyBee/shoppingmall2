@@ -49,6 +49,11 @@ def create(t):
     L.append("  PRIMARY KEY (" + ", ".join(c[1] for c in cols if "PK" in c[2]) + ")")
     for nm, cl, _ in t["idx"]:
         L.append(f"  {'UNIQUE KEY' if nm.startswith('uk') else 'KEY'} {nm} ({EXPR_IDX.get(nm, cl)})")
+    # 컬럼에 UK 표시는 있는데 인덱스 목록에 없는 것(product_code 등)도 고유 키로 만든다. 설계 창에 알릴 것
+    in_uk = {w.strip() for nm, cl, _ in t["idx"] if nm.startswith("uk") for w in cl.replace("(", ",").replace(")", ",").split(",")}
+    for c in cols:
+        if "UK" in c[2].split(",") and c[1] not in in_uk:
+            L.append(f"  UNIQUE KEY uk_{n}_{c[1]} ({c[1]})")
     for no, nm, ex in CHECKS.get(n, []):
         L.append(f"  CONSTRAINT ck_{n}_{nm} CHECK ({ex}) /* 조건 {no} */")
     return f"CREATE TABLE {n} (\n" + ",\n".join(L) + f"\n) ENGINE=InnoDB COMMENT={q(t['kor'])};\n"

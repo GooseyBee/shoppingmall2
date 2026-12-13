@@ -149,7 +149,8 @@ CREATE TABLE member_grade (
   created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
   updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
-  PRIMARY KEY (member_grade_id)
+  PRIMARY KEY (member_grade_id),
+  UNIQUE KEY uk_member_grade_member_grade_name (member_grade_name)
 ) ENGINE=InnoDB COMMENT='회원등급';
 
 CREATE TABLE member_grade_history (
@@ -307,7 +308,8 @@ CREATE TABLE product (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
   updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
   PRIMARY KEY (product_id),
-  KEY idx_product_list (sale_status_code, sale_start_at)
+  KEY idx_product_list (sale_status_code, sale_start_at),
+  UNIQUE KEY uk_product_product_code (product_code)
 ) ENGINE=InnoDB COMMENT='상품';
 
 CREATE TABLE product_variant (
@@ -325,7 +327,8 @@ CREATE TABLE product_variant (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
   updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
   PRIMARY KEY (product_variant_id),
-  UNIQUE KEY uk_product_variant_combo (product_id, color_code, size_code)
+  UNIQUE KEY uk_product_variant_combo (product_id, color_code, size_code),
+  UNIQUE KEY uk_product_variant_product_variant_code (product_variant_code)
 ) ENGINE=InnoDB COMMENT='단품';
 
 CREATE TABLE product_image (
