@@ -1,4 +1,7 @@
-package com.shoppingmall.member.service;
+package com.shoppingmall.common.code;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -24,5 +27,13 @@ public class CodeService {
     public void require(String group, String code, String what) {
         if (code != null && !exists(group, code))
             throw ApiException.badRequest("INVALID_CODE", what + " 값이 올바르지 않습니다");
+    }
+
+    /** 코드 → 화면 이름(code_name). 그룹 하나를 정렬순번 순서로 읽는다 */
+    public Map<String, String> names(String group) {
+        Map<String, String> m = new LinkedHashMap<>();
+        jdbc.query("SELECT code, code_name FROM code WHERE code_group_code = ? ORDER BY sort_sequence",
+                rs -> { m.put(rs.getString(1), rs.getString(2)); }, group);
+        return m;
     }
 }

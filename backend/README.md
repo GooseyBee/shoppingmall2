@@ -47,6 +47,19 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 오류는 `{ "code": "영문", "message": "한국어" }`. 정한 숫자(잠금 5번·30분 등)는 `docs/구현/설계에_알릴것.md` 9~16번.
 시험: `./gradlew build`가 `CustomerFlowTest`(가입→탈퇴, 잠금, 인증 5회, 배송지 10개, 수신 동의)를 돌린다. 개발 DB에서 돌고 끝나면 되돌린다.
 
+## 상품 API (5-2)
+로그인 없이 볼 수 있다. 규칙과 근거는 `docs/구현/설계_구현_대조_5-2_상품.md`.
+
+| 기능 | 요청 |
+|---|---|
+| 카테고리 메뉴(트리) | `GET /api/categories` |
+| 지금 열린 기획전 | `GET /api/exhibitions` |
+| 목록 | `GET /api/display-groups/{id}/products?sort=display·new·price_asc·price_desc·popular&color=BK&size=M&excludeSoldOut=true` |
+| 상세 | `GET /api/products/{id}` (가격·옵션 품절·사진·실측·소재·고시·함께 스타일링) |
+
+판매 시작·종료 시각이 되면 1분 안에 판매 상태를 자동으로 바꾸고 판매상태이력에 남긴다.
+시험: `ProductFlowTest` 10개. 상품 등록(관리자) API는 관리자 설계 전이라 없음.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery)
