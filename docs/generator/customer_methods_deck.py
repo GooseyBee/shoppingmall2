@@ -33,9 +33,9 @@ def read_note(note, only=None):
     for num, name, cell in re.findall(r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$", body, re.M):  # 편집기가 칸을 공백으로 맞춰도 읽음
         methods = []
         for m in cell.split("<br>"):
-            got = re.fullmatch(r"(?:\d+\) )?(.+?) \[(.+)\]", m)
+            got = re.fullmatch(r"(?:\d+\) )?(.+?) \[(.+)\]( \(.+\))?", m)  # 출처 뒤 꼬리말(예: (이름으로 이해))도 읽음
             assert got, m
-            methods.append((got[1], got[2].replace("`", "")))
+            methods.append((got[1], got[2].replace("`", "") + (got[3] or "")))
         if only is None or name in only:
             topics.append((name, methods))
     src = []
