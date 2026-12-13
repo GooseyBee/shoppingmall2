@@ -13,7 +13,7 @@ for a in AREAS:
 COLS = {n: [c[1] for c in t["cols"]] for n, t in TB.items()}
 REC = open(os.path.join(DOCS, "설계_기록.md"), encoding="utf-8").read()
 REQ = {}
-for m in re.finditer(r"^\| ((?:PRD|CUS|ORD|PAY|DLV|RFD|ADM)-\d+) \| ([^|]+) \| ([^|]+) \|", REC, re.M):
+for m in re.finditer(r"^\| ((?:PRD|CUS|ORD|PAY|DLV|RFD|ADM|INV)-\d+) \| ([^|]+) \| ([^|]+) \|", REC, re.M):
     REQ.setdefault(m[1], (m[2].strip(), m[3].strip()))
 
 # 요구사항 → (결과, 담는 곳, 메모). 결과: ✅ 담음 / ⏸ 다른 영역(보류·미설계) / ⚠ 빈 곳
@@ -24,7 +24,7 @@ TRACE = {
  "PRD-03": ("✅", "product.sale_status_code product.sale_start_at sale_status_history", "오픈 일시가 되면 자동 판매중은 애플리케이션"),
  "PRD-04": ("✅", "product_price_history.discount_method_code product_price_history.discount_rate product_price_history.discount_price", ""),
  "PRD-05": ("✅", "display_group.parent_display_group_id display_product.display_sequence", ""),
- "PRD-06": ("✅", "stock_change_history.stock_change_reason_code stock_change_history.order_id", ""),
+ "PRD-06": ("✅", "stock_change_history.stock_change_reason_code stock_change_history.order_id", "INV-03으로 옮김"),
  "PRD-07": ("✅", "product.sale_start_at product_price_history stock_change_history", "인기 = 30일 판매량은 계산"),
  "PRD-08": ("✅", "product_price_history product_variant.stock_quantity", "할인율·품절은 계산"),
  "PRD-09": ("✅", "product_like wishlist", ""),
@@ -45,7 +45,7 @@ TRACE = {
  "ORD-03": ("✅", "orders order_item", ""),
  "ORD-04": ("✅", "order_address.delivery_message guest_order.orderer_name member.member_name", "회원 주문자는 회원 표(D227)"),
  "ORD-05": ("✅", "orders.used_point_amount orders.coupon_discount_total_amount order_item.expected_member_point_amount", "쿠폰·적립금 내역은 포인트·이벤트 영역(보류)"),
- "ORD-06": ("✅", "stock_change_history orders.payment_expires_at", ""),
+ "ORD-06": ("✅", "product_variant.reserved_quantity orders.payment_expires_at", "재고는 INV-01·02"),
  "ORD-07": ("✅", "orders.order_number guest_order.guest_password_hash guest_order.guest_lookup_failure_count", "D230"),
  "ORD-08": ("✅", "order_item.origin_order_item_id refund payment_cancel order_address", "출고 전 배송지 변경(D92)"),
  "ORD-09": ("✅", "order_item.order_item_status_code order_policy.auto_confirm_day_count", "조건 39"),
@@ -103,11 +103,20 @@ TRACE = {
  "RFD-11": ("⏸", "order_item.point_discount_amount", "되돌릴 적립금은 주문상품에서 계산, 적립금 처리는 포인트 영역(보류)"),
  "RFD-12": ("⏸", "order_item.coupon_discount_amount", "쿠폰 되돌림은 이벤트 영역(보류)"),
  "RFD-13": ("✅", "return_item.exchange_product_variant_id payment_collection.collection_reason_code delivery_item.sent_product_variant_id", ""),
- "RFD-14": ("✅", "stock_change_history.stock_change_reason_code", ""),
+ "RFD-14": ("✅", "stock_change_history.held_change_quantity", "INV-09로 옮김"),
  "RFD-15": ("✅", "return_request_status_history.change_actor_code", "조건 189"),
  "RFD-16": ("✅", "refund.refund_account_number", "조건 151"),
  "RFD-17": ("✅", "payment.is_escrow", "조건 190"),
  "RFD-18": ("✅", "return_policy.return_delivery_fee_amount", "안내 글은 화면"),
+ "INV-01": ("✅", "product_variant.reserved_quantity order_item.order_quantity", "조건 240"),
+ "INV-02": ("✅", "product_variant.reserved_quantity product_variant.stock_quantity stock_change_history.stock_change_reason_code delivery", "출고 OUT·송장취소 OUT_CNCL"),
+ "INV-03": ("✅", "stock_change_history.stock_change_quantity stock_change_history.held_change_quantity stock_change_history.stock_change_reason_code", "정기 점검(D30, D253)"),
+ "INV-04": ("✅", "product_variant.held_quantity", ""),
+ "INV-05": ("✅", "product_variant.stock_quantity product_variant.reserved_quantity product_variant.held_quantity", "품절은 계산(D256)"),
+ "INV-06": ("✅", "product_variant.stock_alert_quantity", "알림 발송은 알림 영역"),
+ "INV-07": ("✅", "order_item.order_item_status_code order_item_status_history", "BACKORDERED(D257), 조건 241"),
+ "INV-08": ("✅", "return_item.exchange_product_variant_id delivery_item.sent_product_variant_id", ""),
+ "INV-09": ("✅", "stock_change_history.held_change_quantity return_item.inspection_pass_quantity", "검수합격 RTN_OK"),
  "ADM-01": ("⏸", "", "관리자 영역(미설계). 개인정보 열람 기록이라 관리자 영역에서 꼭 다시 봄"),
  # 결제 보강 제안(Q76 무렵, PAY-16만 D219로 정함). 나머지는 답을 받지 못한 채 대기
  "PAY-17": ("✅", "code.is_used code.sort_sequence", "결제수단 표는 두지 않고 코드 사전 PAY_METHOD로 끄기·순서(D243). 안내 문구는 화면 글"), "PAY-18": ("✅", "payment_provider_merchant.provider_merchant_code payment_provider_merchant.merchant_end_at payment.payment_provider_merchant_id", "D244. 비밀키는 .env"),
