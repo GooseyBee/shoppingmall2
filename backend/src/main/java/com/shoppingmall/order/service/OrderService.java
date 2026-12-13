@@ -55,8 +55,8 @@ public class OrderService {
     public record Guest(String email, String password, List<Long> agreedTermsIds) {
     }
 
-    public record PlaceRequest(String orderRequestKey, String orderChannel, String paymentMethod, List<Item> items,
-                               Recipient recipient, Guest guest) {
+    public record PlaceRequest(String orderRequestKey, String orderChannel, String orderSource, String paymentMethod,
+                               List<Item> items, Recipient recipient, Guest guest) {
     }
 
     public record Placed(long orderId, String orderNumber, int expectedPaymentAmount, LocalDateTime paymentExpiresAt) {
@@ -78,7 +78,14 @@ public class OrderService {
                             LocalDateTime paymentExpiresAt, int normalTotalAmount, int productDiscountTotalAmount,
                             int couponDiscountTotalAmount, int deliveryFeeAmount, int extraDeliveryFeeAmount,
                             int usedPointAmount, int expectedPaymentAmount, boolean guestOrder, Orderer orderer,
-                            AddressView address, List<ItemView> items, boolean cancelable) {
+                            AddressView address, List<ItemView> items, boolean cancelable, boolean addressChangeable,
+                            PaymentInfo payment) {
+    }
+
+    /** 주문 결제 수납의 가장 최근 결제. 가상계좌면 계좌번호·입금기한(고객이 입금하려면 봐야 함) */
+    public record PaymentInfo(String paymentMethodCode, String paymentStatusCode, String paymentStatusName, Integer approvedAmount,
+                              int canceledTotalAmount, String virtualAccountBankName, String virtualAccountNumber,
+                              LocalDateTime depositExpiresAt) {
     }
 
     public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount,
@@ -111,6 +118,7 @@ public class OrderService {
         }
 
         Rules.check(r.orderChannel() != null && codes.exists("ORDER_CHANNEL", r.orderChannel()), "INVALID_CHANNEL", "주문경로를 확인해 주세요");
+        Rules.check(r.orderSource() != null && codes.exists("ORDER_SOURCE", r.orderSource()), "INVALID_ORDER_SOURCE", "주문출처를 확인해 주세요");
         Rules.check(r.paymentMethod() != null && codes.exists("PAY_METHOD", r.paymentMethod()), "INVALID_PAYMENT_METHOD", "결제수단을 확인해 주세요");
         Recipient rc = checkRecipient(r.recipient());
         boolean guest = memberId == null;
@@ -164,12 +172,15 @@ public class OrderService {
         LocalDateTime expiresAt = expected > 0 ? now.plusMinutes(policies.paymentLimitMinutes(r.paymentMethod(), now)) : null;
 
         String number = newOrderNumber(now);
-        jdbc.update("INSERT INTO orders (order_number, order_request_key, ordered_at, order_channel_code, payment_expires_at, "
-                        + "member_id, normal_total_amount, product_discount_total_amount, coupon_discount_total_amount, "
+        jdbc.update("INSERT INTO orders (order_number, order_request_key, ordered_at, order_channel_code, order_source_code, "
+                        + "payment_expires_at, member_id, normal_total_amount, product_discount_total_amount, coupon_discount_total_amount, "
                         + "delivery_fee_amount, extra_delivery_fee_amount, used_point_amount, expected_payment_amount, "
-                        + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,0,?,?,?)",
-                number, key, now, r.orderChannel(), expiresAt, memberId, normalTotal, discountTotal, fee, extra, expected, now, now);
+                        + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?,?,?)",
+                number, key, now, r.orderChannel(), r.orderSource(), expiresAt, memberId, normalTotal, discountTotal, fee, extra,
+                expected, now, now);
         long orderId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        // 받을 돈 1건(결제 조건 210·213·217): 결제예정금액이 있으면 ORDER 수납(대기), 납부기한은 비움(주문 결제기한을 따름)
+        if (expected > 0) createOrderCollection(orderId);
 
         for (var e : qty.entrySet()) {
             VariantInfo v = info.get(e.getKey());
@@ -258,8 +269,15 @@ public class OrderService {
         return s == null ? null : crypto.encrypt(s);
     }
 
+    /** 주문 결제 수납(ORDER) 1줄. 수납금액 = 결제예정금액(결제 조건 210·211·212·213) */
+    public void createOrderCollection(long orderId) {
+        jdbc.update("INSERT INTO payment_collection (order_id, collection_reason_code, collection_amount, collection_status_code, "
+                + "created_at, updated_at) SELECT order_id, 'ORDER', expected_payment_amount, 'PENDING', NOW(), NOW() FROM orders "
+                + "WHERE order_id = ? AND expected_payment_amount > 0", orderId);
+    }
+
     /** 상태이력 한 줄(조건 57·64). 이전 상태는 바로 앞 줄의 이후 상태 */
-    void history(long itemId, String from, String to, String actor, String reasonCode, String reasonContent) {
+    public void history(long itemId, String from, String to, String actor, String reasonCode, String reasonContent) {
         jdbc.update("INSERT INTO order_item_status_history (order_item_id, previous_status_code, changed_status_code, "
                         + "status_changed_at, change_actor_code, change_reason_code, change_reason_content, created_at, updated_at) "
                         + "VALUES (?,?,?,NOW(6),?,?,?,NOW(),NOW())", itemId, from, to, actor, reasonCode, reasonContent);
@@ -336,7 +354,7 @@ public class OrderService {
         return orderId;
     }
 
-    OrderView view(long orderId) {
+    public OrderView view(long orderId) {
         var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ?", orderId);
         Map<String, String> statusN = codes.names("ORDER_ITEM_STATUS");
         List<ItemView> items = jdbc.query("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id",
@@ -363,13 +381,29 @@ public class OrderService {
             if (orderer != null && orderer.name() == null && addr != null)
                 orderer = new Orderer(addr.recipientName(), orderer.mobilePhone(), orderer.email());
         }
-        boolean cancelable = items.stream().allMatch(i -> i.statusCode().equals("PENDING"));
+        // 취소: 입금 전이면 전체, 결제 뒤면 배송준비중·재고대기 상품(조건 35). 배송지 변경: 취소 빼고 모두 출고 전(조건 36)
+        Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
+        List<ItemView> live = items.stream().filter(i -> !i.statusCode().equals("CANCELED")).toList();
+        boolean cancelable = live.stream().anyMatch(i -> beforeShipping.contains(i.statusCode()));
+        boolean addressChangeable = !live.isEmpty() && live.stream().allMatch(i -> beforeShipping.contains(i.statusCode()));
         return new OrderView(orderId, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
                 (String) o.get("order_channel_code"), (LocalDateTime) o.get("payment_expires_at"),
                 num(o, "normal_total_amount"), num(o, "product_discount_total_amount"), num(o, "coupon_discount_total_amount"),
                 num(o, "delivery_fee_amount"), num(o, "extra_delivery_fee_amount"), num(o, "used_point_amount"),
                 num(o, "expected_payment_amount"), memberId == null || o.get("member_linked_at") != null, orderer, addr, items,
-                cancelable);
+                cancelable, addressChangeable, paymentInfo(orderId));
+    }
+
+    private PaymentInfo paymentInfo(long orderId) {
+        Map<String, String> statusN = codes.names("PAY_STATUS"), bankN = codes.names("BANK");
+        return jdbc.query("SELECT p.payment_method_code, p.payment_status_code, p.approved_payment_amount, p.canceled_total_amount, "
+                        + "va.virtual_account_bank_code, va.virtual_account_number, va.deposit_expires_at FROM payment p "
+                        + "JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                        + "LEFT JOIN payment_virtual_account va ON va.payment_id = p.payment_id "
+                        + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' ORDER BY p.payment_id DESC LIMIT 1",
+                (rs, i) -> new PaymentInfo(rs.getString(1), rs.getString(2), statusN.get(rs.getString(2)),
+                        (Integer) rs.getObject(3), rs.getInt(4), bankN.get(rs.getString(5)), dec(rs.getString(6)),
+                        rs.getObject(7, LocalDateTime.class)), orderId).stream().findFirst().orElse(null);
     }
 
     private String dec(String s) {
@@ -385,7 +419,6 @@ public class OrderService {
     /**
      * 입금 전(모든 주문상품이 PENDING) 주문 전체를 고객이 취소(조건 35, 결제 조건 99: 입금 전에는 주문 전체만).
      * 사유는 고객이 단순변심·기타 중 고르고 기타면 내용 필수(5-3 ★6, 조건 62·63). 잡아 둔 개수를 되돌림(조건 58).
-     * 결제수납·가상계좌 쪽 상태 변경은 결제 기능(5-4)에서 붙인다.
      */
     @Transactional
     public void cancelBeforePayment(long orderId, String reasonCode, String reasonContent) {
@@ -395,8 +428,20 @@ public class OrderService {
         cancelPending(orderId, "CUSTOMER", reasonCode, content, true);
     }
 
-    /** 주문 전체가 PENDING이면 CANCELED로 바꾸고 잡아 둔 개수를 한 번만 되돌림. 아니면 고객 취소는 거부, 자동 취소는 건너뜀 */
+    /**
+     * 주문 전체가 PENDING이면 CANCELED로 바꾸고 잡아 둔 개수를 한 번만 되돌림. 아니면 고객 취소는 거부, 자동 취소는 건너뜀.
+     * 결제 쪽(결제 조건 99·100·215): 고객 취소면 수납 취소·입금대기 결제는 입금전취소(결제취소 줄은 만들지 않음),
+     * 기한이 지나 자동 취소면 수납·결제 모두 기한만료. 승인중 결제가 있으면 결과가 정해질 때까지 취소하지 않는다.
+     */
     boolean cancelPending(long orderId, String actor, String reasonCode, String content, boolean strict) {
+        jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId);   // 결제와 겹치면 먼저 잠근 쪽(결제 조건 96)
+        Integer inProgress = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc "
+                + "ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = ? AND p.payment_status_code = 'IN_PROGRESS'",
+                Integer.class, orderId);
+        if (inProgress != null && inProgress > 0) {
+            if (strict) throw ApiException.conflict("PAYMENT_IN_PROGRESS", "결제 승인 중이라 잠시 뒤에 다시 시도해 주세요");
+            return false;
+        }
         var items = jdbc.queryForList("SELECT order_item_id, product_variant_id, order_quantity, order_item_status_code "
                 + "FROM order_item WHERE order_id = ? FOR UPDATE", orderId);
         boolean allPending = !items.isEmpty() && items.stream().allMatch(i -> "PENDING".equals(i.get("order_item_status_code")));
@@ -412,7 +457,65 @@ public class OrderService {
                     + "WHERE product_variant_id = ?", i.get("order_quantity"), i.get("product_variant_id"));
         }
         jdbc.update("UPDATE orders SET updated_at = NOW() WHERE order_id = ?", orderId);
+        boolean expired = "PAYMENT_EXPIRED".equals(reasonCode);
+        jdbc.update(expired
+                ? "UPDATE payment_collection SET collection_status_code = 'EXPIRED', updated_at = NOW() WHERE order_id = ? "
+                        + "AND collection_reason_code = 'ORDER' AND collection_status_code = 'PENDING'"
+                : "UPDATE payment_collection SET collection_status_code = 'CANCELED', collection_canceled_at = NOW(), updated_at = NOW() "
+                        + "WHERE order_id = ? AND collection_reason_code = 'ORDER' AND collection_status_code = 'PENDING'", orderId);
+        String pays = "SELECT p.payment_id FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND p.payment_status_code = ?";
+        for (Long payId : jdbc.queryForList(pays, Long.class, orderId, "WAITING_DEPOSIT"))
+            jdbc.update(expired
+                    ? "UPDATE payment SET payment_status_code = 'EXPIRED', payment_expired_at = NOW(), updated_at = NOW() WHERE payment_id = ?"
+                    : "UPDATE payment SET payment_status_code = 'VOIDED', updated_at = NOW() WHERE payment_id = ?", payId);
+        // 결제창만 열고 끝내지 않은 결제: 기한이 지났으면 기한만료, 고객이 주문을 취소했으면 실패(◆ 준비 → 실패)
+        for (Long payId : jdbc.queryForList(pays, Long.class, orderId, "READY"))
+            jdbc.update(expired
+                    ? "UPDATE payment SET payment_status_code = 'EXPIRED', payment_expired_at = NOW(), updated_at = NOW() WHERE payment_id = ?"
+                    : "UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = NOW(), payment_failure_code = 'ORDER_CANCELED', "
+                            + "payment_failure_content = '주문 취소', updated_at = NOW() WHERE payment_id = ?", payId);
         return true;
+    }
+
+    // ───────── 배송지 변경(조건 36, 결제 조건 213) ─────────
+
+    /**
+     * 취소 빼고 모든 상품이 출고 전일 때만. 추가배송비가 바뀌면:
+     * - 결제 전: 주문 금액과 ORDER 수납을 함께 고침. 승인중·입금대기 결제가 있으면 금액이 이미 대행사에 가 있어 막음(◆)
+     * - 결제 뒤: 늘어나면 EXTRA_DELIVERY 수납을 만들어야 하나 납부기한이 설계에 없고, 줄어들면 돌려줄지 설계에 없어 막음(설계 필요)
+     */
+    @Transactional
+    public OrderView changeAddress(long orderId, Recipient r) {
+        Recipient rc = checkRecipient(r);
+        var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+        var statuses = jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ? AND order_item_status_code <> 'CANCELED'",
+                String.class, orderId);
+        Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
+        if (statuses.isEmpty() || !beforeShipping.containsAll(statuses))
+            throw ApiException.conflict("ADDRESS_NOT_CHANGEABLE", "출고가 시작된 주문은 배송지를 바꿀 수 없습니다");
+        boolean beforePayment = statuses.stream().allMatch("PENDING"::equals);
+        int oldExtra = num(o, "extra_delivery_fee_amount");
+        // 추가배송비는 주문할 때 기준으로 다시 계산(◆ 금액은 주문 시점 정책을 따름)
+        int newExtra = policies.extraDeliveryFee(rc.postalCode(), (LocalDateTime) o.get("ordered_at"));
+        if (newExtra != oldExtra) {
+            if (!beforePayment)
+                throw ApiException.conflict("DESIGN_NEEDED", "추가배송비가 달라지는 주소로는 결제 뒤에 바꿀 수 없습니다(설계 필요)");
+            Integer busy = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                    + "WHERE pc.order_id = ? AND p.payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT')", Integer.class, orderId);
+            if (busy != null && busy > 0)
+                throw ApiException.conflict("PAYMENT_IN_PROGRESS", "결제가 진행 중이라 추가배송비가 달라지는 주소로 바꿀 수 없습니다");
+            int expected = num(o, "expected_payment_amount") - oldExtra + newExtra;
+            jdbc.update("UPDATE orders SET extra_delivery_fee_amount = ?, expected_payment_amount = ?, updated_at = NOW() WHERE order_id = ?",
+                    newExtra, expected, orderId);
+            jdbc.update("UPDATE payment_collection SET collection_amount = ?, updated_at = NOW() WHERE order_id = ? "
+                    + "AND collection_reason_code = 'ORDER' AND collection_status_code = 'PENDING'", expected, orderId);
+        }
+        jdbc.update("UPDATE order_address SET recipient_name = ?, recipient_mobile_phone_number = ?, recipient_phone_number = ?, "
+                        + "postal_code = ?, base_address = ?, detail_address = ?, delivery_message = ?, updated_at = NOW() WHERE order_id = ?",
+                crypto.encrypt(rc.name()), crypto.encrypt(rc.mobilePhone()), enc(rc.phone()), rc.postalCode(),
+                crypto.encrypt(rc.baseAddress()), enc(rc.detailAddress()), enc(rc.deliveryMessage()), orderId);
+        return view(orderId);
     }
 
     // ───────── 비회원 주문 이어붙이기(조건 222, 5-3 ★7) ─────────

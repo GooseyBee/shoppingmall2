@@ -66,14 +66,30 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 | 기능 | 요청 |
 |---|---|
 | 장바구니 | `GET /api/cart`, 담기 `POST /api/cart/items` `{productVariantId, quantity}`, 바꾸기 `PATCH …/{id}` `{quantity}` 또는 `{productVariantId}`, 빼기 `DELETE …/{id}` |
-| 주문하기 | `POST /api/orders` `{orderRequestKey, orderChannel, paymentMethod, items:[{productVariantId, quantity}], recipient:{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}, guest:{email, password, agreedTermsIds}}` (guest는 비회원만) |
+| 주문하기 | `POST /api/orders` `{orderRequestKey, orderChannel, orderSource: CART 또는 DIRECT, paymentMethod, items:[{productVariantId, quantity}], recipient:{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}, guest:{email, password, agreedTermsIds}}` (guest는 비회원만) |
 | 내 주문 | `GET /api/members/me/orders`(결제를 마쳤거나 가상계좌가 발급된 주문), `GET …/{orderId}` |
 | 비회원 조회 | `POST /api/guest-orders/lookup` `{orderNumber, password}` (5번 틀리면 30분 잠금) |
-| 입금 전 취소 | `POST /api/orders/{id}/cancel` `{reasonCode: CHANGE_OF_MIND 또는 ETC, reasonContent}` |
+| 취소 | `POST /api/orders/{id}/cancel` `{reasonCode: CHANGE_OF_MIND 또는 ETC, reasonContent}` (결제 뒤 취소는 아래 결제 API) |
 | 비회원 주문 가져오기 | `GET /api/members/me/guest-orders/candidates`, `POST /api/members/me/guest-orders/link` `{orderNumber, password}` |
 
 결제기한이 지난 입금 전 주문은 1분 안에 자동 취소하고, 만료된 비회원 장바구니는 매일 새벽 4시에 지운다.
 시험: `OrderFlowTest` 13개.
+
+## 결제 API (5-4)
+토스페이먼츠 **API 개별 연동** 테스트 키를 `backend/.env`의 `TOSS_CLIENT_KEY`(test_ck_…)·`TOSS_SECRET_KEY`(test_sk_…)에 넣는다(커밋하지 않음). 키가 없으면 결제창을 띄울 수 없고, 자동 시험은 가짜 대행사로 돈다. 규칙과 근거는 `docs/구현/설계_구현_대조_5-4_결제.md`.
+
+| 기능 | 요청 |
+|---|---|
+| 결제하기 | `POST /api/orders/{id}/payments` `{paymentMethod}` → 결제창에 넣을 `paymentRequestKey`(토스 orderId)·`amount`·`orderName` |
+| 승인 | `POST /api/payments/confirm` `{paymentKey, orderId, amount}` (결제창이 successUrl에 붙여 준 값 그대로) |
+| 다시 조회 | `POST /api/orders/{id}/payments/refresh` (개발 PC에서 가상계좌 입금 확인) |
+| 토스 통지 | `POST /api/payments/toss/webhook` (인터넷 주소가 있을 때 토스 개발자센터에 DEPOSIT_CALLBACK만 등록) |
+| 결제 뒤 취소 | `POST /api/orders/{id}/cancel` `{reasonCode, reasonContent, items:[{orderItemId, quantity}], refundAccount:{bankCode, accountNumber, holderName}}` (items 없으면 남은 전부, 가상계좌로 냈으면 refundAccount 필수) |
+| 배송지 변경 | `PATCH /api/orders/{id}/address` `{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}` (출고 전만) |
+
+시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8080/pay-test.html`.
+승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고, 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.
+시험: `PaymentFlowTest` 17개.
 
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과

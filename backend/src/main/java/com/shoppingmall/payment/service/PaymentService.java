@@ -1,0 +1,892 @@
+package com.shoppingmall.payment.service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.*;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.shoppingmall.common.code.CodeService;
+import com.shoppingmall.common.crypto.CryptoService;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.member.service.Rules;
+import com.shoppingmall.order.service.OrderPolicies;
+import com.shoppingmall.order.service.OrderService;
+import com.shoppingmall.payment.gateway.GatewayResponse;
+import com.shoppingmall.payment.gateway.PaymentGateway;
+import com.shoppingmall.payment.gateway.PaymentGateway.RefundAccount;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 결제하기·승인·가상계좌·대행사 통지·결제 뒤 취소(환불). 규칙 번호는 결제 설계의 무결성 조건.
+ * 대조표: docs/구현/설계_구현_대조_5-4_결제.md
+ *
+ * 한 결제 처리는 한 트랜잭션이며 주문 줄을 먼저 잠근다(조건 96: 기한·결제가 겹치면 먼저 잠근 쪽).
+ * 대행사 요청은 성공·실패·응답 없음 모두 결제대행사요청에 남기고, 오류여도 되돌리지 않는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PaymentService {
+
+    static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    /** 결제대행사요청·통지 원문을 비우는 때 = 받은 일시 + 90일(D148, D242. 90일은 설계의 제안값) */
+    static final int RAW_TEXT_KEEP_DAYS = 90;
+    /** 환불기한 = 취소한 날 + 3영업일(조건 150) */
+    static final int REFUND_BUSINESS_DAYS = 3;
+    /** 토스 취소 사유 최대 200자(조건 143) */
+    static final int CANCEL_REASON_MAX = 200;
+    static final Set<String> ACTIVE = Set.of("IN_PROGRESS", "WAITING_DEPOSIT", "PAID", "PARTIAL_CANCELED");
+
+    private final JdbcTemplate jdbc;
+    private final CryptoService crypto;
+    private final CodeService codes;
+    private final PaymentGateway gateway;
+    private final OrderPolicies policies;
+    private final OrderService orders;
+    private final BusinessDays businessDays;
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    // ───────── 응답 모양 ─────────
+
+    /** 결제창을 띄울 값. paymentRequestKey를 토스 orderId로 보낸다(결제 시도마다 다름) */
+    public record Started(long orderId, String paymentRequestKey, int amount, String orderName, String paymentMethod,
+                          String customerName, Integer virtualAccountValidHours, LocalDateTime paymentExpiresAt) {
+    }
+
+    public record VirtualAccountView(String bankCode, String bankName, String accountNumber, LocalDateTime depositExpiresAt,
+                                     LocalDateTime depositedAt) {
+    }
+
+    public record PaymentView(long paymentId, String paymentMethodCode, String paymentStatusCode, String paymentStatusName,
+                              int requestedAmount, Integer approvedAmount, int canceledTotalAmount, LocalDateTime approvedAt,
+                              String failureCode, String failureContent, String salesSlipUrl, VirtualAccountView virtualAccount) {
+    }
+
+    public record CancelPart(Long orderItemId, Integer quantity) {
+    }
+
+    public record RefundView(long refundId, int refundItemTotalAmount, int deliveryFeeRefundAmount,
+                             int initialDeliveryFeeDeductionAmount, int refundAmount, String refundStatusCode,
+                             LocalDateTime refundDueAt, List<Long> canceledOrderItemIds) {
+    }
+
+    // ───────── 결제하기 ─────────
+
+    /**
+     * 결제하기를 누를 때마다 결제 1줄(준비). 주문 결제 수납이 대기이고 기한 전이며 진행 중·성공한 결제가 없을 때만(조건 87·95).
+     * 상점은 지금 사용 기간 안인 상점(조건 236).
+     */
+    @Transactional
+    public Started start(long orderId, String method, String ipAddress) {
+        LocalDateTime now = now();
+        var o = lockOrder(orderId);
+        Rules.check(method != null && codes.exists("PAY_METHOD", method), "INVALID_PAYMENT_METHOD", "결제수단을 확인해 주세요");
+        if (!allItems(orderId, "PENDING")) throw ApiException.conflict("NOT_PAYABLE", "결제할 수 없는 주문입니다");
+        LocalDateTime expires = (LocalDateTime) o.get("payment_expires_at");
+        if (expires == null || !expires.isAfter(now)) throw ApiException.conflict("PAYMENT_EXPIRED", "결제기한이 지났습니다");
+        var c = orderCollection(orderId, true);
+        if (!"PENDING".equals(c.get("collection_status_code"))) throw ApiException.conflict("NOT_PAYABLE", "결제할 수 없는 주문입니다");
+        long collectionId = num(c, "payment_collection_id");
+        Integer active = jdbc.queryForObject("SELECT COUNT(*) FROM payment WHERE payment_collection_id = ? "
+                + "AND payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT','PAID','PARTIAL_CANCELED')", Integer.class, collectionId);
+        if (active != null && active > 0) throw ApiException.conflict("PAYMENT_IN_PROGRESS", "이미 진행 중인 결제가 있습니다");
+
+        long merchantId = activeMerchant(now);
+        String key = UUID.randomUUID().toString().replace("-", "");
+        int amount = (int) num(c, "collection_amount");
+        jdbc.update("INSERT INTO payment (payment_collection_id, payment_request_key, payment_provider_merchant_id, "
+                        + "payment_method_code, payment_status_code, requested_payment_amount, payment_requested_at, "
+                        + "payment_ip_address, created_at, updated_at) VALUES (?,?,?,?, 'READY', ?,?,?,?,?)",
+                collectionId, key, merchantId, method, amount, now, Rules.trimToNull(ipAddress), now, now);
+
+        Integer validHours = null;
+        if ("VIRTUAL_ACCOUNT".equals(method)) validHours = Math.max(1, depositMinutes(now) / 60);
+        return new Started(orderId, key, amount, orderName(orderId), method, ordererName(orderId), validHours, expires);
+    }
+
+    /** 결제 요청키로 주문번호 찾기(컨트롤러가 내 주문인지 확인할 때) */
+    @Transactional(readOnly = true)
+    public long orderIdOfRequestKey(String requestKey) {
+        return jdbc.query("SELECT pc.order_id FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                        + "WHERE p.payment_request_key = ?", (rs, i) -> rs.getLong(1), requestKey == null ? "" : requestKey)
+                .stream().findFirst().orElseThrow(() -> ApiException.notFound("PAYMENT_NOT_FOUND", "결제를 찾을 수 없습니다"));
+    }
+
+    // ───────── 승인 ─────────
+
+    /**
+     * 결제창 인증이 끝나 돌아오면 승인. 승인 전에 금액(요청금액 = 수납금액 = 돌아온 금액)과 기한을 확인(조건 95).
+     * 응답이 끊기면 새로 승인하지 않고 재조회(조건 97·233). guestCartTokenHash는 비회원 장바구니를 지울 때만.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public PaymentView confirm(String requestKey, String paymentKey, Integer amount, String guestCartTokenHash) {
+        long orderId = orderIdOfRequestKey(requestKey);
+        lockOrder(orderId);
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_request_key = ? FOR UPDATE", requestKey);
+        long payId = num(p, "payment_id");
+        Rules.check(paymentKey != null && !paymentKey.isBlank() && paymentKey.length() <= 200, "INVALID_PAYMENT_KEY", "결제 정보가 올바르지 않습니다");
+        if (!"READY".equals(p.get("payment_status_code"))) {
+            // 같은 결제를 다시 승인하려 하면 지금 상태를 돌려줌(새로고침 등)
+            if (!paymentKey.equals(p.get("provider_payment_key"))) throw ApiException.conflict("PAYMENT_ALREADY_HANDLED", "이미 처리된 결제입니다");
+            return view(payId);
+        }
+        LocalDateTime now = now();
+        var c = orderCollection(orderId, false);
+        int requested = (int) num(p, "requested_payment_amount");
+        if (amount == null || amount != requested || requested != num(c, "collection_amount")) {
+            fail(payId, "AMOUNT_MISMATCH", "결제 금액이 주문 금액과 다릅니다", now);
+            return view(payId);
+        }
+        LocalDateTime expires = (LocalDateTime) jdbc.queryForMap("SELECT payment_expires_at FROM orders WHERE order_id = ?", orderId)
+                .get("payment_expires_at");
+        if (!payable(orderId) || expires == null || !expires.isAfter(now)) {
+            fail(payId, "NOT_PAYABLE", "결제기한이 지났거나 취소된 주문입니다", now);
+            return view(payId);
+        }
+        jdbc.update("UPDATE payment SET payment_status_code = 'IN_PROGRESS', provider_payment_key = ?, updated_at = ? WHERE payment_id = ?",
+                paymentKey, now, payId);
+
+        GatewayResponse r = gateway.confirm(paymentKey, requestKey, amount);
+        logRequest(payId, null, "APPROVE", r);
+        if (!r.responded()) {
+            lookupAndApply(payId, guestCartTokenHash);
+        } else if (r.ok()) {
+            apply(payId, parse(r.responseText()), guestCartTokenHash);
+        } else {
+            Map<String, Object> err = parse(r.responseText());
+            String code = str(err, "code");
+            // 이미 처리된 결제라고 하면 재조회로 결과를 맞춤
+            if ("ALREADY_PROCESSED_PAYMENT".equals(code)) lookupAndApply(payId, guestCartTokenHash);
+            else fail(payId, code == null ? "HTTP_" + r.httpStatus() : code, str(err, "message"), now());
+        }
+        return view(payId);
+    }
+
+    /** 주문의 진행 중 결제를 대행사에 다시 조회해 맞춤(개발 PC에서 가상계좌 입금 확인, 5-4 ★3) */
+    @Transactional(noRollbackFor = ApiException.class)
+    public PaymentView refresh(long orderId) {
+        lockOrder(orderId);
+        var list = jdbc.queryForList("SELECT p.payment_id FROM payment p JOIN payment_collection pc "
+                + "ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' "
+                + "AND p.payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT') ORDER BY p.payment_id DESC LIMIT 1", Long.class, orderId);
+        if (list.isEmpty()) throw ApiException.notFound("PAYMENT_NOT_FOUND", "확인할 결제가 없습니다");
+        lookupAndApply(list.get(0), null);
+        return view(list.get(0));
+    }
+
+    /** 응답이 끊긴 승인중 결제를 다시 조회(자동 작업). 이미 잠긴 주문 아래에서 부른다 */
+    void lookupAndApply(long payId, String guestCartTokenHash) {
+        String key = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
+        if (key == null) return;
+        GatewayResponse r = gateway.lookup(key);
+        logRequest(payId, null, "LOOKUP", r);
+        if (r.ok()) apply(payId, parse(r.responseText()), guestCartTokenHash);
+    }
+
+    /** 대행사가 알려 준 결제 상태를 우리 결제에 반영(승인 응답·재조회·통지 모두 여기로) */
+    String apply(long payId, Map<String, Object> t, String guestCartTokenHash) {
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
+        String ours = (String) p.get("payment_status_code");
+        String theirs = str(t, "status");
+        LocalDateTime now = now();
+        switch (theirs == null ? "" : theirs) {
+            case "DONE" -> {
+                if (Set.of("PAID", "PARTIAL_CANCELED", "CANCELED").contains(ours)) return "이미 완료";
+                paid(p, t, guestCartTokenHash, now);
+                return "완료";
+            }
+            case "WAITING_FOR_DEPOSIT" -> {
+                if (Set.of("READY", "IN_PROGRESS").contains(ours)) {
+                    issueVirtualAccount(p, t, guestCartTokenHash, now);
+                    return "가상계좌 발급";
+                }
+                // 입금 오류(완료 → 입금대기, 조건 100·155)는 아직 만들지 않음
+                return "WAITING_DEPOSIT".equals(ours) ? "입금 대기" : "처리 안 함: 입금 오류";
+            }
+            case "ABORTED" -> {
+                if (Set.of("READY", "IN_PROGRESS").contains(ours)) {
+                    var f = map(t, "failure");
+                    fail(payId, f == null || str(f, "code") == null ? "ABORTED" : str(f, "code"), f == null ? null : str(f, "message"), now);
+                }
+                return "실패";
+            }
+            case "EXPIRED" -> {
+                if (Set.of("READY", "IN_PROGRESS").contains(ours)) expire(payId, now);
+                return "기한만료";
+            }
+            default -> {
+                return "처리 안 함: " + theirs;
+            }
+        }
+    }
+
+    /**
+     * 승인(또는 가상계좌 입금) 완료: 결제 완료 + 수단별 상세 + 수납 완료 + 주문상품 PENDING → PREPARING(조건 89·108·215, 주문 조건 34).
+     * 승인금액이 요청금액과 다르면 바로 전액 취소(조건 95), 이미 취소·기한만료된 주문에 돈이 들어오면 전액 취소(조건 96·100).
+     */
+    private void paid(Map<String, Object> p, Map<String, Object> t, String guestCartTokenHash, LocalDateTime now) {
+        long payId = num(p, "payment_id");
+        String before = (String) p.get("payment_status_code");
+        int approved = intOr(t, "totalAmount", 0);
+        LocalDateTime approvedAt = time(str(t, "approvedAt"), now);
+        String method = methodCode(t, (String) p.get("payment_method_code"));
+        var discount = map(t, "discount");
+        var transfer = map(t, "transfer");
+        var receipt = map(t, "receipt");
+        Boolean partial = t.get("isPartialCancelable") instanceof Boolean b ? b : Boolean.TRUE;
+        jdbc.update("UPDATE payment SET payment_status_code = 'PAID', payment_method_code = ?, approved_payment_amount = ?, "
+                        + "payment_approved_at = ?, instant_discount_amount = ?, is_partial_cancelable = ?, payment_bank_code = ?, "
+                        + "sales_slip_url = ?, payment_failed_at = NULL, payment_expired_at = NULL, payment_failure_code = NULL, "
+                        + "payment_failure_content = NULL, updated_at = ? WHERE payment_id = ?",
+                method, approved, approvedAt, discount == null ? 0 : intOr(discount, "amount", 0), partial,
+                "TRANSFER".equals(method) && transfer != null ? str(transfer, "bankCode") : null,
+                receipt == null ? null : str(receipt, "url"), now, payId);
+
+        // 수단별 상세(조건 108)
+        var card = map(t, "card");
+        if (card != null) {
+            int months = intOr(card, "installmentPlanMonths", 0);
+            jdbc.update("INSERT INTO payment_card (payment_id, card_company_code, card_type_code, card_paid_amount, masked_card_number, "
+                            + "installment_month_count, is_interest_free, card_approval_number, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    payId, str(card, "issuerCode"), cardType(str(card, "cardType")), intOr(card, "amount", approved), str(card, "number"),
+                    months, Boolean.TRUE.equals(card.get("isInterestFree")), str(card, "approveNo"), now, now);
+        }
+        var easy = map(t, "easyPay");
+        if (easy != null)
+            jdbc.update("INSERT INTO payment_easy (payment_id, easy_payment_paid_amount, easy_payment_discount_amount, created_at, updated_at) "
+                    + "VALUES (?,?,?,?,?)", payId, intOr(easy, "amount", 0), intOr(easy, "discountAmount", 0), now, now);
+        var va = map(t, "virtualAccount");
+        if ("VIRTUAL_ACCOUNT".equals(method) && va != null)
+            jdbc.update("UPDATE payment_virtual_account SET deposited_at = ?, depositor_name = ?, updated_at = ? WHERE payment_id = ?",
+                    approvedAt, enc(Rules.trimToNull(str(va, "depositorName"))), now, payId);
+
+        long collectionId = num(p, "payment_collection_id");
+        long orderId = jdbc.queryForObject("SELECT order_id FROM payment_collection WHERE payment_collection_id = ?", Long.class, collectionId);
+        if (approved != num(p, "requested_payment_amount")) {
+            systemCancel(payId, "AMOUNT_MISMATCH", "승인금액 " + approved + "원이 요청금액과 다름");
+            return;
+        }
+        if (Set.of("EXPIRED", "VOIDED", "FAILED").contains(before) || !payable(orderId)) {
+            systemCancel(payId, "LATE_PAYMENT", null);
+            return;
+        }
+        jdbc.update("UPDATE payment_collection SET collection_status_code = 'PAID', collection_completed_at = ?, updated_at = ? "
+                + "WHERE payment_collection_id = ?", now, now, collectionId);
+        for (Long itemId : jdbc.queryForList("SELECT order_item_id FROM order_item WHERE order_id = ? AND order_item_status_code = 'PENDING'",
+                Long.class, orderId)) {
+            jdbc.update("UPDATE order_item SET order_item_status_code = 'PREPARING', updated_at = ? WHERE order_item_id = ?", now, itemId);
+            orders.history(itemId, "PENDING", "PREPARING", "SYSTEM", null, null);
+        }
+        jdbc.update("UPDATE orders SET updated_at = ? WHERE order_id = ?", now, orderId);
+        // 가상계좌는 발급할 때 이미 지웠다(조건 10)
+        if (!"WAITING_DEPOSIT".equals(before)) deleteOrderedCartLines(orderId, guestCartTokenHash);
+    }
+
+    /**
+     * 가상계좌 발급: 계좌번호 암호화, 입금기한 = 발급일시 + 입금기한분수, 주문 결제기한도 입금기한으로(조건 106, D142). 장바구니를 지움(조건 10)
+     */
+    private void issueVirtualAccount(Map<String, Object> p, Map<String, Object> t, String guestCartTokenHash, LocalDateTime now) {
+        long payId = num(p, "payment_id");
+        var va = map(t, "virtualAccount");
+        if (va == null || str(va, "accountNumber") == null) {
+            fail(payId, "NO_VIRTUAL_ACCOUNT", "가상계좌 정보가 없습니다", now);
+            return;
+        }
+        LocalDateTime due = now.plusMinutes(depositMinutes(now));
+        jdbc.update("UPDATE payment SET payment_status_code = 'WAITING_DEPOSIT', payment_method_code = 'VIRTUAL_ACCOUNT', updated_at = ? "
+                + "WHERE payment_id = ?", now, payId);
+        jdbc.update("INSERT INTO payment_virtual_account (payment_id, virtual_account_bank_code, virtual_account_number, "
+                        + "deposit_expires_at, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                payId, str(va, "bankCode"), crypto.encrypt(str(va, "accountNumber")), due, now, now);
+        long orderId = jdbc.queryForObject("SELECT order_id FROM payment_collection WHERE payment_collection_id = ?", Long.class,
+                num(p, "payment_collection_id"));
+        jdbc.update("UPDATE orders SET payment_expires_at = ?, updated_at = ? WHERE order_id = ?", due, now, orderId);
+        deleteOrderedCartLines(orderId, guestCartTokenHash);
+    }
+
+    /**
+     * 주문출처가 CART인 주문만, 그 주문의 단품과 같은 장바구니 줄을 지움(조건 10, D260).
+     * 회원은 회원 장바구니, 비회원은 결제한 브라우저의 장바구니(토큰이 있을 때만).
+     */
+    private void deleteOrderedCartLines(long orderId, String guestCartTokenHash) {
+        var o = jdbc.queryForMap("SELECT member_id, order_source_code FROM orders WHERE order_id = ?", orderId);
+        if (!"CART".equals(o.get("order_source_code"))) return;
+        String where = o.get("member_id") != null ? "c.member_id = ?" : "c.guest_token_hash = ?";
+        Object owner = o.get("member_id") != null ? o.get("member_id") : guestCartTokenHash;
+        if (owner == null) return;
+        jdbc.update("DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE " + where
+                + " AND ci.product_variant_id IN (SELECT product_variant_id FROM order_item WHERE order_id = ?)", owner, orderId);
+    }
+
+    private void fail(long payId, String code, String content, LocalDateTime now) {
+        jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = ?, "
+                        + "payment_failure_content = ?, updated_at = ? WHERE payment_id = ?",
+                now, cut(code, 200), Rules.trimToNull(content), now, payId);
+    }
+
+    private void expire(long payId, LocalDateTime now) {
+        jdbc.update("UPDATE payment SET payment_status_code = 'EXPIRED', payment_expired_at = ?, updated_at = ? WHERE payment_id = ?",
+                now, now, payId);
+    }
+
+    // ───────── 대행사 통지 ─────────
+
+    /**
+     * 통지 받기: 원문(암호화)을 남기고, 같은 통지면 받은 횟수만 늘림(조건 121·122). 맞는 결제가 없어도 남김.
+     * 통지를 그대로 믿지 않고 대행사에 다시 조회한 결과로 처리(조건 123).
+     */
+    @Transactional
+    public String receiveNotification(String raw) {
+        LocalDateTime now = now();
+        Map<String, Object> body;
+        try {
+            body = parse(raw);
+        } catch (RuntimeException e) {
+            body = Map.of();
+        }
+        String eventType = str(body, "eventType");
+        Map<String, Object> data = map(body, "data");
+        String type = "PAYMENT_STATUS_CHANGED".equals(eventType) ? "PAYMENT"
+                : "DEPOSIT_CALLBACK".equals(eventType) || (eventType == null && body.containsKey("secret")) ? "DEPOSIT" : "ETC";
+        String requestKey = data != null ? str(data, "orderId") : str(body, "orderId");
+        String eventId = str(body, "eventId");
+        String key = eventId != null ? eventId : sha256(raw);
+
+        Long payId = requestKey == null ? null : jdbc.query("SELECT payment_id FROM payment WHERE payment_request_key = ?",
+                (rs, i) -> rs.getLong(1), requestKey).stream().findFirst().orElse(null);
+        String mid = data == null ? null : str(data, "mId");
+        Long merchantId = mid == null ? null : jdbc.query("SELECT payment_provider_merchant_id FROM payment_provider_merchant "
+                + "WHERE payment_provider_code = 'TOSS_PAYMENTS' AND provider_merchant_code = ?", (rs, i) -> rs.getLong(1), mid)
+                .stream().findFirst().orElse(null);
+        if (merchantId == null && payId != null)
+            merchantId = jdbc.queryForObject("SELECT payment_provider_merchant_id FROM payment WHERE payment_id = ?", Long.class, payId);
+        if (merchantId == null) merchantId = activeMerchant(now);
+
+        var existing = jdbc.queryForList("SELECT payment_provider_notification_id, notification_status_code FROM payment_provider_notification "
+                + "WHERE payment_provider_merchant_id = ? AND notification_key = ? FOR UPDATE", merchantId, key);
+        long notiId;
+        if (!existing.isEmpty()) {
+            notiId = num(existing.get(0), "payment_provider_notification_id");
+            jdbc.update("UPDATE payment_provider_notification SET notification_received_count = notification_received_count + 1, "
+                    + "updated_at = ? WHERE payment_provider_notification_id = ?", now, notiId);
+            if ("DONE".equals(existing.get(0).get("notification_status_code"))) return "DONE";
+        } else {
+            try {
+                jdbc.update("INSERT INTO payment_provider_notification (payment_id, payment_provider_merchant_id, notification_key, "
+                                + "notification_type_code, notification_raw_text, notification_received_at, notification_status_code, "
+                                + "raw_text_destroy_due_at, created_at, updated_at) VALUES (?,?,?,?,?,?, 'RECEIVED', ?,?,?)",
+                        payId, merchantId, key, type, raw == null || raw.isBlank() ? null : crypto.encrypt(raw), now,
+                        now.plusDays(RAW_TEXT_KEEP_DAYS), now, now);
+            } catch (DuplicateKeyException e) {
+                return receiveNotification(raw);
+            }
+            notiId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        }
+        if (payId == null) {
+            jdbc.update("UPDATE payment_provider_notification SET notification_status_code = 'UNMATCHED', updated_at = ? "
+                    + "WHERE payment_provider_notification_id = ?", now, notiId);
+            return "UNMATCHED";
+        }
+        long orderId = orderIdOfRequestKey(requestKey);
+        lockOrder(orderId);
+        String paymentKey = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId)
+                .get("provider_payment_key");
+        if (paymentKey == null) paymentKey = data != null ? str(data, "paymentKey") : null;
+        String result;
+        if (paymentKey == null) result = null;
+        else {
+            GatewayResponse r = gateway.lookup(paymentKey);
+            logRequest(payId, null, "LOOKUP", r);
+            result = r.ok() ? apply(payId, parse(r.responseText()), null) : null;
+        }
+        if (result == null)
+            jdbc.update("UPDATE payment_provider_notification SET payment_id = ?, notification_status_code = 'FAILED', "
+                    + "process_failure_content = ?, updated_at = ? WHERE payment_provider_notification_id = ?",
+                    payId, "대행사 재조회에 실패함", now, notiId);
+        else
+            jdbc.update("UPDATE payment_provider_notification SET payment_id = ?, notification_status_code = 'DONE', "
+                    + "notification_processed_at = ?, updated_at = ? WHERE payment_provider_notification_id = ?", payId, now, now, notiId);
+        return result == null ? "FAILED" : "DONE";
+    }
+
+    // ───────── 결제 뒤 취소(환불) ─────────
+
+    /**
+     * 결제 뒤(PREPARING·BACKORDERED) 고객 취소: 전체(parts 없음) 또는 일부 수량(주문 조건 35·37·58·59, 환불 조건 146~153).
+     * 일부 수량이면 주문상품 줄을 나눠 취소할 몫을 새 줄로 만든다(남는 금액은 원래 줄에).
+     * 환불 1건 + 환불상품 + 결제취소 1건. 가상계좌 결제면 고객 환불 계좌 필수(조건 148).
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public RefundView cancelPaid(long orderId, List<CancelPart> parts, String orderReasonCode, String reasonContent,
+                                 RefundAccount account) {
+        Rules.check("CHANGE_OF_MIND".equals(orderReasonCode) || "ETC".equals(orderReasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
+        String content = Rules.trimToNull(reasonContent);
+        Rules.check(!"ETC".equals(orderReasonCode) || content != null, "CANCEL_REASON_REQUIRED", "취소 사유를 적어 주세요");
+        LocalDateTime now = now();
+        var o = lockOrder(orderId);
+        var items = jdbc.queryForList("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id FOR UPDATE", orderId);
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (var i : items) byId.put(num(i, "order_item_id"), i);
+
+        // 취소할 줄과 수량
+        Map<Long, Integer> targets = new LinkedHashMap<>();
+        if (parts == null || parts.isEmpty()) {
+            for (var i : items)
+                if (!"CANCELED".equals(i.get("order_item_status_code"))) targets.put(num(i, "order_item_id"), (int) num(i, "order_quantity"));
+        } else {
+            for (CancelPart part : parts) {
+                Rules.check(part.orderItemId() != null && byId.containsKey(part.orderItemId()) && !targets.containsKey(part.orderItemId()),
+                        "INVALID_CANCEL_ITEM", "취소할 상품을 확인해 주세요");
+                int max = (int) num(byId.get(part.orderItemId()), "order_quantity");
+                Rules.check(part.quantity() != null && part.quantity() >= 1 && part.quantity() <= max, "INVALID_QUANTITY", "취소할 수량을 확인해 주세요");
+                targets.put(part.orderItemId(), part.quantity());
+            }
+        }
+        if (targets.isEmpty()) throw ApiException.conflict("NOT_CANCELABLE", "취소할 상품이 없습니다");
+        for (long id : targets.keySet()) {
+            String s = (String) byId.get(id).get("order_item_status_code");
+            if (!"PREPARING".equals(s) && !"BACKORDERED".equals(s))
+                throw ApiException.conflict("NOT_CANCELABLE", "배송준비중·재고대기 상품만 취소할 수 있습니다. 출고된 상품은 반품으로 신청해 주세요");
+        }
+
+        var pay = jdbc.queryForList("SELECT p.* FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') "
+                + "FOR UPDATE", orderId);
+        if (pay.isEmpty()) throw new IllegalStateException("결제 완료된 결제가 없습니다: 주문 " + orderId);
+        var p = pay.get(0);
+        long payId = num(p, "payment_id");
+        boolean va = "VIRTUAL_ACCOUNT".equals(p.get("payment_method_code"));
+        RefundAccount acc = va ? checkAccount(account) : null;
+
+        // 줄 나누기(주문 조건 37·59) 후 취소(조건 35·58)
+        String history = "CHANGE_OF_MIND".equals(orderReasonCode) ? "CHANGE_OF_MIND" : "ETC";
+        List<Long> canceled = new ArrayList<>();
+        int itemTotal = 0;
+        for (var e : targets.entrySet()) {
+            var line = byId.get(e.getKey());
+            long lineId = e.getKey();
+            if (e.getValue() < num(line, "order_quantity")) {
+                if (line.get("origin_order_item_id") != null)
+                    throw ApiException.conflict("NOT_SPLITTABLE", "이미 나눈 상품은 다시 나눠 취소할 수 없습니다");
+                lineId = split(line, e.getValue(), now);
+            }
+            String from = (String) line.get("order_item_status_code");
+            jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED', updated_at = ? WHERE order_item_id = ?", now, lineId);
+            orders.history(lineId, from, "CANCELED", "CUSTOMER", history, content);
+            jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity - ?, updated_at = ? WHERE product_variant_id = ?",
+                    e.getValue(), now, line.get("product_variant_id"));
+            itemTotal += jdbc.queryForObject("SELECT order_item_payment_amount FROM order_item WHERE order_item_id = ?", Integer.class, lineId);
+            canceled.add(lineId);
+        }
+        jdbc.update("UPDATE orders SET updated_at = ? WHERE order_id = ?", now, orderId);
+
+        // 돌려줄 금액(환불 조건 147, D177·D185)
+        int approved = (int) num(p, "approved_payment_amount");
+        Integer pending = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE payment_id = ? "
+                + "AND cancel_status_code = 'REQUESTED'", Integer.class, payId);
+        int balance = approved - (int) num(p, "canceled_total_amount") - (pending == null ? 0 : pending);   // 조건 117
+        var remaining = jdbc.queryForList("SELECT sale_unit_price, order_quantity, coupon_discount_amount FROM order_item "
+                + "WHERE order_id = ? AND order_item_status_code <> 'CANCELED'", orderId);
+        int deliveryRefund = 0, deduction = 0, refundAmount;
+        if (remaining.isEmpty()) {
+            // 모두 취소: 낸 배송비까지 남은 결제 금액을 모두 돌려줌
+            refundAmount = balance;
+            deliveryRefund = balance - itemTotal;
+        } else {
+            // 남은 상품이 무료 배송 기준 아래로 내려가면 처음 면제한 배송비를 뺌(이미 뺀 만큼은 다시 빼지 않음)
+            int remainingTotal = remaining.stream().mapToInt(r -> (int) (num(r, "sale_unit_price") * num(r, "order_quantity")
+                    - num(r, "coupon_discount_amount"))).sum();
+            int should = num(o, "delivery_fee_amount") == 0 ? policies.deliveryFee(remainingTotal, (LocalDateTime) o.get("ordered_at")) : 0;
+            Integer prior = jdbc.queryForObject("SELECT COALESCE(SUM(initial_delivery_fee_deduction_amount),0) FROM refund "
+                    + "WHERE order_id = ? AND refund_status_code <> 'FAILED'", Integer.class, orderId);
+            deduction = Math.max(0, should - (prior == null ? 0 : prior));
+            refundAmount = itemTotal - deduction;
+        }
+        if (refundAmount < 0) {
+            log.warn("환불금액이 0보다 작아 만들지 않음(관리자 확인 필요): 주문 {}, {}원", orderId, refundAmount);
+            throw ApiException.conflict("REFUND_NEGATIVE", "온라인으로 취소할 수 없는 주문입니다. 고객센터로 문의해 주세요");
+        }
+        if (refundAmount > balance) throw new IllegalStateException("환불금액이 남은 결제 금액보다 큽니다: 주문 " + orderId);
+        if (refundAmount > 0 && refundAmount < balance && Boolean.FALSE.equals(p.get("is_partial_cancelable")))
+            throw ApiException.conflict("PARTIAL_CANCEL_NOT_ALLOWED", "이 결제는 전체 취소만 할 수 있습니다");
+
+        String payReason = "CHANGE_OF_MIND".equals(orderReasonCode) ? "CUSTOMER" : "ETC";
+        LocalDateTime due = businessDays.plus(now, REFUND_BUSINESS_DAYS);
+        jdbc.update("INSERT INTO refund (order_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, "
+                        + "initial_delivery_fee_deduction_amount, refund_amount, refund_due_at, refund_status_code, refund_bank_code, "
+                        + "refund_account_number, refund_account_holder_name, refund_requested_at, created_at, updated_at) "
+                        + "VALUES (?,?,?,?,?,?,?, 'REQUESTED', ?,?,?,?,?,?)",
+                orderId, payReason, itemTotal, deliveryRefund, deduction, refundAmount, due,
+                acc == null ? null : acc.bankCode(), acc == null ? null : crypto.encrypt(acc.accountNumber()),
+                acc == null ? null : crypto.encrypt(acc.holderName()), now, now, now);
+        long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        for (long lineId : canceled)
+            jdbc.update("INSERT INTO refund_item (refund_id, order_item_id, refund_quantity, refund_item_amount, created_at, updated_at) "
+                    + "SELECT ?, order_item_id, order_quantity, order_item_payment_amount, ?, ? FROM order_item WHERE order_item_id = ?",
+                    refundId, now, now, lineId);
+
+        if (refundAmount == 0) {
+            jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? WHERE refund_id = ?", now, now, refundId);
+        } else {
+            jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ? WHERE refund_id = ?", now, refundId);
+            requestCancel(payId, refundId, refundAmount, payReason, content, "CUSTOMER", acc);
+        }
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE refund_id = ?", refundId);
+        return new RefundView(refundId, itemTotal, deliveryRefund, deduction, refundAmount, (String) rf.get("refund_status_code"), due, canceled);
+    }
+
+    /** 환불 계좌 확인: 은행코드는 코드표에, 계좌번호 숫자만 20자, 예금주 60자(토스 결제 취소 refundReceiveAccount) */
+    private RefundAccount checkAccount(RefundAccount a) {
+        Rules.check(a != null, "REFUND_ACCOUNT_REQUIRED", "가상계좌로 낸 돈을 돌려받을 계좌를 입력해 주세요");
+        Rules.check(a.bankCode() != null && codes.exists("BANK", a.bankCode()), "INVALID_BANK", "은행을 골라 주세요");
+        Rules.check(a.accountNumber() != null && a.accountNumber().matches("\\d{1,20}"), "INVALID_ACCOUNT_NUMBER", "계좌번호를 숫자만 입력해 주세요");
+        String holder = Rules.trimToNull(a.holderName());
+        Rules.check(holder != null && holder.length() <= 60, "INVALID_HOLDER_NAME", "예금주를 입력해 주세요");
+        return new RefundAccount(a.bankCode(), a.accountNumber(), holder);
+    }
+
+    /**
+     * 주문상품 줄 나누기(주문 조건 37·59): 취소할 수량 q를 새 줄로. 쿠폰·적립금 몫은 수량 비율로 내림, 남는 금액은 원래 줄에.
+     * 새 줄의 원주문상품번호 = 원래 줄. 새 줄의 상태이력 첫 줄을 남긴다.
+     */
+    private long split(Map<String, Object> line, int q, LocalDateTime now) {
+        long id = num(line, "order_item_id");
+        int n = (int) num(line, "order_quantity");
+        int normal = (int) num(line, "normal_unit_price"), sale = (int) num(line, "sale_unit_price");
+        int coupon = (int) ((long) num(line, "coupon_discount_amount") * q / n);
+        int point = (int) ((long) num(line, "point_discount_amount") * q / n);
+        int ep = (int) ((long) num(line, "expected_product_point_amount") * q / n);
+        int em = (int) ((long) num(line, "expected_member_point_amount") * q / n);
+        int ec = (int) ((long) num(line, "expected_coupon_point_amount") * q / n);
+        int pay = sale * q - coupon - point;
+        String status = (String) line.get("order_item_status_code");
+        jdbc.update("INSERT INTO order_item (order_id, product_variant_id, origin_order_item_id, product_name, color_name, size_name, "
+                        + "product_variant_code, order_quantity, normal_unit_price, sale_unit_price, product_discount_amount, "
+                        + "coupon_discount_amount, point_discount_amount, order_item_payment_amount, expected_product_point_amount, "
+                        + "expected_member_point_amount, expected_coupon_point_amount, order_item_status_code, created_at, updated_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                line.get("order_id"), line.get("product_variant_id"), id, line.get("product_name"), line.get("color_name"),
+                line.get("size_name"), line.get("product_variant_code"), q, normal, sale, (normal - sale) * q, coupon, point, pay,
+                ep, em, ec, status, now, now);
+        long newId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        orders.history(newId, null, status, "CUSTOMER", null, null);
+        int left = n - q;
+        jdbc.update("UPDATE order_item SET order_quantity = ?, product_discount_amount = ?, coupon_discount_amount = coupon_discount_amount - ?, "
+                        + "point_discount_amount = point_discount_amount - ?, order_item_payment_amount = order_item_payment_amount - ?, "
+                        + "expected_product_point_amount = expected_product_point_amount - ?, expected_member_point_amount = expected_member_point_amount - ?, "
+                        + "expected_coupon_point_amount = expected_coupon_point_amount - ?, updated_at = ? WHERE order_item_id = ?",
+                left, (normal - sale) * left, coupon, point, pay, ep, em, ec, now, id);
+        return newId;
+    }
+
+    /**
+     * 시스템이 남은 금액을 모두 취소(금액 불일치·기한 뒤 입금, 조건 95·100). 환불 없이 결제취소만(refund_id 빈칸, D185).
+     * 가상계좌는 고객 환불 계좌가 있어야 토스가 돌려주므로 자동으로 하지 못하고 기록만 남긴다(◆, 설계에 알릴 것).
+     */
+    private void systemCancel(long payId, String reasonCode, String content) {
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ?", payId);
+        int balance = (int) (num(p, "approved_payment_amount") - num(p, "canceled_total_amount"));
+        if (balance <= 0) return;
+        if ("VIRTUAL_ACCOUNT".equals(p.get("payment_method_code"))) {
+            log.warn("가상계좌 결제 {}를 자동 취소해야 하나 고객 환불 계좌가 없어 관리자 처리 필요({})", payId, reasonCode);
+            return;
+        }
+        requestCancel(payId, null, balance, reasonCode, content, "SYSTEM", null);
+    }
+
+    /**
+     * 결제취소 1줄(요청)을 만들고 대행사에 보냄. 멱등키 = 취소요청키(조건 111). 응답이 끊기면 재조회로 정함(조건 233).
+     */
+    private long requestCancel(long payId, Long refundId, int amount, String reasonCode, String content, String actor, RefundAccount acc) {
+        LocalDateTime now = now();
+        String key = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO payment_cancel (payment_id, refund_id, cancel_request_key, cancel_amount, cancel_status_code, "
+                        + "cancel_reason_code, cancel_reason_content, cancel_actor_code, cancel_requested_at, cancel_attempt_count, "
+                        + "created_at, updated_at) VALUES (?,?,?,?, 'REQUESTED', ?,?,?,?, 1, ?,?)",
+                payId, refundId, key, amount, reasonCode, content, actor, now, now, now);
+        long cancelId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        String paymentKey = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
+        String reason = cut(content != null ? content : codes.names("PAY_CANCEL_RSN").get(reasonCode), CANCEL_REASON_MAX);   // 조건 143
+        GatewayResponse r = gateway.cancel(paymentKey, reason, amount, key, acc);
+        logRequest(payId, cancelId, "CANCEL", r);
+        if (!r.responded()) resolveCancel(cancelId);
+        else if (r.ok()) completeCancel(cancelId, parse(r.responseText()));
+        else {
+            Map<String, Object> err = parse(r.responseText());
+            failCancel(cancelId, str(err, "code") == null ? "HTTP_" + r.httpStatus() : str(err, "code"), str(err, "message"));
+        }
+        return cancelId;
+    }
+
+    /** 응답이 끊긴 취소를 재조회: 남은 금액이 이 취소만큼 줄었으면 완료로(조건 233). 아니면 요청 상태로 두고 다시 조회 */
+    void resolveCancel(long cancelId) {
+        var c = jdbc.queryForMap("SELECT * FROM payment_cancel WHERE payment_cancel_id = ?", cancelId);
+        long payId = num(c, "payment_id");
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
+        GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
+        logRequest(payId, null, "LOOKUP", r);
+        if (!r.ok()) return;
+        Map<String, Object> t = parse(r.responseText());
+        int expectedBalance = (int) (num(p, "approved_payment_amount") - num(p, "canceled_total_amount") - num(c, "cancel_amount"));
+        if (intOr(t, "balanceAmount", -1) == expectedBalance) completeCancel(cancelId, t);
+    }
+
+    /** 취소 완료: 결제취소 완료 칸, 결제의 취소합계·상태(일부취소·전체취소), 환불 완료를 한 트랜잭션에서(조건 114·117·149) */
+    private void completeCancel(long cancelId, Map<String, Object> t) {
+        LocalDateTime now = now();
+        var c = jdbc.queryForMap("SELECT * FROM payment_cancel WHERE payment_cancel_id = ?", cancelId);
+        long payId = num(c, "payment_id");
+        int amount = (int) num(c, "cancel_amount");
+        Map<String, Object> last = null;
+        if (t.get("cancels") instanceof List<?> list && !list.isEmpty() && list.get(list.size() - 1) instanceof Map<?, ?> m)
+            last = castMap(m);
+        LocalDateTime at = last == null ? now : time(str(last, "canceledAt"), now);
+        if (at.isBefore((LocalDateTime) c.get("cancel_requested_at"))) at = (LocalDateTime) c.get("cancel_requested_at");
+        int instant = last == null ? 0 : intOr(last, "cardDiscountAmount", 0) + intOr(last, "transferDiscountAmount", 0);
+        int easy = last == null ? 0 : intOr(last, "easyPayDiscountAmount", 0);
+        var va = map(t, "virtualAccount");
+        String vaStatus = va == null ? null : str(va, "refundStatus");
+        if (vaStatus != null && !Set.of("PENDING", "FAILED", "PARTIAL_FAILED", "COMPLETED").contains(vaStatus)) vaStatus = null;   // NONE은 빈칸
+        jdbc.update("UPDATE payment_cancel SET cancel_status_code = 'DONE', provider_cancel_key = ?, remaining_amount = ?, "
+                        + "canceled_instant_discount_amount = ?, canceled_easy_payment_discount_amount = ?, virtual_account_refund_status_code = ?, "
+                        + "cancel_completed_at = ?, updated_at = ? WHERE payment_cancel_id = ?",
+                last == null ? null : str(last, "transactionKey"), intOr(t, "balanceAmount", 0), instant, easy, vaStatus, at, now, cancelId);
+        jdbc.update("UPDATE payment SET canceled_total_amount = canceled_total_amount + ?, payment_status_code = "
+                        + "IF(canceled_total_amount = approved_payment_amount, 'CANCELED', 'PARTIAL_CANCELED'), updated_at = ? WHERE payment_id = ?",
+                amount, now, payId);
+        Object refundId = c.get("refund_id");
+        if (refundId != null) {
+            Integer done = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE refund_id = ? "
+                    + "AND cancel_status_code = 'DONE'", Integer.class, refundId);
+            jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? "
+                    + "WHERE refund_id = ? AND refund_amount = ?", at, now, refundId, done);
+        }
+    }
+
+    private void failCancel(long cancelId, String code, String content) {
+        LocalDateTime now = now();
+        jdbc.update("UPDATE payment_cancel SET cancel_status_code = 'FAILED', cancel_failure_code = ?, cancel_failure_content = ?, "
+                + "updated_at = ? WHERE payment_cancel_id = ?", cut(code, 200), Rules.trimToNull(content), now, cancelId);
+        jdbc.update("UPDATE refund r JOIN payment_cancel c ON c.refund_id = r.refund_id SET r.refund_status_code = 'FAILED', "
+                + "r.updated_at = ? WHERE c.payment_cancel_id = ?", now, cancelId);
+        log.warn("결제취소 {} 실패: {} {} (관리자 확인 필요)", cancelId, code, content);
+    }
+
+    // ───────── 조회 ─────────
+
+    /** 주문 결제 수납의 가장 최근 결제(없으면 null) */
+    @Transactional(readOnly = true)
+    public PaymentView latestOfOrder(long orderId) {
+        return jdbc.query("SELECT p.payment_id FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                        + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' ORDER BY p.payment_id DESC LIMIT 1",
+                (rs, i) -> rs.getLong(1), orderId).stream().findFirst().map(this::view).orElse(null);
+    }
+
+    PaymentView view(long payId) {
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ?", payId);
+        VirtualAccountView va = jdbc.query("SELECT * FROM payment_virtual_account WHERE payment_id = ?", (rs, i) -> new VirtualAccountView(
+                rs.getString("virtual_account_bank_code"), codes.names("BANK").get(rs.getString("virtual_account_bank_code")),
+                rs.getString("virtual_account_number") == null ? null : crypto.decrypt(rs.getString("virtual_account_number")),
+                rs.getObject("deposit_expires_at", LocalDateTime.class), rs.getObject("deposited_at", LocalDateTime.class)), payId)
+                .stream().findFirst().orElse(null);
+        String status = (String) p.get("payment_status_code");
+        return new PaymentView(payId, (String) p.get("payment_method_code"), status, codes.names("PAY_STATUS").get(status),
+                (int) num(p, "requested_payment_amount"), p.get("approved_payment_amount") == null ? null : (int) num(p, "approved_payment_amount"),
+                (int) num(p, "canceled_total_amount"), (LocalDateTime) p.get("payment_approved_at"), (String) p.get("payment_failure_code"),
+                (String) p.get("payment_failure_content"), (String) p.get("sales_slip_url"), va);
+    }
+
+    // ───────── 도움 ─────────
+
+    private Map<String, Object> lockOrder(long orderId) {
+        var list = jdbc.queryForList("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+        if (list.isEmpty()) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
+        return list.get(0);
+    }
+
+    /** 주문 결제 수납(ORDER). 예전에 만든 주문에 없으면 만든다(조건 210·213) */
+    private Map<String, Object> orderCollection(long orderId, boolean createIfMissing) {
+        var list = jdbc.queryForList("SELECT * FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'ORDER' FOR UPDATE", orderId);
+        if (!list.isEmpty()) return list.get(0);
+        if (!createIfMissing) throw new IllegalStateException("주문 결제 수납이 없습니다: 주문 " + orderId);
+        orders.createOrderCollection(orderId);
+        return orderCollection(orderId, false);
+    }
+
+    private boolean allItems(long orderId, String status) {
+        var s = jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ?", String.class, orderId);
+        return !s.isEmpty() && s.stream().allMatch(status::equals);
+    }
+
+    /** 결제를 받을 수 있는 주문 = 모든 상품이 입금 전이고 주문 수납이 대기 */
+    private boolean payable(long orderId) {
+        var c = jdbc.queryForList("SELECT collection_status_code FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'ORDER'",
+                String.class, orderId);
+        return allItems(orderId, "PENDING") && !c.isEmpty() && "PENDING".equals(c.get(0));
+    }
+
+    /** 새 결제를 받는 상점 = 지금 사용 기간 안인 상점(조건 236, D244) */
+    private long activeMerchant(LocalDateTime now) {
+        var list = jdbc.queryForList("SELECT payment_provider_merchant_id FROM payment_provider_merchant WHERE merchant_start_at <= ? "
+                + "AND (merchant_end_at IS NULL OR merchant_end_at > ?) ORDER BY merchant_start_at DESC LIMIT 1", Long.class, now, now);
+        if (list.isEmpty()) throw new IllegalStateException("사용 중인 결제대행사 상점이 없습니다");
+        return list.get(0);
+    }
+
+    private int depositMinutes(LocalDateTime at) {
+        var list = jdbc.queryForList("SELECT deposit_limit_minute_count FROM payment_policy WHERE payment_method_code = 'VIRTUAL_ACCOUNT' "
+                + "AND policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", Integer.class, at);
+        if (list.isEmpty() || list.get(0) == null) throw new IllegalStateException("가상계좌 결제정책이 없습니다");
+        return list.get(0);
+    }
+
+    /** 결제창에 보일 상품 이름: 첫 상품 + "외 N건"(◆, 토스 orderName 100자) */
+    private String orderName(long orderId) {
+        var names = jdbc.queryForList("SELECT product_name FROM order_item WHERE order_id = ? ORDER BY order_item_id", String.class, orderId);
+        String s = names.get(0) + (names.size() > 1 ? " 외 " + (names.size() - 1) + "건" : "");
+        return cut(s, 100);
+    }
+
+    private String ordererName(long orderId) {
+        var orderer = orders.view(orderId).orderer();
+        return orderer == null ? null : orderer.name();
+    }
+
+    /** 결제대행사요청 1줄(조건 231·232): 원문 암호화, 90일 뒤 비움 */
+    private void logRequest(long payId, Long cancelId, String type, GatewayResponse r) {
+        LocalDateTime now = now();
+        String result = !r.responded() ? "NO_RESPONSE" : r.ok() ? "SUCCESS" : "FAILED";
+        String code = null;
+        if (r.responded() && !r.ok()) {
+            try {
+                code = cut(str(parse(r.responseText()), "code"), 30);
+            } catch (RuntimeException e) {
+                code = "HTTP_" + r.httpStatus();
+            }
+            if (code == null) code = "HTTP_" + r.httpStatus();
+        }
+        jdbc.update("INSERT INTO payment_provider_request (payment_id, payment_cancel_id, provider_request_type_code, "
+                        + "provider_request_raw_text, provider_response_raw_text, provider_response_code, provider_request_result_code, "
+                        + "provider_requested_at, provider_responded_at, raw_text_destroy_due_at, created_at, updated_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                payId, cancelId, type, blankToNull(r.requestText()) == null ? null : crypto.encrypt(r.requestText()),
+                r.responded() && blankToNull(r.responseText()) != null ? crypto.encrypt(r.responseText()) : null, code, result,
+                now, r.responded() ? now : null, now.plusDays(RAW_TEXT_KEEP_DAYS), now, now);
+    }
+
+    /** 대행사 결제수단 → 우리 코드. 간편결제는 간편결제사로. 모르는 값이면 결제하기 때 고른 수단 그대로 */
+    static String methodCode(Map<String, Object> t, String fallback) {
+        String m = str(t, "method");
+        if (m == null) return fallback;
+        return switch (m) {
+            case "카드" -> "CARD";
+            case "계좌이체" -> "TRANSFER";
+            case "가상계좌" -> "VIRTUAL_ACCOUNT";
+            case "간편결제" -> {
+                var e = map(t, "easyPay");
+                String provider = e == null ? null : str(e, "provider");
+                yield provider == null ? fallback : switch (provider) {
+                    case "카카오페이" -> "KAKAOPAY";
+                    case "토스페이" -> "TOSSPAY";
+                    case "페이코" -> "PAYCO";
+                    case "네이버페이" -> "NAVERPAY";
+                    default -> fallback;
+                };
+            }
+            default -> fallback;
+        };
+    }
+
+    private static String cardType(String s) {
+        if (s == null) return null;
+        return switch (s) {
+            case "신용" -> "CREDIT";
+            case "체크" -> "DEBIT";
+            case "기프트" -> "GIFT";
+            default -> null;
+        };
+    }
+
+    /** 토스 시각: "2024-01-01T00:00:00+09:00" 또는 오프셋 없는 "2024-01-01T00:00:00" → 한국 시각 */
+    static LocalDateTime time(String s, LocalDateTime fallback) {
+        if (s == null) return fallback;
+        try {
+            return OffsetDateTime.parse(s).atZoneSameInstant(KST).toLocalDateTime().withNano(0);
+        } catch (RuntimeException e) {
+            try {
+                return LocalDateTime.parse(s).withNano(0);
+            } catch (RuntimeException e2) {
+                return fallback;
+            }
+        }
+    }
+
+    Map<String, Object> parse(String text) {
+        if (text == null || text.isBlank()) return Map.of();
+        try {
+            Object o = json.readValue(text, Object.class);
+            return o instanceof Map<?, ?> m ? castMap(m) : Map.of();
+        } catch (JacksonException e) {
+            return Map.of();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> castMap(Map<?, ?> m) {
+        return (Map<String, Object>) m;
+    }
+
+    static Map<String, Object> map(Map<String, Object> m, String k) {
+        return m.get(k) instanceof Map<?, ?> x ? castMap(x) : null;
+    }
+
+    static String str(Map<String, Object> m, String k) {
+        Object v = m.get(k);
+        return v == null ? null : v.toString();
+    }
+
+    static int intOr(Map<String, Object> m, String k, int d) {
+        return m.get(k) instanceof Number n ? n.intValue() : d;
+    }
+
+    private static long num(Map<String, Object> m, String k) {
+        return ((Number) m.get(k)).longValue();
+    }
+
+    private String enc(String s) {
+        return s == null ? null : crypto.encrypt(s);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
+    }
+
+    private static String cut(String s, int max) {
+        if (s == null) return null;
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    private static String sha256(String s) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest((s == null ? "" : s).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(d);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static LocalDateTime now() {
+        return LocalDateTime.now().withNano(0);
+    }
+}

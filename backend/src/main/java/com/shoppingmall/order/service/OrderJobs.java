@@ -21,8 +21,8 @@ public class OrderJobs {
 
     /**
      * 결제기한이 지난 입금 전 주문을 자동 취소(조건 38): 시스템이 바꾸고 사유는 PAYMENT_EXPIRED, 잡아 둔 개수를 되돌림(조건 58).
-     * 1분마다. 결제수납·결제를 기한만료로 바꾸는 것과 결제와 겹칠 때(결제 조건 96)는 결제 기능(5-4)에서 붙인다.
-     * 그때까지는 승인중·입금대기 결제가 있는 주문은 건드리지 않는다(주문만 취소되고 결제가 남는 어긋남을 막음).
+     * 1분마다. 결제수납·입금대기 결제도 기한만료로 바꾼다(결제 조건 100·215). 가상계좌는 발급 때 결제기한이 입금기한으로 바뀐다(조건 106).
+     * 승인중 결제가 있는 주문은 재조회로 결과가 정해질 때까지 건너뛴다(조건 96·233).
      */
     @Scheduled(fixedDelay = 60_000, initialDelay = 15_000)
     @Transactional
@@ -30,7 +30,7 @@ public class OrderJobs {
         List<Long> ids = jdbc.queryForList("SELECT o.order_id FROM orders o WHERE o.payment_expires_at <= NOW() "
                 + "AND EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = o.order_id AND oi.order_item_status_code = 'PENDING') "
                 + "AND NOT EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p ON p.payment_collection_id = pc.payment_collection_id "
-                + "  WHERE pc.order_id = o.order_id AND p.payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT')) "
+                + "  WHERE pc.order_id = o.order_id AND p.payment_status_code = 'IN_PROGRESS') "
                 + "FOR UPDATE", Long.class);
         int n = 0;
         for (long id : ids) if (orders.cancelPending(id, "SYSTEM", "PAYMENT_EXPIRED", null, false)) n++;

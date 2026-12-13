@@ -89,7 +89,7 @@ class OrderFlowTest {
     }
 
     String orderJson(String key, String items, String postal, String guest) {
-        return "{\"orderRequestKey\":\"" + key + "\",\"orderChannel\":\"PC\",\"paymentMethod\":\"CARD\",\"items\":" + items
+        return "{\"orderRequestKey\":\"" + key + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":" + items
                 + ",\"recipient\":" + recipient(postal) + (guest == null ? "" : ",\"guest\":" + guest) + "}";
     }
 
