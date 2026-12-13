@@ -19,6 +19,34 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 ```
 운영을 시작하면 V1은 고정하고 바뀐 것만 V2, V3…로 더한다.
 
+## 개인정보 암호화
+- 이름·전화·이메일·주소 등 **암호문 칸 53개**(`db/encrypted-columns.txt`, 생성기가 만듦)는 AES-256-GCM으로 저장한다(`v1:...`).
+- 휴대전화·이메일 해시 칸은 HMAC-SHA256. 같은 번호가 있는지 찾을 때 쓴다.
+- 키는 `.env`의 `CRYPTO_AES_KEY`, `CRYPTO_HMAC_KEY`(`openssl rand -base64 32`). **키를 바꾸면 기존 값을 못 읽으므로** 개발 중에는 DB를 초기화한다.
+- 예시 데이터(V2)는 평문으로 들어가고, 서버가 처음 켜질 때 `V3__encrypt_personal_data`가 이 컴퓨터의 키로 암호화한다.
+- Workbench에서는 암호문(`v1:...`)으로 보인다. 내용은 API로 확인한다.
+
+## 고객 API (5-1)
+로그인은 세션 쿠키(JSESSIONID, HttpOnly, SameSite=Lax, 30분). 인증 문자는 가짜라 **서버 로그의 `[가짜 문자]` 줄**에서 인증번호를 본다.
+
+| 기능 | 요청 |
+|---|---|
+| 가입 약관 | `GET /api/terms/join` |
+| 아이디 확인 | `GET /api/members/login-id-available?loginId=` |
+| 인증번호 보내기 | `POST /api/verifications` `{purpose: JOIN 또는 CHANGE_CONTACT, mobilePhone}` |
+| 인증번호 확인 | `POST /api/verifications/{id}/confirm` `{code}` |
+| 가입 | `POST /api/members` `{loginId, password, name, mobilePhone, verificationId, email, birthDate, gender, agreedTermsIds, address}` |
+| 로그인·로그아웃 | `POST /api/auth/login` `{loginId, password}`, `POST /api/auth/logout` |
+| 내 정보 | `GET /api/members/me`, 수정 `PATCH /api/members/me` `{name, email, birthDate, gender}` |
+| 휴대전화 변경 | `PUT /api/members/me/mobile-phone` `{mobilePhone, verificationId}` |
+| 비밀번호 변경 | `PUT /api/members/me/password` `{currentPassword, newPassword}` |
+| 수신 동의 | `PUT /api/members/me/marketing` `{sms, email}` |
+| 탈퇴 | `POST /api/members/me/withdraw` `{password}` |
+| 배송지 | `GET/POST /api/members/me/addresses`, `PUT/DELETE …/{id}`, `POST …/{id}/default` |
+
+오류는 `{ "code": "영문", "message": "한국어" }`. 정한 숫자(잠금 5번·30분 등)는 `docs/구현/설계에_알릴것.md` 9~16번.
+시험: `./gradlew build`가 `CustomerFlowTest`(가입→탈퇴, 잠금, 인증 5회, 배송지 10개, 수신 동의)를 돌린다. 개발 DB에서 돌고 끝나면 되돌린다.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery)

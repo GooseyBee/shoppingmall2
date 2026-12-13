@@ -1,0 +1,47 @@
+package com.shoppingmall.common.web;
+
+import java.util.Map;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import lombok.extern.slf4j.Slf4j;
+
+/** 오류를 { "code": ..., "message": ... } 모양으로 돌려준다 */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, String>> api(ApiException e) {
+        return body(e.getStatus(), e.getCode(), e.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {
+        var f = e.getBindingResult().getFieldError();
+        String msg = f == null ? "입력값을 확인해 주세요" : f.getField() + ": " + f.getDefaultMessage();
+        return body(HttpStatus.BAD_REQUEST, "INVALID_INPUT", msg);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException e) {
+        return body(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청 형식이 올바르지 않습니다");
+    }
+
+    /** 동시에 같은 값이 들어와 DB 고유 제약에 걸린 경우(앱 검사를 통과한 뒤 부딪힘) */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> integrity(DataIntegrityViolationException e) {
+        log.warn("DB 제약 위반: {}", e.getMostSpecificCause().getMessage());
+        return body(HttpStatus.CONFLICT, "CONFLICT", "이미 처리되었거나 중복된 요청입니다. 다시 시도해 주세요");
+    }
+
+    private static ResponseEntity<Map<String, String>> body(HttpStatus s, String code, String msg) {
+        return ResponseEntity.status(s).body(Map.of("code", code, "message", msg));
+    }
+}

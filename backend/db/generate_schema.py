@@ -101,7 +101,11 @@ def main():
     mig = os.path.join(HERE, "..", "src", "main", "resources", "db", "migration", "V1__schema.sql")
     os.makedirs(os.path.dirname(mig), exist_ok=True)
     open(mig, "w").write("\n".join(parts))
-    print(f"{count} tables, {len(fk_lines)} FKs -> {out}, V1__schema.sql")
+    # 암호화할 칸 목록(도메인이 암호문·긴암호문). 서버의 V3 마이그레이션이 예시 데이터를 이 목록대로 암호화한다
+    enc = [f"{t['name']}.{c[1]}" for _, m in AREAS for t in m.T for c in t["cols"] if c[4] in ("암호문", "긴암호문")]
+    lst = os.path.join(HERE, "..", "src", "main", "resources", "db", "encrypted-columns.txt")
+    open(lst, "w").write("# 자동 생성: backend/db/generate_schema.py (도메인이 암호문·긴암호문인 칸)\n" + "\n".join(enc) + "\n")
+    print(f"{count} tables, {len(fk_lines)} FKs -> {out}, V1__schema.sql, 암호화 칸 {len(enc)}개")
 
 
 if __name__ == "__main__":

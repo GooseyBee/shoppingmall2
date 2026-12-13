@@ -1,0 +1,101 @@
+package com.shoppingmall.common.crypto;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
+
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * 개인정보 암호화(AES-256-GCM)와 검색용 해시(HMAC-SHA256).
+ * 키는 backend/.env의 CRYPTO_AES_KEY, CRYPTO_HMAC_KEY(각 32바이트 base64). 키는 GitHub에 올리지 않는다.
+ * 암호문 형식: "v1:" + base64(IV 12바이트 + 암호문 + 태그 16바이트). 같은 글도 매번 다른 암호문이 나온다.
+ */
+@Component
+public class CryptoService {
+
+    static final String PREFIX = "v1:";
+    private static final int IV_BYTES = 12, TAG_BITS = 128;
+
+    private final SecretKeySpec aesKey;
+    private final SecretKeySpec hmacKey;
+    private final SecureRandom random = new SecureRandom();
+
+    public CryptoService(@Value("${CRYPTO_AES_KEY}") String aesKey, @Value("${CRYPTO_HMAC_KEY}") String hmacKey) {
+        this.aesKey = new SecretKeySpec(key32(aesKey, "CRYPTO_AES_KEY"), "AES");
+        this.hmacKey = new SecretKeySpec(key32(hmacKey, "CRYPTO_HMAC_KEY"), "HmacSHA256");
+    }
+
+    private static byte[] key32(String base64, String name) {
+        byte[] k;
+        try {
+            k = Base64.getDecoder().decode(base64.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(name + "가 base64가 아닙니다. openssl rand -base64 32 로 만드세요");
+        }
+        if (k.length != 32) throw new IllegalStateException(name + "는 32바이트여야 합니다(지금 " + k.length + ")");
+        return k;
+    }
+
+    public String encrypt(String plain) {
+        if (plain == null) return null;
+        try {
+            byte[] iv = new byte[IV_BYTES];
+            random.nextBytes(iv);
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, aesKey, new GCMParameterSpec(TAG_BITS, iv));
+            byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+            byte[] out = new byte[iv.length + ct.length];
+            System.arraycopy(iv, 0, out, 0, iv.length);
+            System.arraycopy(ct, 0, out, iv.length, ct.length);
+            return PREFIX + Base64.getEncoder().encodeToString(out);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("암호화 실패", e);
+        }
+    }
+
+    public String decrypt(String stored) {
+        if (stored == null) return null;
+        if (!stored.startsWith(PREFIX)) throw new IllegalStateException("암호화되지 않은 값이 DB에 있습니다");
+        try {
+            byte[] in = Base64.getDecoder().decode(stored.substring(PREFIX.length()));
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, aesKey, new GCMParameterSpec(TAG_BITS, in, 0, IV_BYTES));
+            return new String(c.doFinal(in, IV_BYTES, in.length - IV_BYTES), StandardCharsets.UTF_8);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("복호화 실패(키가 바뀌었을 수 있음)", e);
+        }
+    }
+
+    public boolean isEncrypted(String stored) {
+        return stored != null && stored.startsWith(PREFIX);
+    }
+
+    /** 같은 글이면 늘 같은 값. 암호문은 검색할 수 없어서 중복 검사·찾기에 쓴다. */
+    public String hmac(String plain) {
+        if (plain == null) return null;
+        try {
+            Mac m = Mac.getInstance("HmacSHA256");
+            m.init(hmacKey);
+            return HexFormat.of().formatHex(m.doFinal(plain.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("해시 실패", e);
+        }
+    }
+
+    public String phoneHash(String phone) {
+        return phone == null ? null : hmac("tel:" + phone);
+    }
+
+    public String emailHash(String email) {
+        return email == null ? null : hmac("mail:" + email.toLowerCase());
+    }
+}
