@@ -170,7 +170,7 @@ public class MemberService {
     @Transactional
     public void withdraw(long memberId, String password) {
         Member m = active(memberId);
-        // ★ 탈퇴 때 비밀번호 확인은 설계에 없음(임시로 확인함)
+        // ★ 탈퇴 때 비밀번호 확인은 설계에 없음. 사용자 결정(2026-12-13): 지금처럼 확인함
         passwords.findById(memberId).ifPresent(pw -> {
             if (password == null || !encoder.matches(password, pw.getPasswordHash()))
                 throw ApiException.badRequest("WRONG_PASSWORD", "비밀번호가 맞지 않습니다");
@@ -182,6 +182,8 @@ public class MemberService {
         for (String t : new String[]{"member_verification", "product_like", "wishlist", "restock_alert"}) {
             jdbc.update("DELETE FROM " + t + " WHERE member_id = ?", memberId);
         }
+        // 장바구니도 담은 상품과 함께 지움(주문 조건 11). 5-1에서 빠뜨려 5-3에서 고침
+        jdbc.update("DELETE FROM cart WHERE member_id = ?", memberId);
         changes.findByMemberId(memberId).forEach(MemberChangeHistory::erase);
         statusHistories.save(new MemberStatusHistory(memberId, LocalDateTime.now(), m.getMemberStatusCode(),
                 Member.WITHDRAWN, "회원 탈퇴"));

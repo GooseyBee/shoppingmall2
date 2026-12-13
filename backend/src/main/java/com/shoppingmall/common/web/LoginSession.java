@@ -30,4 +30,11 @@ public final class LoginSession {
         if (id == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_REQUIRED", "로그인이 필요합니다");
         return (Long) id;
     }
+
+    /** 로그인했으면 회원번호, 아니면 null(비회원도 쓰는 장바구니·주문) */
+    public static Long memberIdOrNull(HttpServletRequest req) {
+        HttpSession s = req.getSession(false);
+        Object id = s == null ? null : s.getAttribute(MEMBER_ID);
+        return id == null ? null : (Long) id;
+    }
 }

@@ -60,6 +60,21 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 판매 시작·종료 시각이 되면 1분 안에 판매 상태를 자동으로 바꾸고 판매상태이력에 남긴다.
 시험: `ProductFlowTest` 10개. 상품 등록(관리자) API는 관리자 설계 전이라 없음.
 
+## 장바구니·주문 API (5-3)
+비회원은 쿠키 `GUEST_CART`로 장바구니를 찾는다. 로그인하면 회원 장바구니에 합친다. 규칙과 근거는 `docs/구현/설계_구현_대조_5-3_주문.md`.
+
+| 기능 | 요청 |
+|---|---|
+| 장바구니 | `GET /api/cart`, 담기 `POST /api/cart/items` `{productVariantId, quantity}`, 바꾸기 `PATCH …/{id}` `{quantity}` 또는 `{productVariantId}`, 빼기 `DELETE …/{id}` |
+| 주문하기 | `POST /api/orders` `{orderRequestKey, orderChannel, paymentMethod, items:[{productVariantId, quantity}], recipient:{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}, guest:{email, password, agreedTermsIds}}` (guest는 비회원만) |
+| 내 주문 | `GET /api/members/me/orders`(결제를 마쳤거나 가상계좌가 발급된 주문), `GET …/{orderId}` |
+| 비회원 조회 | `POST /api/guest-orders/lookup` `{orderNumber, password}` (5번 틀리면 30분 잠금) |
+| 입금 전 취소 | `POST /api/orders/{id}/cancel` `{reasonCode: CHANGE_OF_MIND 또는 ETC, reasonContent}` |
+| 비회원 주문 가져오기 | `GET /api/members/me/guest-orders/candidates`, `POST /api/members/me/guest-orders/link` `{orderNumber, password}` |
+
+결제기한이 지난 입금 전 주문은 1분 안에 자동 취소하고, 만료된 비회원 장바구니는 매일 새벽 4시에 지운다.
+시험: `OrderFlowTest` 13개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery)

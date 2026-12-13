@@ -1,0 +1,444 @@
+package com.shoppingmall.order.service;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.shoppingmall.common.code.CodeService;
+import com.shoppingmall.common.crypto.CryptoService;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.member.service.Rules;
+import com.shoppingmall.product.service.VariantLookup;
+import com.shoppingmall.product.service.VariantLookup.VariantInfo;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 주문하기·주문 조회·입금 전 취소·비회원 주문 이어붙이기. 규칙 번호는 주문 설계의 무결성 조건.
+ * 대조표: docs/구현/설계_구현_대조_5-3_주문.md
+ */
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    /** 비회원 조회 잠금(조건 40, D230): 5번 연속 틀리면 30분 */
+    static final int GUEST_MAX_FAILURES = 5, GUEST_LOCK_MINUTES = 30;
+    /** 배송메시지 입력 한도(order_address.delivery_message, D104) */
+    static final int DELIVERY_MESSAGE_MAX = 100;
+    /** 비회원 주문 필수 약관(조건 31) */
+    static final List<String> GUEST_TERMS = List.of("USE", "GUEST_PRIVACY", "AGE14");
+
+    private final JdbcTemplate jdbc;
+    private final CryptoService crypto;
+    private final CodeService codes;
+    private final VariantLookup variants;
+    private final OrderPolicies policies;
+    private final PasswordEncoder encoder;
+    private final SecureRandom random = new SecureRandom();
+
+    // ───────── 요청·응답 모양 ─────────
+
+    public record Item(Long productVariantId, Integer quantity) {
+    }
+
+    public record Recipient(String name, String mobilePhone, String phone, String postalCode, String baseAddress,
+                            String detailAddress, String deliveryMessage) {
+    }
+
+    public record Guest(String email, String password, List<Long> agreedTermsIds) {
+    }
+
+    public record PlaceRequest(String orderRequestKey, String orderChannel, String paymentMethod, List<Item> items,
+                               Recipient recipient, Guest guest) {
+    }
+
+    public record Placed(long orderId, String orderNumber, int expectedPaymentAmount, LocalDateTime paymentExpiresAt) {
+    }
+
+    public record ItemView(long orderItemId, long productVariantId, String productName, String colorName, String sizeName,
+                           String productVariantCode, int quantity, int normalUnitPrice, int saleUnitPrice,
+                           int productDiscountAmount, int paymentAmount, String statusCode, String statusName) {
+    }
+
+    public record AddressView(String recipientName, String mobilePhone, String phone, String postalCode,
+                              String baseAddress, String detailAddress, String deliveryMessage) {
+    }
+
+    public record Orderer(String name, String mobilePhone, String email) {
+    }
+
+    public record OrderView(long orderId, String orderNumber, LocalDateTime orderedAt, String orderChannel,
+                            LocalDateTime paymentExpiresAt, int normalTotalAmount, int productDiscountTotalAmount,
+                            int couponDiscountTotalAmount, int deliveryFeeAmount, int extraDeliveryFeeAmount,
+                            int usedPointAmount, int expectedPaymentAmount, boolean guestOrder, Orderer orderer,
+                            AddressView address, List<ItemView> items, boolean cancelable) {
+    }
+
+    public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount,
+                          String firstProductName, int itemCount, List<String> statusCodes) {
+    }
+
+    public record Candidate(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount) {
+    }
+
+    // ───────── 주문하기 ─────────
+
+    /**
+     * 회원·비회원 주문. memberId가 null이면 비회원.
+     * 순서: 같은 요청키면 앞 주문을 돌려줌(ORD-13) → 입력 검사 → 단품마다 살 수 있는지·최대 구매 수량(조건 32, D60)
+     * → 재고 잡기(조건 33) → 금액·배송비·결제기한 → 주문·주문상품·상태이력·주문배송지(·비회원주문·약관동의) 저장.
+     * 하나라도 실패하면 모두 되돌린다(잡은 재고 포함).
+     */
+    @Transactional
+    public Placed place(Long memberId, PlaceRequest r) {
+        String key = Rules.trimToNull(r.orderRequestKey());
+        Rules.check(key != null && key.length() <= 64, "INVALID_REQUEST_KEY", "주문 요청 키가 올바르지 않습니다");
+        var existing = jdbc.queryForList("SELECT order_id, order_number, expected_payment_amount, payment_expires_at, member_id "
+                + "FROM orders WHERE order_request_key = ?", key);
+        if (!existing.isEmpty()) {
+            var e = existing.get(0);
+            if (!Objects.equals(e.get("member_id") == null ? null : ((Number) e.get("member_id")).longValue(), memberId))
+                throw ApiException.conflict("DUPLICATE_REQUEST_KEY", "이미 사용한 주문 요청 키입니다");
+            return new Placed(((Number) e.get("order_id")).longValue(), (String) e.get("order_number"),
+                    ((Number) e.get("expected_payment_amount")).intValue(), (LocalDateTime) e.get("payment_expires_at"));
+        }
+
+        Rules.check(r.orderChannel() != null && codes.exists("ORDER_CHANNEL", r.orderChannel()), "INVALID_CHANNEL", "주문경로를 확인해 주세요");
+        Rules.check(r.paymentMethod() != null && codes.exists("PAY_METHOD", r.paymentMethod()), "INVALID_PAYMENT_METHOD", "결제수단을 확인해 주세요");
+        Recipient rc = checkRecipient(r.recipient());
+        boolean guest = memberId == null;
+        Guest g = guest ? checkGuest(r.guest()) : null;
+        Map<String, Long> guestTerms = guest ? guestTerms(g.agreedTermsIds()) : Map.of();
+
+        // 같은 단품은 한 줄(조건 56)
+        Rules.check(r.items() != null && !r.items().isEmpty(), "EMPTY_ORDER", "주문할 상품을 골라 주세요");
+        Map<Long, Integer> qty = new LinkedHashMap<>();
+        for (Item it : r.items()) {
+            Rules.check(it.productVariantId() != null && it.quantity() != null && it.quantity() >= 1, "INVALID_QUANTITY", "수량은 1개 이상이어야 합니다");
+            qty.merge(it.productVariantId(), it.quantity(), Integer::sum);
+        }
+
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        Map<Long, VariantInfo> info = variants.find(qty.keySet(), now);
+        Map<Long, Integer> perProduct = new HashMap<>();
+        for (var e : qty.entrySet()) {
+            VariantInfo v = info.get(e.getKey());
+            if (v == null) throw ApiException.notFound("VARIANT_NOT_FOUND", "옵션을 찾을 수 없습니다");
+            if (!v.purchasable()) throw ApiException.conflict("NOT_ON_SALE", v.productName() + "은(는) 지금 구매할 수 없습니다");
+            perProduct.merge(v.productId(), e.getValue(), Integer::sum);
+        }
+        // 최대 구매 수량: 회원은 누적(취소·반품 제외), 비회원은 이 주문만(D60)
+        Map<Long, Integer> bought = guest ? Map.of() : variants.memberBought(memberId, perProduct.keySet());
+        for (VariantInfo v : info.values())
+            if (CartService.overMax(v, perProduct.get(v.productId()), bought))
+                throw ApiException.conflict("OVER_MAX_PURCHASE", v.productName() + "은(는) 1인 " + v.maxPurchaseQuantity() + "개까지 살 수 있습니다");
+
+        // 재고 잡기: 팔 수 있는 개수가 충분할 때만 잡아 둔 개수를 한 번에 늘림. 동시에 주문해도 0 미만이 되지 않음(조건 33·240)
+        for (var e : qty.entrySet()) {
+            int n = jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity + ?, updated_at = NOW() "
+                    + "WHERE product_variant_id = ? AND stock_quantity - reserved_quantity - held_quantity >= ?",
+                    e.getValue(), e.getKey(), e.getValue());
+            if (n == 0) {
+                VariantInfo v = info.get(e.getKey());
+                throw ApiException.conflict("NOT_ENOUGH_STOCK", v.productName() + " " + v.colorName() + "/" + v.sizeName() + "의 남은 수량이 부족합니다");
+            }
+        }
+
+        // 금액(D88, 조건 18·22·23·29). 쿠폰·적립금은 범위 밖이라 0
+        int normalTotal = 0, discountTotal = 0;
+        for (var e : qty.entrySet()) {
+            var p = info.get(e.getKey()).price();
+            normalTotal += p.normalPrice() * e.getValue();
+            discountTotal += (p.normalPrice() - p.salePrice()) * e.getValue();
+        }
+        int fee = policies.deliveryFee(normalTotal - discountTotal, now);
+        int extra = policies.extraDeliveryFee(rc.postalCode(), now);
+        int expected = normalTotal - discountTotal + fee + extra;
+        LocalDateTime expiresAt = expected > 0 ? now.plusMinutes(policies.paymentLimitMinutes(r.paymentMethod(), now)) : null;
+
+        String number = newOrderNumber(now);
+        jdbc.update("INSERT INTO orders (order_number, order_request_key, ordered_at, order_channel_code, payment_expires_at, "
+                        + "member_id, normal_total_amount, product_discount_total_amount, coupon_discount_total_amount, "
+                        + "delivery_fee_amount, extra_delivery_fee_amount, used_point_amount, expected_payment_amount, "
+                        + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,0,?,?,?)",
+                number, key, now, r.orderChannel(), expiresAt, memberId, normalTotal, discountTotal, fee, extra, expected, now, now);
+        long orderId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+
+        for (var e : qty.entrySet()) {
+            VariantInfo v = info.get(e.getKey());
+            int q = e.getValue(), n = v.price().normalPrice(), s = v.price().salePrice();
+            // 적립예정금액 3개는 0(5-3 ★1: 포인트 영역 보류라 계산 규칙 없음)
+            jdbc.update("INSERT INTO order_item (order_id, product_variant_id, product_name, color_name, size_name, "
+                            + "product_variant_code, order_quantity, normal_unit_price, sale_unit_price, product_discount_amount, "
+                            + "coupon_discount_amount, point_discount_amount, order_item_payment_amount, expected_product_point_amount, "
+                            + "expected_member_point_amount, expected_coupon_point_amount, order_item_status_code, created_at, updated_at) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,0,0,?,0,0,0,'PENDING',?,?)",
+                    orderId, v.productVariantId(), v.productName(), v.colorName(), v.sizeName(), v.productVariantCode(),
+                    q, n, s, (n - s) * q, s * q, now, now);
+            long itemId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            history(itemId, null, "PENDING", "CUSTOMER", null, null);
+        }
+
+        jdbc.update("INSERT INTO order_address (order_id, recipient_name, recipient_mobile_phone_number, recipient_phone_number, "
+                        + "postal_code, base_address, detail_address, delivery_message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                orderId, crypto.encrypt(rc.name()), crypto.encrypt(rc.mobilePhone()), enc(rc.phone()), rc.postalCode(),
+                crypto.encrypt(rc.baseAddress()), enc(rc.detailAddress()), enc(rc.deliveryMessage()), now, now);
+
+        if (guest) {
+            // 비회원은 받는 분의 이름·휴대전화를 주문자로 복사(조건 47)
+            jdbc.update("INSERT INTO guest_order (order_id, orderer_name, orderer_mobile_phone_number, orderer_mobile_phone_hash, "
+                            + "orderer_email, guest_password_hash, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                    orderId, crypto.encrypt(rc.name()), crypto.encrypt(rc.mobilePhone()), crypto.phoneHash(rc.mobilePhone()),
+                    crypto.encrypt(g.email()), encoder.encode(g.password()), now, now);
+            for (Long termsId : guestTerms.values())
+                jdbc.update("INSERT INTO order_terms_agreement (order_id, terms_id, agreed_at, created_at, updated_at) VALUES (?,?,?,?,?)",
+                        orderId, termsId, now, now, now);
+        }
+        return new Placed(orderId, number, expected, expiresAt);
+    }
+
+    private Recipient checkRecipient(Recipient r) {
+        Rules.check(r != null, "INVALID_RECIPIENT", "받는 분 정보를 입력해 주세요");
+        String name = Rules.requiredEncrypted(r.name(), "INVALID_RECIPIENT_NAME", "받는 분 이름");
+        Rules.mobile(r.mobilePhone());
+        String phone = Rules.trimToNull(r.phone());
+        Rules.check(phone == null || Rules.PHONE.matcher(phone).matches(), "INVALID_PHONE", "일반전화 번호를 숫자만 정확히 입력해 주세요");
+        Rules.check(r.postalCode() != null && Rules.POSTAL.matcher(r.postalCode()).matches(), "INVALID_POSTAL_CODE", "우편번호 다섯 자리를 입력해 주세요");
+        String base = Rules.requiredEncrypted(r.baseAddress(), "INVALID_ADDRESS", "주소");
+        String detail = Rules.trimToNull(r.detailAddress());
+        Rules.check(Rules.fitsEncrypted(detail), "INVALID_ADDRESS", "나머지 주소가 너무 깁니다");
+        String msg = Rules.trimToNull(r.deliveryMessage());
+        // 배송메시지 100자(조건 68)
+        Rules.check(msg == null || msg.codePointCount(0, msg.length()) <= DELIVERY_MESSAGE_MAX, "INVALID_DELIVERY_MESSAGE",
+                "배송 메시지는 100자까지 쓸 수 있습니다");
+        return new Recipient(name, r.mobilePhone(), phone, r.postalCode(), base, detail, msg);
+    }
+
+    /** 비회원 조회 비밀번호는 회원 비밀번호와 같은 규칙(5-3 ★4, 사용자 위임 → 실무 방식) */
+    private Guest checkGuest(Guest g) {
+        Rules.check(g != null, "GUEST_INFO_REQUIRED", "비회원 주문 정보를 입력해 주세요");
+        String email = Rules.email(g.email());
+        Rules.password(g.password());
+        return new Guest(email, g.password(), g.agreedTermsIds() == null ? List.of() : g.agreedTermsIds());
+    }
+
+    /** 비회원 필수 약관 3개의 지금 시행 중인 버전에 모두 동의했는지(조건 31·69·70). 유형 → 약관번호 */
+    private Map<String, Long> guestTerms(List<Long> agreed) {
+        Map<String, Long> current = new LinkedHashMap<>();
+        for (String type : GUEST_TERMS) {
+            Long id = jdbc.query("SELECT terms_id FROM terms WHERE terms_type_code = ? AND effective_at <= NOW() "
+                    + "ORDER BY effective_at DESC, terms_version DESC LIMIT 1", (rs, i) -> rs.getLong(1), type).stream().findFirst()
+                    .orElseThrow(() -> new IllegalStateException(type + " 약관이 없습니다"));
+            Rules.check(agreed.contains(id), "TERMS_REQUIRED", "필수 약관에 모두 동의해 주세요");
+            current.put(type, id);
+        }
+        return current;
+    }
+
+    /** 고객용 주문번호 = 날짜 + 무작위 영문 대문자·숫자 6자(D88, 예 20261125-7K3F9Q). 하루 주문 수를 알 수 없다 */
+    private String newOrderNumber(LocalDateTime now) {
+        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        for (int attempt = 0; attempt < 10; attempt++) {
+            StringBuilder sb = new StringBuilder(now.format(DateTimeFormatter.BASIC_ISO_DATE)).append('-');
+            for (int i = 0; i < 6; i++) sb.append(chars.charAt(random.nextInt(chars.length())));
+            Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_number = ?", Integer.class, sb.toString());
+            if (n == null || n == 0) return sb.toString();
+        }
+        throw new IllegalStateException("주문번호를 만들지 못했습니다");
+    }
+
+    private String enc(String s) {
+        return s == null ? null : crypto.encrypt(s);
+    }
+
+    /** 상태이력 한 줄(조건 57·64). 이전 상태는 바로 앞 줄의 이후 상태 */
+    void history(long itemId, String from, String to, String actor, String reasonCode, String reasonContent) {
+        jdbc.update("INSERT INTO order_item_status_history (order_item_id, previous_status_code, changed_status_code, "
+                        + "status_changed_at, change_actor_code, change_reason_code, change_reason_content, created_at, updated_at) "
+                        + "VALUES (?,?,?,NOW(6),?,?,?,NOW(),NOW())", itemId, from, to, actor, reasonCode, reasonContent);
+    }
+
+    // ───────── 조회 ─────────
+
+    /**
+     * 회원의 주문 목록. 결제를 마쳤거나 가상계좌가 발급된 주문만(D107):
+     * 승인일시가 있는 결제나 가상계좌 줄이 있는 결제가 하나라도 있는 주문.
+     */
+    @Transactional(readOnly = true)
+    public List<Summary> myOrders(long memberId) {
+        var orders = jdbc.queryForList("SELECT o.order_id, o.order_number, o.ordered_at, o.expected_payment_amount FROM orders o "
+                + "WHERE o.member_id = ? AND " + PAID_OR_ISSUED + " ORDER BY o.ordered_at DESC, o.order_id DESC", memberId);
+        List<Summary> out = new ArrayList<>();
+        for (var o : orders) {
+            long id = ((Number) o.get("order_id")).longValue();
+            var items = jdbc.queryForList("SELECT product_name, order_item_status_code FROM order_item WHERE order_id = ? "
+                    + "ORDER BY order_item_id", id);
+            out.add(new Summary(id, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
+                    ((Number) o.get("expected_payment_amount")).intValue(), (String) items.get(0).get("product_name"),
+                    items.size(), items.stream().map(i -> (String) i.get("order_item_status_code")).distinct().toList()));
+        }
+        return out;
+    }
+
+    static final String PAID_OR_ISSUED = "EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p "
+            + "ON p.payment_collection_id = pc.payment_collection_id WHERE pc.order_id = o.order_id "
+            + "AND (p.payment_approved_at IS NOT NULL OR EXISTS (SELECT 1 FROM payment_virtual_account va WHERE va.payment_id = p.payment_id)))";
+
+    /** 회원 자기 주문 상세. 결제 화면에서도 보므로 결제 전 주문도 본다 */
+    @Transactional(readOnly = true)
+    public OrderView memberOrder(long memberId, long orderId) {
+        Long owner = jdbc.query("SELECT member_id FROM orders WHERE order_id = ?", (rs, i) -> (Long) rs.getObject(1), orderId)
+                .stream().findFirst().orElse(null);
+        if (owner == null || owner != memberId) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
+        return view(orderId);
+    }
+
+    /**
+     * 비회원 조회 = 주문번호 + 비밀번호(D86). 5번 연속 틀리면 30분 잠금, 잠긴 동안은 맞아도 거부, 맞으면 0(조건 40, D230).
+     * 틀린 횟수가 저장되도록 오류여도 트랜잭션을 되돌리지 않는다.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public OrderView guestLookup(String orderNumber, String password) {
+        long orderId = checkGuestPassword(orderNumber, password);
+        return view(orderId);
+    }
+
+    /** 비회원 주문의 비밀번호를 확인하고 주문번호를 돌려줌. 조회와 이어붙이기가 같은 잠금을 쓴다(D229) */
+    long checkGuestPassword(String orderNumber, String password) {
+        var rows = jdbc.queryForList("SELECT g.order_id, g.guest_password_hash, g.guest_lookup_failure_count, "
+                + "g.guest_lookup_locked_until_at FROM guest_order g JOIN orders o ON o.order_id = g.order_id "
+                + "WHERE o.order_number = ? FOR UPDATE", orderNumber == null ? "" : orderNumber.trim());
+        ApiException notFound = ApiException.notFound("ORDER_NOT_FOUND", "주문번호나 비밀번호가 맞지 않습니다");
+        if (rows.isEmpty()) throw notFound;
+        var g = rows.get(0);
+        long orderId = ((Number) g.get("order_id")).longValue();
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        LocalDateTime locked = (LocalDateTime) g.get("guest_lookup_locked_until_at");
+        if (locked != null && locked.isAfter(now))
+            throw new ApiException(HttpStatus.LOCKED, "GUEST_LOOKUP_LOCKED", "비밀번호를 5번 틀려 30분 동안 조회할 수 없습니다");
+        if (password == null || !encoder.matches(password, (String) g.get("guest_password_hash"))) {
+            // 잠금이 끝났으면 새로 센다(회원 로그인 잠금과 같은 방식)
+            int fails = (locked != null ? 0 : ((Number) g.get("guest_lookup_failure_count")).intValue()) + 1;
+            LocalDateTime lockUntil = fails >= GUEST_MAX_FAILURES ? now.plusMinutes(GUEST_LOCK_MINUTES) : null;
+            jdbc.update("UPDATE guest_order SET guest_lookup_failure_count = ?, guest_lookup_locked_until_at = ?, updated_at = ? "
+                    + "WHERE order_id = ?", fails, lockUntil, now, orderId);
+            throw notFound;
+        }
+        jdbc.update("UPDATE guest_order SET guest_lookup_failure_count = 0, guest_lookup_locked_until_at = NULL, updated_at = ? "
+                + "WHERE order_id = ?", now, orderId);
+        return orderId;
+    }
+
+    OrderView view(long orderId) {
+        var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ?", orderId);
+        Map<String, String> statusN = codes.names("ORDER_ITEM_STATUS");
+        List<ItemView> items = jdbc.query("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id",
+                (rs, i) -> new ItemView(rs.getLong("order_item_id"), rs.getLong("product_variant_id"), rs.getString("product_name"),
+                        rs.getString("color_name"), rs.getString("size_name"), rs.getString("product_variant_code"),
+                        rs.getInt("order_quantity"), rs.getInt("normal_unit_price"), rs.getInt("sale_unit_price"),
+                        rs.getInt("product_discount_amount"), rs.getInt("order_item_payment_amount"),
+                        rs.getString("order_item_status_code"), statusN.get(rs.getString("order_item_status_code"))), orderId);
+        AddressView addr = jdbc.query("SELECT * FROM order_address WHERE order_id = ?", (rs, i) -> new AddressView(
+                dec(rs.getString("recipient_name")), dec(rs.getString("recipient_mobile_phone_number")),
+                dec(rs.getString("recipient_phone_number")), rs.getString("postal_code"), dec(rs.getString("base_address")),
+                dec(rs.getString("detail_address")), dec(rs.getString("delivery_message"))), orderId).stream().findFirst().orElse(null);
+        Long memberId = o.get("member_id") == null ? null : ((Number) o.get("member_id")).longValue();
+        Orderer orderer;
+        if (memberId == null) {
+            orderer = jdbc.query("SELECT orderer_name, orderer_mobile_phone_number, orderer_email FROM guest_order WHERE order_id = ?",
+                    (rs, i) -> new Orderer(dec(rs.getString(1)), dec(rs.getString(2)), dec(rs.getString(3))), orderId)
+                    .stream().findFirst().orElse(null);
+        } else {
+            // 회원 주문의 주문자는 회원 표에서 읽음. 이름이 없는 회원은 받는 분 이름(조건 47)
+            orderer = jdbc.query("SELECT member_name, mobile_phone_number, email FROM member WHERE member_id = ?",
+                    (rs, i) -> new Orderer(dec(rs.getString(1)), dec(rs.getString(2)), dec(rs.getString(3))), memberId)
+                    .stream().findFirst().orElse(null);
+            if (orderer != null && orderer.name() == null && addr != null)
+                orderer = new Orderer(addr.recipientName(), orderer.mobilePhone(), orderer.email());
+        }
+        boolean cancelable = items.stream().allMatch(i -> i.statusCode().equals("PENDING"));
+        return new OrderView(orderId, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
+                (String) o.get("order_channel_code"), (LocalDateTime) o.get("payment_expires_at"),
+                num(o, "normal_total_amount"), num(o, "product_discount_total_amount"), num(o, "coupon_discount_total_amount"),
+                num(o, "delivery_fee_amount"), num(o, "extra_delivery_fee_amount"), num(o, "used_point_amount"),
+                num(o, "expected_payment_amount"), memberId == null || o.get("member_linked_at") != null, orderer, addr, items,
+                cancelable);
+    }
+
+    private String dec(String s) {
+        return s == null ? null : crypto.decrypt(s);
+    }
+
+    private static int num(Map<String, Object> m, String k) {
+        return ((Number) m.get(k)).intValue();
+    }
+
+    // ───────── 입금 전 취소 ─────────
+
+    /**
+     * 입금 전(모든 주문상품이 PENDING) 주문 전체를 고객이 취소(조건 35, 결제 조건 99: 입금 전에는 주문 전체만).
+     * 사유는 고객이 단순변심·기타 중 고르고 기타면 내용 필수(5-3 ★6, 조건 62·63). 잡아 둔 개수를 되돌림(조건 58).
+     * 결제수납·가상계좌 쪽 상태 변경은 결제 기능(5-4)에서 붙인다.
+     */
+    @Transactional
+    public void cancelBeforePayment(long orderId, String reasonCode, String reasonContent) {
+        Rules.check("CHANGE_OF_MIND".equals(reasonCode) || "ETC".equals(reasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
+        String content = Rules.trimToNull(reasonContent);
+        Rules.check(!"ETC".equals(reasonCode) || content != null, "CANCEL_REASON_REQUIRED", "취소 사유를 적어 주세요");
+        cancelPending(orderId, "CUSTOMER", reasonCode, content, true);
+    }
+
+    /** 주문 전체가 PENDING이면 CANCELED로 바꾸고 잡아 둔 개수를 한 번만 되돌림. 아니면 고객 취소는 거부, 자동 취소는 건너뜀 */
+    boolean cancelPending(long orderId, String actor, String reasonCode, String content, boolean strict) {
+        var items = jdbc.queryForList("SELECT order_item_id, product_variant_id, order_quantity, order_item_status_code "
+                + "FROM order_item WHERE order_id = ? FOR UPDATE", orderId);
+        boolean allPending = !items.isEmpty() && items.stream().allMatch(i -> "PENDING".equals(i.get("order_item_status_code")));
+        if (!allPending) {
+            if (strict) throw ApiException.conflict("NOT_CANCELABLE", "입금 전 주문만 여기서 취소할 수 있습니다");
+            return false;
+        }
+        for (var i : items) {
+            long itemId = ((Number) i.get("order_item_id")).longValue();
+            jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED', updated_at = NOW() WHERE order_item_id = ?", itemId);
+            history(itemId, "PENDING", "CANCELED", actor, reasonCode, content);
+            jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity - ?, updated_at = NOW() "
+                    + "WHERE product_variant_id = ?", i.get("order_quantity"), i.get("product_variant_id"));
+        }
+        jdbc.update("UPDATE orders SET updated_at = NOW() WHERE order_id = ?", orderId);
+        return true;
+    }
+
+    // ───────── 비회원 주문 이어붙이기(조건 222, 5-3 ★7) ─────────
+
+    /** ① 후보: 가입 때 인증한 휴대전화 해시와 주문자휴대전화해시가 같은 비회원 주문(D226) */
+    @Transactional(readOnly = true)
+    public List<Candidate> linkCandidates(long memberId) {
+        return jdbc.query("SELECT o.order_id, o.order_number, o.ordered_at, o.expected_payment_amount FROM guest_order g "
+                        + "JOIN orders o ON o.order_id = g.order_id JOIN member m ON m.mobile_phone_hash = g.orderer_mobile_phone_hash "
+                        + "WHERE m.member_id = ? AND o.member_id IS NULL AND o.personal_data_removed_at IS NULL ORDER BY o.ordered_at DESC",
+                (rs, i) -> new Candidate(rs.getLong(1), rs.getString(2), rs.getObject(3, LocalDateTime.class), rs.getInt(4)), memberId);
+    }
+
+    /**
+     * 후보에서 고르든(①) 주문번호를 직접 넣든(②) 그 주문의 조회 비밀번호를 맞혀야 붙인다.
+     * 붙이면 주문의 회원번호·회원연결일시를 채우고 비회원주문 줄을 지운다(조건 222·226). 적립금·쿠폰은 소급하지 않음.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public long link(long memberId, String orderNumber, String password) {
+        long orderId = checkGuestPassword(orderNumber, password);
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        int n = jdbc.update("UPDATE orders SET member_id = ?, member_linked_at = ?, updated_at = ? "
+                + "WHERE order_id = ? AND member_id IS NULL AND personal_data_removed_at IS NULL AND ordered_at < ?",
+                memberId, now, now, orderId, now);
+        if (n == 0) throw ApiException.conflict("NOT_LINKABLE", "이 주문은 가져올 수 없습니다");
+        jdbc.update("DELETE FROM guest_order WHERE order_id = ?", orderId);
+        return orderId;
+    }
+}
