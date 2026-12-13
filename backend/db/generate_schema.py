@@ -92,7 +92,11 @@ def main():
     parts += ["-- ===== 외래키 =====", *fk_lines, "", "SET FOREIGN_KEY_CHECKS = 1;", ""]
     out = os.path.join(HERE, "schema.sql")
     open(out, "w").write("\n".join(parts))
-    print(f"{count} tables, {len(fk_lines)} FKs -> {out}")
+    # Spring Boot가 시작할 때 Flyway가 실행하는 파일. 개발 중에는 설계가 바뀌면 DB를 지우고 다시 만든다(README 참고)
+    mig = os.path.join(HERE, "..", "src", "main", "resources", "db", "migration", "V1__schema.sql")
+    os.makedirs(os.path.dirname(mig), exist_ok=True)
+    open(mig, "w").write("\n".join(parts))
+    print(f"{count} tables, {len(fk_lines)} FKs -> {out}, V1__schema.sql")
 
 
 if __name__ == "__main__":

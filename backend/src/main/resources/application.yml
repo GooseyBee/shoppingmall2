@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: shoppingmall-backend
+  config:
+    import: optional:file:.env[.properties]   # backend/.env의 DB_PASSWORD를 읽음
+  datasource:
+    url: jdbc:mysql://localhost:3307/shoppingmall?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: shop
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate     # 테이블은 Flyway(schema.sql)가 만들고, JPA는 맞는지 검사만
+    properties:
+      hibernate.jdbc.time_zone: Asia/Seoul
+  flyway:
+    locations: classpath:db/migration
+server:
+  port: 8080
