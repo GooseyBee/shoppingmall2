@@ -51,7 +51,7 @@ TRACE = {
  "ORD-08": ("✅", "order_item.origin_order_item_id refund payment_cancel order_address", "출고 전 배송지 변경(D92)"),
  "ORD-09": ("✅", "order_item.order_item_status_code order_policy.auto_confirm_day_count", "조건 39"),
  "ORD-10": ("✅", "order_item_status_history.change_actor_code order_item_status_history.worker_id", "조건 34·64"),
- "ORD-11": ("✅", "orders order_item", "장바구니를 거치지 않는 주문"),
+ "ORD-11": ("✅", "orders.order_source_code order_item", "장바구니를 거치지 않는 주문. DIRECT면 결제 뒤 장바구니를 지우지 않음(D260)"),
  "ORD-12": ("✅", "product.max_purchase_quantity product.sale_end_at product_variant.stock_quantity", "재확인은 애플리케이션"),
  "ORD-13": ("✅", "orders.order_request_key", "UK"),
  "ORD-14": ("✅", "order_terms_agreement", "조건 31"),

@@ -11,7 +11,7 @@ PLACE = {
   "delivery_fee_amount": ("S", "배송비"), "used_point_amount": ("S", "적립금"), "expected_payment_amount": ("S", "결제예정금액"),
   "order_id": ("N", "DB가 자동으로 붙임"), "order_number": ("N", "주문할 때 만듦. 주문 완료·상세 화면에 보일 값(캡처 없음)"),
   "order_request_key": ("N", "주문서를 열 때 자동. 두 번 눌러도 한 번만 주문"), "member_id": ("N", "로그인한 회원. 비회원이면 비어 있음"),
-  "ordered_at": ("N", "결제하기를 누른 일시"), "order_channel_code": ("N", "접속한 곳을 자동 저장"), "payment_expires_at": ("N", "결제수단에 따라 정함(결제 영역)"),
+  "ordered_at": ("N", "결제하기를 누른 일시"), "order_channel_code": ("N", "접속한 곳을 자동 저장"), "order_source_code": ("N", "장바구니 주문하기·바로구매 중 누른 버튼으로 자동 저장(D260)"), "payment_expires_at": ("N", "결제수단에 따라 정함(결제 영역)"),
   "personal_data_removed_at": ("N", "비회원주문 줄·주문배송지를 분리보관·파기할 때"), "extra_delivery_fee_amount": ("N", "주소가 추가배송비지역이면 서버가 계산(DLV-12, D200). 예시 주문 1은 0원"), "member_linked_at": ("N", "가입한 뒤 '내 주문 가져오기'에서 채움(D225)")},
  "guest_order": {"order_id": ("N", "orders에서. 비회원 주문만 줄이 있음(D227)"),
   "orderer_name": ("C", "'받으시는 분'을 복사. 회원 주문은 저장하지 않고 회원 정보를 읽음(D227)"),
