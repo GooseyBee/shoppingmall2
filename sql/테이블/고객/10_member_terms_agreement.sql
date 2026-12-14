@@ -1,4 +1,4 @@
--- 내용확인 acbb19afde4d26c9
+-- 내용확인 03ce9be9f6d829cb
 -- member_terms_agreement 약관동의이력 (파생 · 이력)
 --   회원이 어느 약관 버전에 언제 동의하거나 철회했는지 의사를 표시할 때마다 1줄.
 --   가장 최근 줄이 현재 상태다.
@@ -23,7 +23,7 @@ CREATE TABLE member_terms_agreement (
   member_id BIGINT NOT NULL COMMENT '회원번호: 동의하거나 철회한 회원의 번호',
   terms_id BIGINT NOT NULL COMMENT '약관번호: 동의하거나 철회한 약관 버전의 번호',
   is_agreed BOOLEAN NOT NULL COMMENT '동의여부: true 동의(유지 확인 포함), false 철회·거부. 가장 최근 행이 현재 상태다',
-  agreement_changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '동의변경일시: 동의·철회 의사를 표시한 일시',
+  agreement_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '동의변경일시: 동의·철회 의사를 표시한 일시. 같은 초에 두 번 바꿔도 고유 키가 부딪히지 않게 백만분의 1초까지 저장한다(D270)',
   result_notified_at DATETIME NULL COMMENT '결과통지일시: SMS·이메일 수신 동의·철회의 처리 결과를 회원에게 알린 일시. 의사 표시일부터 14일 이내. 수신 동의가 아닌 약관은 비어 있다(정보통신망법 시행령 제62조의2, D78)',
   reconfirmed_at DATETIME NULL COMMENT '재확인일시: 수신 동의 여부를 2년마다 확인해 안내한 마지막 일시. 확인한 적이 없거나 수신 동의가 아니면 비어 있다(같은 영 제62조의3, D78)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
