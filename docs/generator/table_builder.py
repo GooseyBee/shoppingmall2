@@ -185,7 +185,8 @@ def build(T, base):
 
 
 # 예시 표를 넣는 프로그램(D237). 설계 Numbers를 다시 만들면 예시 표가 사라지므로 build가 이어서 넣는다.
-EXAMPLES = {"주문_테이블": "example_data.py", "결제_테이블": "payment_example.py", "배송_테이블": "delivery_example.py"}
+EXAMPLES = {"주문_테이블": "example_data.py", "결제_테이블": "payment_example.py", "배송_테이블": "delivery_example.py",
+            "고객_테이블": "customer_product_example.py", "상품_전시_테이블": "customer_product_example.py"}
 
 
 def add_examples(base, NUMBERS, app_path, view):

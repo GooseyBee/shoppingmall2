@@ -42,7 +42,7 @@ def chain(items):
         prev = N
         for st in steps:
             now, at, actor = st[:3]
-            out.append(hist(len(out) + 1, item_id, prev, now, at, actor, st[3] if len(st) > 3 else N, by=3 if actor == AD else N)); prev = now
+            out.append(hist(len(out) + 1, item_id, prev, now, at, actor, st[3] if len(st) > 3 else N, st[4] if len(st) > 4 else N, by=3 if actor == AD else N)); prev = now
     return out
 def addr(order_id, i, name, tel, post, base, detail, msg, at, updated=N):
     return [order_id, name, f"0100000{i:04d}", tel, post, base, detail, msg, at, N, updated or at, N]
@@ -92,7 +92,7 @@ DATA = {
         (10, [("PREPARING", "2026-11-25 16:00:00.000001", C), ("CANCELED", "2026-11-25 16:00:00.000002", C, "CHANGE_OF_MIND")]),
         (11, [("PENDING", "2026-10-01 09:00:00.000000", C), ("PREPARING", "2026-10-01 09:05:00.000000", SY), ("SHIPPING", "2026-10-02 15:00:00.000000", AD), ("DELIVERED", "2026-10-04 14:00:00.000000", SY), ("CONFIRMED", "2026-10-11 14:00:00.000000", SY)]),
         (12, [("PENDING", "2020-11-10 15:00:00.000000", C), ("PREPARING", "2020-11-10 15:05:00.000000", SY), ("SHIPPING", "2020-11-16 15:00:00.000000", AD), ("DELIVERED", "2020-11-18 14:00:00.000000", SY), ("CONFIRMED", "2020-11-25 14:00:00.000000", SY)]),
-        (13, [("PENDING", "2026-11-25 13:00:00.000000", C), ("PREPARING", "2026-11-25 13:05:00.000000", SY), ("CANCELED", "2026-11-25 18:40:00.000000", AD, "ETC")]),   # 사기 의심으로 관리자가 취소(D216)
+        (13, [("PENDING", "2026-11-25 13:00:00.000000", C), ("PREPARING", "2026-11-25 13:05:00.000000", SY), ("CANCELED", "2026-11-25 18:40:00.000000", AD, "ETC", "사기 의심 주문이라 관리자가 취소")]),   # 사기 의심으로 관리자가 취소(D216)
         (14, [("PENDING", "2026-11-25 13:20:00.000000", C), ("PREPARING", "2026-11-25 13:25:00.000000", SY)]),
         (15, [("PENDING", "2026-11-25 13:40:00.000000", C), ("PREPARING", "2026-11-25 13:45:00.000000", SY), ("CANCELED", "2026-11-26 10:30:00.000000", C, "CHANGE_OF_MIND")]),   # 송장을 뽑았다 취소한 뒤 고객 취소(D216)
     ]),
@@ -185,7 +185,7 @@ def add_returns():
     steps = [(25, [("PENDING", "2026-11-10 10:00:00.000000", C), ("PREPARING", "2026-11-10 10:05:00.000000", SY), ("SHIPPING", "2026-11-11 15:00:00.000000", AD),
                    ("DELIVERED", "2026-11-14 14:00:00.000000", SY), ("RETURNED", "2026-11-18 16:00:00.000000", AD, "CHANGE_OF_MIND")]),
              (26, [("PENDING", "2026-11-12 11:00:00.000000", C), ("PREPARING", "2026-11-12 11:05:00.000000", SY), ("SHIPPING", "2026-11-13 15:00:00.000000", AD),
-                   ("DELIVERED", "2026-11-14 14:00:00.000000", SY), ("RETURNED", "2026-11-17 13:00:00.000000", AD, "ETC")]),
+                   ("DELIVERED", "2026-11-14 14:00:00.000000", SY), ("RETURNED", "2026-11-17 13:00:00.000000", AD, "ETC", "고객센터 전화 요청으로 관리자가 반품 처리")]),
              (27, [("PENDING", "2026-11-13 12:00:00.000000", C), ("PREPARING", "2026-11-13 12:05:00.000000", SY), ("SHIPPING", "2026-11-14 15:00:00.000000", AD),
                    ("DELIVERED", "2026-11-16 14:00:00.000000", SY), ("EXCHANGED", "2026-11-20 15:00:00.000000", AD, "CHANGE_OF_MIND")])]
     for it, o, ship, got, conf in ((28, "2026-11-17 10:00", "2026-11-18 15:00", "2026-11-20 14:00", N), (29, "2026-10-12 10:00", "2026-10-13 15:00", "2026-10-15 14:00", "2026-10-27 14:00"),

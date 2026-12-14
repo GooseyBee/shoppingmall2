@@ -319,6 +319,8 @@ if __name__ == "__main__":
     print(check())
     if len(sys.argv) > 1:
         X.DATA.update(DATA)
-        names = sys.argv[2:] or list(DATA)
+        import customer_tables as CT, product_tables as PT
+        area = CT.T if sys.argv[1].startswith("고객") else PT.T   # 표 이름이 없으면 문서 이름으로 영역을 고름
+        names = sys.argv[2:] or [t["name"] for t in area if t["name"] in DATA]
         for n in names:
             print(n, X.add(sys.argv[1], n), flush=True)

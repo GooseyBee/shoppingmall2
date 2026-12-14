@@ -41,7 +41,8 @@ table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·
     ("규칙", "representative_display_group_id", "해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)"),
     ("규칙", "코드 컬럼", "sale_status_code·season_code·notice_type_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·NOTICE_TYPE·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product", "상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
-  [("idx_product_list", "sale_status_code, sale_start_at", "상품 목록에서 판매중 상품을 신상품순으로 조회(D10, D12)")])
+  [("uk_product_code", "product_code", "상품 품번 중복 방지와 품번 검색(D37)"),
+   ("idx_product_list", "sale_status_code, sale_start_at", "상품 목록에서 판매중 상품을 신상품순으로 조회(D10, D12)")])
 
 table("product_variant", "단품", "단품", "핵심(대상).\n상품의 색상×사이즈 조합.\n실제로 팔리고 재고가 있는 단위이며 창고 개수·잡아 둔 개수·묶인 개수를 담는다(D30, D247, D252).\n팔 수 있는 개수 = 창고 − 잡아 둔 − 묶인. 0 이하면 품절로 보여 준다(품절 칸은 두지 않음, D256).\n한 상품에 같은 조합은 1줄(D32).\n단품 품번은 자동으로 만들고 바꾸지 않는다(D39).\n생김: 상품에 색상·사이즈를 고르면 조합마다 1줄.\n지움: 주문·장바구니·재고 이력 등이 가리키면 삭제 거부(D48)", [
     ("단품번호", "product_variant_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "단품(색상×사이즈 조합)을 식별하는 일련번호. 주문·장바구니·재고 이력이 이 번호를 참조한다(D32)"),
@@ -59,7 +60,8 @@ table("product_variant", "단품", "단품", "핵심(대상).\n상품의 색상�
     ("규칙", "잡아 두기", "240. 주문할 때 팔 수 있는 개수(창고 − 잡아 둔 − 묶인)를 확인하고 잡아 둔 개수를 한 번에 늘림. 동시에 주문해도 팔 수 있는 개수가 0 미만이 되지 않음(애플리케이션, D84, D247)"),
     ("규칙", "모자랄 때", "241. 실사·불량으로 팔 수 있는 개수가 0 미만이 되어도 막지 않음. 모자란 만큼 가장 늦게 주문한 주문상품부터 골라 관리자와 고객에게 알리고, 고객이 기다리기(주문상품 상태 BACKORDERED, 잡아 둔 개수는 그대로, 재입고 때 먼저 보냄)나 취소(사유 OUT_OF_STOCK, 3영업일 안 환불)를 고름(애플리케이션, D254, D257, DLV-10)"),
     ("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
-  [("uk_product_variant_combo", "product_id, color_code, size_code", "고유 제약의 인덱스가 상품별 단품 조회도 처리")])
+  [("uk_product_variant_combo", "product_id, color_code, size_code", "고유 제약의 인덱스가 상품별 단품 조회도 처리"),
+   ("uk_product_variant_code", "product_variant_code", "단품 품번 중복 방지와 바코드 조회(D39)")])
 
 table("product_image", "상품이미지", "상품 이미지", "파생(상세).\n상품 사진의 주소와 보여 줄 순서.\n상품 1개에 여러 줄이며 1번이 대표 이미지다.\n색상이 있으면 그 색상을 고를 때 보이고, 없으면 모든 색상에 공통이다(D41).\n생김: 관리자가 사진을 올릴 때.\n지움: 상품을 지우면 함께(D48).\n다만 상품은 지우지 않는다(D33)", [
     ("상품번호", "product_id", "PK,FK", "Y", "번호", "", "product.product_id", "이미지가 속한 상품의 번호"),
