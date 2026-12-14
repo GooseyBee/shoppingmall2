@@ -33,6 +33,7 @@ table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·
     ("CHECK", "필수 문자 컬럼", "product_code·product_name은 빈 문자열과 공백만 있는 값을 허용하지 않음. 제조사·수입자·세탁방법도 NULL이 아니면 동일(D67)"),
     ("규칙", "판매 예약", "sale_start_at을 등록하거나 ON_SALE로 변경할 때 상품정보고시·적용 가격·단품·대표 이미지가 모두 등록되어 있어야 함(애플리케이션에서 검증, D64)"),
     ("규칙", "구매 가능", "sale_status_code가 ON_SALE이고 sale_start_at <= 현재 시각이며 sale_end_at이 NULL이거나 현재 시각보다 이후일 때만 구매 가능. 미래 시작 일시로는 ON_SALE 등록 불가, READY로 예약(D65)"),
+    ("규칙", "상세 화면", "END 상품은 목록에는 보이지 않지만 상세 화면은 열리고 '판매종료'로 표시하며 구매·장바구니 담기를 막는다. 예전 주문이나 공유된 주소로 들어온 손님에게 빈 화면을 보이지 않기 위해서다. READY는 상세도 열리지 않는다(D7, D271)"),
     ("규칙", "재판매", "END → ON_SALE은 관리자만 가능하며 sale_end_at이 NULL이거나 현재 이후여야 함(D62)"),
     ("규칙", "자동 전환", "sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)"),
     ("CHECK", "max_purchase_quantity", "NULL이거나 1 이상"),
