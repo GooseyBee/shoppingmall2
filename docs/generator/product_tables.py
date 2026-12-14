@@ -39,6 +39,8 @@ table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·
     ("CHECK", "상품정보고시", "판매 상태가 READY가 아니면 notice_type_code·manufacture_company_name·manufacture_country_code NOT NULL. washing_method_content는 ETC를 제외하고, manufacture_year_month는 CLOTHING일 때만 NOT NULL(D58, D68, D70)"),
     ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL, KR이면 NULL. 제조국이 NULL이면 수입자도 NULL(D59, D67)"),
     ("규칙", "representative_display_group_id", "해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)"),
+    ("규칙", "목록 정렬·검색", "인기순 = 주문일시가 최근 30일 안인 주문상품 수량 합, 취소(CANCELED)만 뺌. 검색 조건은 색상·사이즈(여러 개 고를 수 있음)·품절 제외. 색상과 사이즈를 함께 고르면 그 조합의 단품이 있어야 함(애플리케이션, D10, PRD-07, D264)"),
+    ("규칙", "관리자 등록", "상품 등록·수정 화면과 API는 관리자 영역을 설계한 뒤 만든다(D264)"),
     ("규칙", "코드 컬럼", "sale_status_code·season_code·notice_type_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·NOTICE_TYPE·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product", "상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
   [("uk_product_code", "product_code", "상품 품번 중복 방지와 품번 검색(D37)"),
@@ -94,7 +96,7 @@ table("product_price_history", "상품가격이력", "가격 이력", "파생(�
     ("가격종료일시", "price_end_at", "", "", "정밀일시", "", "", "이 가격의 적용 종료 일시(이 시각 전까지 적용). 비어 있으면 종료 없이 계속 적용한다"),
     ("정상가격", "normal_price", "", "Y", "금액", "", "", "할인 전 정상 판매가(원)(D20)"),
     ("할인방법코드", "discount_method_code", "", "Y", "코드", "'NONE'", "code(DC_MTHD)", "할인 방식. NONE 할인 없음, RATE 정률(%) 할인, PRICE 할인가 지정 중 하나(D4)"),
-    ("할인율", "discount_rate", "", "", "율", "", "", "정률 할인율(%). 할인 방식이 RATE일 때만 1~99의 정수로 입력한다(D35, D47). 할인가는 원 단위를 절사해 계산한다(D4)"),
+    ("할인율", "discount_rate", "", "", "율", "", "", "정률 할인율(%). 할인 방식이 RATE일 때만 1~99의 정수로 입력한다(D35, D47). 할인가는 정상가격×(100−할인율)/100을 10원 단위로 버려 계산한다(D4, D264)"),
     ("할인가격", "discount_price", "", "", "금액", "", "", "지정 할인가(원). 할인 방식이 PRICE일 때만 입력하며 정상가격보다 작아야 한다(D47)"),
     ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "가격을 등록·변경한 관리자의 번호(관리자 영역)"),
 ], [("CHECK", "normal_price", "> 0"),
@@ -102,6 +104,8 @@ table("product_price_history", "상품가격이력", "가격 이력", "파생(�
     ("CHECK", "price_end_at", "NULL이거나 price_start_at보다 이후"),
     ("규칙", "product_id, 기간", "같은 상품의 적용 기간은 겹칠 수 없음. MySQL에는 배제 제약이 없어 트리거나 애플리케이션에서 검증(D80)"),
     ("규칙", "지금 가격", "현재 적용 가격 = price_start_at <= 현재 시각 < price_end_at(종료 일시가 비어 있으면 계속 적용)"),
+    ("규칙", "지금 가격이 없을 때", "판매중이어도 지금 가격 줄이 없으면 목록에서 숨기고, 상세는 가격 없이 구매 불가(애플리케이션, D264)"),
+    ("규칙", "할인가 계산", "RATE는 정상가격×(100−할인율)/100을 10원 단위로 버림. PRICE는 지정 할인가 그대로(애플리케이션, D4, D264)"),
     ("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
 table("sale_status_history", "판매상태이력", "판매 상태 기록", "파생(이력).\n상품의 판매 상태가 언제, 무엇에서 무엇으로, 누가 바꿨는지 바뀔 때마다 1줄.\n예약 시각이 되어 자동으로 바뀌면 작업자가 비어 있다(D61).\n처음 등록하면 이전 상태가 비어 있다.\n현재 상태는 상품에 있다.\n생김: 상품을 등록하거나 상태가 바뀔 때.\n점 이력(D31)", [
@@ -137,6 +141,7 @@ table("display_group", "진열묶음", "진열 묶음", "핵심(유형·분류).
 ], [("CHECK", "display_end_at", "NULL이거나 display_start_at보다 이후"),
     ("CHECK", "display_type_code·기간", "카테고리(CAT)는 노출 기간을 NULL로 둠"),
     ("규칙", "parent_display_group_id", "3단계까지만 허용(애플리케이션에서 검증, D34, D258)"),
+    ("규칙", "하위 상품 보이기", "카테고리 목록에는 그 아래 카테고리(예: OUTER 아래 JACKET·COAT)에 진열된 상품도 함께 보임. 같은 상품은 한 번만(애플리케이션, D264)"),
     ("삭제", "parent_display_group_id", "하위 진열 묶음이 있으면 상위 삭제 거부(RESTRICT)")],
   [("idx_display_group_parent", "parent_display_group_id", "상위 진열 묶음의 하위 목록 조회")])
 

@@ -1,4 +1,4 @@
--- 내용확인 aad6f9603919bb3c
+-- 내용확인 fc5028586abacde9
 -- guest_order 비회원주문 (파생 · 상세)
 --   비회원 주문의 주문자 정보와 주문조회 비밀번호.
 --   비회원 주문 1건에 1줄이며 회원 주문에는 줄이 없다. 회원 주문의 주문자는 회원 표에서 읽는다.
@@ -23,7 +23,7 @@ CREATE TABLE guest_order (
   orderer_mobile_phone_number VARCHAR(500) NOT NULL COMMENT '주문자휴대전화번호: 주문한 비회원의 휴대전화 번호(암호화). 받는 분의 휴대전화를 복사한다(조건 47). 주문할 때 필수',
   orderer_mobile_phone_hash VARCHAR(255) NOT NULL COMMENT '주문자휴대전화해시: 주문자 휴대전화 번호를 비밀 키로 해시한 값. 관리자가 연락처로 검색할 때 사용한다(D99)',
   orderer_email VARCHAR(500) NOT NULL COMMENT '주문자이메일: 주문 처리 과정을 안내할 이메일(암호화). 주문할 때 필수',
-  guest_password_hash VARCHAR(255) NOT NULL COMMENT '조회비밀번호해시: 비회원 주문 조회 비밀번호를 해시한 값(D86)',
+  guest_password_hash VARCHAR(255) NOT NULL COMMENT '조회비밀번호해시: 비회원 주문 조회 비밀번호를 해시한 값. 비밀번호 규칙은 회원 비밀번호와 같음(10~16자, 2가지 이상의 글자 종류)(D86, D265)',
   guest_lookup_failure_count INT NOT NULL DEFAULT 0 COMMENT '조회실패횟수: 비회원 조회 비밀번호를 연속으로 틀린 횟수. 조회에 성공하면 0으로 되돌린다',
   guest_lookup_locked_until_at DATETIME NULL COMMENT '조회잠금종료일시: 비회원 주문 조회 잠금이 풀리는 일시. 5번 연속 틀린 때 + 30분(조건 40, D230). 잠기지 않았으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',

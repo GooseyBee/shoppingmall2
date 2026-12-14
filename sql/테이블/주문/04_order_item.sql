@@ -1,4 +1,4 @@
--- 내용확인 a454c48fd3bed126
+-- 내용확인 f0c4ffe443c62d7f
 -- order_item 주문상품 (파생 · 상세)
 --   주문 1건에 담긴 단품마다 1줄.
 --   주문 당시 상품명·색상·사이즈·가격을 복사하고 할인·적립 예정 금액과 현재 상태를 담는다.
@@ -35,8 +35,8 @@ CREATE TABLE order_item (
   coupon_discount_amount INT NOT NULL DEFAULT 0 COMMENT '쿠폰할인금액: 이 상품에 나눈 쿠폰 할인(원)',
   point_discount_amount INT NOT NULL DEFAULT 0 COMMENT '적립금사용금액: 이 상품에 나눈 적립금 사용액(원)',
   order_item_payment_amount INT NOT NULL COMMENT '주문상품결제금액: 이 상품에 실제로 내는 금액(원). 환불 금액의 기준이 된다',
-  expected_product_point_amount INT NOT NULL DEFAULT 0 COMMENT '상품적립예정금액: 상품마다 정한 기준으로 구매확정 때 적립할 금액(원). 계산 규칙은 포인트 영역에서 정한다(D123)',
-  expected_member_point_amount INT NOT NULL DEFAULT 0 COMMENT '회원적립예정금액: 회원 등급에 따라 구매확정 때 적립할 금액(원). 비회원은 0. 계산 규칙은 포인트 영역에서 정한다(D123)',
+  expected_product_point_amount INT NOT NULL DEFAULT 0 COMMENT '상품적립예정금액: 상품마다 정한 기준으로 구매확정 때 적립할 금액(원). 계산 규칙은 포인트 영역에서 정하며 그 전에는 0으로 저장한다(D123, D265)',
+  expected_member_point_amount INT NOT NULL DEFAULT 0 COMMENT '회원적립예정금액: 회원 등급에 따라 구매확정 때 적립할 금액(원). 비회원은 0. 계산 규칙은 포인트 영역에서 정하며 그 전에는 0으로 저장한다(D123, D265)',
   expected_coupon_point_amount INT NOT NULL DEFAULT 0 COMMENT '쿠폰적립예정금액: 적립 쿠폰으로 구매확정 때 적립할 금액(원). 비회원은 0. 쿠폰이 없으면 0(D123)',
   order_item_status_code VARCHAR(30) NOT NULL DEFAULT 'PENDING' COMMENT '주문상품상태코드: 현재 상태. PENDING 입금전, PREPARING 배송준비중, BACKORDERED 재고대기, SHIPPING 배송중, DELIVERED 배송완료, CONFIRMED 구매확정, CANCELED 취소, EXCHANGED 교환, RETURNED 반품 중 하나(D83, D106, D257)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',

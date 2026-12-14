@@ -1,4 +1,4 @@
--- 내용확인 2d4132367146479b
+-- 내용확인 2089955e0c9c5fb3
 -- orders 주문 (핵심 · 대상)
 --   결제하기를 누르면 생기는 구매 1건.
 --   누가, 언제, 어디서(PC·모바일·앱) 주문했고 얼마를 낼지 담는다.
@@ -31,7 +31,7 @@ CREATE TABLE orders (
   order_number VARCHAR(30) NOT NULL COMMENT '고객용주문번호: 고객 화면에 표시하는 주문번호. 날짜+무작위 문자(예: 20261125-7K3F9Q)이며 하루 주문 수를 알 수 없다(D88)',
   order_request_key VARCHAR(64) NOT NULL COMMENT '주문요청키: 주문서 화면마다 만드는 무작위 키. 결제하기를 두 번 눌러도 한 번만 주문되게 한다(ORD-13)',
   ordered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '주문일시: 결제하기를 누른 일시',
-  order_channel_code VARCHAR(30) NOT NULL COMMENT '주문경로코드: 주문한 경로. PC, MOBILE 모바일 웹, APP 앱 중 하나. 저장하지 않으면 지난 주문은 알 수 없어 주문할 때 남긴다(D122)',
+  order_channel_code VARCHAR(30) NOT NULL COMMENT '주문경로코드: 주문한 경로. PC, MOBILE 모바일 웹, APP 앱 중 하나. 저장하지 않으면 지난 주문은 알 수 없어 주문할 때 남긴다. 화면이 주문할 때 보내고 코드표에 있는 값인지 검사한다(D122, D265)',
   order_source_code VARCHAR(30) NOT NULL COMMENT '주문출처코드: 주문을 시작한 곳. CART 장바구니, DIRECT 바로구매 중 하나. 결제를 마치거나 가상계좌가 발급되면 CART 주문만 장바구니에서 주문한 줄을 지운다(조건 10, D260)',
   payment_expires_at DATETIME NULL COMMENT '결제기한일시: 결제를 마쳐야 하는 일시. 주문할 때 고른 결제수단의 결제기한분수로 정하고 다른 수단으로 다시 시도해도 그대로 두며, 가상계좌를 발급하면 입금 기한으로 바꾼다(D142, D166). 적립금으로 전액 결제하면 비어 있다(D96)',
   member_id BIGINT NULL COMMENT '회원번호: 주문한 회원의 번호. 비회원 주문이면 비어 있다. 가입한 손님이 고르면 예전 비회원 주문에 채운다(D224)',
