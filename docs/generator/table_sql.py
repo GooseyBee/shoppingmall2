@@ -189,6 +189,16 @@ APP_ONLY = {
 }
 
 
+def _pks():
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables
+    return {t["name"]: {c[1] for c in t["cols"] if "PK" in c[2]} for m in (common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables) for t in m.T}
+
+
+PK = _pks()
+
+
 def cascade_of(t):
     """설계 '삭제' 규칙에 CASCADE라고 적힌 FK 칸"""
     return {(t["name"], tg) for g, tg, r in t["checks"] if g == "삭제" and "CASCADE" in r}
@@ -206,10 +216,16 @@ def sql(t, checks, cascade, app_only=()):
     L.append("  PRIMARY KEY (" + ", ".join(c[1] for c in cols if "PK" in c[2]) + ")")
     for nm, cl, _ in t["idx"]:
         L.append(f"  {'UNIQUE KEY' if nm.startswith('uk') else 'KEY'} {nm} ({cl})")
-    for c in cols:
-        if "FK" in c[2]:
-            a, b = c[6].split(".")
-            L.append(f"  CONSTRAINT fk_{n}_{c[1]} FOREIGN KEY ({c[1]}) REFERENCES {a} ({b}) ON DELETE {'CASCADE' if (n, c[1]) in cascade else 'RESTRICT'} ON UPDATE RESTRICT")
+    fks = [(c[1], *c[6].split(".")) for c in cols if "FK" in c[2]]
+    for col, a, b in fks:
+        # 부모 표의 PK가 여러 칸이고 이 표가 그 칸들을 모두 가리키면 FK 하나로 묶는다(예: 에스크로배송 → 배송상품, D269)
+        group = [(c2, b2) for c2, a2, b2 in fks if a2 == a]
+        if len(group) > 1 and len({b2 for _, b2 in group}) == len(group) and {b2 for _, b2 in group} == PK.get(a, set()):
+            if col != group[0][0]: continue
+            mine, theirs = ", ".join(c2 for c2, _ in group), ", ".join(b2 for _, b2 in group)
+        else:
+            mine, theirs = col, b
+        L.append(f"  CONSTRAINT fk_{n}_{col} FOREIGN KEY ({mine}) REFERENCES {a} ({theirs}) ON DELETE {'CASCADE' if (n, col) in cascade else 'RESTRICT'} ON UPDATE RESTRICT")
     for no, nm, ex in checks.get(n, []):
         L.append(f"  CONSTRAINT ck_{n}_{nm} CHECK ({ex}) /* 조건 {no} */")
     for c in L:  # 이름 길이 제한

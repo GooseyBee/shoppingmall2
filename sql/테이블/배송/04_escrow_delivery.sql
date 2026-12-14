@@ -1,4 +1,4 @@
--- 내용확인 3cfec69ec8efab32
+-- 내용확인 6028a0c7a42ac7e8
 -- escrow_delivery 에스크로배송 (파생 · 상세)
 --   에스크로 결제의 상품을 보낼 때 토스에 배송을 등록한 결과. 배송상품과 1:1.
 --   토스는 상품 하나에 배송 하나만 받는다(D190, 토스 에스크로 가이드)
@@ -29,7 +29,6 @@ CREATE TABLE escrow_delivery (
   updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
   PRIMARY KEY (delivery_id, order_item_id),
   KEY idx_escrow_delivery_request (escrow_delivery_request_status_code, escrow_delivery_requested_at),
-  CONSTRAINT fk_escrow_delivery_delivery_id FOREIGN KEY (delivery_id) REFERENCES delivery_item (delivery_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_escrow_delivery_order_item_id FOREIGN KEY (order_item_id) REFERENCES delivery_item (order_item_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_escrow_delivery_delivery_id FOREIGN KEY (delivery_id, order_item_id) REFERENCES delivery_item (delivery_id, order_item_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_escrow_delivery_request CHECK ((escrow_delivery_request_status_code <> 'DONE' OR (provider_delivery_key IS NOT NULL AND escrow_delivery_request_completed_at IS NOT NULL)) AND (escrow_delivery_request_status_code <> 'FAILED' OR request_failure_code IS NOT NULL) AND request_attempt_count >= 1) /* 조건 177 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='에스크로배송: 에스크로 결제의 상품마다 토스에 배송을 등록한 결과를 저장한다';
