@@ -1,13 +1,11 @@
 """주문 테이블 11개(guest_order는 D227로 11번)의 MySQL 8.4 SQL을 테이블당 파일 하나로 만든다(D133).
 실행: python3 docs/generator/order_sql.py   → sql/테이블/주문/NN_테이블.sql (내용이 같은 파일은 그대로, 사람이 고친 파일은 덮어쓰지 않고 멈춤)
 파일 안의 '-- 내용확인' 값이 본문과 다르면 사람이 고친 것으로 본다."""
-import hashlib, os, sys
+import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import order_tables as O
-from table_builder import DOM
-from table_summary import SUMMARY, split
+from table_sql import write
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sql", "테이블", "주문")
 text = lambda *cs: " AND ".join(f"({c} IS NULL OR {c} REGEXP '[^[:space:]]')" for c in cs)
 ge0 = lambda *cs: " AND ".join(f"{c} >= 0" for c in cs)
 null = lambda *cs: " AND ".join(f"{c} IS NULL" for c in cs)
@@ -43,49 +41,8 @@ CHECKS = {
 UK_NO = {"uk_cart_member": "2", "uk_cart_guest": "2", "uk_cart_item_variant": "4", "uk_orders_number": "12", "uk_orders_request": "13", "uk_order_item_variant": "56", "uk_order_policy_start": "25"}
 FK_NO = {("cart_item", "cart_id"): "11", ("cart_item", "product_variant_id"): "46", ("orders", "member_id"): "60", ("order_item", "product_variant_id"): "60", ("order_terms_agreement", "terms_id"): "72"}
 CASCADE = {("cart_item", "cart_id")}
-q = lambda x: "'" + x.replace("\\", "\\\\").replace("'", "''").replace("\n", " ") + "'"
-
-
-def sql(t):
-    n, cols = t["name"], t["cols"]
-    kind, sub, detail = split(t)
-    L = []
-    for lg, ph, k, nn, dm, df, ref, ds in cols:
-        x = f"  {ph} {DOM[dm].upper()} " + ("NOT NULL" if nn else "NULL")
-        if "AUTO" in df: x += " AUTO_INCREMENT"
-        elif df: x += " DEFAULT " + df.replace("now(6)", "CURRENT_TIMESTAMP(6)").replace("now()", "CURRENT_TIMESTAMP")
-        L.append(x + f" COMMENT {q(lg + ': ' + ds)}")
-    L.append("  PRIMARY KEY (" + ", ".join(c[1] for c in cols if "PK" in c[2]) + ")")
-    for nm, cl, _ in t["idx"]:
-        L.append(f"  {'UNIQUE KEY' if nm.startswith('uk') else 'KEY'} {nm} ({cl})")
-    for c in cols:
-        if "FK" in c[2]:
-            a, b = c[6].split(".")
-            L.append(f"  CONSTRAINT fk_{n}_{c[1]} FOREIGN KEY ({c[1]}) REFERENCES {a} ({b}) ON DELETE {'CASCADE' if (n, c[1]) in CASCADE else 'RESTRICT'} ON UPDATE RESTRICT")
-    for no, nm, ex in CHECKS.get(n, []):
-        L.append(f"  CONSTRAINT ck_{n}_{nm} CHECK ({ex}) /* 조건 {no} */")
-    for c in L:  # 이름 길이 제한
-        for w in c.split():
-            assert not w.startswith(("ck_", "fk_", "uk_", "idx_")) or len(w) <= 64, w
-    refs = sorted({c[6].split(".")[0] for c in cols if "FK" in c[2]} - {n})
-    app = [f"--   [{g}] {tg}: {r}" for g, tg, r in t["checks"] if g in ("규칙", "삭제")]
-    head = [f"-- {n} {t['kor']} ({kind} · {sub})", *("--   " + d for d in detail.split("\n")), "--", "-- MySQL 8.4 / 먼저 있어야 하는 테이블: " + (", ".join(refs) or "없음")]
-    if app: head += ["--", "-- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):", *app]
-    return "\n".join(head) + f"\n\nCREATE TABLE {n} (\n" + ",\n".join(L) + f"\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT={q(t['kor'] + ': ' + SUMMARY[n])};\n"
-
-
 def main():
-    sha = lambda b: hashlib.sha256(b.encode()).hexdigest()[:16]
-    new = {}
-    for i, t in enumerate(O.T, 1):
-        p = os.path.join(OUT, f"{i:02d}_{t['name']}.sql")
-        if os.path.exists(p):
-            first, body = open(p).read().split("\n", 1)
-            if first != f"-- 내용확인 {sha(body)}" and "--force" not in sys.argv: sys.exit(f"사람이 고친 파일이라 멈췄습니다: {p} (확인 뒤 --force)")
-        b = sql(t); new[p] = f"-- 내용확인 {sha(b)}\n{b}"
-    os.makedirs(OUT, exist_ok=True)
-    for p, b in new.items(): open(p, "w").write(b)
-    print(len(new), "files")
+    print(write("주문", O.T, CHECKS, CASCADE), "files")
 
 
 if __name__ == "__main__":

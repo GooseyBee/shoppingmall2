@@ -1,0 +1,64 @@
+-- 내용확인 e78f573243ac1f7b
+-- delivery 배송 (핵심 · 대상)
+--   송장 1장 = 1줄. 처음 보냄·다시 보냄·교환품·검수 불합격 반송·반품 회수를 모두 담는다.
+--   송장을 출력하면(회수는 택배사에 접수해 송장번호를 받으면) 생기고, 송장을 취소해도 남는다.
+--   받는 곳은 보낸 그때의 값을 복사해 둔다(D160). 상태의 누가·언제·왜는 주문상품상태이력이 남긴다(D196).
+--   삭제하지 않는다(D159, D188)
+--
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: carrier, orders, return_request
+--
+-- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
+--   [규칙] 재고: 243. 송장을 뽑으면 보낸 단품의 잡아 둔 개수와 창고 개수를 함께 빼고(재고변동 OUT), 송장을 취소하면 되돌림(OUT_CNCL). 재발송(REDELIVERY)은 잡아 두지 않았으므로 팔 수 있는 개수를 확인하고 창고 개수만 뺌(애플리케이션, D251, D255)
+--   [규칙] 수령인 5칸: 162. 수령인명·수령인휴대전화번호·우편번호·기본주소는 배송분리보관이나 5년 뒤 파기(주문 조건 54) 전에는 필수(애플리케이션, D235)
+--   [규칙] delivery_status_code: 164. 상태 순서: PRINTED → IN_TRANSIT → DELIVERED·RETURNED, PRINTED → CANCELED(애플리케이션)
+--   [규칙] 출고 대상: 165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만(애플리케이션, DLV-01, 조건 120)
+--   [규칙] 동시 처리: 166. 인계와 고객 취소가 동시에 오면 주문상품 줄을 잠가 먼저 처리된 쪽을 따름(애플리케이션, DLV-05)
+--   [규칙] 받는 곳 복사: 167. FIRST·RESEND는 주문배송지에서, PICKUP은 고객이 적은 회수지에서 복사(애플리케이션, D160)
+--   [규칙] 주문상품 상태: 168. 하나라도 인계되면 주문상품은 SHIPPING, 모든 수량이 도착하면 DELIVERED. 주문상품상태이력에 남김(애플리케이션, D163, D196)
+--   [규칙] 에스크로 나눠 보내기: 169. 에스크로 결제는 한 주문상품을 두 송장에 나눠 보내지 않음(애플리케이션, 토스 상품 하나 = 배송 하나, Q125)
+--   [규칙] 인계 뒤 취소: 170. 택배사에 넘긴 뒤에는 바로 취소할 수 없고 반품으로 처리(애플리케이션, DLV-05)
+--   [삭제] : 배송·반품 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제
+
+CREATE TABLE delivery (
+  delivery_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '배송번호: 송장 1장을 식별하는 일련번호. DB가 자동으로 부여한다',
+  order_id BIGINT NOT NULL COMMENT '주문번호: 이 송장으로 보내는(회수는 돌려받는) 주문의 번호',
+  carrier_id BIGINT NOT NULL COMMENT '택배사번호: 송장을 낸 택배사의 번호',
+  tracking_number VARCHAR(200) NOT NULL COMMENT '송장번호: 택배사가 준 송장번호. 숫자만 저장한다(DLV-03)',
+  delivery_reason_code VARCHAR(30) NOT NULL COMMENT '배송사유코드: FIRST 처음, RESEND 다시 보냄, EXCHANGE 교환품, RETURN_BACK 검수 불합격 반송, PICKUP 반품 회수(DLV-09)',
+  origin_delivery_id BIGINT NULL COMMENT '원배송번호: 다시 보냄이면 되돌아오거나 잃어버린 원래 송장의 번호. 처음 보냄이면 비어 있다',
+  return_request_id BIGINT NULL COMMENT '반품요청번호: 회수·교환품·반송이면 그 반품요청의 번호. 그 밖에는 비어 있다(D188)',
+  recipient_name VARCHAR(500) NULL COMMENT '수령인명: 이 송장을 받는 사람 이름(암호화). 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 162, D235)',
+  recipient_mobile_phone_number VARCHAR(500) NULL COMMENT '수령인휴대전화번호: 이 송장을 받는 사람 휴대전화번호(암호화). 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 162, D235)',
+  recipient_phone_number VARCHAR(500) NULL COMMENT '수령인전화번호: 이 송장을 받는 사람 일반 전화번호(암호화). 없으면 비어 있다',
+  postal_code CHAR(5) NULL COMMENT '우편번호: 이 송장을 주소의 우편번호 다섯 자리. 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 162, D235)',
+  base_address VARCHAR(500) NULL COMMENT '기본주소: 이 송장을 도로명 주소(암호화). 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 162, D235)',
+  detail_address VARCHAR(500) NULL COMMENT '나머지주소: 이 송장을 동·호수 등 나머지 주소(암호화). 입력하지 않았으면 비어 있다(주문배송지와 같음)',
+  delivery_message VARCHAR(500) NULL COMMENT '배송메시지: 택배 기사에게 남기는 요청(암호화). 주문배송지에서 복사하며 없으면 비어 있다. 분리보관(조건 183)이나 끝나고 5년 뒤 파기(주문 조건 54) 때 비운다(D235)',
+  delivery_status_code VARCHAR(30) NOT NULL DEFAULT 'PRINTED' COMMENT '배송상태코드: PRINTED 송장출력, IN_TRANSIT 배송중, DELIVERED 배송완료, RETURNED 되돌아옴, CANCELED 송장취소',
+  tracking_printed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '송장출력일시: 송장을 출력한(회수는 접수해 송장번호를 받은) 일시',
+  carrier_handover_at DATETIME NULL COMMENT '택배사인계일시: 택배사에 물건을 넘긴 일시. 이때부터 바로 취소할 수 없다(DLV-05)',
+  delivery_completed_at DATETIME NULL COMMENT '배송완료일시: 받는 사람에게 전달된(회수는 창고에 도착한) 일시(DLV-07)',
+  delivery_completed_actor_code VARCHAR(30) NULL COMMENT '배송완료주체코드: 배송완료를 정한 쪽. SYSTEM 택배 조회로 자동, ADMIN 관리자가 고침(DLV-07)',
+  receive_place VARCHAR(100) NULL COMMENT '수령장소: 부재로 고객과 합의해 맡긴 곳(경비실 등). 맡기면 배송완료로 본다(DLV-19, 택배 약관 15조 2항)',
+  delivery_canceled_at DATETIME NULL COMMENT '배송취소일시: 잘못 뽑은 송장을 취소한 일시(DLV-03)',
+  worker_id BIGINT NULL COMMENT '작업자번호: 송장을 만들거나 마지막으로 상태를 고친 관리자의 번호. 시스템이 했으면 비어 있다',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  PRIMARY KEY (delivery_id),
+  UNIQUE KEY uk_delivery_tracking (carrier_id, tracking_number),
+  KEY idx_delivery_order (order_id, tracking_printed_at),
+  KEY idx_delivery_status (delivery_status_code, tracking_printed_at),
+  KEY idx_delivery_origin (origin_delivery_id),
+  KEY idx_delivery_return (return_request_id),
+  CONSTRAINT fk_delivery_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_carrier_id FOREIGN KEY (carrier_id) REFERENCES carrier (carrier_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_origin_delivery_id FOREIGN KEY (origin_delivery_id) REFERENCES delivery (delivery_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_return_request_id FOREIGN KEY (return_request_id) REFERENCES return_request (return_request_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT ck_delivery_origin CHECK ((delivery_reason_code <> 'RESEND' OR origin_delivery_id IS NOT NULL) AND (delivery_reason_code <> 'FIRST' OR origin_delivery_id IS NULL)) /* 조건 158 */,
+  CONSTRAINT ck_delivery_return_request CHECK ((delivery_reason_code NOT IN ('EXCHANGE','RETURN_BACK','PICKUP') OR return_request_id IS NOT NULL) AND (delivery_reason_code NOT IN ('FIRST','RESEND') OR return_request_id IS NULL)) /* 조건 159 */,
+  CONSTRAINT ck_delivery_status_dates CHECK ((delivery_status_code NOT IN ('IN_TRANSIT','DELIVERED','RETURNED') OR carrier_handover_at IS NOT NULL) AND (delivery_status_code <> 'DELIVERED' OR (delivery_completed_at IS NOT NULL AND delivery_completed_actor_code IS NOT NULL)) AND (delivery_status_code <> 'CANCELED' OR (delivery_canceled_at IS NOT NULL AND carrier_handover_at IS NULL))) /* 조건 160 */,
+  CONSTRAINT ck_delivery_date_order CHECK ((carrier_handover_at IS NULL OR carrier_handover_at >= tracking_printed_at) AND (delivery_completed_at IS NULL OR delivery_completed_at >= COALESCE(carrier_handover_at, tracking_printed_at))) /* 조건 161 */,
+  CONSTRAINT ck_delivery_postal_text CHECK ((postal_code IS NULL OR postal_code REGEXP '^[0-9]{5}$') AND (tracking_number IS NULL OR tracking_number REGEXP '[^[:space:]]') AND (recipient_name IS NULL OR recipient_name REGEXP '[^[:space:]]') AND (recipient_mobile_phone_number IS NULL OR recipient_mobile_phone_number REGEXP '[^[:space:]]') AND (recipient_phone_number IS NULL OR recipient_phone_number REGEXP '[^[:space:]]') AND (base_address IS NULL OR base_address REGEXP '[^[:space:]]') AND (detail_address IS NULL OR detail_address REGEXP '[^[:space:]]') AND (delivery_message IS NULL OR delivery_message REGEXP '[^[:space:]]') AND (receive_place IS NULL OR receive_place REGEXP '[^[:space:]]')) /* 조건 163 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='배송: 송장 1장(처음·다시 보냄·교환품·반송·회수)과 받는 곳·상태를 저장한다';
