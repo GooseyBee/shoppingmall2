@@ -29,6 +29,8 @@ import com.jayway.jsonpath.JsonPath;
 import com.shoppingmall.order.service.OrderJobs;
 import com.shoppingmall.payment.FakeGateway.Mode;
 import com.shoppingmall.payment.service.BusinessDays;
+import com.shoppingmall.payment.service.PaymentJobs;
+import com.shoppingmall.payment.service.PaymentService;
 
 /**
  * 결제 시험(5-4). 대행사는 가짜(FakeGateway)로 바꿔 끼운다(5-4 ★2). 설계 규칙마다 하나씩.
@@ -53,6 +55,7 @@ class PaymentFlowTest {
     @Autowired FakeGateway toss;
     @Autowired OrderJobs orderJobs;
     @Autowired BusinessDays businessDays;
+    @Autowired PaymentJobs jobs;
 
     final LocalDateTime now = LocalDateTime.now().withNano(0);
     MockHttpSession session = new MockHttpSession();
@@ -268,7 +271,9 @@ class PaymentFlowTest {
         var va = jdbc.queryForMap("SELECT * FROM payment_virtual_account WHERE payment_id = ?", p.get("payment_id"));
         assertThat((String) va.get("virtual_account_number")).startsWith("v1:");
         LocalDateTime due = (LocalDateTime) va.get("deposit_expires_at");
-        assertThat(due).isBetween(now.plusMinutes(1440 - 1), now.plusMinutes(1440 + 1));     // 지금 정책 1440분
+        // 대행사가 준 입금기한을 그대로(가짜 대행사는 정책 1440분보다 47초 짧게 줌)
+        LocalDateTime tossDue = PaymentService.time((String) ((Map<?, ?>) toss.payments.get(k[1]).get("virtualAccount")).get("dueDate"), null);
+        assertThat(due).isEqualTo(tossDue);
         assertThat(jdbc.queryForObject("SELECT payment_expires_at FROM orders WHERE order_id = ?", LocalDateTime.class, id)).isEqualTo(due);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_item WHERE product_variant_id = ?", Integer.class, v)).isZero();  // 발급 때 지움
         call(get("/api/members/me/orders/" + id), null).andExpect(jsonPath("$.payment.virtualAccountNumber").value("X1234567890123"));
@@ -423,6 +428,36 @@ class PaymentFlowTest {
         assertThat(jdbc.queryForList("SELECT CONCAT(provider_request_type_code,':',provider_request_result_code) FROM payment_provider_request r "
                 + "JOIN payment p USING(payment_id) WHERE p.payment_request_key = ? ORDER BY payment_provider_request_id", String.class, k[0]))
                 .containsExactly("APPROVE:SUCCESS", "CANCEL:NO_RESPONSE", "LOOKUP:SUCCESS");
+    }
+
+    @Test
+    void 대행사에_없는_결제를_다시_묻는_일은_실패로_끝내고_되풀이하지_않음() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        String[] k = pay(id, "CARD");
+        long payId = ((Number) payment(k[0]).get("payment_id")).longValue();
+        // 결제취소가 요청 상태로 남았는데 대행사가 그 결제를 모른다(예시 데이터의 가짜 결제키와 같은 경우)
+        jdbc.update("INSERT INTO refund (order_id, refund_reason_code, refund_item_total_amount, refund_amount, refund_due_at) "
+                + "VALUES (?, 'ETC', 1000, 1000, NOW())", id);
+        long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("INSERT INTO payment_cancel (payment_id, refund_id, cancel_request_key, cancel_amount, cancel_status_code, cancel_reason_code, "
+                + "cancel_actor_code, cancel_requested_at, cancel_attempt_count, updated_at) VALUES (?, ?, ?, 1000, 'REQUESTED', 'ETC', 'CUSTOMER', "
+                + "NOW() - INTERVAL 5 MINUTE, 1, NOW() - INTERVAL 5 MINUTE)", payId, refundId, "nf-" + UUID.randomUUID());
+        long cancelId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        toss.payments.remove(k[1]);
+        jobs.resolveUnanswered();
+        assertThat(jdbc.queryForObject("SELECT cancel_status_code FROM payment_cancel WHERE payment_cancel_id = ?", String.class, cancelId)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE refund_id = ?", String.class, refundId)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_provider_request WHERE payment_cancel_id = ?", Integer.class, cancelId)).isEqualTo(1);
+        jobs.resolveUnanswered();   // 다음 1분: 다시 묻지 않음
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_provider_request WHERE payment_cancel_id = ?", Integer.class, cancelId)).isEqualTo(1);
+
+        // 승인중으로 남은 결제도 같음
+        jdbc.update("UPDATE payment SET payment_status_code = 'IN_PROGRESS', updated_at = NOW() - INTERVAL 5 MINUTE WHERE payment_id = ?", payId);
+        jobs.resolveUnanswered();
+        var p = payment(k[0]);
+        assertThat(p.get("payment_status_code")).isEqualTo("FAILED");
+        assertThat(p.get("payment_failure_code")).isEqualTo("NOT_FOUND_PAYMENT");
     }
 
     // ───────── 배송지 변경(주문 조건 36, 결제 조건 213) ─────────

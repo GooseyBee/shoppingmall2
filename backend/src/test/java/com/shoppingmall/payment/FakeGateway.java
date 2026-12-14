@@ -57,7 +57,7 @@ public class FakeGateway implements PaymentGateway {
                 p.put("method", "가상계좌");
                 p.put("status", "WAITING_FOR_DEPOSIT");
                 p.put("virtualAccount", new LinkedHashMap<>(Map.of("bankCode", "88", "accountNumber", "X1234567890123",
-                        "dueDate", "2099-01-01T00:00:00", "refundStatus", "NONE")));
+                        "dueDate", dueDate(), "refundStatus", "NONE")));
             }
             case EASY_KAKAO -> {
                 p.put("method", "간편결제");
@@ -123,6 +123,11 @@ public class FakeGateway implements PaymentGateway {
         var p = payments.get(paymentKey);
         if (p == null) return new GatewayResponse(true, 404, "GET " + paymentKey, "{\"code\":\"NOT_FOUND_PAYMENT\",\"message\":\"없음\"}");
         return new GatewayResponse(true, 200, "GET " + paymentKey, json.writeValueAsString(p));
+    }
+
+    /** 토스처럼 입금기한을 대행사가 정함. 일부러 정책(1440분)보다 47초 짧게 해서, 서버가 이 값을 그대로 저장하는지 본다 */
+    public static String dueDate() {
+        return OffsetDateTime.now(ZoneId.of("Asia/Seoul")).withNano(0).plusMinutes(1440).minusSeconds(47).toString();
     }
 
     private static String now() {

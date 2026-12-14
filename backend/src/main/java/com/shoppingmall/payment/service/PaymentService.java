@@ -192,6 +192,12 @@ public class PaymentService {
         GatewayResponse r = gateway.lookup(key);
         logRequest(payId, null, "LOOKUP", r);
         if (r.ok()) apply(payId, parse(r.responseText()), guestCartTokenHash);
+        else if ("NOT_FOUND_PAYMENT".equals(errorCode(r))) {
+            // 대행사에 그런 결제가 없음: 승인중이면 실패로(다시 묻지 않음). ★ 설계 필요(설계에_알릴것 29)
+            jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'NOT_FOUND_PAYMENT', "
+                    + "payment_failure_content = '대행사에 없는 결제', updated_at = ? WHERE payment_id = ? AND payment_status_code = 'IN_PROGRESS'",
+                    now(), now(), payId);
+        }
     }
 
     /** 대행사가 알려 준 결제 상태를 우리 결제에 반영(승인 응답·재조회·통지 모두 여기로) */
@@ -294,7 +300,7 @@ public class PaymentService {
     }
 
     /**
-     * 가상계좌 발급: 계좌번호 암호화, 입금기한 = 발급일시 + 입금기한분수, 주문 결제기한도 입금기한으로(조건 106, D142). 장바구니를 지움(조건 10)
+     * 가상계좌 발급: 계좌번호 암호화, 입금기한 = 대행사가 준 입금기한(정책 입금기한분수로 요청), 주문 결제기한도 입금기한으로(조건 106, D142). 장바구니를 지움(조건 10)
      */
     private void issueVirtualAccount(Map<String, Object> p, Map<String, Object> t, String guestCartTokenHash, LocalDateTime now) {
         long payId = num(p, "payment_id");
@@ -303,7 +309,9 @@ public class PaymentService {
             fail(payId, "NO_VIRTUAL_ACCOUNT", "가상계좌 정보가 없습니다", now);
             return;
         }
-        LocalDateTime due = now.plusMinutes(depositMinutes(now));
+        // 입금기한은 대행사가 실제로 정한 시각(토스 virtualAccount.dueDate). 그 값은 우리가 보낸 정책 시간(validHours)으로 정해진다.
+        // 응답에 없을 때만 직접 계산(실제 토스 시험 2026-12-14: 직접 계산하면 47초 어긋남)
+        LocalDateTime due = time(str(va, "dueDate"), now.plusMinutes(depositMinutes(now)));
         jdbc.update("UPDATE payment SET payment_status_code = 'WAITING_DEPOSIT', payment_method_code = 'VIRTUAL_ACCOUNT', updated_at = ? "
                 + "WHERE payment_id = ?", now, payId);
         jdbc.update("INSERT INTO payment_virtual_account (payment_id, virtual_account_bank_code, virtual_account_number, "
@@ -635,8 +643,12 @@ public class PaymentService {
         long payId = num(c, "payment_id");
         var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
         GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
-        logRequest(payId, null, "LOOKUP", r);
-        if (!r.ok()) return;
+        logRequest(payId, cancelId, "LOOKUP", r);
+        if (!r.ok()) {
+            // 대행사에 그런 결제가 없으면 1분마다 다시 묻지 않고 실패로 → 관리자 재시도 대상. ★ 설계 필요(설계에_알릴것 29)
+            if ("NOT_FOUND_PAYMENT".equals(errorCode(r))) failCancel(cancelId, "NOT_FOUND_PAYMENT", "대행사에 없는 결제");
+            return;
+        }
         Map<String, Object> t = parse(r.responseText());
         int expectedBalance = (int) (num(p, "approved_payment_amount") - num(p, "canceled_total_amount") - num(c, "cancel_amount"));
         if (intOr(t, "balanceAmount", -1) == expectedBalance) completeCancel(cancelId, t);
@@ -764,6 +776,16 @@ public class PaymentService {
     }
 
     /** 결제대행사요청 1줄(조건 231·232): 원문 암호화, 90일 뒤 비움 */
+    /** 대행사 오류 응답의 code(없으면 null) */
+    private String errorCode(GatewayResponse r) {
+        if (!r.responded() || r.ok()) return null;
+        try {
+            return str(parse(r.responseText()), "code");
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private void logRequest(long payId, Long cancelId, String type, GatewayResponse r) {
         LocalDateTime now = now();
         String result = !r.responded() ? "NO_RESPONSE" : r.ok() ? "SUCCESS" : "FAILED";
@@ -819,7 +841,7 @@ public class PaymentService {
     }
 
     /** 토스 시각: "2024-01-01T00:00:00+09:00" 또는 오프셋 없는 "2024-01-01T00:00:00" → 한국 시각 */
-    static LocalDateTime time(String s, LocalDateTime fallback) {
+    public static LocalDateTime time(String s, LocalDateTime fallback) {
         if (s == null) return fallback;
         try {
             return OffsetDateTime.parse(s).atZoneSameInstant(KST).toLocalDateTime().withNano(0);

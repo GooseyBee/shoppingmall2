@@ -88,8 +88,9 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 | 배송지 변경 | `PATCH /api/orders/{id}/address` `{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}` (출고 전만) |
 
 시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8080/pay-test.html`.
-승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고, 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.
-시험: `PaymentFlowTest` 17개.
+로그인은 30분이면 풀리고 주문 결제기한도 30분이라, 시험이 길어지면 다시 로그인하고 새 주문을 만든다. 실제 시험 결과(2026-12-14 가상계좌 성공, 카드는 카드사 인증 때문에 못 함)는 대조표 맨 아래.
+승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고(토스가 "그런 결제 없음"이라 하면 실패로 끝냄), 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.
+시험: `PaymentFlowTest` 18개.
 
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
