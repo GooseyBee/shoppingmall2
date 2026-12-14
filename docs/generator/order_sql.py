@@ -57,7 +57,6 @@ def sql(t):
         L.append(x + f" COMMENT {q(lg + ': ' + ds)}")
     L.append("  PRIMARY KEY (" + ", ".join(c[1] for c in cols if "PK" in c[2]) + ")")
     for nm, cl, _ in t["idx"]:
-        if nm == "uk_order_item_variant": cl = "order_id, (CASE WHEN origin_order_item_id IS NULL THEN product_variant_id END)"
         L.append(f"  {'UNIQUE KEY' if nm.startswith('uk') else 'KEY'} {nm} ({cl})")
     for c in cols:
         if "FK" in c[2]:

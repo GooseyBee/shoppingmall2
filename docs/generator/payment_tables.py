@@ -384,7 +384,7 @@ CHECKS = {
 }
 INDEXES = {
     "payment_collection": [
-        ('uk_payment_collection_order', '(함수) 수납사유가 ORDER일 때만 order_id', '주문 결제 수납은 주문마다 하나(조건 210)'),
+        ('uk_payment_collection_order', "(CASE WHEN collection_reason_code = 'ORDER' THEN order_id END)", '주문 결제 수납은 주문마다 하나(조건 210, D267)'),
         ('idx_payment_collection_order', 'order_id', '주문의 받을 돈 조회'),
         ('idx_payment_collection_due', 'collection_status_code, collection_due_at', '납부기한이 지난 대기 수납 처리'),
         ('idx_payment_collection_return', 'return_request_id', '반품요청의 교환 배송비 수납 조회'),
@@ -393,7 +393,7 @@ INDEXES = {
         ('idx_payment_ip_destroy', 'payment_requested_at', 'IP 비우기(90일 지난 결제 찾기)'),
         ('uk_payment_request', 'payment_request_key', '이중 결제 방지'),
         ('uk_payment_provider_key', 'payment_provider_merchant_id, provider_payment_key', '대행사 결제키로 조회와 중복 방지'),
-        ('uk_payment_active', '(함수) 진행·성공 상태일 때만 payment_collection_id', '결제수납마다 하나(조건 87)'),
+        ('uk_payment_active', "(CASE WHEN payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT','PAID','PARTIAL_CANCELED') THEN payment_collection_id END)", '결제수납마다 하나(조건 87, D267)'),
         ('idx_payment_collection', 'payment_collection_id, payment_requested_at', '수납의 결제 시도 조회'),
         ('idx_payment_status', 'payment_status_code, payment_requested_at', '관리자 상태별 조회, 승인중 재조회'),
     ],
@@ -427,7 +427,7 @@ INDEXES = {
         ('idx_payment_cancel_status', 'cancel_status_code, cancel_requested_at', '실패한 취소 다시 시도'),
     ],
     "payment_hold": [
-        ('uk_payment_hold_open', '(함수) 해제일시가 비어 있을 때만 payment_id', '안 풀린 보류는 하나(조건 118)'),
+        ('uk_payment_hold_open', '(CASE WHEN hold_released_at IS NULL THEN payment_id END)', '안 풀린 보류는 하나(조건 118, D267)'),
         ('idx_payment_hold_payment', 'payment_id, held_at', '결제의 보류 조회'),
     ],
     "payment_provider_notification": [

@@ -130,7 +130,7 @@ table("order_item", "주문상품", "주문상품", "파생(상세).\n주문 1�
     ("규칙", "구매확정", "39. 배송완료 뒤 정책 일수(7일)가 지나면 자동. 교환·반품 처리 중이면 제외"),
     ("규칙", "order_item_status_code", CODE), ("삭제", "order_item", KEEP),
     ("삭제", "product_variant_id", "60. 주문된 단품은 삭제 거부(RESTRICT, D48, D123)")],
-  [("uk_order_item_variant", "order_id, (나눈 줄이 아니면 product_variant_id)", "같은 단품 중복 방지(조건 56)"),
+  [("uk_order_item_variant", "order_id, (CASE WHEN origin_order_item_id IS NULL THEN product_variant_id END)", "같은 단품 중복 방지. 나눈 줄은 빠짐(조건 56, D267)"),
    ("idx_order_item_order", "order_id", "주문 상세"), ("idx_order_item_variant", "product_variant_id", "인기 상품, 최대 구매 수량"),
    ("idx_order_item_origin", "origin_order_item_id", "나눈 줄 조회"), ("idx_order_item_status", "order_item_status_code", "관리자 상태별 목록")])
 

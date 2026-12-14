@@ -117,7 +117,7 @@ table("member_address", "배송지", "배송지", "파생(상세).\n회원이 �
     ("규칙", "기본 배송지", "배송지가 있으면 1개는 기본. 기본을 삭제하면 남은 배송지 중 가장 최근에 등록한 것을 기본으로 지정(애플리케이션, D263)"),
     ("규칙", "주문", "주문할 때는 주소를 주문에 복사한다. 배송지를 수정·삭제해도 예전 주문은 바뀌지 않음(주문·배송 영역)"),
     ("삭제", "member_id", WD)],
-  [("uk_member_address_default", "member_id (WHERE is_default)", "함수 기반 고유 인덱스(D80): 회원마다 기본 배송지 하나만 허용"),
+  [("uk_member_address_default", "(CASE WHEN is_default THEN member_id END)", "함수 인덱스(D80, D267): 조건이 맞지 않는 줄은 NULL이 되어 고유 검사에서 빠짐. 회원마다 기본 배송지 하나만 허용"),
    ("idx_member_address_member", "member_id", "회원의 배송지 목록 조회")])
 
 table("member_grade", "회원등급", "회원 등급", "핵심(유형·분류).\n회원 등급의 이름, 최소 구매 금액, 합산 개월 수, 추가 적립률.\n최소 구매 금액이 0인 기본 등급이 1개 있어야 한다.\n실제 등급과 기준 금액은 운영자가 정한다(미정).\n생김: 관리자가 등급을 등록할 때.\n쓰지 않으면 지우지 않고 사용여부를 끄며, 회원이나 이력이 가리키면 삭제 거부(D77)", [
@@ -145,11 +145,11 @@ table("member_grade_history", "회원등급이력", "회원 등급 이력", "파
     ("등급변경사유코드", "grade_change_reason_code", "", "Y", "코드", "", "code(GRADE_CHG_RSN)", "변경 사유. JOIN 가입, REGULAR 정기 산정, MANUAL 관리자 조정 중 하나. 조정한 관리자는 created_by에 남는다"),
 ], [("CHECK", "grade_end_at", "NULL이거나 grade_start_at보다 이후"),
     ("규칙", "member_id, 기간", "같은 회원의 기간은 겹칠 수 없음. MySQL에는 배제 제약이 없어 트리거나 애플리케이션에서 검증(D80)"),
-    ("UK", "member_id (WHERE grade_end_at IS NULL)", "회원마다 현재 등급은 하나"),
+    ("UK", "member_id", "회원마다 현재 등급(grade_end_at이 빈 줄)은 하나(uk_member_grade_current)"),
     ("규칙", "현재 등급", "현재 행의 등급은 member.member_grade_id와 일치. 한 트랜잭션에서 함께 변경"),
     ("규칙", "grade_change_reason_code", CODE),
     ("삭제", "member_id", "회원 행을 삭제하지 않으므로 이력도 유지(RESTRICT)")],
-  [("uk_member_grade_current", "member_id (WHERE grade_end_at IS NULL)", "함수 기반 고유 인덱스(D80): 현재 등급 한 행 보장"),
+  [("uk_member_grade_current", "(CASE WHEN grade_end_at IS NULL THEN member_id END)", "함수 인덱스(D80, D267): 조건이 맞지 않는 줄은 NULL이 되어 고유 검사에서 빠짐. 현재 등급 한 행 보장"),
    ("idx_member_grade_history_grade", "member_grade_id", "등급별 이력 조회")])
 
 table("member_status_history", "회원상태이력", "회원 상태 이력", "파생(이력).\n회원 상태(정상·정지·탈퇴)가 언제, 무엇에서 무엇으로, 왜 바뀌었는지 바뀔 때마다 1줄.\n정지하면 사유가 필수이고 개인정보는 적지 않는다.\n탈퇴는 되돌릴 수 없다.\n현재 상태는 회원에 있다.\n생김: 가입하거나 상태가 바뀔 때.\n회원 줄을 지우지 않으므로 탈퇴해도 남는다.\n점 이력(D75)", [
@@ -254,7 +254,7 @@ table("restock_alert", "재입고알림", "재입고 알림", "파생(교차).\n
     ("규칙", "신청 조건", "팔 수 있는 개수(창고 − 잡아 둔 − 묶인)가 0 이하인 단품만 신청 가능(애플리케이션, D256)"),
     ("규칙", "재신청", "알림을 받거나 취소한 뒤 다시 품절되면 새 행으로 신청"),
     ("삭제", "member_id", WD), ("삭제", "product_variant_id", "단품 삭제 거부(RESTRICT)")],
-  [("uk_restock_alert_waiting", "member_id, product_variant_id (WHERE notified_at IS NULL AND canceled_at IS NULL)", "함수 기반 고유 인덱스(D80): 대기 중 신청 중복 방지"),
+  [("uk_restock_alert_waiting", "product_variant_id, (CASE WHEN notified_at IS NULL AND canceled_at IS NULL THEN member_id END)", "함수 인덱스(D80, D267): 조건이 맞지 않는 줄은 NULL이 되어 고유 검사에서 빠짐. 대기 중 신청 중복 방지"),
    ("idx_restock_alert_variant", "product_variant_id", "재입고 시 알림 대상 조회")])
 
 if __name__ == "__main__":
