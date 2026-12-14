@@ -89,6 +89,14 @@ public class OrderController {
         return orders.changeAddress(orderId, r);
     }
 
+    /** 손님이 직접 구매확정(ORD-09, 5-5 ★4). 회원은 자기 주문, 비회원은 조회에 성공한 주문 */
+    @PostMapping("/orders/{orderId}/items/{orderItemId}/confirm")
+    public OrderView confirm(@PathVariable long orderId, @PathVariable long orderItemId, HttpServletRequest req) {
+        access.check(req, orderId);
+        orders.confirm(orderId, orderItemId, "CUSTOMER");
+        return orders.view(orderId);
+    }
+
     @GetMapping("/members/me/guest-orders/candidates")
     public List<Candidate> linkCandidates(HttpServletRequest req) {
         return orders.linkCandidates(LoginSession.requireMemberId(req));

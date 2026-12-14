@@ -92,6 +92,19 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고(토스가 "그런 결제 없음"이라 하면 실패로 끝냄), 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.
 시험: `PaymentFlowTest` 18개.
 
+## 배송 API (5-5)
+규칙과 근거는 `docs/구현/설계_구현_대조_5-5_배송.md`.
+
+| 기능 | 요청 |
+|---|---|
+| 배송 조회(회원·비회원) | 주문 상세 `GET /api/members/me/orders/{id}`, 비회원 `POST /api/guest-orders/lookup`의 `deliveries`(택배사, 송장번호, 상태, 조회 주소, 담긴 상품). 취소한 송장은 보이지 않음 |
+| 구매확정 | `POST /api/orders/{id}/items/{orderItemId}/confirm` (배송완료된 상품만, 반품 진행 중이면 409) |
+
+- 송장 출력·취소·택배사 인계·배송완료는 `DeliveryService`에만 있고 **HTTP API는 없음**(관리자 로그인 설계 뒤에 엶, 5-5 ★1). 택배 조회 자동 배송완료도 없음(★2).
+- 송장을 뽑았고 아직 넘기지 않은 상품은 고객 취소·배송지 변경이 409 `DESIGN_NEEDED`(★3, 설계 필요).
+- 배송완료 뒤 주문정책 일수(지금 7일)가 지나면 1분마다 자동 구매확정. 반품 진행 중이면 뺌.
+- 시험: `DeliveryFlowTest` 7개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery)

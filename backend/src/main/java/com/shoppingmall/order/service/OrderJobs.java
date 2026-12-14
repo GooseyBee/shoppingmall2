@@ -38,6 +38,25 @@ public class OrderJobs {
         return n;
     }
 
+    /**
+     * 자동 구매확정(조건 39): 주문상품이 배송완료(DELIVERED)가 된 이력 일시 + 주문일시의 주문정책 자동구매확정일수(조건 83)가
+     * 지나면 CONFIRMED, 이력 SYSTEM. 일수는 시각까지 그대로 센다(5-5 ★5). 반품이 진행 중이면 뺀다(반품 조건 191). 1분마다.
+     */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 20_000)
+    public int confirmDelivered() {
+        var due = jdbc.queryForList("SELECT oi.order_id, oi.order_item_id FROM order_item oi JOIN orders o ON o.order_id = oi.order_id "
+                + "WHERE oi.order_item_status_code = 'DELIVERED' AND NOT " + OrderService.RETURN_IN_PROGRESS + " "
+                + "AND (SELECT MAX(h.status_changed_at) FROM order_item_status_history h WHERE h.order_item_id = oi.order_item_id "
+                + "     AND h.changed_status_code = 'DELIVERED') "
+                + "  + INTERVAL (SELECT p.auto_confirm_day_count FROM order_policy p WHERE p.policy_start_at <= o.ordered_at "
+                + "     ORDER BY p.policy_start_at DESC LIMIT 1) DAY <= NOW(6)");
+        int n = 0;
+        for (var r : due)
+            if (orders.confirm(((Number) r.get("order_id")).longValue(), ((Number) r.get("order_item_id")).longValue(), "SYSTEM")) n++;
+        if (n > 0) log.info("배송완료 뒤 기한이 지난 주문상품 {}개 자동 구매확정", n);
+        return n;
+    }
+
     /** 만료된 비회원 장바구니를 담은 상품과 함께 지움(조건 11). 매일 새벽 4시 */
     @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
     @Transactional

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.shoppingmall.common.code.CodeService;
 import com.shoppingmall.common.crypto.CryptoService;
 import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.delivery.service.DeliveryService;
 import com.shoppingmall.member.service.Rules;
 import com.shoppingmall.order.service.OrderPolicies;
 import com.shoppingmall.order.service.OrderService;
@@ -51,6 +52,7 @@ public class PaymentService {
     private final JdbcTemplate jdbc;
     private final CryptoService crypto;
     private final CodeService codes;
+    private final DeliveryService deliveries;
     private final PaymentGateway gateway;
     private final OrderPolicies policies;
     private final OrderService orders;
@@ -467,6 +469,11 @@ public class PaymentService {
             if (!"PREPARING".equals(s) && !"BACKORDERED".equals(s))
                 throw ApiException.conflict("NOT_CANCELABLE", "배송준비중·재고대기 상품만 취소할 수 있습니다. 출고된 상품은 반품으로 신청해 주세요");
         }
+        // 송장을 뽑은 상품: 잡아 둔 개수를 이미 뺐고 송장이 남아 있음. 처리 규칙이 설계에 없어 막음(5-5 ★3)
+        Set<Long> printed = deliveries.printedItemIds(orderId);
+        for (long id : targets.keySet())
+            if (printed.contains(id))
+                throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 상품은 지금 취소할 수 없습니다. 고객센터로 문의해 주세요");
 
         var pay = jdbc.queryForList("SELECT p.* FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') "

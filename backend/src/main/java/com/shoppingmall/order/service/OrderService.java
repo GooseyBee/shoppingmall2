@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.shoppingmall.common.code.CodeService;
 import com.shoppingmall.common.crypto.CryptoService;
 import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.delivery.service.DeliveryService;
+import com.shoppingmall.delivery.service.DeliveryService.DeliveryView;
 import com.shoppingmall.member.service.Rules;
 import com.shoppingmall.product.service.VariantLookup;
 import com.shoppingmall.product.service.VariantLookup.VariantInfo;
@@ -40,6 +42,7 @@ public class OrderService {
     private final CodeService codes;
     private final VariantLookup variants;
     private final OrderPolicies policies;
+    private final DeliveryService deliveries;
     private final PasswordEncoder encoder;
     private final SecureRandom random = new SecureRandom();
 
@@ -79,7 +82,7 @@ public class OrderService {
                             int couponDiscountTotalAmount, int deliveryFeeAmount, int extraDeliveryFeeAmount,
                             int usedPointAmount, int expectedPaymentAmount, boolean guestOrder, Orderer orderer,
                             AddressView address, List<ItemView> items, boolean cancelable, boolean addressChangeable,
-                            PaymentInfo payment) {
+                            PaymentInfo payment, List<DeliveryView> deliveries) {
     }
 
     /** 주문 결제 수납의 가장 최근 결제. 가상계좌면 계좌번호·입금기한(고객이 입금하려면 봐야 함) */
@@ -382,16 +385,19 @@ public class OrderService {
                 orderer = new Orderer(addr.recipientName(), orderer.mobilePhone(), orderer.email());
         }
         // 취소: 입금 전이면 전체, 결제 뒤면 배송준비중·재고대기 상품(조건 35). 배송지 변경: 취소 빼고 모두 출고 전(조건 36)
+        // 송장을 뽑았고 아직 택배사에 넘기지 않은 상품은 둘 다 막음(5-5 ★3, 설계 필요)
         Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
+        Set<Long> printed = deliveries.printedItemIds(orderId);
         List<ItemView> live = items.stream().filter(i -> !i.statusCode().equals("CANCELED")).toList();
-        boolean cancelable = live.stream().anyMatch(i -> beforeShipping.contains(i.statusCode()));
-        boolean addressChangeable = !live.isEmpty() && live.stream().allMatch(i -> beforeShipping.contains(i.statusCode()));
+        boolean cancelable = live.stream().anyMatch(i -> beforeShipping.contains(i.statusCode()) && !printed.contains(i.orderItemId()));
+        boolean addressChangeable = !live.isEmpty() && printed.isEmpty()
+                && live.stream().allMatch(i -> beforeShipping.contains(i.statusCode()));
         return new OrderView(orderId, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
                 (String) o.get("order_channel_code"), (LocalDateTime) o.get("payment_expires_at"),
                 num(o, "normal_total_amount"), num(o, "product_discount_total_amount"), num(o, "coupon_discount_total_amount"),
                 num(o, "delivery_fee_amount"), num(o, "extra_delivery_fee_amount"), num(o, "used_point_amount"),
                 num(o, "expected_payment_amount"), memberId == null || o.get("member_linked_at") != null, orderer, addr, items,
-                cancelable, addressChangeable, paymentInfo(orderId));
+                cancelable, addressChangeable, paymentInfo(orderId), deliveries.forOrder(orderId));
     }
 
     private PaymentInfo paymentInfo(long orderId) {
@@ -412,6 +418,38 @@ public class OrderService {
 
     private static int num(Map<String, Object> m, String k) {
         return ((Number) m.get(k)).intValue();
+    }
+
+    // ───────── 구매확정 ─────────
+
+    /** 반품이 진행 중(REQUESTED~INSPECTED)인 반품상품이 있는 주문상품(반품 조건 191) */
+    static final String RETURN_IN_PROGRESS = "EXISTS (SELECT 1 FROM return_item ri JOIN return_request rr "
+            + "ON rr.return_request_id = ri.return_request_id WHERE ri.order_item_id = oi.order_item_id "
+            + "AND rr.return_request_status_code IN ('REQUESTED','PICKING_UP','ARRIVED','INSPECTED'))";
+
+    /**
+     * 구매확정 DELIVERED → CONFIRMED(조건 34, ORD-09). 손님이 직접 하면 actor CUSTOMER(5-5 ★4), 자동이면 SYSTEM(조건 39).
+     * 반품이 진행 중이면 막음(자동은 조건 191, 손님 직접은 ◆ 같은 규칙을 씀). 적립은 포인트 영역(D123).
+     * 바뀌었으면 true.
+     */
+    @Transactional
+    public boolean confirm(long orderId, long orderItemId, String actor) {
+        jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+        var rows = jdbc.queryForList("SELECT oi.order_item_status_code, " + RETURN_IN_PROGRESS + " AS in_return FROM order_item oi "
+                + "WHERE oi.order_item_id = ? AND oi.order_id = ? FOR UPDATE", orderItemId, orderId);
+        if (rows.isEmpty()) throw ApiException.notFound("ORDER_ITEM_NOT_FOUND", "주문상품을 찾을 수 없습니다");
+        boolean customer = "CUSTOMER".equals(actor);
+        if (!"DELIVERED".equals(rows.get(0).get("order_item_status_code"))) {
+            if (customer) throw ApiException.conflict("NOT_CONFIRMABLE", "배송완료된 상품만 구매확정할 수 있습니다");
+            return false;
+        }
+        if (((Number) rows.get(0).get("in_return")).intValue() != 0) {
+            if (customer) throw ApiException.conflict("RETURN_IN_PROGRESS", "반품을 진행 중인 상품은 구매확정할 수 없습니다");
+            return false;
+        }
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'CONFIRMED', updated_at = NOW() WHERE order_item_id = ?", orderItemId);
+        history(orderItemId, "DELIVERED", "CONFIRMED", actor, null, null);
+        return true;
     }
 
     // ───────── 입금 전 취소 ─────────
@@ -494,6 +532,9 @@ public class OrderService {
         Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
         if (statuses.isEmpty() || !beforeShipping.containsAll(statuses))
             throw ApiException.conflict("ADDRESS_NOT_CHANGEABLE", "출고가 시작된 주문은 배송지를 바꿀 수 없습니다");
+        // 송장에는 뽑을 때 주소가 복사돼 있어 바꿔도 송장은 옛 주소(5-5 ★3, 설계 필요)
+        if (!deliveries.printedItemIds(orderId).isEmpty())
+            throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 주문은 지금 배송지를 바꿀 수 없습니다. 고객센터로 문의해 주세요");
         boolean beforePayment = statuses.stream().allMatch("PENDING"::equals);
         int oldExtra = num(o, "extra_delivery_fee_amount");
         // 추가배송비는 주문할 때 기준으로 다시 계산(◆ 금액은 주문 시점 정책을 따름)
