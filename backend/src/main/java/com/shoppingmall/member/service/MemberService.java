@@ -3,6 +3,7 @@ package com.shoppingmall.member.service;
 import com.shoppingmall.common.code.CodeService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -145,11 +146,8 @@ public class MemberService {
     public void changeMarketing(long memberId, Boolean sms, Boolean email) {
         active(memberId);
         Map<String, Boolean> now = consent(memberId);
-        LocalDateTime at = LocalDateTime.now().withNano(0);
-        // DB는 (회원, 약관, 변경일시) 중복을 막는데 일시가 초 단위라, 같은 초에 두 번 바꾸면 부딪힌다
-        boolean sameSecond = agreements.findByMemberIdOrderByAgreementChangedAtDescMemberTermsAgreementIdDesc(memberId)
-                .stream().findFirst().map(a -> a.getAgreementChangedAt().equals(at)).orElse(false);
-        if (sameSecond) throw ApiException.conflict("TOO_FAST", "방금 바꿨습니다. 잠시 뒤 다시 시도해 주세요");
+        // 동의변경일시는 정밀일시(백만분의 1초, D270)라 같은 초에 두 번 바꿔도 (회원, 약관, 변경일시) 고유 키가 부딪히지 않는다
+        LocalDateTime at = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         for (Terms t : terms.findCurrent(List.of(Terms.SMS, Terms.EMAIL), at)) {
             Boolean want = t.getTermsTypeCode().equals(Terms.SMS) ? sms : email;
             if (want != null && !want.equals(now.getOrDefault(t.getTermsTypeCode(), false))) {

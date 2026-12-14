@@ -51,8 +51,8 @@ class OrderFlowTest {
 
     /** 판매중 상품 하나와 단품들. 가격은 정상가 그대로(할인 없음) */
     long product(int price, Integer maxPurchase) {
-        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, max_purchase_quantity) "
-                + "VALUES (?,?, 'ON_SALE', ?, ?)", "ZO" + (++seq) + System.nanoTime() % 100000, "주문시험" + seq, now.minusDays(1), maxPurchase);
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, max_purchase_quantity, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
+                + "VALUES (?,?, 'ON_SALE', ?, ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZO" + (++seq) + System.nanoTime() % 100000, "주문시험" + seq, now.minusDays(1), maxPurchase);
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,?,'NONE')",
                 id, now.minusDays(1), price);

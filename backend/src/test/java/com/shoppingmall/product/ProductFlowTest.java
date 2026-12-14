@@ -53,8 +53,8 @@ class ProductFlowTest {
     /** 상품 하나 + 지금 가격 + 진열. 가격을 넣지 않으려면 normalPrice 0 */
     long product(String status, LocalDateTime start, LocalDateTime end, int normalPrice, long groupId, int displaySeq) {
         String code = "ZT" + (++seq) + System.nanoTime() % 100000;
-        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, sale_end_at) "
-                + "VALUES (?,?,?,?,?)", code, "시험상품" + seq, status, start, end);
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, sale_end_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
+                + "VALUES (?,?,?,?,?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", code, "시험상품" + seq, status, start, end);
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         if (normalPrice > 0) price(id, normalPrice, "NONE", null, null);
         jdbc.update("INSERT INTO display_product (display_group_id, product_id, display_sequence) VALUES (?,?,?)",

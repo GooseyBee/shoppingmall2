@@ -643,7 +643,7 @@ public class PaymentService {
         long payId = num(c, "payment_id");
         var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
         GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
-        logRequest(payId, cancelId, "LOOKUP", r);
+        logRequest(payId, null, "LOOKUP", r);   // 결제취소번호는 CANCEL 요청에만(ck_payment_provider_request_cancel)
         if (!r.ok()) {
             // 대행사에 그런 결제가 없으면 1분마다 다시 묻지 않고 실패로 → 관리자 재시도 대상. ★ 설계 필요(설계에_알릴것 29)
             if ("NOT_FOUND_PAYMENT".equals(errorCode(r))) failCancel(cancelId, "NOT_FOUND_PAYMENT", "대행사에 없는 결제");

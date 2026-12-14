@@ -3,6 +3,7 @@ package com.shoppingmall.member.service;
 import com.shoppingmall.common.code.CodeService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,8 +98,9 @@ public class SignupService {
         passwords.save(new MemberPassword(id, encoder.encode(c.password()), now));
         gradeHistories.save(new MemberGradeHistory(id, now, grade.getMemberGradeId(), MemberGradeHistory.JOIN));
         statusHistories.save(new MemberStatusHistory(id, now, null, Member.ACTIVE, null));
+        LocalDateTime agreedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);   // 동의변경일시는 정밀일시(D270)
         for (Terms t : current.values()) {   // 선택 약관도 동의 안 함(false)으로 남긴다
-            agreements.save(new MemberTermsAgreement(id, t.getTermsId(), agreed.contains(t.getTermsId()), now));
+            agreements.save(new MemberTermsAgreement(id, t.getTermsId(), agreed.contains(t.getTermsId()), agreedAt));
         }
         if (c.address() != null) addresses.add(id, c.address().withName("기본 배송지"));
         return id;

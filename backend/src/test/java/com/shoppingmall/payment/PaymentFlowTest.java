@@ -69,7 +69,7 @@ class PaymentFlowTest {
     // ───────── 준비 ─────────
 
     long product(int price) {
-        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at) VALUES (?,?, 'ON_SALE', ?)",
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZP" + (++seq) + System.nanoTime() % 100000, "결제시험" + seq, now.minusDays(1));
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,?,'NONE')",
@@ -151,7 +151,9 @@ class PaymentFlowTest {
         assertThat(p.get("approved_payment_amount")).isEqualTo(23000);
         assertThat(p.get("provider_payment_key")).isEqualTo(k[1]);
         assertThat(p.get("payment_approved_at")).isNotNull();
-        assertThat(p.get("payment_provider_merchant_id")).isEqualTo(10L);  // 지금 사용 기간 안인 상점(조건 236)
+        long activeMerchant = jdbc.queryForObject("SELECT payment_provider_merchant_id FROM payment_provider_merchant "
+                + "WHERE merchant_start_at <= NOW() AND merchant_end_at IS NULL", Long.class);
+        assertThat(p.get("payment_provider_merchant_id")).isEqualTo(activeMerchant);  // 지금 사용 기간 안인 상점(조건 236)
         var card = jdbc.queryForMap("SELECT * FROM payment_card WHERE payment_id = ?", p.get("payment_id"));
         assertThat(card.get("card_type_code")).isEqualTo("CREDIT");
         assertThat((String) card.get("masked_card_number")).contains("*");
@@ -441,21 +443,26 @@ class PaymentFlowTest {
                 + "VALUES (?, 'ETC', 1000, 1000, NOW())", id);
         long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         jdbc.update("INSERT INTO payment_cancel (payment_id, refund_id, cancel_request_key, cancel_amount, cancel_status_code, cancel_reason_code, "
-                + "cancel_actor_code, cancel_requested_at, cancel_attempt_count, updated_at) VALUES (?, ?, ?, 1000, 'REQUESTED', 'ETC', 'CUSTOMER', "
+                + "cancel_reason_content, cancel_actor_code, cancel_requested_at, cancel_attempt_count, updated_at) VALUES (?, ?, ?, 1000, 'REQUESTED', 'ETC', '시험', 'CUSTOMER', "
                 + "NOW() - INTERVAL 5 MINUTE, 1, NOW() - INTERVAL 5 MINUTE)", payId, refundId, "nf-" + UUID.randomUUID());
         long cancelId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         toss.payments.remove(k[1]);
         jobs.resolveUnanswered();
         assertThat(jdbc.queryForObject("SELECT cancel_status_code FROM payment_cancel WHERE payment_cancel_id = ?", String.class, cancelId)).isEqualTo("FAILED");
         assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE refund_id = ?", String.class, refundId)).isEqualTo("FAILED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_provider_request WHERE payment_cancel_id = ?", Integer.class, cancelId)).isEqualTo(1);
+        String lookups = "SELECT COUNT(*) FROM payment_provider_request WHERE payment_id = ? AND provider_request_type_code = 'LOOKUP'";
+        assertThat(jdbc.queryForObject(lookups, Integer.class, payId)).isEqualTo(1);
         jobs.resolveUnanswered();   // 다음 1분: 다시 묻지 않음
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_provider_request WHERE payment_cancel_id = ?", Integer.class, cancelId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(lookups, Integer.class, payId)).isEqualTo(1);
 
-        // 승인중으로 남은 결제도 같음
-        jdbc.update("UPDATE payment SET payment_status_code = 'IN_PROGRESS', updated_at = NOW() - INTERVAL 5 MINUTE WHERE payment_id = ?", payId);
+        // 승인중으로 남은 결제도 같음: 결제하기만 하고, 승인 요청이 대행사에 닿지 않은 채 승인중으로 남은 경우
+        long id2 = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        String started = body(call(post("/api/orders/" + id2 + "/payments"), "{\"paymentMethod\":\"CARD\"}").andExpect(status().isCreated()));
+        String key2 = JsonPath.read(started, "$.paymentRequestKey");
+        jdbc.update("UPDATE payment SET payment_status_code = 'IN_PROGRESS', provider_payment_key = ?, updated_at = NOW() - INTERVAL 5 MINUTE "
+                + "WHERE payment_request_key = ?", "pk_unknown_" + UUID.randomUUID(), key2);
         jobs.resolveUnanswered();
-        var p = payment(k[0]);
+        var p = payment(key2);
         assertThat(p.get("payment_status_code")).isEqualTo("FAILED");
         assertThat(p.get("payment_failure_code")).isEqualTo("NOT_FOUND_PAYMENT");
     }
