@@ -7,8 +7,8 @@ Spring Boot 4.2.0 · Java 21 · Gradle · JPA · Flyway · MySQL 8.4
 cd backend
 cp .env.example .env          # 비밀번호 바꾸기(이미 있으면 건너뜀)
 docker compose up -d          # 구현용 MySQL 8.4, 127.0.0.1:3307
-./gradlew bootRun             # http://localhost:8080
-curl localhost:8080/api/health   # {"status":"UP","mysql":"8.4.x","tables":70}
+./gradlew bootRun             # http://localhost:8081
+curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":70}
 ```
 
 ## 설계가 바뀌었을 때(개발 중)
@@ -87,7 +87,7 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 | 결제 뒤 취소 | `POST /api/orders/{id}/cancel` `{reasonCode, reasonContent, items:[{orderItemId, quantity}], refundAccount:{bankCode, accountNumber, holderName}}` (items 없으면 남은 전부, 가상계좌로 냈으면 refundAccount 필수) |
 | 배송지 변경 | `PATCH /api/orders/{id}/address` `{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}` (출고 전만) |
 
-시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8080/pay-test.html`.
+시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8081/pay-test.html`.
 로그인은 30분이면 풀리고 주문 결제기한도 30분이라, 시험이 길어지면 다시 로그인하고 새 주문을 만든다. 실제 시험 결과(2026-12-14 가상계좌 성공, 카드는 카드사 인증 때문에 못 함)는 대조표 맨 아래.
 승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고(토스가 "그런 결제 없음"이라 하면 실패로 끝냄), 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.
 시험: `PaymentFlowTest` 18개.
