@@ -50,6 +50,7 @@ class CustomerFlowTest {
     @Autowired MockMvc mvc;
     @Autowired CapturingSms sms;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.shoppingmall.member.service.ExpiredRecordCleaner cleaner;
     @Autowired jakarta.persistence.EntityManager em;   // 시험 전체가 한 트랜잭션이라, SQL로 확인하기 전에 flush
 
     final MockHttpSession session = new MockHttpSession();
@@ -182,5 +183,27 @@ class CustomerFlowTest {
         // 같은 번호로 가입 시도 → 막힘(D231)
         long vid = verify("JOIN", "01011110001");
         call(post("/api/members"), signupJson(vid, "[1,10,3]").replace(phone, "01011110001")).andExpect(jsonPath("$.code").value("DUPLICATE_MOBILE"));
+    }
+
+    @Test
+    void 로그인이력과_인증요청은_3개월이_지나야_지움() {
+        // 하루 지난 것은 지우고, 하루 남은 것은 둔다. 탈퇴 회원·없는 아이디(회원번호 없음)도 같은 기준(D266)
+        for (String gap : new String[]{"- INTERVAL 1 DAY", "+ INTERVAL 1 DAY"}) {
+            jdbc.update("INSERT INTO login_history (member_id, login_method_code, login_at, is_success, ip_address, user_agent) "
+                    + "VALUES (1, 'ID', NOW() - INTERVAL 3 MONTH " + gap + ", TRUE, '127.0.0.1', 'cleaner-test'), "
+                    + "(NULL, 'ID', NOW() - INTERVAL 3 MONTH " + gap + ", FALSE, '127.0.0.1', 'cleaner-test')");
+            jdbc.update("INSERT INTO member_verification (member_id, verification_purpose_code, verification_channel_code, verification_target, "
+                    + "verification_hash, expires_at, created_at) VALUES (NULL, 'JOIN', 'SMS', 'cleaner-test', 'x', "
+                    + "NOW() - INTERVAL 3 MONTH " + gap + ", NOW() - INTERVAL 4 MONTH)");
+        }
+        cleaner.deleteLoginHistory();
+        cleaner.deleteVerifications();
+
+        String history = "SELECT COUNT(*) FROM login_history WHERE user_agent = 'cleaner-test'";
+        String verification = "SELECT COUNT(*) FROM member_verification WHERE verification_target = 'cleaner-test'";
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(history, Integer.class)).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(history + " AND login_at < NOW() - INTERVAL 3 MONTH", Integer.class)).isZero();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(verification, Integer.class)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(verification + " AND expires_at < NOW() - INTERVAL 3 MONTH", Integer.class)).isZero();
     }
 }

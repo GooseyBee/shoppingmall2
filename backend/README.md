@@ -45,6 +45,7 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 | 배송지 | `GET/POST /api/members/me/addresses`, `PUT/DELETE …/{id}`, `POST …/{id}/default` |
 
 오류는 `{ "code": "영문", "message": "한국어" }`. 정한 숫자(잠금 5번·30분 등)는 `docs/구현/설계에_알릴것.md` 9~16번.
+로그인이력은 로그인 뒤, 인증요청은 만료 뒤 3개월이 지나면 매일 새벽 3시 10분·15분에 지운다(D266).
 시험: `./gradlew build`가 `CustomerFlowTest`(가입→탈퇴, 잠금, 인증 5회, 배송지 10개, 수신 동의)를 돌린다. 개발 DB에서 돌고 끝나면 되돌린다.
 
 ## 상품 API (5-2)

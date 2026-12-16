@@ -22,12 +22,14 @@ public final class Rules {
     public static final Pattern PHONE = Pattern.compile("^0\\d{8,10}$");
     public static final Pattern POSTAL = Pattern.compile("^\\d{5}$");
 
-    /** ★ 설계 미정(member_password 무결성 "잠금 기준: 운영 정책으로 정한다(미정)"). 임시값 */
+    /** 연속 5번 틀리면 30분 잠금(D262) */
     public static final int LOGIN_MAX_FAILURES = 5, LOGIN_LOCK_MINUTES = 30;
-    /** ★ 설계 미정(인증 유효 시간·시도 한도는 attempt_count 칸만 있음). 임시값 */
+    /** 3분 안에 입력, 5번 틀리면 못 씀, 인증 뒤 30분 안에 사용(D263) */
     public static final int CODE_EXPIRE_MINUTES = 3, CODE_MAX_ATTEMPTS = 5, VERIFIED_VALID_MINUTES = 30;
     /** 탈퇴휴대전화해시 보관 일수(member.withdrawn_phone_hash 설명, D75) */
     public static final int WITHDRAWN_PHONE_HASH_DAYS = 30;
+    /** 보관 개월 수: 로그인이력은 로그인일시부터, 인증요청은 만료일시부터(D266) */
+    public static final int LOGIN_HISTORY_MONTHS = 3, VERIFICATION_MONTHS = 3;
     /** 암호문 칸(varchar 500)에 들어갈 수 있는 평문 크기. 정책이 아니라 칸 크기에서 나온 기술 한도(AES-GCM + base64) */
     public static final int ENCRYPTED_MAX_BYTES = 340;
     public static final int MAX_ADDRESSES = 10;   // D77
