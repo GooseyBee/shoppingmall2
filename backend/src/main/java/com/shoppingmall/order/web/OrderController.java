@@ -68,6 +68,12 @@ public class OrderController {
         return v;
     }
 
+    /** 비회원 개인정보 동의 철회(5-6 ★3). archived가 true면 이제 조회할 수 없고, false면 주문이 끝난 뒤 옮긴다 */
+    @PostMapping("/guest-orders/revoke-consent")
+    public Map<String, Object> revokeConsent(@RequestBody GuestPasswordRequest r) {
+        return Map.of("revoked", true, "archived", orders.revokeGuestConsent(r.orderNumber(), r.password()));
+    }
+
     @PostMapping("/orders/{orderId}/cancel")
     public Map<String, Object> cancel(@PathVariable long orderId, @RequestBody CancelRequest r, HttpServletRequest req) {
         access.check(req, orderId);

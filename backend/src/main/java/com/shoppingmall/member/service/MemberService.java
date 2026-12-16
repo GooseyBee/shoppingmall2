@@ -18,6 +18,7 @@ import com.shoppingmall.common.crypto.CryptoService;
 import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.member.domain.*;
 import com.shoppingmall.member.repository.*;
+import com.shoppingmall.privacy.OrderPrivacyService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +41,7 @@ public class MemberService {
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbc;
     private final CodeService codes;
+    private final OrderPrivacyService privacy;
 
     public record MyInfo(long memberId, String loginId, List<String> loginMethods, String name, String mobilePhone,
                          String email, LocalDate birthDate, String gender, String gradeName, LocalDateTime joinedAt,
@@ -160,10 +162,9 @@ public class MemberService {
      * 탈퇴(member 무결성 '탈퇴 처리', D75·D102·D231).
      * - 바로 WITHDRAWN(로그인 막음). 로그인수단·비밀번호·배송지·인증요청·좋아요·위시리스트·재입고알림 삭제(각 표 '삭제' 규칙)
      * - 회원정보변경이력은 이전값·이후값을 비우고 변경 사실만 남김(member_change_history '탈퇴')
-     * - 주문이 하나도 없으면 개인정보를 바로 비움.
-     *   주문이 있으면 주문자 정보를 주문분리보관에 복사한 뒤 비워야 함(진행 중이면 마지막 주문이 끝날 때, 조건 227).
-     *   이 복사는 주문·결제·배송 분리보관(조건 41·129·183)과 함께 5-3~5-5에서 만든다. 그때까지 휴대전화 해시를 남겨
-     *   같은 번호로 다시 가입할 수 없게 한다(D231).
+     * - 결제 IP·대행사 원문은 바로 비움(결제 조건 124·238)
+     * - 주문이 없거나 모두 끝났으면 바로 분리보관하고 개인정보를 비움. 끝나지 않은 주문이 있으면 마지막 주문이 끝날 때
+     *   PrivacyJobs가 한다(조건 227). 그때까지 휴대전화 해시를 남겨 같은 번호로 다시 가입할 수 없게 한다(D231).
      */
     @Transactional
     public void withdraw(long memberId, String password) {
@@ -186,8 +187,28 @@ public class MemberService {
         statusHistories.save(new MemberStatusHistory(memberId, LocalDateTime.now(), m.getMemberStatusCode(),
                 Member.WITHDRAWN, "회원 탈퇴"));
         m.withdraw(now);
-        Integer orders = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE member_id = ?", Integer.class, memberId);
-        if (orders == null || orders == 0) m.removePersonalData(now);
+        members.flush();   // 아래는 SQL로 읽고 쓰므로 먼저 저장
+        for (long orderId : jdbc.queryForList("SELECT order_id FROM orders WHERE member_id = ?", Long.class, memberId))
+            privacy.clearPaymentTraces(orderId);
+        archiveAndRemove(m);
+    }
+
+    /** 탈퇴할 때 주문이 남아 있던 회원: 이제 모두 끝났으면 분리보관하고 개인정보를 비움(D231). 비웠으면 true */
+    @Transactional
+    public boolean finishWithdrawal(long memberId) {
+        Member m = members.findById(memberId).orElseThrow();
+        if (!Member.WITHDRAWN.equals(m.getMemberStatusCode()) || m.getPersonalDataRemovedAt() != null) return false;
+        return archiveAndRemove(m);
+    }
+
+    /** 주문이 하나라도 끝나지 않았으면 아무것도 옮기지 않음. 주문자는 회원 표에서 복사하므로 회원을 마지막에 비운다 */
+    private boolean archiveAndRemove(Member m) {
+        List<Long> orders = jdbc.queryForList("SELECT order_id FROM orders WHERE member_id = ? AND personal_data_removed_at IS NULL "
+                + "ORDER BY order_id FOR UPDATE", Long.class, m.getMemberId());
+        for (long id : orders) if (privacy.endedAt(id) == null) return false;
+        for (long id : orders) privacy.archive(id, OrderPrivacyService.WITHDRAWN);
+        m.removePersonalData(LocalDateTime.now().withNano(0));
+        return true;
     }
 
     private void log(long memberId, String item, String before, String after, LocalDateTime at) {

@@ -29,7 +29,7 @@ public class OrderAccess {
     public void check(HttpServletRequest req, long orderId) {
         Long memberId = LoginSession.memberIdOrNull(req);
         if (memberId != null) orders.memberOrder(memberId, orderId);   // 내 주문인지 확인(아니면 404)
-        else if (!guestAllowed(req, orderId)) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
+        else if (!guestAllowed(req, orderId) || orders.personalDataRemoved(orderId)) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
     }
 
     @SuppressWarnings("unchecked")

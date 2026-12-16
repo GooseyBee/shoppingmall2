@@ -17,6 +17,7 @@ import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.delivery.service.DeliveryService;
 import com.shoppingmall.delivery.service.DeliveryService.DeliveryView;
 import com.shoppingmall.member.service.Rules;
+import com.shoppingmall.privacy.OrderPrivacyService;
 import com.shoppingmall.product.service.VariantLookup;
 import com.shoppingmall.product.service.VariantLookup.VariantInfo;
 
@@ -44,6 +45,7 @@ public class OrderService {
     private final OrderPolicies policies;
     private final DeliveryService deliveries;
     private final PasswordEncoder encoder;
+    private final OrderPrivacyService privacy;
     private final SecureRandom random = new SecureRandom();
 
     // ───────── 요청·응답 모양 ─────────
@@ -559,6 +561,39 @@ public class OrderService {
         return view(orderId);
     }
 
+    // ───────── 비회원 개인정보 동의 철회(D102·D135, 5-6 ★3) ─────────
+
+    /** 개인정보를 비운 주문인지. 비회원은 비운 뒤 조회할 수 없다 */
+    public boolean personalDataRemoved(long orderId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE order_id = ? AND personal_data_removed_at IS NOT NULL",
+                Integer.class, orderId);
+        return n != null && n > 0;
+    }
+
+    private boolean consentRevoked(long orderId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM order_terms_agreement a JOIN terms t ON t.terms_id = a.terms_id "
+                + "WHERE a.order_id = ? AND t.terms_type_code = 'GUEST_PRIVACY' AND a.revoked_at IS NOT NULL", Integer.class, orderId);
+        return n != null && n > 0;
+    }
+
+    /**
+     * 주문번호 + 조회 비밀번호로 확인하고(잠금도 조회와 같음) '비회원 개인정보' 동의의 철회일시를 한 번만 남김(조건 71). 되돌릴 수 없다.
+     * 끝난 주문이면 바로 분리보관, 진행 중이면 끝난 뒤 PrivacyJobs가 한다. 그때까지는 조회·취소할 수 있다.
+     *
+     * @return 바로 분리보관했으면(이제 조회할 수 없으면) true
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public boolean revokeGuestConsent(String orderNumber, String password) {
+        long orderId = checkGuestPassword(orderNumber, password);
+        // 철회일시는 동의일시보다 뒤(조건 84). 같은 초여도 1초 뒤로
+        int n = jdbc.update("UPDATE order_terms_agreement a JOIN terms t ON t.terms_id = a.terms_id "
+                + "SET a.revoked_at = GREATEST(NOW(), a.agreed_at + INTERVAL 1 SECOND), a.updated_at = NOW() "
+                + "WHERE a.order_id = ? AND t.terms_type_code = 'GUEST_PRIVACY' AND a.revoked_at IS NULL", orderId);
+        if (n == 0) throw ApiException.conflict("ALREADY_REVOKED", "이미 동의를 철회한 주문입니다");
+        privacy.clearPaymentTraces(orderId);
+        return privacy.archive(orderId, OrderPrivacyService.CONSENT_REVOKED);
+    }
+
     // ───────── 비회원 주문 이어붙이기(조건 222, 5-3 ★7) ─────────
 
     /** ① 후보: 가입 때 인증한 휴대전화 해시와 주문자휴대전화해시가 같은 비회원 주문(D226) */
@@ -566,7 +601,9 @@ public class OrderService {
     public List<Candidate> linkCandidates(long memberId) {
         return jdbc.query("SELECT o.order_id, o.order_number, o.ordered_at, o.expected_payment_amount FROM guest_order g "
                         + "JOIN orders o ON o.order_id = g.order_id JOIN member m ON m.mobile_phone_hash = g.orderer_mobile_phone_hash "
-                        + "WHERE m.member_id = ? AND o.member_id IS NULL AND o.personal_data_removed_at IS NULL ORDER BY o.ordered_at DESC",
+                        + "WHERE m.member_id = ? AND o.member_id IS NULL AND o.personal_data_removed_at IS NULL "
+                        + "AND NOT EXISTS (SELECT 1 FROM order_terms_agreement a JOIN terms t ON t.terms_id = a.terms_id "
+                        + "  WHERE a.order_id = o.order_id AND t.terms_type_code = 'GUEST_PRIVACY' AND a.revoked_at IS NOT NULL) ORDER BY o.ordered_at DESC",
                 (rs, i) -> new Candidate(rs.getLong(1), rs.getString(2), rs.getObject(3, LocalDateTime.class), rs.getInt(4)), memberId);
     }
 
@@ -577,6 +614,7 @@ public class OrderService {
     @Transactional(noRollbackFor = ApiException.class)
     public long link(long memberId, String orderNumber, String password) {
         long orderId = checkGuestPassword(orderNumber, password);
+        if (consentRevoked(orderId)) throw ApiException.conflict("CONSENT_REVOKED", "개인정보 동의를 철회한 주문은 가져올 수 없습니다");
         LocalDateTime now = LocalDateTime.now().withNano(0);
         int n = jdbc.update("UPDATE orders SET member_id = ?, member_linked_at = ?, updated_at = ? "
                 + "WHERE order_id = ? AND member_id IS NULL AND personal_data_removed_at IS NULL AND ordered_at < ?",

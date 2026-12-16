@@ -106,6 +106,18 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 - 배송완료 뒤 주문정책 일수(지금 7일)가 지나면 1분마다 자동 구매확정. 반품 진행 중이면 뺌.
 - 시험: `DeliveryFlowTest` 7개.
 
+## 분리보관·파기 (5-6)
+규칙과 근거는 `docs/구현/설계_구현_대조_5-6_분리보관.md`.
+
+| 기능 | 요청·시각 |
+|---|---|
+| 비회원 개인정보 동의 철회 | `POST /api/guest-orders/revoke-consent` `{orderNumber, password}` → `archived`가 true면 바로 옮겨져 더는 조회할 수 없음. 되돌릴 수 없음 |
+| 탈퇴 회원·철회한 주문 옮기기 | 주문이 모두 끝났으면 바로, 아니면 끝난 뒤 1분 안에 |
+| 미결제 취소 주문 30일, 끝난 주문 5년 뒤 비움. 보관 기한이 지난 줄 삭제 | 매일 04:10 |
+
+- 주문 상품·금액은 남고 이름·연락처·주소·계좌번호·사람이 쓴 글만 옮기거나 비운다. 환불이 끝나지 않은 주문은 기다린다.
+- 시험: `PrivacyFlowTest` 11개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
-- `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery)
+- `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy)
