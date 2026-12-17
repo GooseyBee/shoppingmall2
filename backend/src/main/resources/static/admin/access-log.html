@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>접속기록 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<form id="find" class="box">
+  <div class="row"><label for="from">기간</label><input id="from" type="date" required> ~ <input id="to" type="date" aria-label="기간 끝" required></div>
+  <div class="row"><label for="task">작업</label><select id="task"></select></div>
+  <div class="row"><label for="admin">관리자</label><input id="admin" placeholder="아이디" autocomplete="off"></div>
+  <div class="row"><label for="type">누구의 정보</label><select id="type"></select><input id="subject" inputmode="numeric" size="10" placeholder="번호" aria-label="정보주체 번호"></div>
+  <button class="main">조회</button>
+</form>
+<div id="msg" class="msg" role="status"></div>
+<div class="scroll"><table><thead><tr><th>일시</th><th>관리자</th><th>입력 아이디</th><th>IP</th><th>작업</th><th>메뉴</th><th>정보주체</th><th>조회 조건 · 수</th><th>열람사유</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="pager"></p>
+<p class="note">2년 동안 보관합니다. 고치거나 지울 수 없습니다.</p>
+<section id="archive" hidden>
+<h2>분리보관 열기</h2>
+<form id="open" class="box">
+  <p class="note">탈퇴하거나 동의를 철회한 손님의 주문입니다. 열면 누가 왜 열었는지 기록에 남습니다.</p>
+  <div class="row"><label for="number">주문번호</label><input id="number" autocomplete="off" required></div>
+  <div class="row"><label for="reason">열람사유</label><input id="reason" size="50" maxlength="1000" autocomplete="off" required></div>
+  <button class="main">확인</button>
+  <div id="openMsg" class="msg" role="status"></div>
+  <div id="opened" class="scroll"></div>
+</form>
+</section>
+</main>
+<script src="admin.js"></script>
+<script src="access-log.js"></script>
+</body>
+</html>

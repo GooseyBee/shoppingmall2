@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>역할과 권한 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="two">
+<section><h2>역할</h2><div class="scroll"><table><thead><tr><th>코드</th><th>이름</th><th>설명</th><th class="center">사용</th></tr></thead><tbody id="roles"></tbody></table></div>
+<p class="note">코드를 누르면 오른쪽에 권한이 보입니다.</p></section>
+<section><h2 id="title"></h2><div class="scroll"><table><thead id="tasks"></thead><tbody id="menus"></tbody></table></div>
+<div id="saveBox"><div class="row"><label for="reason">사유</label><input id="reason" size="36" maxlength="1000" placeholder="없으면 비워 둠"></div><button id="save" class="main">저장</button></div>
+<p class="note">저장하면 그 역할의 관리자 모두에게 바로 적용되고, 바뀐 권한마다 이력이 남습니다. 전체 관리 역할은 바꿀 수 없고, 관리자 메뉴는 보기만 줄 수 있습니다.</p></section>
+</div>
+</main>
+<script src="admin.js"></script>
+<script src="roles.js"></script>
+</body>
+</html>

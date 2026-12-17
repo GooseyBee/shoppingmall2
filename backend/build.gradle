@@ -24,6 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.flywaydb:flyway-mysql'
 	implementation 'org.springframework.security:spring-security-crypto'   // 비밀번호 BCrypt만 씀(로그인은 세션)
+	implementation 'com.google.zxing:core:3.5.4'   // 관리자 2단계 인증 QR 그림(비밀값을 외부로 보내지 않으려고 서버에서 그림)
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	annotationProcessor 'org.projectlombok:lombok'

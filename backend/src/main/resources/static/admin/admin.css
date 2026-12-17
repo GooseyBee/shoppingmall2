@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#111827;background:#fff;line-height:1.5;font-size:15px}
+header{display:flex;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid #d1d5db;flex-wrap:wrap}
+header .logo{border:1px solid #111827;padding:4px 16px;letter-spacing:.2em;font-weight:700;font-size:13px}
+header nav{display:flex;gap:14px;flex:1;flex-wrap:wrap}
+header nav span{color:#6b7280}header nav b{color:#111827}
+header .who{color:#4b5563;display:flex;gap:12px;align-items:center}
+main{max-width:1180px;margin:0 auto;padding:24px}
+main.narrow{max-width:460px}
+h1{font-size:24px;margin:0 0 16px}h2{font-size:17px;margin:28px 0 10px}
+.sub{display:flex;gap:18px;margin-bottom:20px;border-bottom:1px solid #e5e7eb}
+.sub a{padding:8px 0;color:#4b5563;text-decoration:none}.sub a.on{color:#111827;font-weight:700;border-bottom:2px solid #111827}
+.box{border:1px solid #d1d5db;border-radius:6px;padding:18px}
+.row{display:flex;gap:12px;align-items:center;margin:10px 0;flex-wrap:wrap}.row>label:first-child{width:110px;color:#374151}
+input,select,textarea{font:inherit;padding:7px 10px;border:1px solid #9ca3af;border-radius:4px;background:#fff;color:inherit}
+textarea{width:100%;min-height:70px}
+button{font:inherit;padding:7px 14px;border:1px solid #9ca3af;border-radius:4px;background:#f9fafb;color:#111827;cursor:pointer}
+button.main{background:#111827;color:#fff;border-color:#111827}button:disabled{opacity:.45;cursor:default}
+button.small{padding:3px 9px;font-size:13px;margin:2px 4px 2px 0}
+:focus-visible{outline:3px solid #2563eb;outline-offset:1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d1d5db;padding:7px 9px;text-align:left;vertical-align:top}th{background:#f3f4f6;white-space:nowrap}
+#opened th{width:170px}
+td.center,th.center{text-align:center}tr.pick{background:#eef2ff}
+.msg{min-height:24px;margin:10px 0;white-space:pre-wrap}.msg.bad{color:#b91c1c}.msg.good{color:#047857}
+.note{color:#6b7280;font-size:13px}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:17px;background:#f3f4f6;padding:6px 10px;border-radius:4px;word-break:break-all}
+.qr{width:210px;height:210px;border:1px solid #d1d5db}
+dialog{border:1px solid #9ca3af;border-radius:8px;padding:20px;width:min(460px,92vw)}dialog::backdrop{background:rgba(0,0,0,.4)}
+.two{display:grid;grid-template-columns:minmax(300px,5fr) 6fr;gap:28px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+[hidden]{display:none!important}

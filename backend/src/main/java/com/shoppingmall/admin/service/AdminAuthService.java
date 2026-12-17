@@ -1,0 +1,241 @@
+package com.shoppingmall.admin.service;
+
+import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.shoppingmall.admin.*;
+import com.shoppingmall.common.crypto.CryptoService;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.member.service.Rules;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 관리자 로그인(조건 252): 비밀번호 → 2단계 인증(처음이면 등록) → 비밀번호 변경 필요하면 변경.
+ * 비밀번호와 인증번호 틀린 횟수를 합쳐 5번이면 30분 잠금(D262). 실패도 접속기록에 남긴다.
+ */
+@Service
+@RequiredArgsConstructor
+public class AdminAuthService {
+
+    private static final String KEY = "LOGIN_ADMIN";
+
+    /** 세션에 두는 것. stamp는 비밀번호·2단계 인증 값의 지문이라, 다른 관리자가 초기화하면 옛 로그인이 풀린다 */
+    record Login(long adminId, String stamp, boolean passed, String newSecret) implements Serializable {
+    }
+
+    record Row(long id, String loginId, String name, String hash, boolean mustChange, String status, int failures,
+               LocalDateTime lockedUntil, String secret, long roleId, String roleCode, String roleName) {
+    }
+
+    public enum Next { SETUP_TWO_FACTOR, TWO_FACTOR, CHANGE_PASSWORD, DONE }
+
+    private final JdbcTemplate jdbc;
+    private final PasswordEncoder encoder;
+    private final CryptoService crypto;
+    private final AccessLog accessLog;
+    private final Map<Long, Long> usedSteps = new ConcurrentHashMap<>();   // 관리자마다 마지막에 쓴 인증번호 칸(저장할 칸이 설계에 없음)
+    private String dummyHash;
+
+    // ───────── 1. 비밀번호 ─────────
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public Next login(String loginId, String password, HttpServletRequest req) {
+        String id = Rules.trimToNull(loginId);
+        Rules.check(id != null && id.length() <= 100, "INVALID_INPUT", "아이디를 입력해 주세요");
+        dropSession(req);
+        LocalDateTime now = now();
+        Row a = find("a.admin_login_identifier = ?", id, true);
+        if (a == null) {
+            if (dummyHash == null) dummyHash = encoder.encode("dummy-password");
+            encoder.matches(password == null ? "" : password, dummyHash);   // 응답 시간으로 아이디 유무를 못 알게
+            accessLog.login(null, id, req.getRemoteAddr(), Task.LOGIN_FAIL);
+            throw wrong();
+        }
+        checkLock(a, id, now, req);
+        if (password == null || !encoder.matches(password, a.hash())) throw failed(a, now, req, wrong());
+        if (!a.status().equals("ACTIVE")) {
+            accessLog.login(a.id(), id, req.getRemoteAddr(), Task.LOGIN_FAIL);
+            throw new ApiException(HttpStatus.FORBIDDEN, "ADMIN_SUSPENDED", "사용이 중지된 계정입니다. 전체 관리 관리자에게 문의해 주세요");
+        }
+        // 실패 횟수는 여기서 0으로 하지 않음(2단계 인증까지 끝나야 로그인 성공)
+        save(req, new Login(a.id(), stamp(a), false, a.secret() == null ? Totp.newSecret() : null));
+        return a.secret() == null ? Next.SETUP_TWO_FACTOR : Next.TWO_FACTOR;
+    }
+
+    // ───────── 2. 2단계 인증 ─────────
+
+    /** 처음 등록할 때 인증 앱에 넣을 값. 등록이 끝나면 다시 볼 수 없다 */
+    @Transactional(readOnly = true)
+    public Map<String, String> setup(HttpServletRequest req) {
+        Login s = session(req);
+        if (s == null) throw loginRequired();
+        Row a = find("a.admin_id = ?", s.adminId(), false);
+        if (a == null || !stamp(a).equals(s.stamp())) throw loginRequired();
+        if (s.newSecret() == null || a.secret() != null) throw ApiException.conflict("TWO_FACTOR_REGISTERED", "2단계 인증이 이미 등록되어 있습니다");
+        String uri = "otpauth://totp/ShoppingmallAdmin:" + a.loginId() + "?secret=" + s.newSecret() + "&issuer=ShoppingmallAdmin";
+        return Map.of("secret", s.newSecret(), "qrImage", QrImage.dataUri(uri));
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public Next twoFactor(String code, HttpServletRequest req) {
+        Login s = session(req);
+        if (s == null || s.passed()) throw loginRequired();
+        LocalDateTime now = now();
+        Row a = find("a.admin_id = ?", s.adminId(), true);
+        if (a == null || !a.status().equals("ACTIVE") || !stamp(a).equals(s.stamp())) {
+            dropSession(req);
+            throw loginRequired();
+        }
+        checkLock(a, a.loginId(), now, req);
+        boolean setup = a.secret() == null;
+        String secret = setup ? s.newSecret() : crypto.decrypt(a.secret());
+        long step = Totp.match(secret, code == null ? null : code.trim(), Instant.now().getEpochSecond(), setup ? -1 : usedSteps.getOrDefault(a.id(), -1L));
+        if (step < 0) throw failed(a, now, req, new ApiException(HttpStatus.UNAUTHORIZED, "TWO_FACTOR_FAILED",
+                "인증번호가 맞지 않습니다. 방금 쓴 번호라면 다음 번호가 나온 뒤 넣어 주세요"));
+        usedSteps.put(a.id(), step);
+        if (setup) jdbc.update("UPDATE admin SET two_factor_secret = ?, two_factor_created_at = ? WHERE admin_id = ?", crypto.encrypt(secret), now, a.id());
+        jdbc.update("UPDATE admin SET login_failure_count = 0, locked_until_at = NULL, last_login_at = ?, updated_at = ?, updated_by = NULL "
+                + "WHERE admin_id = ?", now, now, a.id());
+        accessLog.login(a.id(), a.loginId(), req.getRemoteAddr(), Task.LOGIN);
+        req.changeSessionId();
+        save(req, new Login(a.id(), stamp(find("a.admin_id = ?", a.id(), true)), true, null));
+        return a.mustChange() ? Next.CHANGE_PASSWORD : Next.DONE;
+    }
+
+    // ───────── 3. 첫 로그인 비밀번호 변경 ─────────
+
+    @Transactional
+    public Next changePassword(String newPassword, HttpServletRequest req) {
+        AdminPrincipal p = loggedIn(req);
+        if (!p.passwordChangeRequired()) throw ApiException.conflict("CHANGE_NOT_REQUIRED", "지금은 비밀번호를 바꿀 수 없습니다");
+        Rules.password(newPassword);
+        Row a = find("a.admin_id = ?", p.adminId(), true);
+        Rules.check(!encoder.matches(newPassword, a.hash()), "SAME_PASSWORD", "받은 비밀번호와 다른 비밀번호를 넣어 주세요");
+        LocalDateTime now = now();
+        jdbc.update("UPDATE admin SET admin_password_hash = ?, admin_password_changed_at = ?, is_password_change_required = FALSE, "
+                + "updated_at = ?, updated_by = ? WHERE admin_id = ?", encoder.encode(newPassword), now, now, p.adminId(), p.adminId());
+        accessLog.write(p.adminId(), p.loginId(), req.getRemoteAddr(), Task.EDIT, Menu.ADMIN, null, null, null, null, null);
+        save(req, new Login(p.adminId(), stamp(find("a.admin_id = ?", p.adminId(), true)), true, null));
+        return Next.DONE;
+    }
+
+    @Transactional
+    public void logout(HttpServletRequest req) {
+        Login s = session(req);
+        if (s != null && s.passed()) {
+            Row a = find("a.admin_id = ?", s.adminId(), false);
+            accessLog.login(a.id(), a.loginId(), req.getRemoteAddr(), Task.LOGOUT);
+        }
+        dropSession(req);
+    }
+
+    // ───────── 요청마다 확인 ─────────
+
+    /** 모두 끝낸 관리자만. 아니면 어디까지 했는지 알려 주는 오류 */
+    public AdminPrincipal require(HttpServletRequest req) {
+        AdminPrincipal p = loggedIn(req);
+        if (p.passwordChangeRequired())
+            throw new ApiException(HttpStatus.FORBIDDEN, "PASSWORD_CHANGE_REQUIRED", "비밀번호를 먼저 바꿔 주세요");
+        return p;
+    }
+
+    public AdminPrincipal loggedIn(HttpServletRequest req) {
+        Login s = session(req);
+        if (s == null || !s.passed()) throw loginRequired();
+        Row a = find("a.admin_id = ?", s.adminId(), false);
+        if (a == null || !a.status().equals("ACTIVE") || !stamp(a).equals(s.stamp())) {   // 중지·초기화되면 바로 풀림
+            dropSession(req);
+            throw loginRequired();
+        }
+        Set<String> can = new HashSet<>(jdbc.queryForList("SELECT CONCAT(p.admin_menu_code, ':', p.admin_task_code) FROM admin_role_permission rp "
+                + "JOIN admin_permission p USING (admin_permission_id) WHERE rp.admin_role_id = ?", String.class, a.roleId()));
+        return new AdminPrincipal(a.id(), a.loginId(), a.name(), a.roleId(), a.roleCode(), a.roleName(), a.mustChange(), can);
+    }
+
+    // ───────── 도우미 ─────────
+
+    private Row find(String where, Object arg, boolean lock) {
+        var rows = jdbc.query("SELECT a.*, r.admin_role_code, r.admin_role_name FROM admin a JOIN admin_role r USING (admin_role_id) WHERE " + where
+                        + (lock ? " FOR UPDATE OF a" : ""),
+                (r, i) -> new Row(r.getLong("admin_id"), r.getString("admin_login_identifier"), r.getString("admin_name"),
+                        r.getString("admin_password_hash"), r.getBoolean("is_password_change_required"), r.getString("admin_status_code"),
+                        r.getInt("login_failure_count"), r.getObject("locked_until_at", LocalDateTime.class), r.getString("two_factor_secret"),
+                        r.getLong("admin_role_id"), r.getString("admin_role_code"), r.getString("admin_role_name")), arg);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private void checkLock(Row a, String enteredId, LocalDateTime now, HttpServletRequest req) {
+        if (a.lockedUntil() == null || !a.lockedUntil().isAfter(now)) return;
+        accessLog.login(a.id(), enteredId, req.getRemoteAddr(), Task.LOGIN_FAIL);
+        throw locked(a.lockedUntil());
+    }
+
+    private ApiException failed(Row a, LocalDateTime now, HttpServletRequest req, ApiException otherwise) {
+        int n = (a.lockedUntil() != null ? 0 : a.failures()) + 1;   // 여기까지 왔는데 잠금 값이 있으면 이미 끝난 잠금
+        LocalDateTime until = n >= Rules.LOGIN_MAX_FAILURES ? now.plusMinutes(Rules.LOGIN_LOCK_MINUTES) : null;
+        jdbc.update("UPDATE admin SET login_failure_count = ?, locked_until_at = ?, updated_at = ?, updated_by = NULL WHERE admin_id = ?",
+                n, until, now, a.id());
+        accessLog.login(a.id(), a.loginId(), req.getRemoteAddr(), Task.LOGIN_FAIL);
+        return until == null ? otherwise : locked(until);
+    }
+
+    private static ApiException locked(LocalDateTime until) {
+        return new ApiException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "5번 틀려 "
+                + until.format(DateTimeFormatter.ofPattern("HH:mm")) + "까지 로그인할 수 없습니다");
+    }
+
+    private static ApiException wrong() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_FAILED", "아이디 또는 비밀번호가 맞지 않습니다");
+    }
+
+    private static ApiException loginRequired() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_REQUIRED", "관리자 로그인이 필요합니다");
+    }
+
+    private static LocalDateTime now() {
+        return LocalDateTime.now().withNano(0);
+    }
+
+    private static String stamp(Row a) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest((a.hash() + "|" + a.secret()).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Login session(HttpServletRequest req) {
+        HttpSession s = req.getSession(false);
+        return s == null ? null : (Login) s.getAttribute(KEY);
+    }
+
+    private static void save(HttpServletRequest req, Login l) {
+        req.getSession(true).setAttribute(KEY, l);
+    }
+
+    /** 손님으로 로그인한 세션도 함께 버린다(관리자와 손님이 한 세션에 섞이지 않게) */
+    private static void dropSession(HttpServletRequest req) {
+        HttpSession s = req.getSession(false);
+        if (s != null) s.invalidate();
+    }
+}

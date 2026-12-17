@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>권한변경이력 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<form id="find" class="box">
+  <div class="row"><label for="from">기간</label><input id="from" type="date" required> ~ <input id="to" type="date" aria-label="기간 끝" required></div>
+  <div class="row"><label for="target">대상 관리자</label><input id="target" placeholder="아이디" autocomplete="off"></div>
+  <button class="main">조회</button>
+</form>
+<div id="msg" class="msg" role="status"></div>
+<div class="scroll"><table><thead><tr><th>일시</th><th>유형</th><th>대상 관리자</th><th>대상 역할</th><th>이전 → 이후 역할</th><th>권한</th><th>사유</th><th>바꾼 사람</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="pager"></p>
+<p class="note">3년 동안 보관합니다. 고치거나 지울 수 없습니다.</p>
+</main>
+<script src="admin.js"></script>
+<script src="permission-history.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로그인 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main class="narrow">
+<h1>관리자 로그인</h1>
+<div class="box">
+<form id="login">
+  <div class="row"><label for="loginId">아이디</label><input id="loginId" autocomplete="username" required></div>
+  <div class="row"><label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password" required></div>
+  <button class="main">로그인</button>
+  <p class="note">5번 틀리면 30분 동안 잠깁니다.</p>
+</form>
+<form id="two" hidden>
+  <h2>2단계 인증</h2>
+  <div id="setup" hidden>
+    <p>처음이라 등록이 필요합니다. 휴대폰 인증 앱(구글 OTP 등)으로 QR 코드를 찍어 주세요.</p>
+    <img id="qr" class="qr" alt="2단계 인증 등록 QR 코드">
+    <p class="note">찍을 수 없으면 앱에 이 글자를 직접 넣으세요.</p>
+    <div id="secret" class="secret"></div>
+  </div>
+  <div class="row"><label for="code">인증번호</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" size="8" required></div>
+  <button class="main">확인</button>
+</form>
+<form id="change" hidden>
+  <h2>비밀번호 바꾸기</h2>
+  <p class="note">받은 임시 비밀번호를 새 비밀번호로 바꿔 주세요. 10~16자, 영문·숫자·특수문자 중 2가지 이상.</p>
+  <div class="row"><label for="pw1">새 비밀번호</label><input id="pw1" type="password" autocomplete="new-password" maxlength="16" required></div>
+  <div class="row"><label for="pw2">한 번 더</label><input id="pw2" type="password" autocomplete="new-password" maxlength="16" required></div>
+  <button class="main">바꾸기</button>
+</form>
+<div id="msg" class="msg" role="alert"></div>
+</div>
+</main>
+<script src="admin.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

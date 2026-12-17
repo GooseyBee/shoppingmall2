@@ -7,17 +7,14 @@ Spring Boot 4.2.0 · Java 21 · Gradle · JPA · Flyway · MySQL 8.4
 cd backend
 cp .env.example .env          # 비밀번호 바꾸기(이미 있으면 건너뜀)
 docker compose up -d          # 구현용 MySQL 8.4, 127.0.0.1:3307
+./db/setup_users.sh           # DB 계정 3개(평소·표 만들기·기록 삭제). 처음 한 번, DB를 새로 만들었을 때도
 ./gradlew bootRun             # http://localhost:8081
-curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":70}
+curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":76}
 ```
 
 ## 설계가 바뀌었을 때(개발 중)
-```bash
-python3 db/generate_schema.py         # db/schema.sql + V1__schema.sql 다시 만들기
-docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (데이터 사라짐)
-./gradlew bootRun                     # Flyway가 V1을 다시 실행
-```
-운영을 시작하면 V1은 고정하고 바뀐 것만 V2, V3…로 더한다.
+V1은 고정이다. 바뀐 것만 새 파일(V9, V10…)로 더하면 서버가 켜질 때 적용되고 데이터는 그대로 남는다. `db/generate_schema.py`는 V1을 덮어쓰므로 실행하지 않는다.
+새 표의 권한은 서버가 켜질 때 자동으로 생긴다(`TableGrants`).
 
 ## 개인정보 암호화
 - 이름·전화·이메일·주소 등 **암호문 칸 53개**(`db/encrypted-columns.txt`, 생성기가 만듦)는 AES-256-GCM으로 저장한다(`v1:...`).
@@ -118,6 +115,24 @@ docker compose down -v && docker compose up -d   # 개발 DB 지우고 새로 (�
 - 주문 상품·금액은 남고 이름·연락처·주소·계좌번호·사람이 쓴 글만 옮기거나 비운다. 환불이 끝나지 않은 주문은 기다린다.
 - 시험: `PrivacyFlowTest` 11개.
 
+## 관리자 (5-7)
+화면: 서버를 켜고 `http://localhost:8081/admin`. 규칙과 근거는 `docs/구현/설계_구현_대조_5-7_관리자.md`.
+
+예시 관리자는 11명이고 비밀번호는 모두 `Test12345!`이다(`owner`·`manager03` 전체 관리, `product02` 상품, `cs05` 상담, `shipping04` 출고). 첫 로그인 때 휴대폰 인증 앱(구글 OTP 등)으로 QR을 찍어 등록한다.
+
+| 기능 | 요청 |
+|---|---|
+| 로그인 | `POST /api/admin/auth/login` `{loginId, password}` → `next` 순서대로 `GET …/two-factor/setup`, `POST …/two-factor` `{code}`, `POST …/password` `{newPassword}`, `GET …/me`, `POST …/logout` |
+| 계정(전체 관리만) | `GET·POST /api/admin/accounts`, `PUT …/{id}/role`, `POST …/{id}/suspend·reactivate·reset-password·reset-two-factor` |
+| 역할과 권한 | `GET /api/admin/roles`, `PUT …/{id}/permissions` `{permissionIds, reason}`, `PUT …/{id}/used` |
+| 기록 조회 | `GET /api/admin/permission-history`, `GET /api/admin/access-logs` (`from`, `to` 필수) |
+| 분리보관 열기(전체 관리만) | `POST /api/admin/archived-orders/open` `{orderNumber, reason}` |
+
+- 새 관리자 API에는 `@AdminApi(menu, task)`를 붙인다. 로그인·권한 검사와 접속기록이 자동으로 되고, 안 붙이면 열리지 않는다. 다룬 사람은 `AdminWork.now().subject(…)` 또는 `lookup(…)`으로 적는다.
+- 접속기록·권한변경이력은 평소 서버 계정(`shop`)으로는 고치거나 지울 수 없다. 2년·3년 지난 줄은 매일 03:20에 `shop_cleaner` 계정이 지운다.
+- 운영: `.env`의 `ADMIN_ALLOWED_IPS`(허용 IP), `ADMIN_INIT_LOGIN_ID`·`ADMIN_INIT_PASSWORD`(첫 관리자).
+- 시험: `AdminFlowTest` 15개, `AllowedIpTest` 1개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
-- `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy)
+- `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

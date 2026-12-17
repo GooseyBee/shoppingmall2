@@ -1,0 +1,308 @@
+-- V6: 관리자 테이블 6개(설계 커밋 6939945, D272~D281). 원본: sql/테이블/관리자/*.sql
+-- 코드 그룹 5개, 역할 4개, 권한 40개(메뉴 10 × 작업 4), 역할권한은 운영에도 필요해서 예시(db/seed)가 아니라 여기에 넣는다(5-7 ◆)
+-- 서로 가리키는 FK가 있어서 표를 모두 만든 뒤 FK를 건다
+
+CREATE TABLE admin (
+  admin_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자번호: 관리자 1명을 식별하는 일련번호. DB가 자동으로 부여한다',
+  admin_login_identifier VARCHAR(100) NOT NULL COMMENT '관리자로그인식별값: 관리자가 로그인할 때 쓰는 아이디. 다른 관리자와 겹칠 수 없다(ADM-02). 이름을 지운 뒤에도 남는다(D279)',
+  admin_name VARCHAR(100) NOT NULL COMMENT '관리자명: 관리자의 이름. 중지 3년 뒤 ''퇴사자''로 바꾼다(D279)',
+  admin_password_hash VARCHAR(255) NOT NULL COMMENT '관리자비밀번호해시: 비밀번호를 되돌릴 수 없게 바꾼 값(고시 제7조 1항). 규칙은 회원과 같은 10~16자, 2종류 이상',
+  admin_password_changed_at DATETIME NOT NULL COMMENT '관리자비밀번호변경일시: 비밀번호를 마지막으로 정하거나 바꾼 일시. 발급·초기화할 때도 바뀐다',
+  is_password_change_required BOOLEAN NOT NULL DEFAULT true COMMENT '비밀번호변경필요여부: 다음 로그인 때 비밀번호를 바꿔야 하면 true. 발급하거나 전체 관리 관리자가 초기화하면 true, 바꾸면 false(D278)',
+  admin_role_id BIGINT NOT NULL COMMENT '관리자역할번호: 이 관리자가 맡은 역할의 번호. 한 사람에 하나(D275)',
+  admin_status_code VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' COMMENT '관리자상태코드: ACTIVE 사용, SUSPENDED 중지. 퇴사하거나 업무에서 빠지면 중지한다(ADM-09)',
+  login_failure_count INT NOT NULL DEFAULT 0 COMMENT '로그인실패횟수: 비밀번호나 2단계 인증을 연달아 틀린 횟수. 로그인에 성공하거나 잠금이 끝나면 0',
+  locked_until_at DATETIME NULL COMMENT '잠금종료일시: 5번 틀려 잠긴 경우 잠금이 풀리는 일시(30분 뒤, D262를 따름). 잠기지 않았으면 비어 있다',
+  two_factor_secret VARCHAR(500) NULL COMMENT '2단계인증비밀값: 일회용 비밀번호를 만드는 비밀값(암호화, 고시 제7조 1항). 확인할 때 원래 값이 필요해 해시가 아니다. 등록 전이면 비어 있다(D279)',
+  two_factor_created_at DATETIME NULL COMMENT '2단계인증등록일시: 2단계 인증을 등록한 일시. 등록 전이면 비어 있다',
+  last_login_at DATETIME NULL COMMENT '최종로그인일시: 마지막으로 로그인에 성공한 일시. 한 번도 안 했으면 비어 있다',
+  personal_data_removed_at DATETIME NULL COMMENT '개인정보제거일시: 중지 3년 뒤 관리자명을 ''퇴사자''로 바꾸고 2단계 인증 값을 비운 일시(D279). 지우지 않았으면 비어 있다',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_id),
+  UNIQUE KEY uk_admin_login_identifier (admin_login_identifier),
+  CONSTRAINT ck_admin_text CHECK ((admin_login_identifier IS NULL OR admin_login_identifier REGEXP '[^[:space:]]') AND (admin_name IS NULL OR admin_name REGEXP '[^[:space:]]')) /* 조건 248 */,
+  CONSTRAINT ck_admin_failure_count CHECK (login_failure_count >= 0) /* 조건 249 */,
+  CONSTRAINT ck_admin_two_factor CHECK ((two_factor_secret IS NULL) = (two_factor_created_at IS NULL)) /* 조건 250 */,
+  CONSTRAINT ck_admin_removed CHECK (personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND two_factor_secret IS NULL AND two_factor_created_at IS NULL)) /* 조건 251 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자: 관리자 화면에 로그인하는 직원의 계정, 역할, 잠금, 2단계 인증을 저장한다';
+
+CREATE TABLE admin_role (
+  admin_role_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자역할번호: 역할 하나를 식별하는 일련번호. DB가 자동으로 부여한다',
+  admin_role_code VARCHAR(30) NOT NULL COMMENT '관리자역할코드: 역할을 프로그램에서 알아보는 영문 대문자 이름(예: FULL, PRODUCT, CS, SHIPPING). FULL은 끌 수 없다',
+  admin_role_name VARCHAR(100) NOT NULL COMMENT '관리자역할명: 화면에 보이는 역할 이름(예: 전체 관리, 상품)',
+  admin_role_description TEXT NULL COMMENT '관리자역할설명: 이 역할이 맡는 일. 없으면 비어 있다',
+  is_used BOOLEAN NOT NULL DEFAULT true COMMENT '사용여부: 새 관리자에게 줄 수 있으면 true. 사용 중인 관리자가 있으면 끌 수 없다',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_role_id),
+  UNIQUE KEY uk_admin_role_code (admin_role_code),
+  UNIQUE KEY uk_admin_role_name (admin_role_name),
+  CONSTRAINT ck_admin_role_code CHECK (REGEXP_LIKE(admin_role_code, '^[A-Z_]+$', 'c')) /* 조건 254 */,
+  CONSTRAINT ck_admin_role_name_text CHECK ((admin_role_name IS NULL OR admin_role_name REGEXP '[^[:space:]]')) /* 조건 254 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자역할: 같은 권한을 받는 관리자 묶음(전체 관리·상품·상담·출고)을 저장한다';
+
+CREATE TABLE admin_permission (
+  admin_permission_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자권한번호: 권한 하나를 식별하는 일련번호. DB가 자동으로 부여한다',
+  admin_permission_name VARCHAR(100) NOT NULL COMMENT '관리자권한명: 화면에 보이는 권한 이름(예: 회원 보기, 주문 내려받기)',
+  admin_menu_code VARCHAR(30) NOT NULL COMMENT '관리자메뉴코드: 권한이 적용되는 관리자 메뉴. PRODUCT 상품, DISPLAY 전시, STOCK 재고, ORDER 주문, PAYMENT 결제, DELIVERY 배송, RETURN 반품, MEMBER 회원, INQUIRY 상담, ADMIN 관리자',
+  admin_task_code VARCHAR(30) NOT NULL COMMENT '관리자작업코드: 그 메뉴에서 하는 일. VIEW 보기, EDIT 등록수정, DELETE 삭제, DOWNLOAD 내려받기만(로그인 등은 접속기록에만)',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_permission_id),
+  UNIQUE KEY uk_admin_permission_menu_task (admin_menu_code, admin_task_code),
+  CONSTRAINT ck_admin_permission_task CHECK (admin_task_code IN ('VIEW','EDIT','DELETE','DOWNLOAD')) /* 조건 256 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자권한: 관리자가 할 수 있는 일(메뉴 × 작업)을 저장한다';
+
+CREATE TABLE admin_role_permission (
+  admin_role_id BIGINT NOT NULL COMMENT '관리자역할번호: 권한을 받은 역할의 번호',
+  admin_permission_id BIGINT NOT NULL COMMENT '관리자권한번호: 역할이 받은 권한의 번호',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_role_id, admin_permission_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자역할권한: 역할마다 받은 권한을 저장한다';
+
+CREATE TABLE admin_permission_change_history (
+  admin_permission_change_history_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자권한변경이력번호: 권한 변경 1건을 식별하는 일련번호. DB가 자동으로 부여한다',
+  permission_change_type_code VARCHAR(30) NOT NULL COMMENT '권한변경유형코드: ACCOUNT_CREATE 계정 발급, ROLE_CHANGE 역할 변경, SUSPEND 중지, REACTIVATE 다시 사용, PERMISSION_ADD 역할에 권한 더함, PERMISSION_REMOVE 역할에서 권한 뺌',
+  target_admin_id BIGINT NULL COMMENT '대상관리자번호: 계정에 대한 변경이면 그 관리자의 번호. 역할의 권한 변경이면 비어 있다',
+  target_admin_role_id BIGINT NULL COMMENT '대상관리자역할번호: 역할에 권한을 더하거나 뺐으면 그 역할의 번호. 아니면 비어 있다',
+  previous_admin_role_id BIGINT NULL COMMENT '이전관리자역할번호: 역할 변경 전 역할의 번호. ROLE_CHANGE일 때만 있다',
+  changed_admin_role_id BIGINT NULL COMMENT '이후관리자역할번호: 역할 변경 뒤 역할, 또는 계정을 발급할 때 준 역할의 번호',
+  admin_permission_id BIGINT NULL COMMENT '관리자권한번호: 더하거나 뺀 권한의 번호. PERMISSION_ADD·PERMISSION_REMOVE일 때만 있다',
+  permission_change_reason TEXT NULL COMMENT '권한변경사유: 바꾼 까닭(예: 퇴사, 업무 변경). 없으면 비어 있다',
+  permission_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '권한변경일시: 바꾼 일시',
+  worker_id BIGINT NOT NULL COMMENT '작업자번호: 바꾼 관리자의 번호(전체 관리 역할)',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_permission_change_history_id),
+  KEY idx_admin_permission_change_history_target (target_admin_id, permission_changed_at),
+  KEY idx_admin_permission_change_history_changed_at (permission_changed_at),
+  CONSTRAINT ck_admin_permission_change_history_type_fields CHECK ((permission_change_type_code NOT IN ('ACCOUNT_CREATE','ROLE_CHANGE','SUSPEND','REACTIVATE') OR (target_admin_id IS NOT NULL AND target_admin_role_id IS NULL AND admin_permission_id IS NULL)) AND (permission_change_type_code <> 'ACCOUNT_CREATE' OR changed_admin_role_id IS NOT NULL) AND (permission_change_type_code = 'ROLE_CHANGE') = (previous_admin_role_id IS NOT NULL) AND (permission_change_type_code <> 'ROLE_CHANGE' OR (changed_admin_role_id IS NOT NULL AND previous_admin_role_id <> changed_admin_role_id)) AND (permission_change_type_code NOT IN ('PERMISSION_ADD','PERMISSION_REMOVE') OR (target_admin_role_id IS NOT NULL AND admin_permission_id IS NOT NULL AND target_admin_id IS NULL AND changed_admin_role_id IS NULL))) /* 조건 258 */,
+  CONSTRAINT ck_admin_permission_change_history_reason_text CHECK ((permission_change_reason IS NULL OR permission_change_reason REGEXP '[^[:space:]]')) /* 조건 258 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자권한변경이력: 계정 발급·역할 변경·중지와 역할 권한 변경을 누가 언제 했는지 저장한다(3년)';
+
+CREATE TABLE admin_access_log (
+  admin_access_log_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자접속기록번호: 작업 1건을 식별하는 일련번호. DB가 자동으로 부여한다',
+  admin_id BIGINT NULL COMMENT '관리자번호: 작업한 관리자의 번호. 없는 아이디로 로그인에 실패했으면 비어 있다',
+  entered_login_identifier VARCHAR(100) NOT NULL COMMENT '입력로그인식별값: 로그인 때 입력한 아이디. 로그인 뒤의 작업이면 그 관리자의 아이디',
+  accessed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '접속일시: 작업한 일시',
+  access_ip_address VARCHAR(45) NOT NULL COMMENT '접속IP주소: 작업한 곳의 IP 주소(접속지, 고시 제2조 3호)',
+  admin_task_code VARCHAR(30) NOT NULL COMMENT '관리자작업코드: 한 일. LOGIN 로그인, LOGIN_FAIL 로그인 실패, LOGOUT 로그아웃, VIEW 보기, EDIT 등록수정, DELETE 삭제, DOWNLOAD 내려받기',
+  admin_menu_code VARCHAR(30) NULL COMMENT '관리자메뉴코드: 작업한 메뉴. 로그인·로그아웃이면 비어 있다',
+  data_subject_type_code VARCHAR(30) NULL COMMENT '정보주체유형코드: 한 사람의 정보를 다뤘으면 그 사람이 누구인지의 종류. MEMBER 회원, ORDER 주문(비회원 주문자·받는 분), ARCHIVE 분리보관. 여러 사람이면 비어 있다(D278)',
+  data_subject_id BIGINT NULL COMMENT '정보주체번호: 회원번호 또는 주문번호. 지운 회원도 기록은 남아야 해서 FK가 아니다',
+  lookup_condition_content TEXT NULL COMMENT '조회조건내용: 목록·검색·내려받기로 여러 사람을 다뤘으면 그때의 조회 조건(D278). 아니면 비어 있다',
+  target_quantity INT NULL COMMENT '대상수량: 다룬 사람(줄) 수. 목록·내려받기일 때 있다',
+  view_reason TEXT NULL COMMENT '열람사유: 개인정보를 연 까닭. 분리보관을 열면 필수(ADM-01, D128)',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
+  PRIMARY KEY (admin_access_log_id),
+  KEY idx_admin_access_log_accessed_at (accessed_at),
+  KEY idx_admin_access_log_admin (admin_id, accessed_at),
+  KEY idx_admin_access_log_subject (data_subject_type_code, data_subject_id, accessed_at),
+  CONSTRAINT ck_admin_access_log_fail_only CHECK (admin_id IS NOT NULL OR admin_task_code = 'LOGIN_FAIL') /* 조건 260 */,
+  CONSTRAINT ck_admin_access_log_subject CHECK ((data_subject_type_code IS NULL) = (data_subject_id IS NULL) AND (target_quantity IS NULL OR target_quantity >= 0)) /* 조건 261 */,
+  CONSTRAINT ck_admin_access_log_view_reason CHECK ((COALESCE(data_subject_type_code, '') <> 'ARCHIVE' OR view_reason IS NOT NULL) AND (view_reason IS NULL OR view_reason REGEXP '[^[:space:]]')) /* 조건 262 */,
+  CONSTRAINT ck_admin_access_log_text CHECK ((entered_login_identifier IS NULL OR entered_login_identifier REGEXP '[^[:space:]]') AND (lookup_condition_content IS NULL OR lookup_condition_content REGEXP '[^[:space:]]')) /* 조건 248 */
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='관리자접속기록: 관리자의 모든 작업을 누가·언제·어디서·누구의 정보를 저장한다(2년)';
+
+INSERT INTO code_group (code_group_code, code_group_name) VALUES
+  ('ADMIN_STATUS', '관리자상태'),
+  ('ADMIN_MENU', '관리자메뉴'),
+  ('ADMIN_TASK', '관리자작업'),
+  ('PERM_CHANGE_TYPE', '권한변경유형'),
+  ('DATA_SUBJECT_TYPE', '정보주체유형');
+
+INSERT INTO code (code_group_code, code, code_name, sort_sequence) VALUES
+  ('ADMIN_STATUS', 'ACTIVE', '사용', 1),
+  ('ADMIN_STATUS', 'SUSPENDED', '중지', 2),
+  ('ADMIN_MENU', 'PRODUCT', '상품', 1),
+  ('ADMIN_MENU', 'DISPLAY', '전시', 2),
+  ('ADMIN_MENU', 'STOCK', '재고', 3),
+  ('ADMIN_MENU', 'ORDER', '주문', 4),
+  ('ADMIN_MENU', 'PAYMENT', '결제', 5),
+  ('ADMIN_MENU', 'DELIVERY', '배송', 6),
+  ('ADMIN_MENU', 'RETURN', '반품', 7),
+  ('ADMIN_MENU', 'MEMBER', '회원', 8),
+  ('ADMIN_MENU', 'INQUIRY', '상담', 9),
+  ('ADMIN_MENU', 'ADMIN', '관리자', 10),
+  ('ADMIN_TASK', 'VIEW', '보기', 1),
+  ('ADMIN_TASK', 'EDIT', '등록수정', 2),
+  ('ADMIN_TASK', 'DELETE', '삭제', 3),
+  ('ADMIN_TASK', 'DOWNLOAD', '내려받기', 4),
+  ('ADMIN_TASK', 'LOGIN', '로그인', 5),
+  ('ADMIN_TASK', 'LOGIN_FAIL', '로그인실패', 6),
+  ('ADMIN_TASK', 'LOGOUT', '로그아웃', 7),
+  ('PERM_CHANGE_TYPE', 'ACCOUNT_CREATE', '계정발급', 1),
+  ('PERM_CHANGE_TYPE', 'ROLE_CHANGE', '역할변경', 2),
+  ('PERM_CHANGE_TYPE', 'SUSPEND', '중지', 3),
+  ('PERM_CHANGE_TYPE', 'REACTIVATE', '다시사용', 4),
+  ('PERM_CHANGE_TYPE', 'PERMISSION_ADD', '권한더함', 5),
+  ('PERM_CHANGE_TYPE', 'PERMISSION_REMOVE', '권한뺌', 6),
+  ('DATA_SUBJECT_TYPE', 'MEMBER', '회원', 1),
+  ('DATA_SUBJECT_TYPE', 'ORDER', '주문', 2),
+  ('DATA_SUBJECT_TYPE', 'ARCHIVE', '분리보관', 3);
+
+INSERT INTO admin_role (admin_role_id, admin_role_code, admin_role_name, admin_role_description, is_used, created_at, updated_at) VALUES
+  (1, 'FULL', '전체 관리', '모든 메뉴. 계정 발급·역할·권한 관리', true, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 'PRODUCT', '상품', '상품·전시·재고', true, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 'CS', '상담', '회원·주문 상담, 반품 접수', true, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 'SHIPPING', '출고', '송장·출고·회수·검수', true, '2019-12-01 09:00', '2019-12-01 09:00');
+
+INSERT INTO admin_permission (admin_permission_id, admin_permission_name, admin_menu_code, admin_task_code, created_at, updated_at) VALUES
+  (1, '상품 보기', 'PRODUCT', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, '상품 등록수정', 'PRODUCT', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, '상품 삭제', 'PRODUCT', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, '상품 내려받기', 'PRODUCT', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (5, '전시 보기', 'DISPLAY', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (6, '전시 등록수정', 'DISPLAY', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (7, '전시 삭제', 'DISPLAY', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (8, '전시 내려받기', 'DISPLAY', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (9, '재고 보기', 'STOCK', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (10, '재고 등록수정', 'STOCK', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (11, '재고 삭제', 'STOCK', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (12, '재고 내려받기', 'STOCK', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (13, '주문 보기', 'ORDER', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (14, '주문 등록수정', 'ORDER', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (15, '주문 삭제', 'ORDER', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (16, '주문 내려받기', 'ORDER', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (17, '결제 보기', 'PAYMENT', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (18, '결제 등록수정', 'PAYMENT', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (19, '결제 삭제', 'PAYMENT', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (20, '결제 내려받기', 'PAYMENT', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (21, '배송 보기', 'DELIVERY', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (22, '배송 등록수정', 'DELIVERY', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (23, '배송 삭제', 'DELIVERY', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (24, '배송 내려받기', 'DELIVERY', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (25, '반품 보기', 'RETURN', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (26, '반품 등록수정', 'RETURN', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (27, '반품 삭제', 'RETURN', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (28, '반품 내려받기', 'RETURN', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (29, '회원 보기', 'MEMBER', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (30, '회원 등록수정', 'MEMBER', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (31, '회원 삭제', 'MEMBER', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (32, '회원 내려받기', 'MEMBER', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (33, '상담 보기', 'INQUIRY', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (34, '상담 등록수정', 'INQUIRY', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (35, '상담 삭제', 'INQUIRY', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (36, '상담 내려받기', 'INQUIRY', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (37, '관리자 보기', 'ADMIN', 'VIEW', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (38, '관리자 등록수정', 'ADMIN', 'EDIT', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (39, '관리자 삭제', 'ADMIN', 'DELETE', '2019-12-01 09:00', '2019-12-01 09:00'),
+  (40, '관리자 내려받기', 'ADMIN', 'DOWNLOAD', '2019-12-01 09:00', '2019-12-01 09:00');
+
+INSERT INTO admin_role_permission (admin_role_id, admin_permission_id, created_at, updated_at) VALUES
+  (2, 1, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 2, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 3, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 5, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 6, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 7, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 9, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (2, 10, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 29, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 30, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 13, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 14, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 33, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 34, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 35, '2023-12-20 10:00', '2023-12-20 10:00'),
+  (3, 25, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 26, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (3, 17, '2026-08-10 10:00', '2026-08-10 10:00'),
+  (3, 21, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 13, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 21, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 22, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 24, '2025-02-03 10:00', '2025-02-03 10:00'),
+  (4, 25, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 26, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 9, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (4, 10, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 1, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 2, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 3, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 4, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 5, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 6, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 7, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 8, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 9, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 10, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 11, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 12, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 13, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 14, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 15, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 16, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 17, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 18, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 19, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 20, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 21, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 22, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 23, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 24, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 25, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 26, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 27, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 28, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 29, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 30, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 31, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 32, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 33, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 34, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 35, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 36, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 37, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 38, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 39, '2019-12-01 09:00', '2019-12-01 09:00'),
+  (1, 40, '2019-12-01 09:00', '2019-12-01 09:00');
+
+ALTER TABLE admin
+  ADD CONSTRAINT fk_admin_admin_role_id FOREIGN KEY (admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE admin_role
+  ADD CONSTRAINT fk_admin_role_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_role_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE admin_permission
+  ADD CONSTRAINT fk_admin_permission_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE admin_role_permission
+  ADD CONSTRAINT fk_admin_role_permission_admin_role_id FOREIGN KEY (admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_role_permission_admin_permission_id FOREIGN KEY (admin_permission_id) REFERENCES admin_permission (admin_permission_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_role_permission_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_role_permission_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE admin_permission_change_history
+  ADD CONSTRAINT fk_admin_permission_change_history_target_admin_id FOREIGN KEY (target_admin_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_target_admin_role_id FOREIGN KEY (target_admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_previous_admin_role_id FOREIGN KEY (previous_admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_changed_admin_role_id FOREIGN KEY (changed_admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_admin_permission_id FOREIGN KEY (admin_permission_id) REFERENCES admin_permission (admin_permission_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_permission_change_history_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+ALTER TABLE admin_access_log
+  ADD CONSTRAINT fk_admin_access_log_admin_id FOREIGN KEY (admin_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_access_log_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT fk_admin_access_log_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT;
