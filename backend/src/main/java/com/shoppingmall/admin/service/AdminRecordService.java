@@ -57,7 +57,7 @@ public class AdminRecordService {
                 "h.permission_changed_at DESC, h.admin_permission_change_history_id DESC");
     }
 
-    public Found accessLogs(LocalDate from, LocalDate to, String task, String adminLoginId, String subjectType, Long subjectId, int page) {
+    public Found accessLogs(LocalDate from, LocalDate to, String task, String adminLoginId, String subjectType, Long subjectId, boolean deniedOnly, int page) {
         Where w = new Where();
         w.period("l.accessed_at", from, to);
         task = Rules.trimToNull(task);
@@ -70,9 +70,10 @@ public class AdminRecordService {
         if (id != null) w.add("a.admin_login_identifier = ?", "관리자", id, id);
         if (subjectType != null) w.add("l.data_subject_type_code = ?", "누구의 정보", subjectType, subjectType);
         if (subjectId != null) w.add("l.data_subject_id = ?", "번호", subjectId, subjectId);
+        if (deniedOnly) w.add("l.is_access_denied = TRUE", "거부만", "예");
         return find(w, page, "l.accessed_at AS accessedAt, a.admin_login_identifier AS adminLoginId, l.entered_login_identifier AS enteredLoginId, "
                 + "l.access_ip_address AS ip, l.admin_task_code AS taskCode, l.admin_menu_code AS menuCode, l.data_subject_type_code AS subjectTypeCode, "
-                + "l.data_subject_id AS subjectId, l.lookup_condition_content AS lookupCondition, l.target_quantity AS quantity, l.view_reason AS viewReason",
+                + "l.data_subject_id AS subjectId, l.lookup_condition_content AS lookupCondition, l.target_quantity AS quantity, l.is_access_denied AS denied, l.view_reason AS viewReason",
                 "admin_access_log l LEFT JOIN admin a ON a.admin_id = l.admin_id", "l.accessed_at DESC, l.admin_access_log_id DESC");
     }
 

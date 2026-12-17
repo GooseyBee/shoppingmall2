@@ -14,17 +14,22 @@ public class AccessLog {
 
     /** 로그인·로그인 실패·로그아웃 */
     public void login(Long adminId, String enteredId, String ip, Task task) {
-        write(adminId, enteredId, ip, task, null, null, null, null, null, null);
+        write(adminId, enteredId, ip, task, null, null, null, null, null, null, false);
     }
 
     void work(AdminWork w, String ip, Menu menu, Task task) {
-        write(w.admin().adminId(), w.admin().loginId(), ip, task, menu, w.subjectType, w.subjectId, w.condition, w.quantity, w.reason);
+        write(w.admin().adminId(), w.admin().loginId(), ip, task, menu, w.subjectType, w.subjectId, w.condition, w.quantity, w.reason, false);
+    }
+
+    /** 권한이 없어 거절한 요청(조건 269). 일을 하지 않았으므로 누구의 정보인지는 모른다 */
+    void denied(AdminPrincipal a, String ip, Menu menu, Task task) {
+        write(a.adminId(), a.loginId(), ip, task, menu, null, null, null, null, null, true);
     }
 
     public void write(Long adminId, String enteredId, String ip, Task task, Menu menu, String subjectType, Long subjectId,
-                      String condition, Integer quantity, String reason) {
+                      String condition, Integer quantity, String reason, boolean denied) {
         jdbc.update("INSERT INTO admin_access_log (admin_id, entered_login_identifier, access_ip_address, admin_task_code, admin_menu_code, "
-                        + "data_subject_type_code, data_subject_id, lookup_condition_content, target_quantity, view_reason) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                adminId, enteredId, ip, task.name(), menu == null ? null : menu.name(), subjectType, subjectId, condition, quantity, reason);
+                        + "data_subject_type_code, data_subject_id, lookup_condition_content, target_quantity, view_reason, is_access_denied) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                adminId, enteredId, ip, task.name(), menu == null ? null : menu.name(), subjectType, subjectId, condition, quantity, reason, denied);
     }
 }

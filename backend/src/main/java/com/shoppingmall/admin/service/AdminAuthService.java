@@ -11,7 +11,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,7 +42,7 @@ public class AdminAuthService {
     }
 
     record Row(long id, String loginId, String name, String hash, boolean mustChange, String status, int failures,
-               LocalDateTime lockedUntil, String secret, long roleId, String roleCode, String roleName) {
+               LocalDateTime lockedUntil, String secret, Long usedStep, long roleId, String roleCode, String roleName) {
     }
 
     public enum Next { SETUP_TWO_FACTOR, TWO_FACTOR, CHANGE_PASSWORD, DONE }
@@ -52,7 +51,6 @@ public class AdminAuthService {
     private final PasswordEncoder encoder;
     private final CryptoService crypto;
     private final AccessLog accessLog;
-    private final Map<Long, Long> usedSteps = new ConcurrentHashMap<>();   // 관리자마다 마지막에 쓴 인증번호 칸(저장할 칸이 설계에 없음)
     private String dummyHash;
 
     // ───────── 1. 비밀번호 ─────────
@@ -108,13 +106,12 @@ public class AdminAuthService {
         checkLock(a, a.loginId(), now, req);
         boolean setup = a.secret() == null;
         String secret = setup ? s.newSecret() : crypto.decrypt(a.secret());
-        long step = Totp.match(secret, code == null ? null : code.trim(), Instant.now().getEpochSecond(), setup ? -1 : usedSteps.getOrDefault(a.id(), -1L));
+        long step = Totp.match(secret, code == null ? null : code.trim(), Instant.now().getEpochSecond(), a.usedStep() == null ? -1 : a.usedStep());
         if (step < 0) throw failed(a, now, req, new ApiException(HttpStatus.UNAUTHORIZED, "TWO_FACTOR_FAILED",
                 "인증번호가 맞지 않습니다. 방금 쓴 번호라면 다음 번호가 나온 뒤 넣어 주세요"));
-        usedSteps.put(a.id(), step);
         if (setup) jdbc.update("UPDATE admin SET two_factor_secret = ?, two_factor_created_at = ? WHERE admin_id = ?", crypto.encrypt(secret), now, a.id());
-        jdbc.update("UPDATE admin SET login_failure_count = 0, locked_until_at = NULL, last_login_at = ?, updated_at = ?, updated_by = NULL "
-                + "WHERE admin_id = ?", now, now, a.id());
+        jdbc.update("UPDATE admin SET login_failure_count = 0, locked_until_at = NULL, last_login_at = ?, two_factor_last_used_step = ?, "
+                + "updated_at = ?, updated_by = NULL WHERE admin_id = ?", now, step, now, a.id());
         accessLog.login(a.id(), a.loginId(), req.getRemoteAddr(), Task.LOGIN);
         req.changeSessionId();
         save(req, new Login(a.id(), stamp(find("a.admin_id = ?", a.id(), true)), true, null));
@@ -133,7 +130,7 @@ public class AdminAuthService {
         LocalDateTime now = now();
         jdbc.update("UPDATE admin SET admin_password_hash = ?, admin_password_changed_at = ?, is_password_change_required = FALSE, "
                 + "updated_at = ?, updated_by = ? WHERE admin_id = ?", encoder.encode(newPassword), now, now, p.adminId(), p.adminId());
-        accessLog.write(p.adminId(), p.loginId(), req.getRemoteAddr(), Task.EDIT, Menu.ADMIN, null, null, null, null, null);
+        accessLog.write(p.adminId(), p.loginId(), req.getRemoteAddr(), Task.EDIT, Menu.ADMIN, null, null, null, null, null, false);
         save(req, new Login(p.adminId(), stamp(find("a.admin_id = ?", p.adminId(), true)), true, null));
         return Next.DONE;
     }
@@ -179,6 +176,7 @@ public class AdminAuthService {
                 (r, i) -> new Row(r.getLong("admin_id"), r.getString("admin_login_identifier"), r.getString("admin_name"),
                         r.getString("admin_password_hash"), r.getBoolean("is_password_change_required"), r.getString("admin_status_code"),
                         r.getInt("login_failure_count"), r.getObject("locked_until_at", LocalDateTime.class), r.getString("two_factor_secret"),
+                        r.getObject("two_factor_last_used_step", Long.class),
                         r.getLong("admin_role_id"), r.getString("admin_role_code"), r.getString("admin_role_name")), arg);
         return rows.isEmpty() ? null : rows.get(0);
     }

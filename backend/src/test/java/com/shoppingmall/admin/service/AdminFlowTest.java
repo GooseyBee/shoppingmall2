@@ -165,7 +165,8 @@ class AdminFlowTest {
         again.code(now(b.secret, 1)).andExpect(jsonPath("$.next").value("DONE"));
         again.post_("/auth/logout", null).andExpect(status().isOk());
         again.get_("/auth/me").andExpect(status().isUnauthorized());
-        assertThat(logs("tproduct")).extracting(l -> l.get("admin_task_code")).containsExactly("LOGIN", "EDIT", "LOGIN_FAIL", "LOGIN", "LOGOUT");
+        assertThat(logs("tproduct")).extracting(l -> l.get("admin_task_code")).containsExactly("LOGIN", "EDIT", "VIEW", "LOGIN_FAIL", "LOGIN", "LOGOUT");
+        assertThat(logs("tproduct").get(2)).containsEntry("is_access_denied", true).containsEntry("admin_menu_code", "ADMIN");   // 권한이 없어 거절된 요청
     }
 
     @Test
@@ -193,7 +194,7 @@ class AdminFlowTest {
         new Browser().password("nobody77", PW).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("LOGIN_FAILED"));
         assertThat(logs("nobody77")).hasSize(1).allMatch(l -> l.get("admin_id") == null && l.get("admin_task_code").equals("LOGIN_FAIL"));
         long id = admin("tstopped", CS, false);
-        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED' WHERE admin_id = ?", id);
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_id = ?", id);
         new Browser().password("tstopped", PW).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_SUSPENDED"));
         assertThat(logs("tstopped")).hasSize(1);
     }
@@ -241,7 +242,10 @@ class AdminFlowTest {
 
         boss.post_("/accounts/" + id + "/suspend", "{\"reason\":\"퇴사\"}").andExpect(status().isOk());
         b.get_("/auth/me").andExpect(status().isUnauthorized());
+        String at = "SELECT admin_suspended_at IS NOT NULL FROM admin WHERE admin_id = ?";
+        assertThat(jdbc.queryForObject(at, Boolean.class, id)).isTrue();
         boss.post_("/accounts/" + id + "/reactivate", "{\"reason\":\" \"}").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(at, Boolean.class, id)).isFalse();
         assertThat(history(id)).extracting(h -> h.get("permission_change_type_code")).containsExactly("ACCOUNT_CREATE", "ROLE_CHANGE", "SUSPEND", "REACTIVATE");
         assertThat(history(id).get(1)).containsEntry("previous_admin_role_id", SHIPPING).containsEntry("changed_admin_role_id", PRODUCT)
                 .containsEntry("permission_change_reason", "업무 변경");
@@ -254,7 +258,7 @@ class AdminFlowTest {
         Browser b = new Browser().login("tlast1");
         for (String what : List.of("suspend", "reset-password", "reset-two-factor"))
             b.post_("/accounts/" + me + "/" + what, "{}").andExpect(jsonPath("$.code").value("SELF"));
-        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED' WHERE admin_role_id = 1 AND admin_id NOT IN (?, ?)", me, other);
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_role_id = 1 AND admin_id NOT IN (?, ?)", me, other);
         b.post_("/accounts/" + other + "/suspend", "{}").andExpect(status().isOk());   // 한 명 남음(나)
 
         // 다른 사람이 나를 중지하려 해도 마지막 한 명이면 거절. 화면에서는 생기지 않는 상황이라 서비스를 바로 부름
@@ -278,7 +282,10 @@ class AdminFlowTest {
         c.code(now(b.secret, 1)).andExpect(jsonPath("$.next").value("CHANGE_PASSWORD"));
         c.post_("/auth/password", "{\"newPassword\":\"" + PW + "\"}").andExpect(status().isOk());
 
+        jdbc.update("UPDATE admin SET login_failure_count = 5, locked_until_at = NOW() + INTERVAL 10 MINUTE WHERE admin_id = ?", id);
         boss.post_("/accounts/" + id + "/reset-two-factor", null).andExpect(status().isOk());
+        assertThat(logs("tboss")).filteredOn(l -> "EDIT".equals(l.get("admin_task_code"))).hasSize(2)   // 누구를 초기화했는지 남음(조건 268)
+                .allMatch(l -> "ADMIN".equals(l.get("data_subject_type_code")) && l.get("data_subject_id").equals(id));
         c.get_("/auth/me").andExpect(status().isUnauthorized());
         new Browser().login("tcs1");
     }
@@ -307,7 +314,7 @@ class AdminFlowTest {
         boss.put_("/roles/3/permissions", "{\"permissionIds\":" + ids + "}").andExpect(jsonPath("$.code").value("FULL_ONLY_PERMISSION"));
         boss.put_("/roles/1/permissions", "{\"permissionIds\":[]}").andExpect(jsonPath("$.code").value("FULL_ROLE"));
         boss.put_("/roles/3/used", "{\"used\":false}").andExpect(jsonPath("$.code").value("ROLE_IN_USE"));
-        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED' WHERE admin_role_id = 3");
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_role_id = 3");
         boss.put_("/roles/3/used", "{\"used\":false}").andExpect(status().isOk());
         boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleId\":3}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
     }
@@ -345,14 +352,16 @@ class AdminFlowTest {
         String number = jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = 8", String.class);
         String ok = "{\"orderNumber\":\"" + number + "\",\"reason\":\"분쟁 문의 확인\"}";
         new Browser().login("tcs1").post_("/archived-orders/open", ok).andExpect(status().isForbidden());
+        boss.get_("/access-logs?from=" + LocalDate.now() + "&to=" + LocalDate.now() + "&deniedOnly=true&adminLoginId=tcs1").andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.rows[0].denied").value(true)).andExpect(jsonPath("$.rows[0].menuCode").value("ORDER"));
         boss.post_("/archived-orders/open", "{\"orderNumber\":\"" + number + "\",\"reason\":\"  \"}").andExpect(jsonPath("$.code").value("VIEW_REASON_REQUIRED"));
         boss.post_("/archived-orders/open", ok.replace(number, "NOPE")).andExpect(status().isNotFound());
-        assertThat(logs("tboss")).hasSize(1);   // 로그인만
+        assertThat(logs("tboss")).hasSize(2);   // 로그인과 접속기록 조회만
         boss.post_("/archived-orders/open", ok).andExpect(status().isOk()).andExpect(jsonPath("$.ordererName", not(startsWith("v1:"))))
                 .andExpect(jsonPath("$.deliveries[0].recipientName", not(startsWith("v1:"))))
                 .andExpect(jsonPath("$.retentionUntilDate").value(jdbc.queryForObject(   // 시차 때문에 하루 이르게 보이지 않게
                         "SELECT DATE_FORMAT(retention_until_date, '%Y-%m-%d') FROM order_archive WHERE order_id = 8", String.class)));
-        assertThat(logs("tboss").get(1)).containsEntry("data_subject_type_code", "ARCHIVE").containsEntry("data_subject_id", 8L)
+        assertThat(logs("tboss").get(2)).containsEntry("data_subject_type_code", "ARCHIVE").containsEntry("data_subject_id", 8L)
                 .containsEntry("view_reason", "분쟁 문의 확인").containsEntry("admin_menu_code", "ORDER");
     }
 
@@ -374,7 +383,7 @@ class AdminFlowTest {
             JdbcTemplate db = new JdbcTemplate(new SingleConnectionDataSource(con, true));
             for (String id : List.of("told", "trecent", "tback"))
                 db.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, admin_status_code, "
-                        + "two_factor_secret, two_factor_created_at) VALUES (?, '김시험', 'x', NOW(), 3, ?, 'v1:x', NOW())", id, id.equals("tback") ? "ACTIVE" : "SUSPENDED");
+                        + "two_factor_secret, two_factor_created_at, two_factor_last_used_step) VALUES (?, '김시험', 'x', NOW(), 3, ?, 'v1:x', NOW(), 1)", id, "ACTIVE");
             Map<String, Long> ids = new java.util.HashMap<>();
             db.query("SELECT admin_login_identifier, admin_id FROM admin WHERE admin_login_identifier IN ('told','trecent','tback')", rs -> { ids.put(rs.getString(1), rs.getLong(2)); });
             for (var e : Map.of("told", "3 YEAR - INTERVAL 1 DAY", "trecent", "3 YEAR + INTERVAL 1 DAY", "tback", "4 YEAR").entrySet())
@@ -385,14 +394,16 @@ class AdminFlowTest {
                         + ", '127.0.0.1', 'LOGIN_FAIL')");
             String suspended = "SELECT COUNT(*) FROM admin_permission_change_history WHERE target_admin_id = ?";
 
-            // 이름을 아직 안 지웠으면 중지 이력을 남김
+            for (var e : Map.of("told", "3 YEAR - INTERVAL 1 DAY", "trecent", "3 YEAR + INTERVAL 1 DAY").entrySet())
+                db.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() - INTERVAL " + e.getValue() + " WHERE admin_id = ?", ids.get(e.getKey()));
+
+            // 중지 이력이 먼저 지워져도 중지일시로 이름을 지움(D284)
             AdminRecordCleaner.deleteExpired(db);
-            assertThat(db.queryForObject(suspended, Integer.class, ids.get("told"))).isEqualTo(1);
-            assertThat(db.queryForObject(suspended, Integer.class, ids.get("tback"))).isZero();
+            assertThat(db.queryForObject(suspended, Integer.class, ids.get("told"))).isZero();
+            assertThat(db.queryForObject(suspended, Integer.class, ids.get("trecent"))).isEqualTo(1);
             assertThat(db.queryForObject("SELECT COUNT(*) FROM admin_access_log WHERE entered_login_identifier = 'tcleaner'", Integer.class)).isEqualTo(1);
 
             new AdminRecordCleaner(db, url, cleanerPassword).removeNames();
-            AdminRecordCleaner.deleteExpired(db);
             assertThat(db.queryForMap("SELECT admin_name, two_factor_secret, personal_data_removed_at IS NOT NULL AS r FROM admin WHERE admin_id = ?", ids.get("told")))
                     .containsEntry("admin_name", "퇴사자").containsEntry("two_factor_secret", null).containsEntry("r", 1L);
             assertThat(db.queryForObject("SELECT admin_name FROM admin WHERE admin_id = ?", String.class, ids.get("trecent"))).isEqualTo("김시험");

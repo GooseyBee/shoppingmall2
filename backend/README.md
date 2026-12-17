@@ -13,7 +13,7 @@ curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":76}
 ```
 
 ## 설계가 바뀌었을 때(개발 중)
-V1은 고정이다. 바뀐 것만 새 파일(V9, V10…)로 더하면 서버가 켜질 때 적용되고 데이터는 그대로 남는다. `db/generate_schema.py`는 V1을 덮어쓰므로 실행하지 않는다.
+V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가 켜질 때 적용되고 데이터는 그대로 남는다. `db/generate_schema.py`는 V1을 덮어쓰므로 실행하지 않는다.
 새 표의 권한은 서버가 켜질 때 자동으로 생긴다(`TableGrants`).
 
 ## 개인정보 암호화
@@ -128,7 +128,7 @@ V1은 고정이다. 바뀐 것만 새 파일(V9, V10…)로 더하면 서버가 
 | 기록 조회 | `GET /api/admin/permission-history`, `GET /api/admin/access-logs` (`from`, `to` 필수) |
 | 분리보관 열기(전체 관리만) | `POST /api/admin/archived-orders/open` `{orderNumber, reason}` |
 
-- 새 관리자 API에는 `@AdminApi(menu, task)`를 붙인다. 로그인·권한 검사와 접속기록이 자동으로 되고, 안 붙이면 열리지 않는다. 다룬 사람은 `AdminWork.now().subject(…)` 또는 `lookup(…)`으로 적는다.
+- 새 관리자 API에는 `@AdminApi(menu, task)`를 붙인다. 로그인·권한 검사와 접속기록이 자동으로 되고, 안 붙이면 열리지 않는다. 다룬 사람은 `AdminWork.now().subject(…)` 또는 `lookup(…)`으로 적는다. 권한이 없어 거절한 요청도 접속기록에 남는다.
 - 접속기록·권한변경이력은 평소 서버 계정(`shop`)으로는 고치거나 지울 수 없다. 2년·3년 지난 줄은 매일 03:20에 `shop_cleaner` 계정이 지운다.
 - 운영: `.env`의 `ADMIN_ALLOWED_IPS`(허용 IP), `ADMIN_INIT_LOGIN_ID`·`ADMIN_INIT_PASSWORD`(첫 관리자).
 - 시험: `AdminFlowTest` 16개, `AllowedIpTest` 1개.

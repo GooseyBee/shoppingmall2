@@ -15,10 +15,8 @@ import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.member.service.Rules;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /** 관리자 계정 발급·역할 변경·중지·다시 사용·초기화(화면 2). 발급부터 다시 사용까지는 같은 처리 안에서 권한변경이력 1줄(조건 257) */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -89,23 +87,22 @@ public class AdminAccountService {
         history.account("REACTIVATE", adminId, null, null, reason, by.adminId());
     }
 
-    /** 비밀번호를 잊었을 때(D278). 다음 로그인 때 바꿔야 하고, 잠금도 풀린다(◆) */
+    /** 비밀번호를 잊었을 때(D278). 다음 로그인 때 바꿔야 하고, 잠금도 풀린다(조건 268) */
     public Issued resetPassword(long adminId, AdminPrincipal by) {
         Target t = activeOther(adminId, by);
         String pw = temporaryPassword();
         jdbc.update("UPDATE admin SET admin_password_hash = ?, admin_password_changed_at = NOW(), is_password_change_required = TRUE, "
                 + "login_failure_count = 0, locked_until_at = NULL, updated_at = NOW(), updated_by = ? WHERE admin_id = ?",
                 encoder.encode(pw), by.adminId(), adminId);
-        log.info("관리자 비밀번호 초기화: {} → {}", by.loginId(), t.loginId());   // 접속기록에 대상 관리자를 적을 칸이 없음(설계에 알릴 것)
         return new Issued(adminId, t.loginId(), pw);
     }
 
-    /** 휴대폰을 잃어버렸을 때(5-7 ★2). 다음 로그인 때 QR을 다시 등록 */
+    /** 휴대폰을 잃어버렸을 때(5-7 ★2). 다음 로그인 때 QR을 다시 등록하고, 잠금도 풀린다(조건 268) */
     public void resetTwoFactor(long adminId, AdminPrincipal by) {
-        Target t = activeOther(adminId, by);
-        jdbc.update("UPDATE admin SET two_factor_secret = NULL, two_factor_created_at = NULL, updated_at = NOW(), updated_by = ? WHERE admin_id = ?",
+        activeOther(adminId, by);
+        jdbc.update("UPDATE admin SET two_factor_secret = NULL, two_factor_created_at = NULL, two_factor_last_used_step = NULL, "
+                + "login_failure_count = 0, locked_until_at = NULL, updated_at = NOW(), updated_by = ? WHERE admin_id = ?",
                 by.adminId(), adminId);
-        log.info("관리자 2단계 인증 초기화: {} → {}", by.loginId(), t.loginId());
     }
 
     // ───────── 도우미 ─────────
@@ -141,7 +138,8 @@ public class AdminAccountService {
     }
 
     private void status(long adminId, String status, AdminPrincipal by) {
-        jdbc.update("UPDATE admin SET admin_status_code = ?, updated_at = NOW(), updated_by = ? WHERE admin_id = ?", status, by.adminId(), adminId);
+        jdbc.update("UPDATE admin SET admin_status_code = ?, admin_suspended_at = IF(? = 'SUSPENDED', NOW(), NULL), updated_at = NOW(), updated_by = ? "
+                + "WHERE admin_id = ?", status, status, by.adminId(), adminId);
     }
 
     /** 영문 8 + 숫자 4, 12자(비밀번호 규칙 10~16자·2종류) */

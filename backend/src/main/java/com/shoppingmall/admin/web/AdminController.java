@@ -86,13 +86,13 @@ public class AdminController {
     @PostMapping("/accounts/{id}/reset-password")
     @AdminApi(menu = Menu.ADMIN, task = Task.EDIT, fullOnly = true)
     public AdminAccountService.Issued resetPassword(@PathVariable long id) {
-        return accounts.resetPassword(id, AdminWork.now().admin());
+        return accounts.resetPassword(id, AdminWork.now().subject("ADMIN", id).admin());
     }
 
     @PostMapping("/accounts/{id}/reset-two-factor")
     @AdminApi(menu = Menu.ADMIN, task = Task.EDIT, fullOnly = true)
     public Map<String, Object> resetTwoFactor(@PathVariable long id) {
-        accounts.resetTwoFactor(id, AdminWork.now().admin());
+        accounts.resetTwoFactor(id, AdminWork.now().subject("ADMIN", id).admin());
         return Map.of("reset", true);
     }
 
@@ -130,8 +130,9 @@ public class AdminController {
     @AdminApi(menu = Menu.ADMIN, task = Task.VIEW)
     public Map<String, Object> accessLogs(@RequestParam LocalDate from, @RequestParam LocalDate to, @RequestParam(required = false) String task,
                                           @RequestParam(required = false) String adminLoginId, @RequestParam(required = false) String subjectType,
-                                          @RequestParam(required = false) Long subjectId, @RequestParam(defaultValue = "1") int page) {
-        return found(records.accessLogs(from, to, task, adminLoginId, subjectType, subjectId, page),
+                                          @RequestParam(required = false) Long subjectId, @RequestParam(defaultValue = "false") boolean deniedOnly,
+                                          @RequestParam(defaultValue = "1") int page) {
+        return found(records.accessLogs(from, to, task, adminLoginId, subjectType, subjectId, deniedOnly, page),
                 "tasks", codes.names("ADMIN_TASK"), "menus", codes.names("ADMIN_MENU"), "subjectTypes", codes.names("DATA_SUBJECT_TYPE"));
     }
 

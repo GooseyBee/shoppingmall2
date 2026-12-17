@@ -1,5 +1,5 @@
 async function load(page = 1) {
-  const q = {from: $('#from').value, to: $('#to').value, task: $('#task').value, adminLoginId: $('#admin').value, subjectType: $('#type').value, page};
+  const q = {from: $('#from').value, to: $('#to').value, task: $('#task').value, adminLoginId: $('#admin').value, subjectType: $('#type').value, deniedOnly: $('#denied').checked, page};
   if ($('#subject').value.trim()) {
     if (!/^\d+$/.test($('#subject').value.trim())) throw new Error('정보주체 번호는 숫자로 넣어 주세요');
     q.subjectId = $('#subject').value.trim();
@@ -8,7 +8,7 @@ async function load(page = 1) {
   say('');
   if (!$('#task').options.length) { $('#task').append(...options(r.tasks, '전체')); $('#type').append(...options(r.subjectTypes, '전체')); }
   $('#rows').replaceChildren(...r.rows.map(l => row([time(l.accessedAt), l.adminLoginId, l.enteredLoginId, l.ip, r.tasks[l.taskCode], r.menus[l.menuCode],
-    l.subjectTypeCode ? `${r.subjectTypes[l.subjectTypeCode]} ${l.subjectId}` : '', [l.lookupCondition, l.quantity === null ? null : l.quantity + '건'].filter(Boolean).join(' · '), l.viewReason])));
+    l.subjectTypeCode ? `${r.subjectTypes[l.subjectTypeCode]} ${l.subjectId}` : '', [l.lookupCondition, l.quantity === null ? null : l.quantity + '건'].filter(Boolean).join(' · '), l.denied ? '거부' : '', l.viewReason])));
   pager($('#pager'), r, p => load(p).catch(e => say(e.message)));
 }
 $('#from').value = $('#to').value = day();

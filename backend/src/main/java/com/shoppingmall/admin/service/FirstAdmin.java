@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 관리자가 한 명도 없는 새 DB에서만 .env의 ADMIN_INIT_* 값으로 전체 관리 관리자 1명을 만든다(5-7 ◆).
+ * 관리자가 한 명도 없는 새 DB에서만 .env의 ADMIN_INIT_* 값으로 전체 관리 관리자 1명을 만든다(조건 267).
  * 발급한 사람이 없어서 이력의 작업자는 자기 자신으로 적는다.
  */
 @Slf4j
