@@ -36,7 +36,10 @@ A = [
     (10, "shipping10", "퇴사자", "2021-06-01 09:00", False, SHIP, "SUSPENDED", 0, N, False, N, "2022-06-29 18:00", "2025-07-01 03:00", "2020-06-01 08:50", 1, "2025-07-01 03:00", N),
     (11, "product11", "조신입", "2026-12-15 14:00", True, PROD, "ACTIVE", 0, N, False, N, N, N, "2026-12-15 14:00", 3, "2026-12-15 14:00", 3),
 ]
-D["admin"] = [[i, lid, nm, PW, pwd, "true" if req else "false", role, st, fail, lock, ENC(i) if tf else N, tfat, last, rem, *sysc(c, cb, u, ub)]
+SUSP = {9: "2025-12-31 18:00", 10: "2022-06-30 18:00"}   # 중지일시(D284). 7번은 휴직 뒤 복직해 비움
+import datetime as _dt
+STEP = lambda s: int(_dt.datetime.fromisoformat(s).replace(tzinfo=_dt.timezone(_dt.timedelta(hours=9))).timestamp()) // 30  # 마지막 로그인 때의 30초 단계
+D["admin"] = [[i, lid, nm, PW, pwd, "true" if req else "false", role, st, SUSP.get(i), fail, lock, ENC(i) if tf else N, tfat, STEP(last) if tf else N, last, rem, *sysc(c, cb, u, ub)]
               for i, lid, nm, pwd, req, role, st, fail, lock, tf, tfat, last, rem, c, cb, u, ub in A]
 
 # 권한: 메뉴 10 × 작업 4 = 40줄(개발자가 넣음)
@@ -77,13 +80,13 @@ D["admin_permission_change_history"] = [
     H(12, "ACCOUNT_CREATE", "2026-12-15 14:00:00", worker=3, admin=11, after=PROD),
 ]
 
-# 접속기록(번호, 관리자, 입력아이디, 일시, IP, 작업, 메뉴, 정보주체유형, 정보주체번호, 조회조건, 대상수량, 열람사유) — 2년 안(2024-12-17 이후)
-def L(k, admin, lid, at, ip, task, menu=N, st=N, sid=N, cond=N, qty=N, why=N):
-    return [k, admin, lid, at, f"203.0.113.{ip}", task, menu, st, sid, cond, qty, why, *sysc(at)]
+# 접속기록(번호, 관리자, 입력아이디, 일시, IP, 작업, 메뉴, 정보주체유형, 정보주체번호, 조회조건, 대상수량, 거부, 열람사유) — 2년 안(2024-12-17 이후)
+def L(k, admin, lid, at, ip, task, menu=N, st=N, sid=N, cond=N, qty=N, why=N, denied=False):
+    return [k, admin, lid, at, f"203.0.113.{ip}", task, menu, st, sid, cond, qty, "true" if denied else "false", why, *sysc(at)]
 D["admin_access_log"] = [
     L(1, 9, "cs09", "2025-03-02 09:00:00", 21, "LOGIN"),
     L(2, 3, "manager03", "2026-12-15 13:58:00", 13, "LOGIN"),
-    L(3, 3, "manager03", "2026-12-15 14:00:00", 13, "EDIT", "ADMIN"),
+    L(3, 3, "manager03", "2026-12-15 14:00:00", 13, "EDIT", "ADMIN", "ADMIN", 11),
     L(4, 1, "owner", "2026-12-16 09:00:01", 10, "LOGIN"),
     L(5, 1, "owner", "2026-12-16 09:05:00", 10, "VIEW", "MEMBER", "MEMBER", 3),
     L(6, 1, "owner", "2026-12-16 09:20:00", 10, "DOWNLOAD", "ORDER", cond="주문일 2026-12-01~2026-12-15, 상태 배송준비중", qty=42),
@@ -91,7 +94,7 @@ D["admin_access_log"] = [
     L(8, 3, "manager03", "2026-12-16 09:31:00", 13, "VIEW", "ORDER", "ARCHIVE", 8, why="분쟁 문의로 분리보관한 주문 기록 확인"),
     L(9, N, "shiping07", "2026-12-16 10:00:00", 17, "LOGIN_FAIL"),
     L(10, 7, "shipping07", "2026-12-16 10:01:00", 17, "LOGIN_FAIL"),
-    L(11, 5, "cs05", "2026-12-16 10:10:00", 15, "VIEW", "ORDER", "ORDER", 2),
+    L(11, 5, "cs05", "2026-12-16 10:10:00", 15, "DELETE", "MEMBER", "MEMBER", 4, denied=True),
     L(12, 5, "cs05", "2026-12-16 10:12:00", 15, "EDIT", "ORDER", "ORDER", 2),
     L(13, 8, "cs08", "2026-12-16 10:40:00", 18, "VIEW", "MEMBER", cond="이름에 '김' 포함", qty=12),
     L(14, 4, "shipping04", "2026-12-16 11:05:00", 14, "DOWNLOAD", "DELIVERY", cond="송장출력일 2026-12-16", qty=18),

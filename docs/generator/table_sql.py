@@ -32,8 +32,9 @@ CHECKS = {
  "admin": [
   ("248", "text", "REGEXP_LIKE(admin_login_identifier, '^[a-z0-9]{4,16}$', 'c') AND " + text("admin_login_identifier", "admin_name")),
   ("249", "failure_count", "login_failure_count >= 0"),
-  ("250", "two_factor", both("two_factor_secret", "two_factor_created_at")),
-  ("251", "removed", "personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND " + null("two_factor_secret", "two_factor_created_at") + ")")],
+  ("250", "two_factor", both("two_factor_secret", "two_factor_created_at") + " AND (two_factor_last_used_step IS NULL OR (two_factor_secret IS NOT NULL AND two_factor_last_used_step >= 0))"),
+  ("266", "suspended_at", "(admin_status_code = 'SUSPENDED') = (admin_suspended_at IS NOT NULL)"),
+  ("251", "removed", "personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND " + null("two_factor_secret", "two_factor_created_at", "two_factor_last_used_step") + ")")],
  "admin_role": [("254", "code", "REGEXP_LIKE(admin_role_code, '^[A-Z_]+$', 'c')"), ("254", "name_text", text("admin_role_name"))],
  "admin_permission": [("256", "task", "admin_task_code IN ('VIEW','EDIT','DELETE','DOWNLOAD')")],
  "admin_permission_change_history": [
@@ -46,6 +47,7 @@ CHECKS = {
   ("258", "reason_text", text("permission_change_reason"))],
  "admin_access_log": [
   ("260", "fail_only", "admin_id IS NOT NULL OR admin_task_code = 'LOGIN_FAIL'"),
+  ("269", "denied", "NOT is_access_denied OR (admin_task_code IN ('VIEW','EDIT','DELETE','DOWNLOAD') AND admin_menu_code IS NOT NULL)"),
   ("261", "subject", both("data_subject_type_code", "data_subject_id") + " AND (target_quantity IS NULL OR target_quantity >= 0)"),
   ("262", "view_reason", "(COALESCE(data_subject_type_code, '') <> 'ARCHIVE' OR view_reason IS NOT NULL) AND " + text("view_reason")),
   ("248", "text", text("entered_login_identifier", "lookup_condition_content"))],

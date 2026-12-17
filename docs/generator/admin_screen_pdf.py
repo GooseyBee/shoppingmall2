@@ -17,10 +17,12 @@ admin_password_changed_at|C|2026-12-17 09:00|발급하거나 새 비밀번호로
 is_password_change_required|S|true|발급·초기화하면 true. 첫 로그인에 변경 화면이 나오고 바꾸면 false
 admin_role_id|S|2|등록 화면의 역할 고르기
 admin_status_code|S|ACTIVE|목록의 상태, 중지 버튼
+admin_suspended_at|C|NULL|중지 버튼을 누른 일시. 다시 사용하면 비움
 login_failure_count|C|0|틀리면 1씩 늘어남, 성공하면 0
 locked_until_at|S|NULL|5번 틀리면 로그인 화면에 풀리는 시각을 안내
 two_factor_secret|C|enc:v1:otp11…|QR 코드로 등록한 비밀값을 암호화해 저장
 two_factor_created_at|C|2026-12-17 09:01|등록 화면에서 인증번호를 처음 맞힌 일시
+two_factor_last_used_step|C|59388434|맞힌 인증번호의 30초 단계. 같은 번호를 다시 넣으면 거절
 last_login_at|S|2026-12-17 09:02|목록의 최근 로그인
 personal_data_removed_at|N|NULL|중지 3년 뒤 이름을 지울 때(D279)
 #admin_role|역할 2번|2019-12-01 09:00|NULL
@@ -60,6 +62,7 @@ data_subject_type_code|S|ARCHIVE|정보주체 칸, '누구의 정보' 조건
 data_subject_id|S|8|정보주체 번호
 lookup_condition_content|S|NULL|목록·내려받기일 때 조회 조건
 target_quantity|S|NULL|목록·내려받기일 때 다룬 수
+is_access_denied|S|false|거부 칸, '거부만' 조건
 view_reason|S|분쟁 문의로 분리보관한 주문 기록 확인|분리보관을 열 때 묻는 사유(필수)
 """)
 h, i = D.hot, D.inp
@@ -81,13 +84,13 @@ def account(p):
     lg = f'<div class="box"><div class="sh">관리자 로그인</div>{fr("아이디", i(p, "product11", A + "admin_login_identifier", w=50))}{fr("비밀번호", i(p, "", A + "admin_password_hash", w=50, ph="••••••••••"))}'
     lg += f'<div class="row2" style="display:block"><span class="go blk2">로그인</span></div><div class="hint">' + h(p, "5번 틀리면 30분 잠김 · 12:30에 풀림", A + "login_failure_count", A + "locked_until_at") + '</div>'
     lg += f'<div class="sh" style="margin-top:4mm">2단계 인증</div><div class="hint">처음이면 QR 코드를 인증 앱으로 찍고 6자리를 넣음(늘 씀, D278)</div>'
-    lg += fr("인증번호", i(p, "", A + "two_factor_secret", A + "two_factor_created_at", w=34, ph="6자리"))
+    lg += fr("인증번호", i(p, "", A + "two_factor_secret", A + "two_factor_created_at", A + "two_factor_last_used_step", w=34, ph="6자리"))
     lg += f'<div class="sh" style="margin-top:4mm">' + h(p, "비밀번호 바꾸기 (첫 로그인)", A + "is_password_change_required") + '</div>'
     lg += fr("새 비밀번호", i(p, "", A + "admin_password_changed_at", w=50, ph="10~16자, 2종류 이상")) + '</div>'
     rows = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td><td>{e}</td><td><span class='sb'>{f}</span></td></tr>" for a, b, c, d, e, f in (
-        ("owner", "한대표", "전체 관리", "사용", "2026-12-16 09:00", "초기화"), ("manager03", "서운영", "전체 관리", "사용", "2026-12-16 09:30", "초기화"),
+        ("owner", "한대표", "전체 관리", "사용", "2026-12-16 09:00", "초기화 · 인증 초기화"), ("manager03", "서운영", "전체 관리", "사용", "2026-12-16 09:30", "초기화"),
         ("cs09", "황퇴사", "상담", "중지", "2025-12-30 18:00", "다시 사용")))
-    first = (f"<tr><td>{h(p, 'product11', A + 'admin_login_identifier')}</td><td>조신입</td><td>상품</td><td>{h(p, '사용', A + 'admin_status_code')}</td>"
+    first = (f"<tr><td>{h(p, 'product11', A + 'admin_login_identifier')}</td><td>조신입</td><td>상품</td><td>{h(p, '사용', A + 'admin_status_code', A + 'admin_suspended_at')}</td>"
              f"<td>{h(p, '2026-12-17 09:02', A + 'last_login_at')}</td><td><span class='sb'>중지</span></td></tr>")
     lst = f'<table><tr><th>아이디</th><th>이름</th><th>역할</th><th>상태</th><th>최근 로그인</th><th></th></tr>{first}{rows}</table>'
     reg = fr("아이디", i(p, "product11", w=46)) + fr("이름", i(p, "조신입", A + "admin_name", w=46)) + fr("역할", h(p, '<span class="sel" style="width:46mm">상품 ▾</span>', A + "admin_role_id"))
@@ -126,12 +129,12 @@ def history(p):
 def access(p):
     L = "admin_access_log."
     cond = fr("기간", i(p, "2026-12-16 ~ 2026-12-16", L + "accessed_at", w=60)) + fr("작업", h(p, '<span class="sel" style="width:40mm">전체 ▾</span>', L + "admin_task_code"))
-    cond += fr("누구의 정보", h(p, '<span class="sel" style="width:30mm">분리보관 ▾</span>', L + "data_subject_type_code") + i(p, "8", L + "data_subject_id", w=20))
+    cond += fr("누구의 정보", h(p, '<span class="sel" style="width:30mm">분리보관 ▾</span>', L + "data_subject_type_code") + i(p, "8", L + "data_subject_id", w=20)) + fr("거부만", "☐")
     head = "<tr>" + th(p, "일시", L + "accessed_at") + th(p, "관리자", L + "admin_id") + th(p, "입력 아이디", L + "entered_login_identifier") + th(p, "IP", L + "access_ip_address")
-    head += th(p, "작업", L + "admin_task_code") + th(p, "메뉴", L + "admin_menu_code") + th(p, "정보주체", L + "data_subject_type_code", L + "data_subject_id") + th(p, "조회 조건 · 수", L + "lookup_condition_content", L + "target_quantity") + th(p, "열람사유", L + "view_reason") + "</tr>"
-    rows = (("09:00", "owner", "owner", "203.0.113.10", "로그인", "", "", "", ""), ("09:20", "owner", "owner", "203.0.113.10", "내려받기", "주문", "", "주문일 12-01~12-15 · 42", ""),
-            ("09:31", "manager03", "manager03", "203.0.113.13", "보기", "주문", "분리보관 8", "", "분쟁 문의로 분리보관한 주문 기록 확인"),
-            ("10:00", "", "shiping07", "203.0.113.17", "로그인 실패", "", "", "", ""), ("10:12", "cs05", "cs05", "203.0.113.15", "등록수정", "주문", "주문 2", "", ""))
+    head += th(p, "작업", L + "admin_task_code") + th(p, "메뉴", L + "admin_menu_code") + th(p, "정보주체", L + "data_subject_type_code", L + "data_subject_id") + th(p, "조회 조건 · 수", L + "lookup_condition_content", L + "target_quantity") + th(p, "거부", L + "is_access_denied") + th(p, "열람사유", L + "view_reason") + "</tr>"
+    rows = (("09:00", "owner", "owner", "203.0.113.10", "로그인", "", "", "", "", ""), ("09:20", "owner", "owner", "203.0.113.10", "내려받기", "주문", "", "주문일 12-01~12-15 · 42", "", ""),
+            ("09:31", "manager03", "manager03", "203.0.113.13", "보기", "주문", "분리보관 8", "", "", "분쟁 문의로 분리보관한 주문 기록 확인"),
+            ("10:00", "", "shiping07", "203.0.113.17", "로그인 실패", "", "", "", "", ""), ("10:10", "cs05", "cs05", "203.0.113.15", "삭제", "회원", "회원 4", "", "거부", ""))
     body = "".join("<tr>" + "".join(f"<td>{x}</td>" for x in r) + "</tr>" for r in rows)
     pop = f'<div class="box"><div class="sh">분리보관 열기</div>{fr("열람사유", i(p, "분쟁 문의로 분리보관한 주문 기록 확인", L + "view_reason", w=90))}<div class="go blk2">확인</div></div>'
     return adm("접속기록", "admin/access-log", f'<div class="pad">{sec("조회 조건", cond)}{sec("접속기록", f"<table>{head}{body}</table>", "2년 보관")}{pop}<div class="note">아래 상자는 분리보관 주문을 열 때 먼저 묻는 창(조건 262). 접속기록은 고칠 수 없음(앱 DB 계정은 INSERT·SELECT만, 조건 263). 사람별 점검은 관리자, \'누가 이 사람 정보를 봤나\'는 정보주체 조건으로 찾음.</div></div>')
