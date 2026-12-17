@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional
 public class AdminAccountService {
 
-    /** 손님 아이디와 같은 모양(◆, 설계에 없음) */
+    /** 영문 소문자·숫자 4~16자, 손님 아이디와 같음(조건 248, D282) */
     private static final Pattern LOGIN_ID = Rules.LOGIN_ID;
     private static final String LETTERS = "abcdefghjkmnpqrstuvwxyz", DIGITS = "23456789";   // 헷갈리는 글자(i l o 0 1)는 뺌
     private static final SecureRandom RANDOM = new SecureRandom();

@@ -211,6 +211,12 @@ class AdminFlowTest {
     // ───────── 계정 ─────────
 
     @Test
+    void 아이디_모양은_DB도_막음() {
+        for (String bad : List.of("abc", "Owner99", "has space", "a".repeat(17)))
+            assertThatThrownBy(() -> admin(bad, CS, false)).as(bad).hasMessageContaining("ck_admin_text");
+    }
+
+    @Test
     void 계정_발급부터_중지까지_바로_적용되고_이력이_남음() throws Exception {
         Browser boss = full("tboss");
         boss.post_("/accounts", "{\"loginId\":\"AB\",\"name\":\"새사람\",\"roleId\":4}").andExpect(jsonPath("$.code").value("INVALID_LOGIN_ID"));
@@ -261,20 +267,20 @@ class AdminFlowTest {
     @Test
     void 비밀번호와_2단계인증을_초기화하면_옛_로그인이_풀리고_잠금도_풀림() throws Exception {
         Browser boss = full("tboss");
-        long id = admin("tcs", CS, false);
-        Browser b = new Browser().login("tcs");
+        long id = admin("tcs1", CS, false);
+        Browser b = new Browser().login("tcs1");
         jdbc.update("UPDATE admin SET login_failure_count = 5, locked_until_at = NOW() + INTERVAL 10 MINUTE WHERE admin_id = ?", id);
         String temp = JsonPath.read(boss.post_("/accounts/" + id + "/reset-password", null).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.temporaryPassword");
         b.get_("/auth/me").andExpect(status().isUnauthorized());
         Browser c = new Browser();
-        c.password("tcs", temp).andExpect(jsonPath("$.next").value("TWO_FACTOR"));   // 2단계 인증은 그대로
+        c.password("tcs1", temp).andExpect(jsonPath("$.next").value("TWO_FACTOR"));   // 2단계 인증은 그대로
         c.code(now(b.secret, 1)).andExpect(jsonPath("$.next").value("CHANGE_PASSWORD"));
         c.post_("/auth/password", "{\"newPassword\":\"" + PW + "\"}").andExpect(status().isOk());
 
         boss.post_("/accounts/" + id + "/reset-two-factor", null).andExpect(status().isOk());
         c.get_("/auth/me").andExpect(status().isUnauthorized());
-        new Browser().login("tcs");
+        new Browser().login("tcs1");
     }
 
     // ───────── 역할과 권한 ─────────
@@ -282,8 +288,8 @@ class AdminFlowTest {
     @Test
     void 역할의_권한을_바꾸면_바로_적용되고_달라진_것마다_이력_1줄() throws Exception {
         Browser boss = full("tboss");
-        admin("tcs", CS, false);
-        Browser b = new Browser().login("tcs");
+        admin("tcs1", CS, false);
+        Browser b = new Browser().login("tcs1");
         b.get_("/auth/me").andExpect(jsonPath("$.permissions", hasItem("PAYMENT:VIEW")));
         List<Long> ids = jdbc.queryForList("SELECT admin_permission_id FROM admin_role_permission WHERE admin_role_id = 3", Long.class);
         long paymentView = 17, adminView = 37, adminEdit = 38;
@@ -335,10 +341,10 @@ class AdminFlowTest {
     @Test
     void 분리보관은_전체관리만_사유를_적어야_열리고_기록됨() throws Exception {
         Browser boss = full("tboss");
-        admin("tcs", CS, false);
+        admin("tcs1", CS, false);
         String number = jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = 8", String.class);
         String ok = "{\"orderNumber\":\"" + number + "\",\"reason\":\"분쟁 문의 확인\"}";
-        new Browser().login("tcs").post_("/archived-orders/open", ok).andExpect(status().isForbidden());
+        new Browser().login("tcs1").post_("/archived-orders/open", ok).andExpect(status().isForbidden());
         boss.post_("/archived-orders/open", "{\"orderNumber\":\"" + number + "\",\"reason\":\"  \"}").andExpect(jsonPath("$.code").value("VIEW_REASON_REQUIRED"));
         boss.post_("/archived-orders/open", ok.replace(number, "NOPE")).andExpect(status().isNotFound());
         assertThat(logs("tboss")).hasSize(1);   // 로그인만
