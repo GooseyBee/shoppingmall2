@@ -93,7 +93,7 @@ table("admin_permission_change_history", "관리자권한변경이력", "파생(
 ], [
     ("CHECK", "유형별 칸", "258. ACCOUNT_CREATE·ROLE_CHANGE·SUSPEND·REACTIVATE는 target_admin_id 필수이고 target_admin_role_id·admin_permission_id 없음. ACCOUNT_CREATE는 changed_admin_role_id 필수. ROLE_CHANGE는 previous_admin_role_id·changed_admin_role_id 필수이고 서로 다름, 다른 유형은 previous_admin_role_id 없음. PERMISSION_ADD·PERMISSION_REMOVE는 target_admin_role_id·admin_permission_id 필수이고 target_admin_id·changed_admin_role_id 없음"),
     ("CHECK", "permission_change_reason", "258. 빈 글자 금지"),
-    ("규칙", "보관", "259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항). 삭제 작업은 따로 만든 DB 계정(이 표의 DELETE만)으로(D282)"),
+    ("규칙", "보관", "259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항). 삭제 작업은 따로 만든 DB 계정(이 표의 SELECT·DELETE만, WHERE로 줄을 고르려면 SELECT가 필요)으로(D282, D284)"),
     ("규칙", "코드 컬럼", "265. permission_change_type_code는 code 테이블 PERM_CHANGE_TYPE 값만(애플리케이션에서 검증)"),
     ("삭제", "admin_permission_change_history", "3년 지난 줄만 삭제 작업이 지움. 가리키는 관리자·역할·권한은 지우지 않으므로 FK는 RESTRICT"),
 ], [("idx_admin_permission_change_history_target", "target_admin_id, permission_changed_at", "한 관리자의 권한이 바뀐 기록을 시간순으로"),
@@ -119,7 +119,7 @@ table("admin_access_log", "관리자접속기록", "파생(이력).\n관리자�
     ("CHECK", "view_reason", "262. ARCHIVE면 필수, 빈 글자 금지(ADM-01)"),
     ("CHECK", "is_access_denied", "269. 거부면 작업은 VIEW·EDIT·DELETE·DOWNLOAD이고 메뉴 필수(D284)"),
     ("CHECK", "entered_login_identifier, lookup_condition_content", "248. 빈 글자 금지"),
-    ("규칙", "보관", "263. 더하기만 하고 고칠 수 없게 함(앱이 쓰는 DB 계정은 INSERT·SELECT만, 고시 제8조 3항). 2년이 지나면 삭제 작업으로 지움(D273). 삭제 작업은 따로 만든 DB 계정(이 표의 DELETE만)으로(D282). 점검 주기는 내부 관리계획(고시 제8조 2항)"),
+    ("규칙", "보관", "263. 더하기만 하고 고칠 수 없게 함(앱이 쓰는 DB 계정은 INSERT·SELECT만, 고시 제8조 3항). 2년이 지나면 삭제 작업으로 지움(D273). 삭제 작업은 따로 만든 DB 계정(이 표의 SELECT·DELETE만, WHERE로 줄을 고르려면 SELECT가 필요)으로(D282, D284). 점검 주기는 내부 관리계획(고시 제8조 2항)"),
     ("규칙", "코드 컬럼", "265. admin_task_code·admin_menu_code·data_subject_type_code는 code 테이블 해당 그룹 값만(애플리케이션에서 검증)"),
     ("삭제", "admin_access_log", "2년 지난 줄만 삭제 작업이 지움. 관리자는 지우지 않으므로 FK는 RESTRICT"),
 ], [("idx_admin_access_log_accessed_at", "accessed_at", "2년 지난 줄 삭제, 기간별 점검"),

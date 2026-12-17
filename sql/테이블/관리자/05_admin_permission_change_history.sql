@@ -1,4 +1,4 @@
--- 내용확인 e1b6b0c3054c0c6a
+-- 내용확인 2d07f0c2369107a9
 -- admin_permission_change_history 관리자권한변경이력 (파생 · 이력)
 --   권한을 주고 바꾸고 없앤 기록(고시 제5조 3항). 계정 발급·역할 변경·중지·다시 사용과 역할에 권한을 더하고 뺀 일마다 1줄.
 --   누가 했는지는 작업자번호.
@@ -8,7 +8,7 @@
 -- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, admin_permission, admin_role
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
---   [규칙] 보관: 259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항). 삭제 작업은 따로 만든 DB 계정(이 표의 DELETE만)으로(D282)
+--   [규칙] 보관: 259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항). 삭제 작업은 따로 만든 DB 계정(이 표의 SELECT·DELETE만, WHERE로 줄을 고르려면 SELECT가 필요)으로(D282, D284)
 --   [규칙] 코드 컬럼: 265. permission_change_type_code는 code 테이블 PERM_CHANGE_TYPE 값만(애플리케이션에서 검증)
 --   [삭제] admin_permission_change_history: 3년 지난 줄만 삭제 작업이 지움. 가리키는 관리자·역할·권한은 지우지 않으므로 FK는 RESTRICT
 
