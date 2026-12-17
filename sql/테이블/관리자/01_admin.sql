@@ -1,4 +1,4 @@
--- 내용확인 003ada8f2624ab09
+-- 내용확인 51cb876a67247d46
 -- admin 관리자 (핵심 · 주체)
 --   관리자 화면에 로그인하는 직원 1명. 사람마다 계정 하나이고 같이 쓰지 않는다(ADM-02).
 --   역할은 하나이며 역할이 받은 권한만 쓴다(D275).
@@ -15,7 +15,7 @@
 
 CREATE TABLE admin (
   admin_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '관리자번호: 관리자 1명을 식별하는 일련번호. DB가 자동으로 부여한다',
-  admin_login_identifier VARCHAR(100) NOT NULL COMMENT '관리자로그인식별값: 관리자가 로그인할 때 쓰는 아이디. 다른 관리자와 겹칠 수 없다(ADM-02). 이름을 지운 뒤에도 남는다(D279)',
+  admin_login_identifier VARCHAR(100) NOT NULL COMMENT '관리자로그인식별값: 관리자가 로그인할 때 쓰는 아이디. 영문 소문자·숫자 4~16자이고 다른 관리자와 겹칠 수 없다(ADM-02, D282). 이름을 지운 뒤에도 남는다(D279)',
   admin_name VARCHAR(100) NOT NULL COMMENT '관리자명: 관리자의 이름. 중지 3년 뒤 ''퇴사자''로 바꾼다(D279)',
   admin_password_hash VARCHAR(255) NOT NULL COMMENT '관리자비밀번호해시: 비밀번호를 되돌릴 수 없게 바꾼 값(고시 제7조 1항). 규칙은 회원과 같은 10~16자, 2종류 이상',
   admin_password_changed_at DATETIME NOT NULL COMMENT '관리자비밀번호변경일시: 비밀번호를 마지막으로 정하거나 바꾼 일시. 발급·초기화할 때도 바뀐다',
@@ -37,7 +37,7 @@ CREATE TABLE admin (
   CONSTRAINT fk_admin_admin_role_id FOREIGN KEY (admin_role_id) REFERENCES admin_role (admin_role_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_admin_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_admin_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT ck_admin_text CHECK ((admin_login_identifier IS NULL OR admin_login_identifier REGEXP '[^[:space:]]') AND (admin_name IS NULL OR admin_name REGEXP '[^[:space:]]')) /* 조건 248 */,
+  CONSTRAINT ck_admin_text CHECK (REGEXP_LIKE(admin_login_identifier, '^[a-z0-9]{4,16}$', 'c') AND (admin_login_identifier IS NULL OR admin_login_identifier REGEXP '[^[:space:]]') AND (admin_name IS NULL OR admin_name REGEXP '[^[:space:]]')) /* 조건 248 */,
   CONSTRAINT ck_admin_failure_count CHECK (login_failure_count >= 0) /* 조건 249 */,
   CONSTRAINT ck_admin_two_factor CHECK ((two_factor_secret IS NULL) = (two_factor_created_at IS NULL)) /* 조건 250 */,
   CONSTRAINT ck_admin_removed CHECK (personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND two_factor_secret IS NULL AND two_factor_created_at IS NULL)) /* 조건 251 */

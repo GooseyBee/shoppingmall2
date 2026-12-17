@@ -69,6 +69,7 @@ NEG = [
  ("자기 자신과 연결", "UPDATE product_link SET linked_product_id=product_id LIMIT 1", "ck_product_link_not_self"),
  ("분리보관을 열었는데 열람사유 없음", "UPDATE admin_access_log SET view_reason=NULL WHERE data_subject_type_code='ARCHIVE' LIMIT 1", "ck_admin_access_log_view_reason"),
  ("관리자 없는 기록인데 로그인 실패가 아님", "UPDATE admin_access_log SET admin_task_code='VIEW' WHERE admin_id IS NULL LIMIT 1", "ck_admin_access_log_fail_only"),
+ ("관리자 아이디에 대문자", "UPDATE admin SET admin_login_identifier='Owner' WHERE admin_id=1", "ck_admin_text"),
  ("카드번호를 가리지 않음", "UPDATE payment_card SET masked_card_number='1234567812345678' LIMIT 1", "ck_payment_card_card"),
 ]
 

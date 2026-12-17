@@ -5,7 +5,7 @@
 - 표 만들기: SQL 파일 76개 → MySQL에 생긴 표 76개, 오류 0개
 - 예시 데이터: 76개 표 1702줄을 한 줄씩 넣음 → 거부 0줄
 - 예시가 없는 표: 없음
-- 틀린 값 막기: 12개 중 12개 막힘
+- 틀린 값 막기: 13개 중 13개 막힘
 
 ## 틀린 값 막기
 
@@ -22,5 +22,6 @@
 | 자기 자신과 연결 | ck_product_link_not_self | 막힘 |
 | 분리보관을 열었는데 열람사유 없음 | ck_admin_access_log_view_reason | 막힘 |
 | 관리자 없는 기록인데 로그인 실패가 아님 | ck_admin_access_log_fail_only | 막힘 |
+| 관리자 아이디에 대문자 | ck_admin_text | 막힘 |
 | 카드번호를 가리지 않음 | ck_payment_card_card | 막힘 |
 

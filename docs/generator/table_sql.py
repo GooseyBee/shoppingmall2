@@ -30,7 +30,7 @@ CHECKS = {
  "holiday": [("201", "name_text", text("holiday_name"))],
  # 관리자
  "admin": [
-  ("248", "text", text("admin_login_identifier", "admin_name")),
+  ("248", "text", "REGEXP_LIKE(admin_login_identifier, '^[a-z0-9]{4,16}$', 'c') AND " + text("admin_login_identifier", "admin_name")),
   ("249", "failure_count", "login_failure_count >= 0"),
   ("250", "two_factor", both("two_factor_secret", "two_factor_created_at")),
   ("251", "removed", "personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND " + null("two_factor_secret", "two_factor_created_at") + ")")],

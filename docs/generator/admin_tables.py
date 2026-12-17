@@ -17,7 +17,7 @@ LAW = "개인정보의 안전성 확보조치 기준"
 
 table("admin", "관리자", "핵심(주체).\n관리자 화면에 로그인하는 직원 1명. 사람마다 계정 하나이고 같이 쓰지 않는다(ADM-02).\n역할은 하나이며 역할이 받은 권한만 쓴다(D275).\n생김: 전체 관리(FULL) 역할의 관리자가 발급할 때.\n퇴사하면 지우지 않고 중지하며(ADM-09), 중지 3년 뒤 이름을 지운다(D279)", [
     pk("관리자번호", "admin_id", "관리자 1명을"),
-    ("관리자로그인식별값", "admin_login_identifier", "UK", "Y", "명", "", "", "관리자가 로그인할 때 쓰는 아이디. 다른 관리자와 겹칠 수 없다(ADM-02). 이름을 지운 뒤에도 남는다(D279)"),
+    ("관리자로그인식별값", "admin_login_identifier", "UK", "Y", "명", "", "", "관리자가 로그인할 때 쓰는 아이디. 영문 소문자·숫자 4~16자이고 다른 관리자와 겹칠 수 없다(ADM-02, D282). 이름을 지운 뒤에도 남는다(D279)"),
     ("관리자명", "admin_name", "", "Y", "명", "", "", "관리자의 이름. 중지 3년 뒤 '퇴사자'로 바꾼다(D279)"),
     ("관리자비밀번호해시", "admin_password_hash", "", "Y", "해시값", "", "", "비밀번호를 되돌릴 수 없게 바꾼 값(고시 제7조 1항). 규칙은 회원과 같은 10~16자, 2종류 이상"),
     ("관리자비밀번호변경일시", "admin_password_changed_at", "", "Y", "일시", "", "", "비밀번호를 마지막으로 정하거나 바꾼 일시. 발급·초기화할 때도 바뀐다"),
@@ -31,7 +31,7 @@ table("admin", "관리자", "핵심(주체).\n관리자 화면에 로그인하�
     ("최종로그인일시", "last_login_at", "", "", "일시", "", "", "마지막으로 로그인에 성공한 일시. 한 번도 안 했으면 비어 있다"),
     ("개인정보제거일시", "personal_data_removed_at", "", "", "일시", "", "", "중지 3년 뒤 관리자명을 '퇴사자'로 바꾸고 2단계 인증 값을 비운 일시(D279). 지우지 않았으면 비어 있다"),
 ], [
-    ("CHECK", "admin_login_identifier, admin_name", "248. 빈 글자와 공백만 있는 값 금지. 로그인식별값은 중복 금지(uk_admin_login_identifier)"),
+    ("CHECK", "admin_login_identifier, admin_name", "248. 빈 글자와 공백만 있는 값 금지. 로그인식별값은 영문 소문자·숫자 4~16자(회원 아이디와 같음, D282), 중복 금지(uk_admin_login_identifier)"),
     ("CHECK", "login_failure_count", "249. 0 이상"),
     ("CHECK", "two_factor_secret, two_factor_created_at", "250. 둘 다 있거나 둘 다 없음"),
     ("CHECK", "personal_data_removed_at", "251. 값이 있으면 상태 SUSPENDED, 관리자명 '퇴사자', 2단계 인증 값 없음"),
@@ -88,7 +88,7 @@ table("admin_permission_change_history", "관리자권한변경이력", "파생(
 ], [
     ("CHECK", "유형별 칸", "258. ACCOUNT_CREATE·ROLE_CHANGE·SUSPEND·REACTIVATE는 target_admin_id 필수이고 target_admin_role_id·admin_permission_id 없음. ACCOUNT_CREATE는 changed_admin_role_id 필수. ROLE_CHANGE는 previous_admin_role_id·changed_admin_role_id 필수이고 서로 다름, 다른 유형은 previous_admin_role_id 없음. PERMISSION_ADD·PERMISSION_REMOVE는 target_admin_role_id·admin_permission_id 필수이고 target_admin_id·changed_admin_role_id 없음"),
     ("CHECK", "permission_change_reason", "258. 빈 글자 금지"),
-    ("규칙", "보관", "259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항)"),
+    ("규칙", "보관", "259. 더하기만 하고 고치거나 지우지 않음(앱이 쓰는 DB 계정은 INSERT·SELECT만). 3년이 지나면 삭제 작업으로 지움(고시 제5조 3항). 삭제 작업은 따로 만든 DB 계정(이 표의 DELETE만)으로(D282)"),
     ("규칙", "코드 컬럼", "265. permission_change_type_code는 code 테이블 PERM_CHANGE_TYPE 값만(애플리케이션에서 검증)"),
     ("삭제", "admin_permission_change_history", "3년 지난 줄만 삭제 작업이 지움. 가리키는 관리자·역할·권한은 지우지 않으므로 FK는 RESTRICT"),
 ], [("idx_admin_permission_change_history_target", "target_admin_id, permission_changed_at", "한 관리자의 권한이 바뀐 기록을 시간순으로"),
@@ -112,7 +112,7 @@ table("admin_access_log", "관리자접속기록", "파생(이력).\n관리자�
     ("CHECK", "정보주체", "261. data_subject_type_code와 data_subject_id는 둘 다 있거나 둘 다 없음. target_quantity는 0 이상"),
     ("CHECK", "view_reason", "262. ARCHIVE면 필수, 빈 글자 금지(ADM-01)"),
     ("CHECK", "entered_login_identifier, lookup_condition_content", "248. 빈 글자 금지"),
-    ("규칙", "보관", "263. 더하기만 하고 고칠 수 없게 함(앱이 쓰는 DB 계정은 INSERT·SELECT만, 고시 제8조 3항). 2년이 지나면 삭제 작업으로 지움(D273). 점검 주기는 내부 관리계획(고시 제8조 2항)"),
+    ("규칙", "보관", "263. 더하기만 하고 고칠 수 없게 함(앱이 쓰는 DB 계정은 INSERT·SELECT만, 고시 제8조 3항). 2년이 지나면 삭제 작업으로 지움(D273). 삭제 작업은 따로 만든 DB 계정(이 표의 DELETE만)으로(D282). 점검 주기는 내부 관리계획(고시 제8조 2항)"),
     ("규칙", "코드 컬럼", "265. admin_task_code·admin_menu_code·data_subject_type_code는 code 테이블 해당 그룹 값만(애플리케이션에서 검증)"),
     ("삭제", "admin_access_log", "2년 지난 줄만 삭제 작업이 지움. 관리자는 지우지 않으므로 FK는 RESTRICT"),
 ], [("idx_admin_access_log_accessed_at", "accessed_at", "2년 지난 줄 삭제, 기간별 점검"),
