@@ -45,14 +45,14 @@ def read_note(note, only=None):
             src.append((c[0], f"{c[1]} {c[2]}" if len(c) == 4 and c[2] != "-" else c[1]))
     used = " ".join(x for _, ms in topics for _, x in ms)
     src = [(a, b) for a, b in src if a != "이름" and not a.startswith("-") and (a in used or (a == "수업 자료" and "자료 " in used))]
-    over = None
-    m = re.search(r"^## (.+?) \(한눈에 보기.*?$(.*?)(?=^## )", s, re.M | re.S)
-    if m:
+    over = []  # "한눈에 보기" 표가 여러 개인 노트도 있음(관리자: 계정, 권한)
+    for m in re.finditer(r"^## (.+?) \(한눈에 보기.*?$(.*?)(?=^## )", s, re.M | re.S):
         rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in m[2].splitlines() if l.startswith("|")]
         rows = [r for r in rows if r[0] != "방법" and not set(r[0]) <= set("-: ")]
         notes = [l[2:] for l in m[2].splitlines() if l.startswith("- ")]
-        over = (m[1], rows, notes)
-    return topics, src, over
+        over.append((m[1], rows, notes))
+    day = re.search(r"읽은 날 (\d{4}-\d{2}-\d{2})", s)
+    return topics, src, over, (day[1] if day else "2026-11-25")
 
 
 def text(slide, x, y, w, h, value, size=14, bold=False, color=INK, align=None, anchor=MSO_ANCHOR.TOP):
@@ -101,7 +101,7 @@ def header(slide, kicker, title):
 
 
 def build(path, area, note, only=None):
-    topics, src, over = read_note(note, only)
+    topics, src, over, day = read_note(note, only)
     total = sum(len(m) for _, m in topics)
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
@@ -116,8 +116,7 @@ def build(path, area, note, only=None):
             table(s, 0.6 + k * 6.15, 1.5, [0.6, 4.2, 1.0], [["#", "주제", "방법 수"]] + part, 12, 0.36)
     text(s, 0.6, 6.75, 12.1, 0.6, "자료에 있다는 뜻이며 전부가 아니고, 우리에게 맞는지 시험한 것도 아니다. 주제 이름과 나눔은 Claude가 했다. 고른 방법은 다시 검토한 뒤 적는다.", 12, False, MUTED)
 
-    if over:  # 노트 맨 앞의 "한눈에 보기" 표(Q98)
-        title, rows, notes = over
+    for title, rows, notes in over:  # 노트 맨 앞의 "한눈에 보기" 표(Q98)
         s = new()
         header(s, f"{area} 설계방법 · 테이블을 설계하는 방법", title)
         table(s, 0.6, 1.45, [2.7, 3.6, 2.95, 2.85], [["방법", "구조", "장점", "단점"]] + rows, 11, min(0.6, 4.4 / len(rows)))
@@ -136,7 +135,7 @@ def build(path, area, note, only=None):
         text(s, 9.85, 1.65, 1.5, 0.3, "메모", 11, True, MUTED)
 
     s = new()
-    header(s, "부록", "읽은 자료 (읽은 날 2026-11-25)")
+    header(s, "부록", f"읽은 자료 (읽은 날 {day})")
     table(s, 0.6, 1.6, [2.6, 9.4], [["이름", "저장소와 커밋"]] + [[a, b] for a, b in src], 13, 0.4)
     text(s, 0.6, 6.4, 12.1, 0.8, f"파일 이름과 하지 못한 것은 docs/[설계방법 MD]/{note}_설계방법.md 에 있다.", 13)
     prs.save(path)
