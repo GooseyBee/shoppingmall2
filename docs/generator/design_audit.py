@@ -9,7 +9,7 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from table_builder import DOM
 
-AREAS = ["common", "customer", "product", "order", "payment", "delivery"]
+AREAS = ["common", "customer", "product", "order", "payment", "delivery", "admin"]
 SYSC = ["created_at", "created_by", "updated_at", "updated_by"]
 TB, AREA = {}, {}
 for a in AREAS:
@@ -115,13 +115,13 @@ for n, t in TB.items():
 # 8. 예시 데이터 줄 수(D216: 10줄 이상, 너무 많지 않게)
 EX, NOEX = {}, []
 with contextlib.redirect_stdout(io.StringIO()):
-    for mod, attr in (("example_data", "DATA"), ("payment_example", "D"), ("delivery_example", "D"), ("customer_product_example", "DATA")):
+    for mod, attr in (("example_data", "DATA"), ("payment_example", "D"), ("delivery_example", "D"), ("customer_product_example", "DATA"), ("admin_example", "DATA")):
         try:
             import example_data as XV
             EX.update({k: len(XV.view(k, v, TB[k]["cols"])) for k, v in getattr(importlib.import_module(mod), attr).items() if v and k in TB})  # Numbers에 보이는 줄(D237)
         except Exception as e: check("8 예시 줄 수", mod, "읽지 못함", e)
 # 줄 수 규칙 밖(D261): 코드 사전은 DB를 만들 때 넣는 값 전부(code_data.ROWS), 공통고시는 설계상 1줄
-OUTSIDE = {"code_group": "코드 사전 전부(초기 데이터)", "code": "코드 사전 전부(초기 데이터)", "common_notice": "설계상 1줄(D38)"}
+OUTSIDE = {"code_group": "코드 사전 전부(초기 데이터)", "code": "코드 사전 전부(초기 데이터)", "common_notice": "설계상 1줄(D38)", "admin_role": "설계상 역할 4개(D272)"}
 with contextlib.redirect_stdout(io.StringIO()):
     import code_data as CDX
 for n, why in OUTSIDE.items():

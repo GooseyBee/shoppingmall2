@@ -12,7 +12,7 @@ def table(name, kor, desc, cols, checks=(), idx=()):
 
 AUTO = "자동(AUTO_INCREMENT)"
 def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다")
-def worker(kor, col, ds, nn=""): return (kor, col, "", nn, "번호", "", "관리자 영역", ds)
+def worker(kor, col, ds, nn=""): return (kor, col, "FK", nn, "번호", "", "admin.admin_id", ds)
 ORDER = ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "")
 def recipient(what, enc="암호화", nn="Y", tail=""):
     return [("수령인명", "recipient_name", "", nn, "암호문", "", "", f"{what} 받는 사람 이름({enc}){tail}"),

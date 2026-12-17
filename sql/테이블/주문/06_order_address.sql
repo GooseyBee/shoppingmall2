@@ -1,11 +1,11 @@
--- 내용확인 396211098783fb2d
+-- 내용확인 31d04a6ab111e778
 -- order_address 주문배송지 (파생 · 상세)
 --   주문을 받을 사람과 주소.
 --   주문할 때 복사하므로 회원이 주소록을 고쳐도 바뀌지 않는다.
 --   주문 1건에 1줄이며 모든 상품이 출고 전일 때만 바꿀 수 있다(취소한 상품 제외).
 --   지움: 분리보관으로 옮기거나 파기할 때(D87, D92, D101)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 변경: 36. 취소를 제외한 모든 상품이 출고 전일 때만 변경 가능(D92)
@@ -24,11 +24,13 @@ CREATE TABLE order_address (
   detail_address VARCHAR(500) NULL COMMENT '나머지주소: 동·호수 등 나머지 주소(암호화). 선택 입력이며 입력하지 않으면 비어 있다',
   delivery_message VARCHAR(500) NULL COMMENT '배송메시지: 배송 요청 사항(암호화). 입력은 100자까지이며 입력하지 않으면 비어 있다(D104)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (order_id),
   CONSTRAINT fk_order_address_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_address_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_address_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_order_address_postal_code CHECK (postal_code REGEXP '^[0-9]{5}$') /* 조건 26 */,
   CONSTRAINT ck_order_address_text CHECK ((recipient_name IS NULL OR recipient_name REGEXP '[^[:space:]]') AND (recipient_mobile_phone_number IS NULL OR recipient_mobile_phone_number REGEXP '[^[:space:]]') AND (recipient_phone_number IS NULL OR recipient_phone_number REGEXP '[^[:space:]]') AND (base_address IS NULL OR base_address REGEXP '[^[:space:]]') AND (detail_address IS NULL OR detail_address REGEXP '[^[:space:]]') AND (delivery_message IS NULL OR delivery_message REGEXP '[^[:space:]]')) /* 조건 66 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='주문배송지: 주문한 상품을 받을 사람과 주소를 저장한다';

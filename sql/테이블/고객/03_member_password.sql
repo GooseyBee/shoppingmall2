@@ -1,4 +1,4 @@
--- 내용확인 79bb366536962887
+-- 내용확인 a0164e3145f15839
 -- member_password 비밀번호 (파생 · 상세)
 --   아이디로 로그인하는 회원의 비밀번호와 잠금 정보.
 --   비밀번호 원문은 저장하지 않고 해시만 저장한다.
@@ -7,7 +7,7 @@
 --   생김: 아이디로 가입하거나 비밀번호를 처음 정할 때.
 --   지움: 탈퇴할 때(D75)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: member
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, member
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 비밀번호 규칙: 영문 대소문자·숫자·특수문자 중 2가지 이상, 10~16자(현행 키르시). 해시 전에 애플리케이션에서 검사
@@ -23,10 +23,12 @@ CREATE TABLE member_password (
   login_failure_count INT NOT NULL DEFAULT 0 COMMENT '로그인실패횟수: 연속으로 로그인에 실패한 횟수. 로그인에 성공하면 0으로 되돌린다',
   locked_until_at DATETIME NULL COMMENT '잠금종료일시: 로그인 잠금이 풀리는 일시. 잠기지 않았으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (member_id),
   CONSTRAINT fk_member_password_member_id FOREIGN KEY (member_id) REFERENCES member (member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_password_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_password_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_member_password_failure_count CHECK (login_failure_count >= 0) /* 조건 login_failure_count */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='비밀번호: 아이디로 로그인하는 회원의 비밀번호(해시)와 잠금 정보를 저장한다';

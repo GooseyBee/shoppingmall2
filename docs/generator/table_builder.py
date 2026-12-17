@@ -17,9 +17,9 @@ DOM = {"번호": "bigint", "코드": "varchar(30)", "명": "varchar(100)", "내�
 
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)  키: PK/FK/UK 조합
 SYS = [("등록일시", "created_at", "", "Y", "일시", "now()", "", "행을 최초로 등록한 일시(D44)"),
-       ("등록사용자번호", "created_by", "", "", "번호", "", "관리자 영역", "행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)"),
+       ("등록사용자번호", "created_by", "FK", "", "번호", "", "admin.admin_id", "행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)"),
        ("수정일시", "updated_at", "", "Y", "일시", "now()", "", "행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)"),
-       ("수정사용자번호", "updated_by", "", "", "번호", "", "관리자 영역", "행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)")]
+       ("수정사용자번호", "updated_by", "FK", "", "번호", "", "admin.admin_id", "행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)")]
 
 
 # ---------- xlsx ----------
@@ -186,7 +186,8 @@ def build(T, base):
 
 # 예시 표를 넣는 프로그램(D237). 설계 Numbers를 다시 만들면 예시 표가 사라지므로 build가 이어서 넣는다.
 EXAMPLES = {"주문_테이블": "example_data.py", "결제_테이블": "payment_example.py", "배송_테이블": "delivery_example.py",
-            "고객_테이블": "customer_product_example.py", "상품_전시_테이블": "customer_product_example.py"}
+            "고객_테이블": "customer_product_example.py", "상품_전시_테이블": "customer_product_example.py",
+            "관리자_테이블": "admin_example.py"}
 
 
 def add_examples(base, NUMBERS, app_path, view):

@@ -1,16 +1,16 @@
--- 내용확인 2cfe3f1eac5167d1
+-- 내용확인 78bc2cbd72c4595d
 -- order_archive 주문분리보관 (파생 · 상세)
 --   탈퇴한 회원이나 동의를 철회한 비회원의 주문자·받는 사람 정보를 따로 보존하는 곳.
 --   주문자는 회원 주문이면 회원 표에서, 비회원 주문이면 비회원주문에서 복사한다(D227).
 --   진행 중인 주문은 끝난 뒤에 옮긴다.
 --   분쟁·법정 확인 때만 조회하며 주문이 끝나고 5년 뒤 삭제한다(전자상거래법 시행령 제6조, 시작일은 법 확인 필요, D97, D102)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 옮기기: 41. 이곳에 저장, 비회원주문 줄과 주문배송지 삭제, 주문의 개인정보제거일시 기록을 한 트랜잭션에서 처리. 회원은 탈퇴 뒤 마지막 주문이 끝날 때 회원 표를 비우기 전에 복사(D231). 배송메시지는 옮기지 않음(D227)
 --   [규칙] 옮기지 않는 주문: 79. 미결제로 취소된 주문과 주문이 끝나고 5년이 지난 주문은 옮기지 않고 바로 비움(법 확인 필요, 애플리케이션, D128)
---   [규칙] 열람 기록: 80. 열어 본 사람·일시·이유는 관리자 영역에서 남김(ADM-01, D128)
+--   [규칙] 열람 기록: 80. 열어 본 사람·일시·이유는 admin_access_log에 남김(정보주체유형 ARCHIVE, 열람사유 필수, ADM-01, D128, D274)
 --   [규칙] 접근: 분쟁·법정 확인 때만 조회하도록 권한을 따로 줌
 --   [규칙] archive_reason_code: code 테이블 해당 그룹에 등록된 값만 허용(애플리케이션에서 검증, 조건 43)
 --   [삭제] order_archive: 보존기한일자가 지나면 행을 삭제(파기)
@@ -31,13 +31,15 @@ CREATE TABLE order_archive (
   base_address VARCHAR(500) NOT NULL COMMENT '기본주소: 우편번호 검색으로 채워지는 주소(암호화)',
   detail_address VARCHAR(500) NULL COMMENT '나머지주소: 동·호수 등 나머지 주소(암호화). 선택 입력이며 입력하지 않으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (order_id),
   KEY idx_order_archive_retention (retention_until_date),
   KEY idx_order_archive_mobile (orderer_mobile_phone_hash),
   CONSTRAINT fk_order_archive_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_archive_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_archive_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_order_archive_postal_code CHECK (postal_code REGEXP '^[0-9]{5}$') /* 조건 26 */,
   CONSTRAINT ck_order_archive_retention CHECK (retention_until_date > DATE(archived_at)) /* 조건 77 */,
   CONSTRAINT ck_order_archive_text CHECK ((orderer_name IS NULL OR orderer_name REGEXP '[^[:space:]]') AND (orderer_mobile_phone_number IS NULL OR orderer_mobile_phone_number REGEXP '[^[:space:]]') AND (orderer_mobile_phone_hash IS NULL OR orderer_mobile_phone_hash REGEXP '[^[:space:]]') AND (orderer_email IS NULL OR orderer_email REGEXP '[^[:space:]]') AND (recipient_name IS NULL OR recipient_name REGEXP '[^[:space:]]') AND (recipient_mobile_phone_number IS NULL OR recipient_mobile_phone_number REGEXP '[^[:space:]]') AND (recipient_phone_number IS NULL OR recipient_phone_number REGEXP '[^[:space:]]') AND (base_address IS NULL OR base_address REGEXP '[^[:space:]]') AND (detail_address IS NULL OR detail_address REGEXP '[^[:space:]]')) /* 조건 78 */

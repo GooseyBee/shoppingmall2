@@ -1,11 +1,11 @@
--- 내용확인 91ddf367cf3af343
+-- 내용확인 673a6e0e0ee4eb42
 -- payment 결제 (핵심 · 대상)
 --   결제하기를 누를 때마다 생기는 결제 시도 1건.
 --   실패하거나 취소해도 남고, 진행 중이거나 성공한 결제는 결제수납마다 하나다.
 --   적립금으로 전액 내면 생기지 않는다.
 --   삭제하지 않는다(D138, D140, D145, D219)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: payment_collection, payment_provider_merchant
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, payment_collection, payment_provider_merchant
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] payment_provider_merchant_id: 236. 결제의 상점은 결제 요청 일시에 사용 기간 안인 상점(애플리케이션, D244)
@@ -50,9 +50,9 @@ CREATE TABLE payment (
   sales_slip_url VARCHAR(500) NULL COMMENT '매출전표주소: 고객이 매출전표를 보는 주소(PAY-10). 없으면 비어 있다',
   payment_ip_address VARCHAR(45) NULL COMMENT '결제접속IP주소: 결제하기를 누른 고객의 IP 주소(IPv4·IPv6). 의심 결제를 보류할 근거로 쓴다. 개인정보라 결제요청일시 + 90일이 지나거나 탈퇴·동의 철회하면 비운다(90일은 제안값, D245)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (payment_id),
   KEY idx_payment_ip_destroy (payment_requested_at),
   UNIQUE KEY uk_payment_request (payment_request_key),
@@ -62,6 +62,8 @@ CREATE TABLE payment (
   KEY idx_payment_status (payment_status_code, payment_requested_at),
   CONSTRAINT fk_payment_payment_collection_id FOREIGN KEY (payment_collection_id) REFERENCES payment_collection (payment_collection_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payment_payment_provider_merchant_id FOREIGN KEY (payment_provider_merchant_id) REFERENCES payment_provider_merchant (payment_provider_merchant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_payment_amounts CHECK (requested_payment_amount >= 1 AND (approved_payment_amount IS NULL OR approved_payment_amount >= 1) AND instant_discount_amount >= 0 AND canceled_total_amount >= 0 AND instant_discount_amount <= COALESCE(approved_payment_amount, 0)) /* 조건 88 */,
   CONSTRAINT ck_payment_approved CHECK ((payment_status_code IN ('PAID','PARTIAL_CANCELED','CANCELED')) = (approved_payment_amount IS NOT NULL) AND (payment_status_code IN ('PAID','PARTIAL_CANCELED','CANCELED')) = (payment_approved_at IS NOT NULL) AND (payment_status_code NOT IN ('PAID','PARTIAL_CANCELED','CANCELED','WAITING_DEPOSIT','VOIDED') OR provider_payment_key IS NOT NULL)) /* 조건 89 */,
   CONSTRAINT ck_payment_canceled_total CHECK (canceled_total_amount <= COALESCE(approved_payment_amount, 0)) /* 조건 90 */,

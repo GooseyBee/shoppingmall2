@@ -301,7 +301,7 @@ def add(doc, name):
     R, K = len(grid), len(cols)
     esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
     L = [f'tell application "Numbers"', f'set d to document "{esc(doc)}"', 'if modified of d then return "modified"',
-         f'set s to first sheet of d whose name starts with "{name} "',
+         f'set s to first sheet of d whose (name is "{name}" or name starts with "{name} ")',  # 시트 이름은 31자에서 잘림(admin_permission_change_history)
          'if (count of (tables of s whose name starts with "예시 데이터")) > 0 then return "이미 있음"',
          'set a to table 1 of s', f'set y to (item 2 of (position of a as list)) + (height of a) + {AREA}',
          'tell s', f'set t to make new table with properties {{row count:{R}, column count:{K}}}', 'end tell', f'set name of t to "{title}"',

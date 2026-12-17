@@ -1,11 +1,11 @@
--- 내용확인 8931ed4f1839b51e
+-- 내용확인 895daf756570c0b3
 -- payment_collection 결제수납 (핵심 · 행위)
 --   고객에게 받을 돈 1건: 처음 주문 결제, 교환 왕복 배송비, 결제 뒤 배송지 변경에 따른 추가배송비.
 --   결제는 이 수납을 가리키며, 진행 중이거나 성공한 결제는 수납마다 하나다.
 --   적립금으로 전액 낸 주문에는 만들지 않는다.
 --   삭제하지 않는다(PAY-16, D219~D222, Medusa PaymentCollection)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders, return_request
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders, return_request
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 금액 맞춤: 213. ORDER의 수납금액 = 주문의 결제예정금액. 주문 수납이 대기일 때(결제 전) 배송지를 바꾸면 둘을 함께 고치고, 완료 뒤에는 주문 금액을 고치지 않고 EXTRA_DELIVERY 수납을 만듦. EXCHANGE_DELIVERY의 수납금액 = 반품요청의 교환왕복배송비금액(애플리케이션, D222)
@@ -28,9 +28,9 @@ CREATE TABLE payment_collection (
   collection_canceled_at DATETIME NULL COMMENT '수납취소일시: 수납을 취소한 일시(입금 전 주문 취소, 교환 철회). 취소되지 않았으면 비어 있다. 기한만료된 때는 납부기한일시·주문 결제기한으로 안다(D238)',
   worker_id BIGINT NULL COMMENT '작업자번호: 추가 수납을 만든 관리자의 번호. 고객 주문이나 시스템이 만들었으면 비어 있다(D220)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (payment_collection_id),
   UNIQUE KEY uk_payment_collection_order ((CASE WHEN collection_reason_code = 'ORDER' THEN order_id END)),
   KEY idx_payment_collection_order (order_id),
@@ -38,6 +38,9 @@ CREATE TABLE payment_collection (
   KEY idx_payment_collection_return (return_request_id),
   CONSTRAINT fk_payment_collection_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payment_collection_return_request_id FOREIGN KEY (return_request_id) REFERENCES return_request (return_request_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_collection_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_collection_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_collection_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_payment_collection_amount CHECK (collection_amount >= 1) /* 조건 211 */,
   CONSTRAINT ck_payment_collection_reason CHECK ((collection_reason_code = 'EXCHANGE_DELIVERY') = (return_request_id IS NOT NULL) AND (collection_reason_code = 'ORDER') = (collection_due_at IS NULL) AND (collection_due_at IS NULL OR collection_due_at > created_at)) /* 조건 212 */,
   CONSTRAINT ck_payment_collection_status_dates CHECK ((collection_status_code = 'PAID') = (collection_completed_at IS NOT NULL) AND (collection_status_code = 'CANCELED') = (collection_canceled_at IS NOT NULL) AND (collection_completed_at IS NULL OR collection_completed_at >= created_at) AND (collection_canceled_at IS NULL OR collection_canceled_at >= created_at)) /* 조건 230 */

@@ -1,4 +1,4 @@
--- 내용확인 c78e13552e536bc7
+-- 내용확인 901e214bd3c952fd
 -- product_variant 단품 (핵심 · 대상)
 --   상품의 색상×사이즈 조합.
 --   실제로 팔리고 재고가 있는 단위이며 창고 개수·잡아 둔 개수·묶인 개수를 담는다(D30, D247, D252).
@@ -8,7 +8,7 @@
 --   생김: 상품에 색상·사이즈를 고르면 조합마다 1줄.
 --   지움: 주문·장바구니·재고 이력 등이 가리키면 삭제 거부(D48)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: product
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, product
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] stock_quantity, held_quantity: stock_change_history의 창고 ± 합계·묶인 ± 합계와 일치하는지 정기 점검(D30, D253)
@@ -27,12 +27,14 @@ CREATE TABLE product_variant (
   held_quantity INT NOT NULL DEFAULT 0 COMMENT '묶인재고수량: 창고에 있지만 팔 수 없는 개수: 검수 중 반품, 불량. 재고 변동 이력의 묶인 ± 합계와 같다(D252, D253)',
   stock_alert_quantity INT NULL COMMENT '재고알림기준수량: 팔 수 있는 개수가 이 개수 이하가 되면 관리자에게 알린다. 비어 있으면 알리지 않는다(발송은 알림 영역, D249)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (product_variant_id),
   UNIQUE KEY uk_product_variant_combo (product_id, color_code, size_code),
   UNIQUE KEY uk_product_variant_code (product_variant_code),
   CONSTRAINT fk_product_variant_product_id FOREIGN KEY (product_id) REFERENCES product (product_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_product_variant_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_product_variant_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_product_variant_stock CHECK (stock_quantity >= 0 AND reserved_quantity >= 0 AND held_quantity >= 0 AND (stock_alert_quantity IS NULL OR stock_alert_quantity >= 0) AND held_quantity <= stock_quantity) /* 조건 239 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='단품: 상품의 색상×사이즈 조합과 남은 재고 수량을 저장한다';

@@ -1,9 +1,9 @@
--- 내용확인 6028a0c7a42ac7e8
+-- 내용확인 0e7eefcb18acde94
 -- escrow_delivery 에스크로배송 (파생 · 상세)
 --   에스크로 결제의 상품을 보낼 때 토스에 배송을 등록한 결과. 배송상품과 1:1.
 --   토스는 상품 하나에 배송 하나만 받는다(D190, 토스 에스크로 가이드)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: delivery_item
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, delivery_item
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] request_failure_content: 228. 사람이 쓴 글은 개인정보를 파기할 때(분리보관 조건 41·183 또는 끝나고 5년 뒤 주문 조건 54) (개인정보 파기)로 바꿈. 결제 조건 131과 같음(애플리케이션, D236)
@@ -24,11 +24,13 @@ CREATE TABLE escrow_delivery (
   escrow_delivery_requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '에스크로배송요청일시: 마지막으로 등록을 요청한 일시',
   escrow_delivery_request_completed_at DATETIME NULL COMMENT '에스크로배송요청완료일시: 등록에 성공한 일시',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (delivery_id, order_item_id),
   KEY idx_escrow_delivery_request (escrow_delivery_request_status_code, escrow_delivery_requested_at),
   CONSTRAINT fk_escrow_delivery_delivery_id FOREIGN KEY (delivery_id, order_item_id) REFERENCES delivery_item (delivery_id, order_item_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_escrow_delivery_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_escrow_delivery_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_escrow_delivery_request CHECK ((escrow_delivery_request_status_code <> 'DONE' OR (provider_delivery_key IS NOT NULL AND escrow_delivery_request_completed_at IS NOT NULL)) AND (escrow_delivery_request_status_code <> 'FAILED' OR request_failure_code IS NOT NULL) AND request_attempt_count >= 1) /* 조건 177 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='에스크로배송: 에스크로 결제의 상품마다 토스에 배송을 등록한 결과를 저장한다';

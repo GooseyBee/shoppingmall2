@@ -6,7 +6,7 @@ import importlib, os, re
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__)); DOCS = os.path.dirname(HERE)
-AREAS = ["common", "customer", "product", "order", "payment", "delivery"]
+AREAS = ["common", "customer", "product", "order", "payment", "delivery", "admin"]
 TB, AREA = {}, {}
 for a in AREAS:
     for t in importlib.import_module(a + "_tables").T: TB[t["name"]], AREA[t["name"]] = t, a
@@ -118,7 +118,16 @@ TRACE = {
  "INV-07": ("✅", "order_item.order_item_status_code order_item_status_history", "BACKORDERED(D257), 조건 241"),
  "INV-08": ("✅", "return_item.exchange_product_variant_id delivery_item.sent_product_variant_id", ""),
  "INV-09": ("✅", "stock_change_history.held_change_quantity return_item.inspection_pass_quantity", "검수합격 RTN_OK"),
- "ADM-01": ("⏸", "", "관리자 영역(미설계). 개인정보 열람 기록이라 관리자 영역에서 꼭 다시 봄"),
+ "ADM-01": ("✅", "admin_access_log.view_reason admin_access_log.data_subject_type_code", "조건 262, ADM-08 안"),
+ "ADM-02": ("✅", "admin.admin_login_identifier", "uk_admin_login_identifier"),
+ "ADM-03": ("✅", "admin.admin_role_id admin_role admin_role_permission admin_permission", "D275, 조건 255"),
+ "ADM-04": ("✅", "admin_permission_change_history", "조건 257·258·259"),
+ "ADM-05": ("✅", "admin.login_failure_count admin.locked_until_at", "조건 252"),
+ "ADM-06": ("✅", "admin.two_factor_secret", "허용 IP는 서버 설정(D276)"),
+ "ADM-07": ("✅", "admin_access_log.admin_task_code", "30분 자동 로그아웃은 앱(조건 252), LOGOUT은 기록"),
+ "ADM-08": ("✅", "admin_access_log", "조건 260~263, D273·D274"),
+ "ADM-09": ("✅", "admin.admin_status_code admin.personal_data_removed_at", "조건 251·253"),
+ "ADM-10": ("✅", "admin_permission_change_history.worker_id order_item_status_history.worker_id", "D280, 조건 264"),
  # 결제 보강 제안(Q76 무렵, PAY-16만 D219로 정함). 나머지는 답을 받지 못한 채 대기
  "PAY-17": ("✅", "code.is_used code.sort_sequence", "결제수단 표는 두지 않고 코드 사전 PAY_METHOD로 끄기·순서(D243). 안내 문구는 화면 글"), "PAY-18": ("✅", "payment_provider_merchant.provider_merchant_code payment_provider_merchant.merchant_end_at payment.payment_provider_merchant_id", "D244. 비밀키는 .env"),
  "PAY-19": ("✅", "payment_provider_request", "D242"), "PAY-21": ("✅", "payment.payment_ip_address payment_hold.hold_reason_content", "D245. 보류 사유 코드는 두지 않음(실무 3곳에 없음)"),

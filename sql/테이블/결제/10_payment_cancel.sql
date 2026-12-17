@@ -1,10 +1,10 @@
--- 내용확인 954d1365ab4ccc3f
+-- 내용확인 6c8cc07bc578eee4
 -- payment_cancel 결제취소 (파생 · 상세)
 --   결제의 전체·일부 취소를 대행사에 요청한 기록과 결과.
 --   여러 번 나눠 취소하면 줄이 늘고, 실패해도 남는다.
 --   환불 금액 계산은 환불이 하고, 반품 절차는 주문·배송 영역에 있다(D138, D140, D146, D185)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: payment, refund
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, payment, refund
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] cancel_reason_content: 143. 대행사에 취소를 요청할 때 사유내용이 비어 있으면 사유코드의 이름을 보냄. 토스는 취소 사유(200자)가 필수(애플리케이션, D180)
@@ -37,9 +37,9 @@ CREATE TABLE payment_cancel (
   cancel_failure_code VARCHAR(200) NULL COMMENT '취소실패코드: 마지막 실패 코드. 실패한 적이 없으면 비어 있다',
   cancel_failure_content TEXT NULL COMMENT '취소실패내용: 마지막 실패 이유. 실패한 적이 없으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (payment_cancel_id),
   KEY idx_payment_cancel_refund (refund_id),
   UNIQUE KEY uk_payment_cancel_request (cancel_request_key),
@@ -47,6 +47,9 @@ CREATE TABLE payment_cancel (
   KEY idx_payment_cancel_status (cancel_status_code, cancel_requested_at),
   CONSTRAINT fk_payment_cancel_payment_id FOREIGN KEY (payment_id) REFERENCES payment (payment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payment_cancel_refund_id FOREIGN KEY (refund_id) REFERENCES refund (refund_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_cancel_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_cancel_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_cancel_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_payment_cancel_amount_attempt CHECK (cancel_amount >= 1 AND cancel_attempt_count >= 0 AND (cancel_actor_code = 'PROVIDER') = (cancel_attempt_count = 0)) /* 조건 113 */,
   CONSTRAINT ck_payment_cancel_status CHECK ((cancel_status_code = 'DONE') = (cancel_completed_at IS NOT NULL) AND (cancel_status_code = 'DONE') = (remaining_amount IS NOT NULL) AND (cancel_status_code = 'DONE') = (canceled_instant_discount_amount IS NOT NULL) AND (cancel_status_code = 'DONE') = (canceled_easy_payment_discount_amount IS NOT NULL) AND (cancel_status_code <> 'FAILED' OR cancel_failure_code IS NOT NULL OR cancel_failure_content IS NOT NULL)) /* 조건 114 */,
   CONSTRAINT ck_payment_cancel_actor CHECK ((cancel_actor_code = 'PROVIDER') = (cancel_request_key IS NULL) AND (cancel_actor_code = 'ADMIN') = (worker_id IS NOT NULL)) /* 조건 115 */,

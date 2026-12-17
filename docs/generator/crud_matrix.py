@@ -7,7 +7,7 @@ import importlib, os
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AREAS = ["common", "customer", "product", "order", "payment", "delivery"]
+AREAS = ["common", "customer", "product", "order", "payment", "delivery", "admin"]
 TB, AREA = {}, {}
 for a in AREAS:
     for t in importlib.import_module(a + "_tables").T: TB[t["name"]], AREA[t["name"]] = t, a
@@ -60,8 +60,8 @@ put("S10", "delivery_item", "C", "교환 단품(D206)"); put("S10", "product_var
 put("S11", "guest_order", "RUD", "조회 실패 횟수(조건 40), 이어붙이면 줄 지움(조건 226)", ["행"]); put("S11", "orders", "U", "member_id·member_linked_at(D224)")
 
 # ── 정기 정리 ──
-put("P1", "login_history", "D", "3개월 뒤 삭제 제안, 미확정(login_history 규칙 '보관 기간')", ["행"])
-put("P1", "member_verification", "D", "만료 뒤 삭제, 기간 미정", ["행"])
+put("P1", "login_history", "D", "로그인 3개월 뒤 삭제(D266)", ["행"])
+put("P1", "member_verification", "D", "만료 3개월 뒤 삭제(D266)", ["행"])
 put("P1", "member", "X", "탈퇴휴대전화해시 30일 뒤(D75)", ["withdrawn_phone_hash"])
 put("P1", "refund", "X", "환불 마친 날 + 90일(조건 151)", ["refund_account_number", "refund_account_holder_name"])
 put("P1", "payment_provider_notification", "X", "예정일 지나면 원문 비움(조건 124)", ["notification_raw_text"])
@@ -69,6 +69,9 @@ put("P1", "payment", "X", "결제 90일 뒤 IP 비움(조건 238, D245)", ["paym
 put("P1", "payment_provider_request", "X", "예정일 지나면 원문 비움(조건 124, D242)", ["provider_request_raw_text", "provider_response_raw_text"])
 put("P1", "cart", "D", "비회원 장바구니 만료(조건 11)", ["행"])
 put("P1", "payment_virtual_account", "X", "미결제 주문 파기 30일(조건 132)", ["virtual_account_number", "depositor_name"])
+put("P1", "admin_access_log", "D", "2년 지나면 삭제(조건 263, D273)", ["행"])
+put("P1", "admin_permission_change_history", "D", "3년 지나면 삭제(조건 259)", ["행"])
+put("P1", "admin", "X", "중지 3년 뒤 이름을 '퇴사자'로, 2단계 인증 값 비움(조건 251, D279)", ["admin_name", "two_factor_secret", "two_factor_created_at"])
 
 # ── 탈퇴·철회한 사람(W) ──
 for t in ("member_login", "member_password", "member_address", "member_verification", "product_like", "wishlist", "restock_alert", "cart"):
@@ -112,9 +115,10 @@ WHEN_UNSET = {}  # order_memo 설명 "개인정보를 파기할 때만 내용을
 
 # 개인정보 칸: 관리자가 만드는 기준 표·상품 표는 뺌
 MASTER = {"code_group", "code", "holiday", "member_grade", "terms", "product", "product_image", "display_group", "product_notice",
-          "common_notice", "carrier", "extra_delivery_fee_area", "order_item"}
+          "common_notice", "carrier", "extra_delivery_fee_area", "order_item",
+          "admin_role", "admin_permission"}  # 관리자 역할·권한 이름은 사람 정보가 아님(D281)
 PD_DOM = {"암호문", "해시값", "전화번호", "IP주소", "긴암호문", "가린번호", "URL"}
-NOT_PD = {"sales_slip_url", "cash_receipt_url"}  # 영수증 주소는 개인정보로 보지 않음(D236, 출처 없음)
+NOT_PD = {"sales_slip_url", "cash_receipt_url", "admin_password_hash"}  # 영수증 주소는 개인정보로 보지 않음(D236, 출처 없음). 퇴사 관리자의 비밀번호 해시는 이름을 지운 뒤 사람을 알아볼 수 없고 계정이 남아 비울 수 없음(D281, 출처 없음(Claude 생각))
 def personal(t):
     return [c[1] for c in TB[t]["cols"] if c[1] not in NOT_PD and (c[4] in PD_DOM or c[1].endswith("_content") or c[1].endswith("_name") and c[4] != "코드")]
 ARCH = {"order_archive", "delivery_archive", "payment_archive"}

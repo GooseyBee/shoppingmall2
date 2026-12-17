@@ -1,9 +1,9 @@
--- 내용확인 855ed141e901cb24
+-- 내용확인 358bfd440e6a27f3
 -- return_request 반품요청 (핵심 · 대상)
 --   고객이 받은 뒤 반품이나 교환을 신청한 1건(D194). 화면에는 '반품 신청'으로 보인다(D202).
 --   회수 → 도착 → 검수 → 환불이나 교환품 발송으로 이어진다. 철회·거절해도 남는다(RFD-05·06·13)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 재고: 244. 회수한 물건이 창고에 도착하면(return_arrived_at) 반품상품마다 창고 개수와 묶인 개수를 함께 늘림(재고변동 RTN, 애플리케이션, D253)
@@ -39,13 +39,15 @@ CREATE TABLE return_request (
   pickup_base_address VARCHAR(500) NULL COMMENT '회수기본주소: 회수할 곳의 도로명 주소(암호화). 분리보관하거나 끝나고 5년 뒤 파기하면 비우므로 그 전에만 필수(조건 205, D235)',
   pickup_detail_address VARCHAR(500) NULL COMMENT '회수나머지주소: 회수할 곳의 동·호수 등 나머지 주소(암호화). 입력하지 않았으면 비어 있다(주문배송지와 같음)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (return_request_id),
   KEY idx_return_request_order (order_id, return_requested_at),
   KEY idx_return_request_status (return_request_status_code, return_requested_at),
   CONSTRAINT fk_return_request_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_return_request_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_return_request_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_return_request_status_dates CHECK ((return_request_status_code NOT IN ('ARRIVED','INSPECTED','COMPLETED') OR return_arrived_at IS NOT NULL) AND (return_request_status_code <> 'REVOKED' OR return_request_revoked_at IS NOT NULL) AND (return_request_status_code <> 'COMPLETED' OR return_completed_at IS NOT NULL)) /* 조건 185 */,
   CONSTRAINT ck_return_request_fees CHECK (return_delivery_fee_amount >= 0 AND exchange_round_trip_delivery_fee_amount >= 0 AND (responsibility_code <> 'SELLER' OR (return_delivery_fee_amount = 0 AND exchange_round_trip_delivery_fee_amount = 0)) AND (return_request_type_code <> 'RETURN' OR exchange_round_trip_delivery_fee_amount = 0)) /* 조건 186 */,
   CONSTRAINT ck_return_request_responsibility CHECK (responsibility_code IN ('SELLER','CUSTOMER')) /* 조건 204 */,

@@ -1,4 +1,4 @@
--- 내용확인 e25b26947c951e45
+-- 내용확인 41b299028c6b029a
 -- member_verification 인증요청 (파생 · 상세)
 --   휴대전화·이메일로 보낸 인증번호나 링크의 요청 1건에 1줄.
 --   목적은 가입, 아이디 찾기, 비밀번호 재설정, 연락처 변경이며 다른 목적에는 쓸 수 없다.
@@ -7,7 +7,7 @@
 --   생김: 인증을 요청할 때마다.
 --   지움: 만료하고 3개월이 지나거나 탈퇴할 때(D73, D75, D76, D266)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: member
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, member
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 목적 일치: 한 목적으로 받은 인증을 다른 목적에 사용할 수 없음(애플리케이션)
@@ -26,13 +26,15 @@ CREATE TABLE member_verification (
   expires_at DATETIME NOT NULL COMMENT '만료일시: 인증번호·링크의 유효 기간이 끝나는 일시',
   verified_at DATETIME NULL COMMENT '인증완료일시: 인증에 성공한 일시. 성공하지 않았으면 비어 있으며, 값이 있으면 다시 사용할 수 없다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (member_verification_id),
   KEY idx_member_verification_member (member_id),
   KEY idx_member_verification_expiry (expires_at),
   CONSTRAINT fk_member_verification_member_id FOREIGN KEY (member_id) REFERENCES member (member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_verification_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_verification_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_member_verification_expires CHECK (expires_at > created_at) /* 조건 expires_at */,
   CONSTRAINT ck_member_verification_verified CHECK ((verified_at IS NULL OR verified_at <= expires_at)) /* 조건 verified_at */,
   CONSTRAINT ck_member_verification_attempt_count CHECK (attempt_count >= 0) /* 조건 attempt_count */

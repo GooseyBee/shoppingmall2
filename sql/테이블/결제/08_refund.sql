@@ -1,10 +1,10 @@
--- 내용확인 364f14b4b0769bbe
+-- 내용확인 2f135937f1d668ec
 -- refund 환불 (핵심 · 행위)
 --   고객에게 돌려줄 돈 1건: 어느 주문의 무엇을, 얼마를 빼고 얼마를 돌려주는지.
 --   실제로 돈을 돌려주는 일은 결제취소가 하고, 결제취소가 이 환불을 가리킨다.
 --   반품 신청·회수·검수는 주문·배송 영역에 있다(D182, D185)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders, return_request
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders, return_request
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] refund_due_at, delay_compensation_amount: 150. 환불기한 = 돌려받은 날(보내지 않았으면 철회한 날) + 3영업일. 기한을 넘겨 돌려주면 넘긴 날수 × 환불금액 × 연 15% / 365를 지연배상금으로 더함(애플리케이션, 법 제18조 2항, 시행령 제21조의3, D185)
@@ -32,15 +32,18 @@ CREATE TABLE refund (
   refund_completed_at DATETIME NULL COMMENT '환불완료일시: 돈을 모두 돌려준 일시. 완료되기 전이면 비어 있다',
   worker_id BIGINT NULL COMMENT '작업자번호: 환불을 만든 관리자의 번호. 고객 취소나 시스템이 만들었으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (refund_id),
   KEY idx_refund_order (order_id, refund_requested_at),
   KEY idx_refund_return_request (return_request_id),
   KEY idx_refund_status_due (refund_status_code, refund_due_at),
   CONSTRAINT fk_refund_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_refund_return_request_id FOREIGN KEY (return_request_id) REFERENCES return_request (return_request_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_refund_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_refund_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_refund_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_refund_amounts CHECK (refund_item_total_amount >= 0 AND delivery_fee_refund_amount >= 0 AND return_delivery_fee_deduction_amount >= 0 AND initial_delivery_fee_deduction_amount >= 0 AND delay_compensation_amount >= 0 AND refund_amount >= 0 AND refund_amount = refund_item_total_amount + delivery_fee_refund_amount - return_delivery_fee_deduction_amount - initial_delivery_fee_deduction_amount + delay_compensation_amount) /* 조건 147 */,
   CONSTRAINT ck_refund_account CHECK ((refund_bank_code IS NULL) = (refund_account_number IS NULL) AND (refund_account_number IS NULL) = (refund_account_holder_name IS NULL)) /* 조건 148 */,
   CONSTRAINT ck_refund_completed CHECK ((refund_status_code = 'DONE') = (refund_completed_at IS NOT NULL) AND (refund_completed_at IS NULL OR refund_completed_at >= refund_requested_at)) /* 조건 149 */

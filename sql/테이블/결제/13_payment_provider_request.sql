@@ -1,10 +1,10 @@
--- 내용확인 f8a578203fdfa4e7
+-- 내용확인 fa9da87c014f69d7
 -- payment_provider_request 결제대행사요청 (파생 · 이력)
 --   우리가 결제 대행사에 보낸 요청 1건과 받은 응답: 결제 승인, 결제 취소, 결과 재조회, 가상계좌 발급.
 --   보낼 때마다 1줄이며 응답을 못 받아도 남긴다. 응답이 없으면 재조회로 결과를 확정한다(PAY-06).
 --   원문은 기한(처음 90일) 뒤 비운다(D242)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: payment, payment_cancel
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, payment, payment_cancel
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 응답 없음: 233. 응답 없음이면 같은 결제를 재조회(LOOKUP)하는 줄을 새로 남겨 결과를 확정하고, 확정 전에는 다시 승인·취소를 보내지 않음(애플리케이션, PAY-06)
@@ -25,9 +25,9 @@ CREATE TABLE payment_provider_request (
   provider_responded_at DATETIME NULL COMMENT '대행사응답일시: 응답을 받은 일시. 응답을 못 받았으면 비어 있다',
   raw_text_destroy_due_at DATETIME NOT NULL COMMENT '원문파기예정일시: 원문을 비울 일시. 요청 일시 + 90일(통지와 같음, D148)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (payment_provider_request_id),
   KEY idx_payment_request_payment (payment_id, provider_requested_at),
   KEY idx_payment_request_cancel (payment_cancel_id),
@@ -35,6 +35,8 @@ CREATE TABLE payment_provider_request (
   KEY idx_payment_request_destroy (raw_text_destroy_due_at),
   CONSTRAINT fk_payment_provider_request_payment_id FOREIGN KEY (payment_id) REFERENCES payment (payment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payment_provider_request_payment_cancel_id FOREIGN KEY (payment_cancel_id) REFERENCES payment_cancel (payment_cancel_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_provider_request_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_provider_request_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_payment_provider_request_cancel CHECK ((provider_request_type_code = 'CANCEL') = (payment_cancel_id IS NOT NULL)) /* 조건 231 */,
   CONSTRAINT ck_payment_provider_request_response CHECK ((provider_request_result_code = 'NO_RESPONSE') = (provider_responded_at IS NULL) AND (provider_request_result_code <> 'NO_RESPONSE' OR (provider_response_raw_text IS NULL AND provider_response_code IS NULL)) AND (provider_responded_at IS NULL OR provider_responded_at >= provider_requested_at) AND raw_text_destroy_due_at > provider_requested_at) /* 조건 232 */,
   CONSTRAINT ck_payment_provider_request_text CHECK ((provider_request_raw_text IS NULL OR provider_request_raw_text REGEXP '[^[:space:]]') AND (provider_response_raw_text IS NULL OR provider_response_raw_text REGEXP '[^[:space:]]') AND (provider_response_code IS NULL OR provider_response_code REGEXP '[^[:space:]]')) /* 조건 130 */

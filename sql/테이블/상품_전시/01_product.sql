@@ -1,4 +1,4 @@
--- 내용확인 565f2033ca172cb5
+-- 내용확인 a6e14b33580489cd
 -- product 상품 (핵심 · 대상)
 --   옷 한 모델.
 --   색상·사이즈가 달라도 상품은 하나다(D3).
@@ -8,7 +8,7 @@
 --   처음은 준비중(D7).
 --   지우지 않고 판매종료로 바꾼다(D33)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: display_group
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, display_group
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 판매 예약: sale_start_at을 등록하거나 ON_SALE로 변경할 때 상품정보고시·적용 가격·단품·대표 이미지가 모두 등록되어 있어야 함(애플리케이션에서 검증, D64)
@@ -18,7 +18,7 @@
 --   [규칙] 자동 전환: sale_start_at 도래: READY → ON_SALE / sale_end_at 도래: ON_SALE·PAUSE → END. 전환 시 sale_status_history에 작업자 없이 기록(D61)
 --   [규칙] representative_display_group_id: 해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)
 --   [규칙] 목록 정렬·검색: 인기순 = 주문일시가 최근 30일 안인 주문상품 수량 합, 취소(CANCELED)만 뺌. 검색 조건은 색상·사이즈(여러 개 고를 수 있음)·품절 제외. 색상과 사이즈를 함께 고르면 그 조합의 단품이 있어야 함(애플리케이션, D10, PRD-07, D264)
---   [규칙] 관리자 등록: 상품 등록·수정 화면과 API는 관리자 영역을 설계한 뒤 만든다(D264)
+--   [규칙] 관리자 등록: 상품 등록·수정 화면과 API는 관리자 메뉴 PRODUCT 권한(admin_permission)이 있는 관리자만 쓴다(D264, D277)
 --   [규칙] 코드 컬럼: sale_status_code·season_code·notice_type_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·NOTICE_TYPE·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)
 --   [삭제] product: 상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)
 
@@ -41,13 +41,15 @@ CREATE TABLE product (
   manufacture_year_month CHAR(6) NULL COMMENT '제조연월: 상품정보고시 항목인 제조연월. YYYYMM 형식이며 재생산 시 관리자가 수정한다. 의류만 필수이며 준비중일 때는 비워 둘 수 있다(D36, D58, D70)',
   washing_method_content TEXT NULL COMMENT '세탁방법내용: 상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 신발·가방·잡화는 취급 시 주의사항을 기재한다. 기타 재화는 선택이며 준비중일 때는 비워 둘 수 있다(D9, D58)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (product_id),
   UNIQUE KEY uk_product_code (product_code),
   KEY idx_product_list (sale_status_code, sale_start_at),
   CONSTRAINT fk_product_representative_display_group_id FOREIGN KEY (representative_display_group_id) REFERENCES display_group (display_group_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_product_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_product_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_product_year_month CHECK (manufacture_year_month IS NULL OR manufacture_year_month REGEXP '^[0-9]{4}(0[1-9]|1[0-2])$') /* 조건 manufacture_year_month */,
   CONSTRAINT ck_product_sale_start CHECK (sale_status_code = 'READY' OR sale_start_at IS NOT NULL) /* 조건 sale_start_at */,
   CONSTRAINT ck_product_sale_end CHECK (sale_end_at IS NULL OR (sale_start_at IS NOT NULL AND sale_end_at > sale_start_at)) /* 조건 sale_end_at */,

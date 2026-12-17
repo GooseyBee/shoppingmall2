@@ -7,9 +7,10 @@ import html, importlib, os, subprocess, sys, tempfile
 AREAS = [("customer", "고객", "#1d4ed8", "#eff4ff"), ("product", "상품·전시", "#047857", "#ecfdf5"),
          ("order", "주문", "#b45309", "#fff7ed"), ("payment", "결제", "#be123c", "#fff1f2"),
          ("delivery", "배송", "#6d28d9", "#f5f3ff"),
-         ("common", "공통", "#4b5563", "#f3f4f6")]
+         ("common", "공통", "#4b5563", "#f3f4f6"), ("admin", "관리자", "#0f766e", "#f0fdfa")]
 KOR = {a[0]: a[1] for a in AREAS}; COL = {a[0]: a[2:] for a in AREAS}
-TB, AREA, FK = {}, {}, []
+TB, AREA, FK, SKIP = {}, {}, [], []
+SYSC = ("created_by", "updated_by")
 for a in KOR:
     for t in importlib.import_module(a + "_tables").T:
         TB[t["name"]], AREA[t["name"]] = t, a
@@ -19,6 +20,8 @@ for n, t in TB.items():
     for c in t["cols"]:
         if "FK" in c[2]:
             p, pc = c[6].split("."); assert p in TB and pc in [k[1] for k in TB[p]["cols"]], (n, c[1])
+            # 등록·수정사용자번호와 다른 영역의 작업자 칸 → admin(D280)은 모든 표에 있어 선을 그리지 않고 관리자 쪽에 글로 남김
+            if p == "admin" and (c[1] in SYSC or AREA[n] != "admin"): SKIP.append((n, c[1])); continue
             FK.append(dict(child=n, col=c[1], parent=p, pcol=pc, need=bool(c[3]), one=pks == [c[1]] or c[1] in uks))
 CROSS = [f for f in FK if AREA[f["child"]] != AREA[f["parent"]]]
 
@@ -42,6 +45,7 @@ LAYOUT = {
               ["delivery", "orders"], ["delivery_item", "delivery_issue", "return_request"],
               ["escrow_delivery", "order_item", "product_variant", "return_item", "return_image", "return_request_status_history"]],
  "common": [["code_group", "holiday"], ["code"]],
+ "admin": [["admin_permission"], ["admin_role_permission", "admin_permission_change_history", "admin_access_log"], ["admin_role", "admin"]],
 }
 OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment_collection", "refund", "delivery", "return_request", "stock_change_history"],
         ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item", "refund_item", "delivery_item", "return_item"]]
@@ -107,7 +111,7 @@ def keyrows(t, extra=()):
     r = []
     for c in TB[t]["cols"]:
         k = [x for x in ("PK", "FK") if x in c[2]]
-        if k or c[1] in extra: r.append((c[1], "·".join(k)))
+        if (k and c[1] not in SYSC) or c[1] in extra: r.append((c[1], "·".join(k)))
     return r
 
 
@@ -132,7 +136,11 @@ def main(out):
         def rows(t, ext=ext, edges=edges):
             r = keyrows(t)
             return [x for x in r if x[0] in {f["pcol"] for f in edges if f["parent"] == t}] if t in ext else r
-        svgs.append(page(f"전체 관계도 {n} · {KOR[a]} {len(own)}개 테이블", LEGEND, cols, edges, rows, ext))
+        lead = LEGEND
+        if a == "admin":
+            others = sorted({x for x, c in SKIP if c not in SYSC})
+            lead = (f"모든 표의 created_by·updated_by, 다른 영역 {len(others)}개 표의 작업자 칸 {sum(c not in SYSC for _, c in SKIP)}개는 admin을 가리킴(D280, 선 생략) · " + LEGEND.split(" · ")[0])
+        svgs.append(page(f"전체 관계도 {n} · {KOR[a]} {len(own)}개 테이블", lead, cols, edges, rows, ext))
     assert len(drawn) == len(FK) and all(f in drawn for f in FK)
     doc = '<meta charset="utf-8"><style>@page{size:A3 landscape;margin:0}*{margin:0}body{font-family:"Apple SD Gothic Neo",sans-serif}svg{display:block;width:420mm;height:281.8mm;page-break-after:always;break-inside:avoid}svg:last-child{page-break-after:auto}</style>' + "".join(svgs)
     h = os.path.join(tempfile.mkdtemp(), "erd.html"); open(h, "w").write(doc)

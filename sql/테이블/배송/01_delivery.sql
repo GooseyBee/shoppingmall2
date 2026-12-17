@@ -1,11 +1,11 @@
--- 내용확인 e78f573243ac1f7b
+-- 내용확인 d9528ffe89fffb49
 -- delivery 배송 (핵심 · 대상)
 --   송장 1장 = 1줄. 처음 보냄·다시 보냄·교환품·검수 불합격 반송·반품 회수를 모두 담는다.
 --   송장을 출력하면(회수는 택배사에 접수해 송장번호를 받으면) 생기고, 송장을 취소해도 남는다.
 --   받는 곳은 보낸 그때의 값을 복사해 둔다(D160). 상태의 누가·언제·왜는 주문상품상태이력이 남긴다(D196).
 --   삭제하지 않는다(D159, D188)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: carrier, orders, return_request
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, carrier, orders, return_request
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 재고: 243. 송장을 뽑으면 보낸 단품의 잡아 둔 개수와 창고 개수를 함께 빼고(재고변동 OUT), 송장을 취소하면 되돌림(OUT_CNCL). 재발송(REDELIVERY)은 잡아 두지 않았으므로 팔 수 있는 개수를 확인하고 창고 개수만 뺌(애플리케이션, D251, D255)
@@ -43,9 +43,9 @@ CREATE TABLE delivery (
   delivery_canceled_at DATETIME NULL COMMENT '배송취소일시: 잘못 뽑은 송장을 취소한 일시(DLV-03)',
   worker_id BIGINT NULL COMMENT '작업자번호: 송장을 만들거나 마지막으로 상태를 고친 관리자의 번호. 시스템이 했으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (delivery_id),
   UNIQUE KEY uk_delivery_tracking (carrier_id, tracking_number),
   KEY idx_delivery_order (order_id, tracking_printed_at),
@@ -56,6 +56,9 @@ CREATE TABLE delivery (
   CONSTRAINT fk_delivery_carrier_id FOREIGN KEY (carrier_id) REFERENCES carrier (carrier_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_delivery_origin_delivery_id FOREIGN KEY (origin_delivery_id) REFERENCES delivery (delivery_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_delivery_return_request_id FOREIGN KEY (return_request_id) REFERENCES return_request (return_request_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_delivery_origin CHECK ((delivery_reason_code <> 'RESEND' OR origin_delivery_id IS NOT NULL) AND (delivery_reason_code <> 'FIRST' OR origin_delivery_id IS NULL)) /* 조건 158 */,
   CONSTRAINT ck_delivery_return_request CHECK ((delivery_reason_code NOT IN ('EXCHANGE','RETURN_BACK','PICKUP') OR return_request_id IS NOT NULL) AND (delivery_reason_code NOT IN ('FIRST','RESEND') OR return_request_id IS NULL)) /* 조건 159 */,
   CONSTRAINT ck_delivery_status_dates CHECK ((delivery_status_code NOT IN ('IN_TRANSIT','DELIVERED','RETURNED') OR carrier_handover_at IS NOT NULL) AND (delivery_status_code <> 'DELIVERED' OR (delivery_completed_at IS NOT NULL AND delivery_completed_actor_code IS NOT NULL)) AND (delivery_status_code <> 'CANCELED' OR (delivery_canceled_at IS NOT NULL AND carrier_handover_at IS NULL))) /* 조건 160 */,

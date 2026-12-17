@@ -1,4 +1,4 @@
--- 내용확인 59038fe01ed7b41f
+-- 내용확인 34c7bb77411ae198
 -- login_history 로그인이력 (파생 · 이력)
 --   로그인을 시도한 일시, 방법, 성공 여부, IP 주소와 기기 정보를 시도마다 1줄.
 --   남이 로그인했는지 확인할 때 쓰며 IP 주소는 개인정보로 다룬다.
@@ -6,7 +6,7 @@
 --   생김: 로그인을 시도할 때마다.
 --   지움: 로그인일시부터 3개월이 지나면(D266)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: member
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, member
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] login_method_code: code 테이블 해당 그룹에 등록된 값만 허용(애플리케이션에서 검증)
@@ -22,12 +22,14 @@ CREATE TABLE login_history (
   ip_address VARCHAR(45) NOT NULL COMMENT 'IP주소: 접속한 IP 주소(IPv4·IPv6). 개인정보로 다룬다',
   user_agent TEXT NULL COMMENT '사용자환경: 접속한 브라우저·기기 정보. 제공되지 않으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (login_history_id),
   KEY idx_login_history_member (member_id, login_at),
   KEY idx_login_history_at (login_at),
   CONSTRAINT fk_login_history_member_id FOREIGN KEY (member_id) REFERENCES member (member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_login_history_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_login_history_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_login_history_success_member CHECK (NOT is_success OR member_id IS NOT NULL) /* 조건 is_success */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='로그인이력: 로그인을 시도한 일시, 성공 여부, 접속한 IP 주소를 저장한다';

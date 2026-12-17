@@ -1,11 +1,11 @@
--- 내용확인 f0c4ffe443c62d7f
+-- 내용확인 a15e1cb72fc1888c
 -- order_item 주문상품 (파생 · 상세)
 --   주문 1건에 담긴 단품마다 1줄.
 --   주문 당시 상품명·색상·사이즈·가격을 복사하고 할인·적립 예정 금액과 현재 상태를 담는다.
 --   일부 수량만 취소하면 줄을 나누고 원래 줄을 가리킨다.
 --   삭제하지 않는다(D81, D83, D88, D89)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders, product_variant
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders, product_variant
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 상태 순서: 34. PENDING → PREPARING → SHIPPING → DELIVERED → CONFIRMED. 재고가 모자라 고객이 기다리기를 고르면 PREPARING → BACKORDERED, 재입고되면 BACKORDERED → PREPARING(이력 일시가 이른 줄부터, D257). 변경할 때마다 이력 추가. 교환·반품 순서는 환불 영역에서 정함
@@ -40,9 +40,9 @@ CREATE TABLE order_item (
   expected_coupon_point_amount INT NOT NULL DEFAULT 0 COMMENT '쿠폰적립예정금액: 적립 쿠폰으로 구매확정 때 적립할 금액(원). 비회원은 0. 쿠폰이 없으면 0(D123)',
   order_item_status_code VARCHAR(30) NOT NULL DEFAULT 'PENDING' COMMENT '주문상품상태코드: 현재 상태. PENDING 입금전, PREPARING 배송준비중, BACKORDERED 재고대기, SHIPPING 배송중, DELIVERED 배송완료, CONFIRMED 구매확정, CANCELED 취소, EXCHANGED 교환, RETURNED 반품 중 하나(D83, D106, D257)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (order_item_id),
   UNIQUE KEY uk_order_item_variant (order_id, (CASE WHEN origin_order_item_id IS NULL THEN product_variant_id END)),
   KEY idx_order_item_order (order_id),
@@ -52,6 +52,8 @@ CREATE TABLE order_item (
   CONSTRAINT fk_order_item_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_order_item_product_variant_id FOREIGN KEY (product_variant_id) REFERENCES product_variant (product_variant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_order_item_origin_order_item_id FOREIGN KEY (origin_order_item_id) REFERENCES order_item (order_item_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_item_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_order_item_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_order_item_amounts CHECK (order_quantity >= 1 AND normal_unit_price >= 0 AND sale_unit_price >= 0 AND product_discount_amount >= 0 AND coupon_discount_amount >= 0 AND point_discount_amount >= 0 AND order_item_payment_amount >= 0 AND expected_product_point_amount >= 0 AND expected_member_point_amount >= 0 AND expected_coupon_point_amount >= 0) /* 조건 20 */,
   CONSTRAINT ck_order_item_sale_price CHECK (sale_unit_price <= normal_unit_price) /* 조건 21 */,
   CONSTRAINT ck_order_item_product_discount CHECK (product_discount_amount = (normal_unit_price - sale_unit_price) * order_quantity) /* 조건 22 */,

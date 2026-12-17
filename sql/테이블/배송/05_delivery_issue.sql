@@ -1,9 +1,9 @@
--- 내용확인 f54aae597b591fc2
+-- 내용확인 53047868487e96bc
 -- delivery_issue 배송문제 (파생 · 상세)
 --   보내는 중에 생긴 문제 1건과 처리, 택배사 배상.
 --   받은 뒤 알게 된 오배송·불량·파손은 반품요청의 사유로 담고, 파손의 택배사 배상만 여기에 둔다(D198)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: delivery, return_request
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, delivery, return_request
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 배상 청구 기한: 180. 파손·일부 분실은 받은 날부터 14일 안에 청구하도록 관리자에게 알림(애플리케이션, 택배 약관 25조, DLV-17)
@@ -29,14 +29,17 @@ CREATE TABLE delivery_issue (
   issue_resolved_at DATETIME NULL COMMENT '문제해결일시: 문제가 끝난 일시. 비어 있으면 처리 중',
   worker_id BIGINT NULL COMMENT '작업자번호: 문제를 남기거나 마지막으로 고친 관리자의 번호. 시스템이 남겼으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (delivery_issue_id),
   KEY idx_delivery_issue_return (return_request_id),
   KEY idx_delivery_issue_delivery (delivery_id, issue_found_at),
   KEY idx_delivery_issue_open (issue_resolved_at, issue_found_at),
   CONSTRAINT fk_delivery_issue_delivery_id FOREIGN KEY (delivery_id) REFERENCES delivery (delivery_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_delivery_issue_return_request_id FOREIGN KEY (return_request_id) REFERENCES return_request (return_request_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_issue_worker_id FOREIGN KEY (worker_id) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_issue_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_delivery_issue_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_delivery_issue_amount_dates CHECK ((compensation_claim_amount IS NULL OR compensation_claim_amount >= 0) AND (compensation_received_amount IS NULL OR compensation_received_amount >= 0) AND (compensation_received_amount IS NULL OR compensation_claimed_at IS NOT NULL) AND (issue_resolved_at IS NULL OR issue_resolved_at >= issue_found_at)) /* 조건 179 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='배송문제: 지연·분실 같은 배송 문제와 처리, 택배사 배상을 저장한다';

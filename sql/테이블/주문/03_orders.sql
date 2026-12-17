@@ -1,4 +1,4 @@
--- 내용확인 2089955e0c9c5fb3
+-- 내용확인 b49c50fc891a5359
 -- orders 주문 (핵심 · 대상)
 --   결제하기를 누르면 생기는 구매 1건.
 --   누가, 언제, 어디서(PC·모바일·앱) 주문했고 얼마를 낼지 담는다.
@@ -7,7 +7,7 @@
 --   취소해도 지우지 않는다.
 --   order는 예약어라 orders(D81, D88, D96)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: member
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, member
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 주문 구성: 28. 주문상품 1개 이상, 주문배송지 1개. 개인정보를 제거한 주문은 주문배송지 0개(애플리케이션, D125)
@@ -45,9 +45,9 @@ CREATE TABLE orders (
   used_point_amount INT NOT NULL DEFAULT 0 COMMENT '사용적립금액: 사용한 적립금(원). 상품 금액에만 사용하고 배송비에는 사용하지 않는다. 비회원은 0(D105)',
   expected_payment_amount INT NOT NULL COMMENT '결제예정금액: 실제로 결제할 금액(원). 예: 497000-99400=397600. 일부 취소해도 주문 당시 값을 유지한다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (order_id),
   UNIQUE KEY uk_orders_number (order_number),
   UNIQUE KEY uk_orders_request (order_request_key),
@@ -55,6 +55,8 @@ CREATE TABLE orders (
   KEY idx_orders_ordered (ordered_at),
   KEY idx_orders_expiry (payment_expires_at),
   CONSTRAINT fk_orders_member_id FOREIGN KEY (member_id) REFERENCES member (member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_orders_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_orders_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_orders_amounts CHECK (normal_total_amount >= 0 AND product_discount_total_amount >= 0 AND coupon_discount_total_amount >= 0 AND delivery_fee_amount >= 0 AND used_point_amount >= 0 AND expected_payment_amount >= 0 AND extra_delivery_fee_amount >= 0) /* 조건 17 */,
   CONSTRAINT ck_orders_expected_payment CHECK (expected_payment_amount = normal_total_amount - product_discount_total_amount - coupon_discount_total_amount - used_point_amount + delivery_fee_amount + extra_delivery_fee_amount) /* 조건 18 */,
   CONSTRAINT ck_orders_payment_expires CHECK (payment_expires_at IS NULL OR payment_expires_at > ordered_at) /* 조건 19 */,

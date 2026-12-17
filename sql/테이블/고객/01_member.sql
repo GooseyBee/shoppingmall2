@@ -1,4 +1,4 @@
--- 내용확인 5ba298c1d3335a08
+-- 내용확인 06ece2bafd47b9a1
 -- member 회원 (핵심 · 대상)
 --   가입한 개인 고객 1명에 1줄.
 --   비회원은 주문에만 저장하고 법인은 받지 않는다(D77).
@@ -8,7 +8,7 @@
 --   탈퇴해도 줄은 지우지 않고 개인정보를 비운다. 진행 중인 주문이 있으면 그 주문이 모두 끝난 뒤 비운다(D231).
 --   재가입 확인 값은 30일 뒤 비운다(D75)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: member_grade
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, member_grade
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 필수 입력: 아이디 가입은 회원명·이메일·생년월일 필수(애플리케이션). 소셜 가입은 휴대전화와 필수 약관만 필수(D74)
@@ -39,15 +39,17 @@ CREATE TABLE member (
   withdrawn_phone_hash VARCHAR(255) NULL COMMENT '탈퇴휴대전화해시: 재가입 확인용 휴대전화 해시. 탈퇴 시 저장하고 30일이 지나면 비운다(D75)',
   personal_data_removed_at DATETIME NULL COMMENT '개인정보제거일시: 탈퇴한 회원의 개인정보를 비운 일시. 진행 중인 주문이 있으면 그 주문이 모두 끝나 주문자 정보를 주문분리보관으로 복사한 뒤 비운다. 비우지 않았으면 비어 있다(D102, D231)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (member_id),
   UNIQUE KEY uk_member_phone (mobile_phone_hash),
   KEY idx_member_email (email_hash),
   KEY idx_member_grade (member_grade_id),
   KEY idx_member_rejoin (withdrawn_phone_hash),
   CONSTRAINT fk_member_member_grade_id FOREIGN KEY (member_grade_id) REFERENCES member_grade (member_grade_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_member_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_member_withdrawn CHECK ((member_status_code = 'WITHDRAWN') = (withdrawn_at IS NOT NULL) AND (member_status_code = 'WITHDRAWN' OR withdrawn_phone_hash IS NULL)) /* 조건 member_status_code·withdrawn_at */,
   CONSTRAINT ck_member_anonymized CHECK (personal_data_removed_at IS NULL OR (member_name IS NULL AND mobile_phone_number IS NULL AND mobile_phone_hash IS NULL AND mobile_phone_verified_at IS NULL AND email IS NULL AND email_hash IS NULL AND birth_date IS NULL AND gender_code IS NULL)) /* 조건 탈퇴 익명화 */,
   CONSTRAINT ck_member_removed_at CHECK (personal_data_removed_at IS NULL OR (member_status_code = 'WITHDRAWN' AND personal_data_removed_at >= withdrawn_at)) /* 조건 personal_data_removed_at */,

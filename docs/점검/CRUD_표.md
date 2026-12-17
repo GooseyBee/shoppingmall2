@@ -19,7 +19,7 @@
 
 ### 만드는 장면이 없는 테이블 (관리자가 미리 등록하는 기준 표는 정상)
 
-code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_link, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_provider_merchant, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy
+code_group, code, holiday, member_grade, terms, member_change_history, product_like, wishlist, restock_alert, product, product_variant, product_image, product_measurement, product_material, product_price_history, sale_status_history, display_group, display_product, product_link, product_notice, common_notice, order_memo, order_policy, payment_policy, payment_provider_merchant, payment_hold, carrier, delivery_fee_policy, extra_delivery_fee_area, return_policy, admin, admin_role, admin_permission, admin_role_permission, admin_permission_change_history, admin_access_log
 
 ## 2. CRUD 표
 
@@ -176,6 +176,16 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | return_image |  |  | D |  | D |
 | return_request_status_history |  |  | X |  | X |
 
+### admin
+
+| 테이블 | P1 정기 정리(기간 지난 것) | W1 탈퇴(즉시) | W2 주문이 끝나 분리보관(탈퇴·철회) | W3 분리보관 기한 뒤 | N1 주문이 끝나고 5년(탈퇴 안 함) |
+|---|---|---|---|---|---|
+| admin | X |  |  |  |  |
+| admin_permission_change_history | D |  |  |  |  |
+| admin_access_log | D |  |  |  |  |
+
+장면에 나오지 않는 표: admin_role, admin_permission, admin_role_permission
+
 ## 3. 근거
 
 | 장면 | 테이블 | 동작 | 근거 | 비우는 칸 |
@@ -266,8 +276,8 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | S10 | order_item | U | EXCHANGED |  |
 | S11 | guest_order | RUD | 조회 실패 횟수(조건 40), 이어붙이면 줄 지움(조건 226) | 행 |
 | S11 | orders | U | member_id·member_linked_at(D224) |  |
-| P1 | login_history | D | 3개월 뒤 삭제 제안, 미확정(login_history 규칙 '보관 기간') | 행 |
-| P1 | member_verification | D | 만료 뒤 삭제, 기간 미정 | 행 |
+| P1 | login_history | D | 로그인 3개월 뒤 삭제(D266) | 행 |
+| P1 | member_verification | D | 만료 3개월 뒤 삭제(D266) | 행 |
 | P1 | member | X | 탈퇴휴대전화해시 30일 뒤(D75) | withdrawn_phone_hash |
 | P1 | refund | X | 환불 마친 날 + 90일(조건 151) | refund_account_number, refund_account_holder_name |
 | P1 | payment_provider_notification | X | 예정일 지나면 원문 비움(조건 124) | notification_raw_text |
@@ -275,6 +285,9 @@ code_group, code, holiday, member_grade, terms, member_change_history, product_l
 | P1 | payment_provider_request | X | 예정일 지나면 원문 비움(조건 124, D242) | provider_request_raw_text, provider_response_raw_text |
 | P1 | cart | D | 비회원 장바구니 만료(조건 11) | 행 |
 | P1 | payment_virtual_account | X | 미결제 주문 파기 30일(조건 132) | virtual_account_number, depositor_name |
+| P1 | admin_access_log | D | 2년 지나면 삭제(조건 263, D273) | 행 |
+| P1 | admin_permission_change_history | D | 3년 지나면 삭제(조건 259) | 행 |
+| P1 | admin | X | 중지 3년 뒤 이름을 '퇴사자'로, 2단계 인증 값 비움(조건 251, D279) | admin_name, two_factor_secret, two_factor_created_at |
 | W1 | member_login | D | 탈퇴 처리 때 함께 삭제(D75) | 행 |
 | W1 | member_password | D | 탈퇴 처리 때 함께 삭제(D75) | 행 |
 | W1 | member_address | D | 탈퇴 처리 때 함께 삭제(D75) | 행 |

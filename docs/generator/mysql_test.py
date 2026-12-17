@@ -1,4 +1,4 @@
-"""MySQL 8.4 시험(D116, D269): sql/테이블/*/*.sql 70개로 표를 만들고, 설계 예시 데이터를 한 줄씩 넣어
+"""MySQL 8.4 시험(D116, D269): sql/테이블/*/*.sql 76개로 표를 만들고, 설계 예시 데이터를 한 줄씩 넣어
 CHECK·FK·중복 금지에 걸리는 줄을 찾는다.
 실행: python3 docs/generator/mysql_test.py
 - 시험용 DB는 구현 창 DB와 따로: Docker 컨테이너 sm2-design-test(127.0.0.1:3308, 데이터는 메모리, 끄면 사라짐)
@@ -8,10 +8,10 @@ import contextlib, glob, io, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 with contextlib.redirect_stdout(io.StringIO()):
-    import code_data, example_data, customer_product_example as CP
-    import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables
+    import code_data, example_data, customer_product_example as CP, admin_example as AE
+    import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables, admin_tables
 ROOT = os.path.join(HERE, "..", "..")
-MODS = [common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables]
+MODS = [common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables, admin_tables]
 SCHEMA = {t["name"]: t for m in MODS for t in m.T}
 CONTAINER = "sm2-design-test"
 MYSQL = ["docker", "exec", "-i", CONTAINER, "mysql", "-uroot", "-pdesigntest", "--default-character-set=utf8mb4", "design_test"]
@@ -25,11 +25,16 @@ def data():
         ex, _ = example_data._all()
     d.update({k: v for k, v in ex.items() if k in SCHEMA})
     d.update(CP.DATA)
+    d.update(AE.DATA)
     return d
 
 
+SYSFK = ("created_by", "updated_by")
 def order(names):
-    deps = {n: {c[6].split(".")[0] for c in SCHEMA[n]["cols"] if "FK" in c[2]} - {n} for n in names}
+    # 등록·수정사용자번호는 모두 admin을 가리킴(D280). admin_role ↔ admin이 서로 가리키므로 이 두 칸은 빼고,
+    # admin_role(만든 이 비어 있음)과 admin 뒤에 나머지를 넣는다
+    deps = {n: ({c[6].split(".")[0] for c in SCHEMA[n]["cols"] if "FK" in c[2] and c[1] not in SYSFK}
+                | ({"admin"} if n not in ("admin", "admin_role") else set())) - {n} for n in names}
     out, done = [], set()
     while len(out) < len(names):
         ready = [n for n in names if n not in done and deps[n] & set(names) <= done]
@@ -62,6 +67,8 @@ NEG = [
  ("환불금액 계산이 안 맞음", "UPDATE refund SET refund_amount=refund_amount+1 LIMIT 1", "ck_refund_amounts"),
  ("배송완료인데 완료일시 빈칸", "UPDATE delivery SET delivery_status_code='DELIVERED', delivery_completed_at=NULL LIMIT 1", "ck_delivery_status_dates"),
  ("자기 자신과 연결", "UPDATE product_link SET linked_product_id=product_id LIMIT 1", "ck_product_link_not_self"),
+ ("분리보관을 열었는데 열람사유 없음", "UPDATE admin_access_log SET view_reason=NULL WHERE data_subject_type_code='ARCHIVE' LIMIT 1", "ck_admin_access_log_view_reason"),
+ ("관리자 없는 기록인데 로그인 실패가 아님", "UPDATE admin_access_log SET admin_task_code='VIEW' WHERE admin_id IS NULL LIMIT 1", "ck_admin_access_log_fail_only"),
  ("카드번호를 가리지 않음", "UPDATE payment_card SET masked_card_number='1234567812345678' LIMIT 1", "ck_payment_card_card"),
 ]
 

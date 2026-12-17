@@ -41,7 +41,7 @@ table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·
     ("CHECK", "importer_name", "manufacture_country_code가 KR이 아니면 NOT NULL, KR이면 NULL. 제조국이 NULL이면 수입자도 NULL(D59, D67)"),
     ("규칙", "representative_display_group_id", "해당 상품이 display_product에 진열된 카테고리(CAT)만 허용(애플리케이션에서 검증, D55)"),
     ("규칙", "목록 정렬·검색", "인기순 = 주문일시가 최근 30일 안인 주문상품 수량 합, 취소(CANCELED)만 뺌. 검색 조건은 색상·사이즈(여러 개 고를 수 있음)·품절 제외. 색상과 사이즈를 함께 고르면 그 조합의 단품이 있어야 함(애플리케이션, D10, PRD-07, D264)"),
-    ("규칙", "관리자 등록", "상품 등록·수정 화면과 API는 관리자 영역을 설계한 뒤 만든다(D264)"),
+    ("규칙", "관리자 등록", "상품 등록·수정 화면과 API는 관리자 메뉴 PRODUCT 권한(admin_permission)이 있는 관리자만 쓴다(D264, D277)"),
     ("규칙", "코드 컬럼", "sale_status_code·season_code·notice_type_code·manufacture_country_code는 code 테이블 해당 그룹(SALE_STAT·SEASON·NOTICE_TYPE·COUNTRY)에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product", "상품은 삭제하지 않고 판매종료로 변경한다(D33). 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
   [("uk_product_code", "product_code", "상품 품번 중복 방지와 품번 검색(D37)"),
@@ -99,7 +99,7 @@ table("product_price_history", "상품가격이력", "가격 이력", "파생(�
     ("할인방법코드", "discount_method_code", "", "Y", "코드", "'NONE'", "code(DC_MTHD)", "할인 방식. NONE 할인 없음, RATE 정률(%) 할인, PRICE 할인가 지정 중 하나(D4)"),
     ("할인율", "discount_rate", "", "", "율", "", "", "정률 할인율(%). 할인 방식이 RATE일 때만 1~99의 정수로 입력한다(D35, D47). 할인가는 정상가격×(100−할인율)/100을 10원 단위로 버려 계산한다(D4, D264)"),
     ("할인가격", "discount_price", "", "", "금액", "", "", "지정 할인가(원). 할인 방식이 PRICE일 때만 입력하며 정상가격보다 작아야 한다(D47)"),
-    ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "가격을 등록·변경한 관리자의 번호(관리자 영역)"),
+    ("작업자번호", "worker_id", "FK", "", "번호", "", "admin.admin_id", "가격을 등록·변경한 관리자의 번호(관리자 영역)"),
 ], [("CHECK", "normal_price", "> 0"),
     ("CHECK", "discount_method_code·discount_rate·discount_price", "NONE: discount_rate·discount_price 모두 NULL / RATE: discount_rate 1~99, discount_price NULL / PRICE: discount_price < normal_price, discount_rate NULL"),
     ("CHECK", "price_end_at", "NULL이거나 price_start_at보다 이후"),
@@ -114,7 +114,7 @@ table("sale_status_history", "판매상태이력", "판매 상태 기록", "파�
     ("판매상태변경일시", "sale_status_changed_at", "PK", "Y", "정밀일시", "now(6)", "", "판매 상태가 변경된 일시"),
     ("이전판매상태코드", "previous_sale_status_code", "", "", "코드", "", "code(SALE_STAT)", "변경 전 판매 상태. 상품을 처음 등록한 경우 비어 있다"),
     ("이후판매상태코드", "changed_sale_status_code", "", "Y", "코드", "", "code(SALE_STAT)", "변경 후 판매 상태"),
-    ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "판매 상태를 변경한 관리자의 번호. 판매 개시 일시 도래로 시스템이 자동 전환한 경우 비어 있다"),
+    ("작업자번호", "worker_id", "FK", "", "번호", "", "admin.admin_id", "판매 상태를 변경한 관리자의 번호. 판매 개시 일시 도래로 시스템이 자동 전환한 경우 비어 있다"),
 ], [("CHECK", "changed_sale_status_code", "previous_sale_status_code와 달라야 함(D132)"),
     ("삭제", "product_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")], [])
 
@@ -126,7 +126,7 @@ table("stock_change_history", "재고변동이력", "재고 변동 기록", "파
     ("재고변동사유코드", "stock_change_reason_code", "", "Y", "코드", "", "code(STCK_CHG_RSN)", "변동 사유. IN 입고, OUT 출고, OUT_CNCL 송장취소, RTN 반품도착, RTN_OK 검수합격, RTN_BACK 불합격반송, DFCT 불량, DISP 폐기, ADJ 실사조정 중 하나(D14, D248, D253)"),
     ("재고변동일시", "stock_changed_at", "", "Y", "일시", "now()", "", "재고가 변동된 일시"),
     ("주문번호", "order_id", "FK", "", "번호", "", "orders.order_id", "재고 변동과 관련된 주문의 번호(출고·송장취소·반품). 입고·불량·폐기·실사처럼 주문과 관련 없으면 비어 있다(D98)"),
-    ("작업자번호", "worker_id", "", "", "번호", "", "관리자 영역", "재고를 변동 처리한 관리자의 번호. 시스템이 처리했으면 비어 있다"),
+    ("작업자번호", "worker_id", "FK", "", "번호", "", "admin.admin_id", "재고를 변동 처리한 관리자의 번호. 시스템이 처리했으면 비어 있다"),
 ], [("CHECK", "stock_change_quantity, held_change_quantity", "242. 둘 다 0인 줄 금지. 사유마다 부호가 맞음: IN·OUT_CNCL 창고 +·묶인 0, OUT 창고 −·묶인 0, RTN 창고 +·묶인 +(같은 수), RTN_OK·DFCT 창고 0, RTN_BACK·DISP 창고 −·묶인 −(같은 수), ADJ는 자유(D253)"), ("삭제", "product_variant_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
   [("idx_stock_change_variant", "product_variant_id, stock_changed_at", "단품별 재고 변동 이력을 일시순으로 조회"),
    ("idx_stock_change_order", "order_id", "주문 번호로 관련 재고 변동 이력 조회")])

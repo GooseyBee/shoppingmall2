@@ -1,4 +1,4 @@
--- 내용확인 fc5028586abacde9
+-- 내용확인 c982d42e9187376a
 -- guest_order 비회원주문 (파생 · 상세)
 --   비회원 주문의 주문자 정보와 주문조회 비밀번호.
 --   비회원 주문 1건에 1줄이며 회원 주문에는 줄이 없다. 회원 주문의 주문자는 회원 표에서 읽는다.
@@ -6,7 +6,7 @@
 --   생김: 비회원이 주문할 때.
 --   지움: 분리보관·파기하거나 가입한 회원에 이어붙일 때(D86, D102, D224, D227)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: orders
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 대상: 225. 회원번호가 빈 주문에만 1줄. 개인정보를 지우기 전의 비회원 주문은 꼭 1줄(애플리케이션, D227)
@@ -27,12 +27,14 @@ CREATE TABLE guest_order (
   guest_lookup_failure_count INT NOT NULL DEFAULT 0 COMMENT '조회실패횟수: 비회원 조회 비밀번호를 연속으로 틀린 횟수. 조회에 성공하면 0으로 되돌린다',
   guest_lookup_locked_until_at DATETIME NULL COMMENT '조회잠금종료일시: 비회원 주문 조회 잠금이 풀리는 일시. 5번 연속 틀린 때 + 30분(조건 40, D230). 잠기지 않았으면 비어 있다',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (order_id),
   KEY idx_guest_order_mobile (orderer_mobile_phone_hash),
   CONSTRAINT fk_guest_order_order_id FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_guest_order_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_guest_order_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_guest_order_failure_count CHECK (guest_lookup_failure_count >= 0) /* 조건 223 */,
   CONSTRAINT ck_guest_order_text CHECK ((orderer_name IS NULL OR orderer_name REGEXP '[^[:space:]]') AND (orderer_mobile_phone_number IS NULL OR orderer_mobile_phone_number REGEXP '[^[:space:]]') AND (orderer_mobile_phone_hash IS NULL OR orderer_mobile_phone_hash REGEXP '[^[:space:]]') AND (orderer_email IS NULL OR orderer_email REGEXP '[^[:space:]]') AND (guest_password_hash IS NULL OR guest_password_hash REGEXP '[^[:space:]]')) /* 조건 224 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='비회원주문: 비회원 주문의 주문자 정보와 주문조회 비밀번호를 저장한다';

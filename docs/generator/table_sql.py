@@ -1,4 +1,4 @@
-"""공통·고객·상품·결제·배송 테이블의 MySQL 8.4 SQL을 테이블당 파일 하나로 만든다(안내 7번, D116, D268).
+"""공통·고객·상품·결제·배송·관리자 테이블의 MySQL 8.4 SQL을 테이블당 파일 하나로 만든다(안내 7번, D116, D268).
 주문 영역은 order_sql.py(같은 sql()·write()를 씀).
 실행: python3 docs/generator/table_sql.py   → sql/테이블/<영역>/NN_테이블.sql
 - CHECK 식은 아래 CHECKS. 설계 표의 CHECK 글(조건 번호)을 그대로 식으로 옮긴 것.
@@ -28,6 +28,27 @@ RECV = ("recipient_name", "recipient_mobile_phone_number", "recipient_phone_numb
 CHECKS = {
  # 공통
  "holiday": [("201", "name_text", text("holiday_name"))],
+ # 관리자
+ "admin": [
+  ("248", "text", text("admin_login_identifier", "admin_name")),
+  ("249", "failure_count", "login_failure_count >= 0"),
+  ("250", "two_factor", both("two_factor_secret", "two_factor_created_at")),
+  ("251", "removed", "personal_data_removed_at IS NULL OR (admin_status_code = 'SUSPENDED' AND admin_name = '퇴사자' AND " + null("two_factor_secret", "two_factor_created_at") + ")")],
+ "admin_role": [("254", "code", "REGEXP_LIKE(admin_role_code, '^[A-Z_]+$', 'c')"), ("254", "name_text", text("admin_role_name"))],
+ "admin_permission": [("256", "task", "admin_task_code IN ('VIEW','EDIT','DELETE','DOWNLOAD')")],
+ "admin_permission_change_history": [
+  ("258", "type_fields",
+   "(permission_change_type_code NOT IN ('ACCOUNT_CREATE','ROLE_CHANGE','SUSPEND','REACTIVATE') OR (target_admin_id IS NOT NULL AND " + null("target_admin_role_id", "admin_permission_id") + "))"
+   " AND (permission_change_type_code <> 'ACCOUNT_CREATE' OR changed_admin_role_id IS NOT NULL)"
+   " AND (permission_change_type_code = 'ROLE_CHANGE') = (previous_admin_role_id IS NOT NULL)"
+   " AND (permission_change_type_code <> 'ROLE_CHANGE' OR (changed_admin_role_id IS NOT NULL AND previous_admin_role_id <> changed_admin_role_id))"
+   " AND (permission_change_type_code NOT IN ('PERMISSION_ADD','PERMISSION_REMOVE') OR (" + notnull("target_admin_role_id", "admin_permission_id") + " AND " + null("target_admin_id", "changed_admin_role_id") + "))"),
+  ("258", "reason_text", text("permission_change_reason"))],
+ "admin_access_log": [
+  ("260", "fail_only", "admin_id IS NOT NULL OR admin_task_code = 'LOGIN_FAIL'"),
+  ("261", "subject", both("data_subject_type_code", "data_subject_id") + " AND (target_quantity IS NULL OR target_quantity >= 0)"),
+  ("262", "view_reason", "(COALESCE(data_subject_type_code, '') <> 'ARCHIVE' OR view_reason IS NOT NULL) AND " + text("view_reason")),
+  ("248", "text", text("entered_login_identifier", "lookup_condition_content"))],
  # 고객
  "member": [
   ("member_status_code·withdrawn_at", "withdrawn", "(member_status_code = 'WITHDRAWN') = (withdrawn_at IS NOT NULL) AND (member_status_code = 'WITHDRAWN' OR withdrawn_phone_hash IS NULL)"),
@@ -192,8 +213,8 @@ APP_ONLY = {
 def _pks():
     import contextlib, io
     with contextlib.redirect_stdout(io.StringIO()):
-        import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables
-    return {t["name"]: {c[1] for c in t["cols"] if "PK" in c[2]} for m in (common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables) for t in m.T}
+        import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables, admin_tables
+    return {t["name"]: {c[1] for c in t["cols"] if "PK" in c[2]} for m in (common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables, admin_tables) for t in m.T}
 
 
 PK = _pks()
@@ -271,8 +292,8 @@ def check_names(modules):
 
 
 if __name__ == "__main__":
-    import common_tables, customer_tables, product_tables, payment_tables, delivery_tables
-    AREAS = [("공통", common_tables), ("고객", customer_tables), ("상품_전시", product_tables), ("결제", payment_tables), ("배송", delivery_tables)]
+    import common_tables, customer_tables, product_tables, payment_tables, delivery_tables, admin_tables
+    AREAS = [("공통", common_tables), ("고객", customer_tables), ("상품_전시", product_tables), ("결제", payment_tables), ("배송", delivery_tables), ("관리자", admin_tables)]
     check_names([m for _, m in AREAS])
     for area, M in AREAS:
         print(area, write(area, M.T, CHECKS, app_only=APP_ONLY), "files")

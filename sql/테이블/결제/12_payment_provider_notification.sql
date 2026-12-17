@@ -1,10 +1,10 @@
--- 내용확인 2a37bfa16cf7b70b
+-- 내용확인 d55e5bac58f7198b
 -- payment_provider_notification 결제대행사통지 (파생 · 상세)
 --   결제 대행사가 보낸 통지의 원문과 처리 결과.
 --   같은 통지가 또 오면 줄을 늘리지 않고 받은 횟수만 늘린다.
 --   맞는 결제를 못 찾아도 남기며 원문은 기한(처음 90일) 뒤 비운다(D141, D148, D150)
 --
--- MySQL 8.4 / 먼저 있어야 하는 테이블: payment, payment_provider_merchant
+-- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, payment, payment_provider_merchant
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
 --   [규칙] 입금 오류: 155. 입금 오류 통지(완료 → 입금대기)를 받으면 그 결제의 현금영수증을 대행사에 다시 조회해 맞추고, 발급 완료로 남아 있으면 취소를 요청함. 토스 문서에서 영수증이 어떻게 되는지는 확인 못 함(애플리케이션, D185)
@@ -29,9 +29,9 @@ CREATE TABLE payment_provider_notification (
   process_failure_content TEXT NULL COMMENT '처리실패내용: 처리하지 못한 이유. 실패하지 않았으면 비어 있다',
   raw_text_destroy_due_at DATETIME NOT NULL COMMENT '원문파기예정일시: 원문을 비울 일시. 받은 일시 + 90일(90일은 제안값, D148)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
-  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44)',
+  created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
-  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44)',
+  updated_by BIGINT NULL COMMENT '수정사용자번호: 행을 마지막으로 수정한 관리자의 번호. 시스템 자동 처리로 수정된 경우 비어 있다(D44, D280)',
   PRIMARY KEY (payment_provider_notification_id),
   UNIQUE KEY uk_payment_notification (payment_provider_merchant_id, notification_key),
   KEY idx_payment_notification_payment (payment_id, notification_received_at),
@@ -39,6 +39,8 @@ CREATE TABLE payment_provider_notification (
   KEY idx_payment_notification_destroy (raw_text_destroy_due_at),
   CONSTRAINT fk_payment_provider_notification_payment_id FOREIGN KEY (payment_id) REFERENCES payment (payment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payment_provider_notification_payment_provider_merchant_id FOREIGN KEY (payment_provider_merchant_id) REFERENCES payment_provider_merchant (payment_provider_merchant_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_provider_notification_created_by FOREIGN KEY (created_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payment_provider_notification_updated_by FOREIGN KEY (updated_by) REFERENCES admin (admin_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT ck_payment_provider_notification_process CHECK (notification_received_count >= 1 AND (notification_status_code <> 'DONE' OR (notification_processed_at IS NOT NULL AND payment_id IS NOT NULL)) AND (notification_status_code <> 'FAILED' OR process_failure_content IS NOT NULL) AND raw_text_destroy_due_at > notification_received_at) /* 조건 122 */,
   CONSTRAINT ck_payment_provider_notification_text CHECK ((notification_key IS NULL OR notification_key REGEXP '[^[:space:]]') AND (notification_raw_text IS NULL OR notification_raw_text REGEXP '[^[:space:]]') AND (process_failure_content IS NULL OR process_failure_content REGEXP '[^[:space:]]')) /* 조건 130 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='결제대행사통지: 결제 대행사가 보낸 통지와 처리 결과를 저장한다';

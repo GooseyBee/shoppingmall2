@@ -14,7 +14,7 @@ PID = "payment.payment_id"
 def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다(D141)")
 def pay(what): return ("결제번호", "payment_id", "FK", "Y", "번호", "", PID, what)
 def pk11(what): return ("결제번호", "payment_id", "PK,FK", "Y", "번호", "", PID, what + "의 번호(1:1)")
-def worker(kor, col, ds, nn=""): return (kor, col, "", nn, "번호", "", "관리자 영역", ds)
+def worker(kor, col, ds, nn=""): return (kor, col, "FK", nn, "번호", "", "admin.admin_id", ds)
 
 table("payment_collection", "결제수납", "핵심(행위).\n고객에게 받을 돈 1건: 처음 주문 결제, 교환 왕복 배송비, 결제 뒤 배송지 변경에 따른 추가배송비.\n결제는 이 수납을 가리키며, 진행 중이거나 성공한 결제는 수납마다 하나다.\n적립금으로 전액 낸 주문에는 만들지 않는다.\n삭제하지 않는다(PAY-16, D219~D222, Medusa PaymentCollection)", [
     pk("결제수납번호", "payment_collection_id", "받을 돈 1건을"),
