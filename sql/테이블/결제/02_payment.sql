@@ -1,4 +1,4 @@
--- 내용확인 673a6e0e0ee4eb42
+-- 내용확인 acaf8d280df70c7e
 -- payment 결제 (핵심 · 대상)
 --   결제하기를 누를 때마다 생기는 결제 시도 1건.
 --   실패하거나 취소해도 남고, 진행 중이거나 성공한 결제는 결제수납마다 하나다.
@@ -15,7 +15,7 @@
 --   [규칙] 응답 끊김: 97. 응답이 끊기면 새로 요청하지 않고 대행사에 다시 조회(애플리케이션)
 --   [규칙] 전액 적립금: 98. 전액 적립금 주문에는 결제를 만들지 않음(애플리케이션)
 --   [규칙] 입금 전 취소: 99. 입금 전에는 주문 전체만 취소하며 상태만 입금전취소로 바꾸고 결제취소는 만들지 않음(D151, D157)(애플리케이션)
---   [규칙] 상태 순서: 100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비 → 실패, 준비·승인중 → 입금대기 → 완료·기한만료·입금전취소, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소, 가상계좌의 입금 오류이면 완료 → 입금대기(토스 문서, D183). 기한만료·입금전취소 → 완료는 늦은 입금·승인일 때만이며 곧바로 전액 취소(애플리케이션)
+--   [규칙] 상태 순서: 100. 상태 순서: 준비 → 승인중 → 완료·실패, 준비 → 실패, 준비·승인중 → 입금대기 → 완료·기한만료·입금전취소, 준비·승인중 → 기한만료, 완료 → 일부취소 → 전체취소, 완료 → 전체취소, 가상계좌의 입금 오류이면 완료 → 입금대기(토스 문서, D183). 기한만료·입금전취소 → 완료는 늦은 입금·승인일 때만이며 곧바로 전액 취소. 결제창만 열고 끝내지 않은 준비 결제는 주문이 기한만료면 기한만료, 고객 취소면 실패(실패코드 ORDER_CANCELED)(애플리케이션, D285)
 --   [규칙] 추가 결제 에스크로: 214. 수납사유가 ORDER가 아닌 결제는 에스크로 false(토스 에스크로는 상품마다 배송을 등록해야 함, 애플리케이션, D222)
 --   [규칙] 에스크로 취소: 137. 에스크로 결제는 구매 확정 전에는 전체만 취소하고 일부취소로 바꾸지 않음(D161)(애플리케이션)
 --   [규칙] payment_ip_address: 238. 결제요청일시 + 90일이 지나거나 탈퇴·동의 철회하면 IP를 비움. 개인정보처리방침에 수집 항목·기간을 적음(애플리케이션·운영, D245)
@@ -29,7 +29,7 @@ CREATE TABLE payment (
   payment_request_key VARCHAR(64) NOT NULL COMMENT '결제요청키: 시도마다 우리가 만드는 무작위 키. 대행사에 주문 식별값으로 보내고 두 번 처리되지 않게 막는다(PAY-05)',
   payment_provider_merchant_id BIGINT NOT NULL COMMENT '결제대행사상점번호: 결제를 요청한 대행사 상점(MID). 결제 요청 일시에 쓰던 상점이며 취소·조회도 이 상점으로 한다(D244)',
   provider_payment_key VARCHAR(200) NULL COMMENT '대행사결제키: 대행사가 부여한 결제 번호. 대행사에 전달되기 전에는 비어 있다',
-  payment_method_code VARCHAR(30) NOT NULL COMMENT '결제수단코드: 고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나',
+  payment_method_code VARCHAR(30) NOT NULL COMMENT '결제수단코드: 고른 결제수단. CARD 카드, TRANSFER 계좌이체, VIRTUAL_ACCOUNT 가상계좌, KAKAOPAY, TOSSPAY, PAYCO, NAVERPAY 중 하나. 결제창에서 고객이 바꿀 수 있어 승인 응답의 실제 수단으로 고침(D285)',
   payment_status_code VARCHAR(30) NOT NULL DEFAULT 'READY' COMMENT '결제상태코드: 현재 상태. READY 준비, IN_PROGRESS 승인중, WAITING_DEPOSIT 입금대기, PAID 완료, PARTIAL_CANCELED 일부취소, CANCELED 전체취소, FAILED 실패, EXPIRED 기한만료, VOIDED 입금전취소 중 하나',
   is_escrow BOOLEAN NOT NULL DEFAULT false COMMENT '에스크로여부: 에스크로로 결제했으면 true. 계좌이체·가상계좌에서 고객이 고른다. 추가 결제(수납사유가 ORDER가 아님)는 에스크로를 쓰지 않는다(PAY-09, D222)',
   provider_escrow_key VARCHAR(200) NULL COMMENT '대행사에스크로키: 대행사가 에스크로 거래에 붙인 번호. 에스크로가 아니거나 아직 거래가 열리지 않았으면(가상계좌 입금 전) 비어 있다(D174)',

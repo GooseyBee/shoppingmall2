@@ -1,4 +1,4 @@
--- 내용확인 d9528ffe89fffb49
+-- 내용확인 b1196540c33c5930
 -- delivery 배송 (핵심 · 대상)
 --   송장 1장 = 1줄. 처음 보냄·다시 보냄·교환품·검수 불합격 반송·반품 회수를 모두 담는다.
 --   송장을 출력하면(회수는 택배사에 접수해 송장번호를 받으면) 생기고, 송장을 취소해도 남는다.
@@ -11,7 +11,7 @@
 --   [규칙] 재고: 243. 송장을 뽑으면 보낸 단품의 잡아 둔 개수와 창고 개수를 함께 빼고(재고변동 OUT), 송장을 취소하면 되돌림(OUT_CNCL). 재발송(REDELIVERY)은 잡아 두지 않았으므로 팔 수 있는 개수를 확인하고 창고 개수만 뺌(애플리케이션, D251, D255)
 --   [규칙] 수령인 5칸: 162. 수령인명·수령인휴대전화번호·우편번호·기본주소는 배송분리보관이나 5년 뒤 파기(주문 조건 54) 전에는 필수(애플리케이션, D235)
 --   [규칙] delivery_status_code: 164. 상태 순서: PRINTED → IN_TRANSIT → DELIVERED·RETURNED, PRINTED → CANCELED(애플리케이션)
---   [규칙] 출고 대상: 165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만(애플리케이션, DLV-01, 조건 120)
+--   [규칙] 출고 대상: 165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만. 나눠 보내는 중(SHIPPING)인 주문상품의 남은 수량도 됨(애플리케이션, DLV-01, 조건 120, D285)
 --   [규칙] 동시 처리: 166. 인계와 고객 취소가 동시에 오면 주문상품 줄을 잠가 먼저 처리된 쪽을 따름(애플리케이션, DLV-05)
 --   [규칙] 받는 곳 복사: 167. FIRST·RESEND는 주문배송지에서, PICKUP은 고객이 적은 회수지에서 복사(애플리케이션, D160)
 --   [규칙] 주문상품 상태: 168. 하나라도 인계되면 주문상품은 SHIPPING, 모든 수량이 도착하면 DELIVERED. 주문상품상태이력에 남김(애플리케이션, D163, D196)
@@ -23,7 +23,7 @@ CREATE TABLE delivery (
   delivery_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '배송번호: 송장 1장을 식별하는 일련번호. DB가 자동으로 부여한다',
   order_id BIGINT NOT NULL COMMENT '주문번호: 이 송장으로 보내는(회수는 돌려받는) 주문의 번호',
   carrier_id BIGINT NOT NULL COMMENT '택배사번호: 송장을 낸 택배사의 번호',
-  tracking_number VARCHAR(200) NOT NULL COMMENT '송장번호: 택배사가 준 송장번호. 숫자만 저장한다(DLV-03)',
+  tracking_number VARCHAR(200) NOT NULL COMMENT '송장번호: 택배사가 준 송장번호. 숫자만 저장한다. 입력의 하이픈·빈칸은 지우고, 다른 글자는 거절(DLV-03, D285)',
   delivery_reason_code VARCHAR(30) NOT NULL COMMENT '배송사유코드: FIRST 처음, RESEND 다시 보냄, EXCHANGE 교환품, RETURN_BACK 검수 불합격 반송, PICKUP 반품 회수(DLV-09)',
   origin_delivery_id BIGINT NULL COMMENT '원배송번호: 다시 보냄이면 되돌아오거나 잃어버린 원래 송장의 번호. 처음 보냄이면 비어 있다',
   return_request_id BIGINT NULL COMMENT '반품요청번호: 회수·교환품·반송이면 그 반품요청의 번호. 그 밖에는 비어 있다(D188)',
