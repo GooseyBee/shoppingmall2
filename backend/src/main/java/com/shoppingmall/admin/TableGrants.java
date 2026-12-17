@@ -48,7 +48,6 @@ public class TableGrants implements Callback {
                     s.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON `" + t + "` TO 'shop'@'%'");
                 }
             }
-            if (tables.contains("admin")) s.execute("GRANT SELECT ON `admin` TO 'shop_cleaner'@'%'");   // 이름을 지웠는지 확인
         } catch (SQLException e) {
             throw new IllegalStateException("DB 계정 권한을 주지 못했습니다. db/setup_users.sh를 실행했는지 확인하세요", e);
         }

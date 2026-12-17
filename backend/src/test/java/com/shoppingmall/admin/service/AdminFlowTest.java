@@ -376,6 +376,15 @@ class AdminFlowTest {
     // ───────── 자동 정리 ─────────
 
     @Test
+    void 삭제용_계정은_기록_표_2개의_기한_지난_줄만_다룸() {
+        var c = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(url, "shop_cleaner", cleanerPassword));
+        for (String table : List.of("admin_access_log", "admin_permission_change_history"))
+            assertThat(c.update("DELETE FROM " + table + " WHERE created_by = -1")).isZero();
+        for (String sql : List.of("SELECT COUNT(*) FROM admin", "SELECT COUNT(*) FROM member", "UPDATE admin_access_log SET view_reason = 'x' WHERE created_by = -1"))
+            assertThatThrownBy(() -> c.execute(sql)).as(sql).rootCause().hasMessageContaining("denied");
+    }
+
+    @Test
     void 중지_3년_뒤_이름을_지우고_기록은_기한_뒤_삭제() throws Exception {
         // 더하기·지우기를 모두 할 수 있는 계정의 트랜잭션 하나에서 해 보고 되돌림
         try (var con = DriverManager.getConnection(url, "shop_migrate", migratePassword)) {
