@@ -101,6 +101,7 @@ CHECKS = {
  "stock_change_history": [("242", "sign", "NOT (stock_change_quantity = 0 AND held_change_quantity = 0) AND CASE stock_change_reason_code"
    " WHEN 'IN' THEN stock_change_quantity > 0 AND held_change_quantity = 0"
    " WHEN 'OUT_CNCL' THEN stock_change_quantity > 0 AND held_change_quantity = 0"
+   " WHEN 'DLV_BACK' THEN stock_change_quantity > 0 AND held_change_quantity = 0"
    " WHEN 'OUT' THEN stock_change_quantity < 0 AND held_change_quantity = 0"
    " WHEN 'RTN' THEN stock_change_quantity > 0 AND held_change_quantity = stock_change_quantity"
    " WHEN 'RTN_OK' THEN stock_change_quantity = 0 AND held_change_quantity < 0"

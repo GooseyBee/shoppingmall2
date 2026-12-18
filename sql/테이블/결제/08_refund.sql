@@ -1,4 +1,4 @@
--- 내용확인 f7ace724b6b264a4
+-- 내용확인 7918a34745220dfe
 -- refund 환불 (핵심 · 행위)
 --   고객에게 돌려줄 돈 1건: 어느 주문의 무엇을, 얼마를 빼고 얼마를 돌려주는지.
 --   실제로 돈을 돌려주는 일은 결제취소가 하고, 결제취소가 이 환불을 가리킨다.
@@ -20,7 +20,7 @@ CREATE TABLE refund (
   refund_item_total_amount INT NOT NULL COMMENT '환불상품금액: 돌려줄 주문상품 몫의 합(원). 환불상품 금액의 합과 같다(RFD-07)',
   delivery_fee_refund_amount INT NOT NULL DEFAULT 0 COMMENT '배송비환불금액: 함께 돌려주는 배송비(원). 출고 전 전체 취소·품절·광고와 다른 상품이면 낸 배송비. 없으면 0(D185, 환불_설계방법.md 7번 Magento shipping_amount 등)',
   return_delivery_fee_deduction_amount INT NOT NULL DEFAULT 0 COMMENT '반품배송비차감금액: 변심 반품이면 빼는 반품 배송비(원). 광고와 다르면 0(RFD-07, RFD-18)',
-  initial_delivery_fee_deduction_amount INT NOT NULL DEFAULT 0 COMMENT '처음배송비차감금액: 일부를 돌려받아 무료 배송 기준이 깨지면 빼는 처음 배송비(원). 없으면 0(D177, RFD-07)',
+  initial_delivery_fee_deduction_amount INT NOT NULL DEFAULT 0 COMMENT '처음배송비차감금액: 일부를 돌려받아 무료 배송 기준이 깨지면 빼는 처음 배송비(원). 손님 사정일 때만 뺀다: 주문 취소는 사유가 단순변심·기타, 반품은 책임코드가 CUSTOMER. 품절 등 가게 사정이나 책임이 SELLER면 0(D177, RFD-07, D296)',
   delay_compensation_amount INT NOT NULL DEFAULT 0 COMMENT '지연배상금액: 환불 기한을 넘긴 날수만큼 연 15%로 계산해 더 돌려주는 돈(원). 없으면 0(RFD-09)',
   refund_amount INT NOT NULL COMMENT '환불금액: 실제로 돌려줄 돈(원) = 환불상품금액 + 배송비환불 − 두 차감 + 지연배상금. 적립금 몫은 포인트 영역(보류, RFD-11)',
   refund_due_at DATETIME NOT NULL COMMENT '환불기한일시: 돌려받은 날(보내지 않았으면 철회한 날)부터 3영업일(RFD-08)',

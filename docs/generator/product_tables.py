@@ -128,11 +128,11 @@ table("stock_change_history", "재고변동이력", "재고 변동 기록", "파
     ("단품번호", "product_variant_id", "FK", "Y", "번호", "", "product_variant.product_variant_id", "재고가 변동된 단품의 번호"),
     ("재고변동수량", "stock_change_quantity", "", "Y", "수량", "0", "", "창고 개수의 변동. 증가는 +, 감소는 −, 창고 개수가 그대로면 0(검수 합격·불량 발견)"),
     ("묶인재고변동수량", "held_change_quantity", "", "Y", "수량", "0", "", "묶인 개수의 변동. 반품 도착·불량 발견은 +, 검수 합격·불합격 반송·폐기는 −(D253)"),
-    ("재고변동사유코드", "stock_change_reason_code", "", "Y", "코드", "", "code(STCK_CHG_RSN)", "변동 사유. IN 입고, OUT 출고, OUT_CNCL 송장취소, RTN 반품도착, RTN_OK 검수합격, RTN_BACK 불합격반송, DFCT 불량, DISP 폐기, ADJ 실사조정 중 하나(D14, D248, D253)"),
+    ("재고변동사유코드", "stock_change_reason_code", "", "Y", "코드", "", "code(STCK_CHG_RSN)", "변동 사유. IN 입고, OUT 출고, OUT_CNCL 송장취소, DLV_BACK 반송도착, RTN 반품도착, RTN_OK 검수합격, RTN_BACK 불합격반송, DFCT 불량, DISP 폐기, ADJ 실사조정 중 하나(D14, D248, D253, D298)"),
     ("재고변동일시", "stock_changed_at", "", "Y", "일시", "now()", "", "재고가 변동된 일시"),
-    ("주문번호", "order_id", "FK", "", "번호", "", "orders.order_id", "재고 변동과 관련된 주문의 번호(출고·송장취소·반품). 입고·불량·폐기·실사처럼 주문과 관련 없으면 비어 있다(D98)"),
+    ("주문번호", "order_id", "FK", "", "번호", "", "orders.order_id", "재고 변동과 관련된 주문의 번호(출고·송장취소·반송도착·반품). 입고·불량·폐기·실사처럼 주문과 관련 없으면 비어 있다(D98)"),
     ("작업자번호", "worker_id", "FK", "", "번호", "", "admin.admin_id", "재고를 변동 처리한 관리자의 번호. 시스템이 처리했으면 비어 있다"),
-], [("CHECK", "stock_change_quantity, held_change_quantity", "242. 둘 다 0인 줄 금지. 사유마다 부호가 맞음: IN·OUT_CNCL 창고 +·묶인 0, OUT 창고 −·묶인 0, RTN 창고 +·묶인 +(같은 수), RTN_OK·DFCT 창고 0, RTN_BACK·DISP 창고 −·묶인 −(같은 수), ADJ는 자유(D253)"), ("삭제", "product_variant_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
+], [("CHECK", "stock_change_quantity, held_change_quantity", "242. 둘 다 0인 줄 금지. 사유마다 부호가 맞음: IN·OUT_CNCL·DLV_BACK 창고 +·묶인 0, OUT 창고 −·묶인 0, RTN 창고 +·묶인 +(같은 수), RTN_OK·DFCT 창고 0, RTN_BACK·DISP 창고 −·묶인 −(같은 수), ADJ는 자유(D253)"), ("삭제", "product_variant_id", "참조하는 하위 데이터가 있으면 삭제 거부(RESTRICT)")],
   [("idx_stock_change_variant", "product_variant_id, stock_changed_at", "단품별 재고 변동 이력을 일시순으로 조회"),
    ("idx_stock_change_order", "order_id", "주문 번호로 관련 재고 변동 이력 조회")])
 

@@ -75,7 +75,7 @@ for i, s in enumerate([
         "A : B      : 위 한 줄에 붙는 아래 줄 수가 B, 아래 한 줄이 가리키는 위의 줄 수가 A",
         "1 ──< 0..N : 왼쪽 1줄에 오른쪽이 0줄 이상 붙음. 화살표 끝(<, >)이 여러 줄 쪽. 그림의 ▼는 부모 → 자식",
         "0..1       : 가리키는 칸이 빌 수 있음 (교환이 아닌 반품, 주문과 무관한 재고 변동)",
-        "재고변동사유 : IN 입고, OUT 출고, OUT_CNCL 송장취소, RTN 반품도착, RTN_OK 검수합격, RTN_BACK 불합격반송, DFCT 불량, DISP 폐기, ADJ 실사"]):
+        "재고변동사유 : IN 입고, OUT 출고, OUT_CNCL 송장취소, DLV_BACK 반송도착, RTN 반품도착, RTN_OK 검수합격, RTN_BACK 불합격반송, DFCT 불량, DISP 폐기, ADJ 실사"]):
     put(4, y + 1 + i, s)
 
 print(G.save(os.path.join(OUT, "재고_관계도"), "재고 관련 테이블 관계도",
