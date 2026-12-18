@@ -82,7 +82,7 @@ public class OrderService {
     public record OrderView(long orderId, String orderNumber, LocalDateTime orderedAt, String orderChannel,
                             LocalDateTime paymentExpiresAt, int normalTotalAmount, int productDiscountTotalAmount,
                             int couponDiscountTotalAmount, int deliveryFeeAmount, int extraDeliveryFeeAmount,
-                            int usedPointAmount, int expectedPaymentAmount, boolean guestOrder, Orderer orderer,
+                            int usedPointAmount, int expectedPaymentAmount, int totalPaymentAmount, boolean guestOrder, Orderer orderer,
                             AddressView address, List<ItemView> items, boolean cancelable, boolean addressChangeable,
                             PaymentInfo payment, List<DeliveryView> deliveries) {
     }
@@ -93,7 +93,7 @@ public class OrderService {
                               LocalDateTime depositExpiresAt) {
     }
 
-    public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount,
+    public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount, int totalPaymentAmount,
                           String firstProductName, int itemCount, List<String> statusCodes) {
     }
 
@@ -302,7 +302,8 @@ public class OrderService {
      */
     @Transactional(readOnly = true)
     public List<Summary> myOrders(long memberId) {
-        var orders = jdbc.queryForList("SELECT o.order_id, o.order_number, o.ordered_at, o.expected_payment_amount FROM orders o "
+        var orders = jdbc.queryForList("SELECT o.order_id, o.order_number, o.ordered_at, o.expected_payment_amount, " + TOTAL_PAYMENT
+                + " AS total_payment_amount FROM orders o "
                 + "WHERE o.member_id = ? AND " + PAID_OR_ISSUED + " ORDER BY o.ordered_at DESC, o.order_id DESC", memberId);
         List<Summary> out = new ArrayList<>();
         for (var o : orders) {
@@ -310,7 +311,8 @@ public class OrderService {
             var items = jdbc.queryForList("SELECT product_name, order_item_status_code FROM order_item WHERE order_id = ? "
                     + "ORDER BY order_item_id", id);
             out.add(new Summary(id, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
-                    ((Number) o.get("expected_payment_amount")).intValue(), (String) items.get(0).get("product_name"),
+                    ((Number) o.get("expected_payment_amount")).intValue(), ((Number) o.get("total_payment_amount")).intValue(),
+                    (String) items.get(0).get("product_name"),
                     items.size(), items.stream().map(i -> (String) i.get("order_item_status_code")).distinct().toList()));
         }
         return out;
@@ -393,7 +395,7 @@ public class OrderService {
                 orderer = new Orderer(addr.recipientName(), orderer.mobilePhone(), orderer.email());
         }
         // 취소: 입금 전이면 전체, 결제 뒤면 배송준비중·재고대기 상품(조건 35). 배송지 변경: 취소 빼고 모두 출고 전(조건 36)
-        // 송장을 뽑았고 아직 택배사에 넘기지 않은 상품은 둘 다 막음(5-5 ★3, 설계 필요)
+        // 송장을 뽑은 상품은 둘 다 막음(주문 조건 35·36, 배송 170, D290)
         Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
         Set<Long> printed = deliveries.printedItemIds(orderId);
         List<ItemView> live = items.stream().filter(i -> !i.statusCode().equals("CANCELED")).toList();
@@ -404,8 +406,16 @@ public class OrderService {
                 (String) o.get("order_channel_code"), (LocalDateTime) o.get("payment_expires_at"),
                 num(o, "normal_total_amount"), num(o, "product_discount_total_amount"), num(o, "coupon_discount_total_amount"),
                 num(o, "delivery_fee_amount"), num(o, "extra_delivery_fee_amount"), num(o, "used_point_amount"),
-                num(o, "expected_payment_amount"), memberId == null || o.get("member_linked_at") != null, orderer, addr, items,
+                num(o, "expected_payment_amount"), totalPayment(orderId), memberId == null || o.get("member_linked_at") != null, orderer, addr, items,
                 cancelable, addressChangeable, paymentInfo(orderId), deliveries.forOrder(orderId));
+    }
+
+    /** 화면의 총 결제액 = 주문의 결제예정금액 + 완료된 추가 수납의 금액 합(결제 조건 218, D222). o = orders 별칭 */
+    public static final String TOTAL_PAYMENT = "(o.expected_payment_amount + (SELECT COALESCE(SUM(t.collection_amount),0) "
+            + "FROM payment_collection t WHERE t.order_id = o.order_id AND t.collection_reason_code <> 'ORDER' AND t.collection_status_code = 'PAID'))";
+
+    public int totalPayment(long orderId) {
+        return jdbc.queryForObject("SELECT " + TOTAL_PAYMENT + " FROM orders o WHERE o.order_id = ?", Integer.class, orderId);
     }
 
     private PaymentInfo paymentInfo(long orderId) {
@@ -593,9 +603,9 @@ public class OrderService {
         Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
         if (statuses.isEmpty() || !beforeShipping.containsAll(statuses))
             throw ApiException.conflict("ADDRESS_NOT_CHANGEABLE", "출고가 시작된 주문은 배송지를 바꿀 수 없습니다");
-        // 송장에는 뽑을 때 주소가 복사돼 있어 바꿔도 송장은 옛 주소(5-5 ★3, 설계 필요)
+        // 송장을 뽑은 주문은 배송지를 바꾸지 않음(송장에 뽑을 때 주소가 복사됨. 주문 조건 35·36, 배송 170, D290)
         if (!deliveries.printedItemIds(orderId).isEmpty())
-            throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 주문은 지금 배송지를 바꿀 수 없습니다. 고객센터로 문의해 주세요");
+            throw ApiException.conflict("INVOICE_PRINTED", "송장을 뽑은 주문은 배송지를 바꿀 수 없습니다");
     }
 
     /** 결제 뒤 새 주소의 추가배송비와 지금 추가배송비의 차이(결제 조건 273) */

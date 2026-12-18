@@ -663,6 +663,28 @@ class PaymentFlowTest {
     }
 
     @Test
+    void 추가배송비를_낸_주문을_모두_취소하면_추가배송비도_돌려주고_총결제액에_추가수납이_들어감() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        var k = pay(id, "CARD");
+        int expected = jdbc.queryForObject("SELECT expected_payment_amount FROM orders WHERE order_id = ?", Integer.class, id);
+        String key = payExtra(id, "63100");
+        // 총 결제액 = 결제예정금액 + 완료된 추가 수납(조건 218)
+        call(get("/api/members/me/orders/" + id), null).andExpect(jsonPath("$.totalPaymentAmount").value(expected + 3000))
+                .andExpect(jsonPath("$.expectedPaymentAmount").value(expected));
+        call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[?(@.orderId == " + id + ")].totalPaymentAmount").value(expected + 3000));
+
+        call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isOk());
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE order_id = ?", id);
+        assertThat(rf).containsEntry("refund_amount", expected + 3000).containsEntry("refund_item_total_amount", 20000)
+                .containsEntry("delivery_fee_refund_amount", expected + 3000 - 20000).containsEntry("refund_status_code", "DONE");
+        assertThat(jdbc.queryForList("SELECT cancel_amount FROM payment_cancel WHERE refund_id = ? ORDER BY payment_cancel_id", Integer.class,
+                rf.get("refund_id"))).containsExactly(expected, 3000);
+        assertThat(payment(k[0]).get("payment_status_code")).isEqualTo("CANCELED");
+        assertThat(payment(key).get("payment_status_code")).isEqualTo("CANCELED");
+    }
+
+    @Test
     void 추가배송비를_안내고_기한이_지나면_주소는_그대로고_수납은_기한만료() throws Exception {
         login();
         long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");

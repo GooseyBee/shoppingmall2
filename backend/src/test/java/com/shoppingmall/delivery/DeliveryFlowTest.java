@@ -231,9 +231,9 @@ class DeliveryFlowTest {
         call(get("/api/members/me/orders/" + orderId), null)
                 .andExpect(jsonPath("$.cancelable").value(false)).andExpect(jsonPath("$.addressChangeable").value(false));
         call(post("/api/orders/" + orderId + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}")
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DESIGN_NEEDED"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVOICE_PRINTED"));
         call(patch("/api/orders/" + orderId + "/address"), recipient())
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DESIGN_NEEDED"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVOICE_PRINTED"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refund WHERE order_id = ?", Integer.class, orderId)).isZero();
 
         // 송장 취소: 창고·잡아 둔 개수 되돌림, OUT_CNCL, 고객 화면에서 사라짐

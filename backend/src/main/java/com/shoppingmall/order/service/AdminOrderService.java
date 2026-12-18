@@ -66,7 +66,7 @@ public class AdminOrderService {
         pageArgs.add(PAGE_SIZE);
         pageArgs.add((p - 1) * PAGE_SIZE);
         Map<String, String> payN = codes.names("PAY_STATUS"), itemN = codes.names("ORDER_ITEM_STATUS");
-        var rows = jdbc.queryForList("SELECT o.order_id, o.order_number, o.ordered_at, o.member_id, o.expected_payment_amount, "
+        var rows = jdbc.queryForList("SELECT o.order_id, o.order_number, o.ordered_at, o.member_id, o.expected_payment_amount, " + OrderService.TOTAL_PAYMENT + " AS total_payment_amount, "
                 + "(SELECT ml.login_identifier FROM member_login ml WHERE ml.member_id = o.member_id ORDER BY ml.member_login_id LIMIT 1) AS member_login_id, "
                 + "(SELECT oi.product_name FROM order_item oi WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_product, "
                 + "(SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_count, "

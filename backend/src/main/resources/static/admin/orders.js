@@ -9,7 +9,7 @@ async function load(page = 1) {
   if (!statuses) { statuses = r.itemStatuses; $('#itemStatus').replaceChildren(...options(statuses, '모두')); }
   $('#rows').replaceChildren(...r.rows.map(o => row([el('a', {href: 'order.html?id=' + o.order_id}, o.order_number), time(o.ordered_at),
     o.member_id ? o.member_login_id || '회원 ' + o.member_id : '비회원',
-    o.first_product + (o.item_count > 1 ? ` 외 ${o.item_count - 1}건` : ''), Number(o.expected_payment_amount).toLocaleString() + '원',
+    o.first_product + (o.item_count > 1 ? ` 외 ${o.item_count - 1}건` : ''), Number(o.total_payment_amount).toLocaleString() + '원',
     o.payment_status_name || '', [o.item_status_names, o.refund_account_needed ? ' · 계좌 받을 환불' : ''].join('')])));
   if (!r.rows.length) $('#rows').append(el('tr', {}, el('td', {colSpan: 7, className: 'center'}, '주문이 없습니다')));
   pager($('#pages'), r, load);

@@ -12,7 +12,7 @@ async function load() {
   document.title = o.orderNumber + ' - 관리자';
   $('#summary').replaceChildren(facts([['주문번호', o.orderNumber], ['주문일시', time(o.orderedAt)], ['회원', D.memberLoginId || '비회원'],
     ['상품 합계', won(o.normalTotalAmount)], ['상품 할인', won(o.productDiscountTotalAmount)], ['배송비', won(o.deliveryFeeAmount)],
-    ['추가배송비', won(o.extraDeliveryFeeAmount)], ['결제예정금액', won(o.expectedPaymentAmount)], ['결제기한', time(o.paymentExpiresAt)]]));
+    ['추가배송비', won(o.extraDeliveryFeeAmount)], ['결제예정금액', won(o.expectedPaymentAmount)], ['총 결제액(추가 수납 포함)', won(o.totalPaymentAmount)], ['결제기한', time(o.paymentExpiresAt)]]));
   $('#people').replaceChildren(D.personalDataRemoved ? el('p', {className: 'note'}, '개인정보를 파기한 주문입니다') : '',
     o.orderer ? facts([['주문자', o.orderer.name], ['휴대전화', o.orderer.mobilePhone], ['이메일', o.orderer.email]]) : '',
     o.address ? facts(address(o.address)) : '');

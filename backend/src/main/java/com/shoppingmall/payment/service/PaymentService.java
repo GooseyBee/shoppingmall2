@@ -519,11 +519,11 @@ public class PaymentService {
             if (!"PREPARING".equals(s) && !"BACKORDERED".equals(s))
                 throw ApiException.conflict("NOT_CANCELABLE", "배송준비중·재고대기 상품만 취소할 수 있습니다. 출고된 상품은 반품으로 신청해 주세요");
         }
-        // 송장을 뽑은 상품: 잡아 둔 개수를 이미 뺐고 송장이 남아 있음. 처리 규칙이 설계에 없어 막음(5-5 ★3)
+        // 송장을 뽑은 상품은 취소하지 않음(주문 조건 35·36, 배송 170, D290)
         Set<Long> printed = deliveries.printedItemIds(orderId);
         for (long id : targets.keySet())
             if (printed.contains(id))
-                throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 상품은 지금 취소할 수 없습니다. 고객센터로 문의해 주세요");
+                throw ApiException.conflict("INVOICE_PRINTED", "송장을 뽑은 상품은 취소할 수 없습니다. 받으신 뒤 반품으로 신청해 주세요");
 
         var pay = jdbc.queryForList("SELECT p.* FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') "
@@ -531,7 +531,17 @@ public class PaymentService {
         if (pay.isEmpty()) throw new IllegalStateException("결제 완료된 결제가 없습니다: 주문 " + orderId);
         var p = pay.get(0);
         long payId = num(p, "payment_id");
-        boolean va = "VIRTUAL_ACCOUNT".equals(p.get("payment_method_code"));
+        // 모두 취소하면 따로 낸 추가배송비 결제도 돌려줌(결제 조건 218, D222): 같은 환불의 배송비환불 + 그 결제의 결제취소
+        boolean all = items.stream().filter(i -> !"CANCELED".equals(i.get("order_item_status_code")))
+                .allMatch(i -> targets.getOrDefault(num(i, "order_item_id"), 0) == num(i, "order_quantity"));
+        var extras = !all ? List.<Map<String, Object>>of() : jdbc.queryForList("SELECT p.*, p.approved_payment_amount - p.canceled_total_amount "
+                + "- (SELECT COALESCE(SUM(x.cancel_amount),0) FROM payment_cancel x WHERE x.payment_id = p.payment_id AND x.cancel_status_code = 'REQUESTED') "
+                + "AS balance FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'EXTRA_DELIVERY' AND pc.collection_status_code = 'PAID' "
+                + "AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') ORDER BY p.payment_id FOR UPDATE", orderId)
+                .stream().filter(x -> num(x, "balance") > 0).toList();
+        boolean va = "VIRTUAL_ACCOUNT".equals(p.get("payment_method_code"))
+                || extras.stream().anyMatch(x -> "VIRTUAL_ACCOUNT".equals(x.get("payment_method_code")));
         RefundAccount acc = va ? checkAccount(account) : null;
 
         // 줄 나누기(주문 조건 37·59) 후 취소(조건 35·58)
@@ -588,6 +598,11 @@ public class PaymentService {
         if (refundAmount > 0 && refundAmount < balance && Boolean.FALSE.equals(p.get("is_partial_cancelable")))
             throw ApiException.conflict("PARTIAL_CANCEL_NOT_ALLOWED", "이 결제는 전체 취소만 할 수 있습니다");
 
+        int orderPart = refundAmount;
+        int extraTotal = extras.stream().mapToInt(x -> (int) num(x, "balance")).sum();
+        deliveryRefund += extraTotal;
+        refundAmount += extraTotal;
+
         String payReason = switch (orderReasonCode) {
             case "CHANGE_OF_MIND" -> "CUSTOMER";
             case "OUT_OF_STOCK" -> "OUT_OF_STOCK";
@@ -611,7 +626,10 @@ public class PaymentService {
             jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? WHERE refund_id = ?", now, now, refundId);
         } else {
             jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ? WHERE refund_id = ?", now, refundId);
-            requestCancel(payId, refundId, refundAmount, payReason, content, actor, acc, workerId);
+            if (orderPart > 0) requestCancel(payId, refundId, orderPart, payReason, content, actor, acc, workerId);
+            for (var x : extras)
+                requestCancel(num(x, "payment_id"), refundId, (int) num(x, "balance"), payReason, content, actor,
+                        "VIRTUAL_ACCOUNT".equals(x.get("payment_method_code")) ? acc : null, workerId);
         }
         var rf = jdbc.queryForMap("SELECT * FROM refund WHERE refund_id = ?", refundId);
         return new RefundView(refundId, itemTotal, deliveryRefund, deduction, refundAmount, (String) rf.get("refund_status_code"), due, canceled);
