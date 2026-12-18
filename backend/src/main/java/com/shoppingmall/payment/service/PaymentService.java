@@ -748,10 +748,14 @@ public class PaymentService {
                         + "IF(canceled_total_amount = approved_payment_amount, 'CANCELED', 'PARTIAL_CANCELED'), updated_at = ? WHERE payment_id = ?",
                 amount, now, payId);
         Object refundId = c.get("refund_id");
-        if (refundId != null) {
+        if (refundId != null && ("FAILED".equals(vaStatus) || "PARTIAL_FAILED".equals(vaStatus))) {
+            // 취소 응답에서 바로 가상계좌 환불 실패가 오면 재조회 결과와 같게 환불 실패(관리자가 다시 처리, 결제 조건 271, D292)
+            jdbc.update("UPDATE refund SET refund_status_code = 'FAILED', updated_at = ? WHERE refund_id = ?", now, refundId);
+            log.warn("가상계좌 환불 {}(취소 응답): 결제취소 {}, 환불 {} (관리자가 다시 처리)", vaStatus, cancelId, refundId);
+        } else if (refundId != null) {
             Integer done = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE refund_id = ? "
                     + "AND cancel_status_code = 'DONE'", Integer.class, refundId);
-            // 가상계좌 환불이 처리중이면 환불도 처리중으로 둠. 1시간마다 재조회로 맞춤(결제 조건 271, D287)
+            // 바로 완료(COMPLETED)면 환불 완료(D292). 가상계좌 환불이 처리중이면 환불도 처리중으로 둠. 1시간마다 재조회로 맞춤(결제 조건 271, D287)
             jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? "
                     + "WHERE refund_id = ? AND refund_amount = ? AND NOT EXISTS (SELECT 1 FROM payment_cancel x "
                     + "WHERE x.refund_id = ? AND x.virtual_account_refund_status_code = 'PENDING')", at, now, refundId, done, refundId);

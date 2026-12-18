@@ -567,6 +567,32 @@ class PaymentFlowTest {
         assertThat(p.get("payment_failure_code")).isEqualTo("NOT_FOUND_PAYMENT");
     }
 
+    @Test
+    void 취소_응답에서_바로_가상계좌_환불이_실패면_환불도_실패_완료면_완료() throws Exception {
+        login();
+        String body = "{\"reasonCode\":\"CHANGE_OF_MIND\",\"refundAccount\":{\"bankCode\":\"88\",\"accountNumber\":\"110123456789\",\"holderName\":\"홍길동\"}}";
+        toss.confirmMode = Mode.VIRTUAL_ACCOUNT;
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "VIRTUAL_ACCOUNT", "04524");
+        var k = pay(id, "VIRTUAL_ACCOUNT");
+        toss.deposit(k[1]);
+        call(post("/api/orders/" + id + "/payments/refresh"), null).andExpect(jsonPath("$.paymentStatusCode").value("PAID"));
+        toss.vaRefundStatus = "FAILED";
+        call(post("/api/orders/" + id + "/cancel"), body).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE order_id = ?", String.class, id)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT c.virtual_account_refund_status_code FROM payment_cancel c JOIN payment p USING(payment_id) "
+                + "WHERE p.payment_request_key = ?", String.class, k[0])).isEqualTo("FAILED");
+
+        long id2 = order(variant(product(20000), 10), 1, "DIRECT", "VIRTUAL_ACCOUNT", "04524");
+        var k2 = pay(id2, "VIRTUAL_ACCOUNT");
+        toss.deposit(k2[1]);
+        call(post("/api/orders/" + id2 + "/payments/refresh"), null).andExpect(jsonPath("$.paymentStatusCode").value("PAID"));
+        toss.vaRefundStatus = "COMPLETED";
+        call(post("/api/orders/" + id2 + "/cancel"), body).andExpect(status().isOk());
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE order_id = ?", id2);
+        assertThat(rf.get("refund_status_code")).isEqualTo("DONE");
+        assertThat(rf.get("refund_completed_at")).isNotNull();
+    }
+
     // ───────── 배송지 변경(주문 조건 36, 결제 조건 213) ─────────
 
     @Test

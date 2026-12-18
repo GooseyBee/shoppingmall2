@@ -27,6 +27,8 @@ public class FakeGateway implements PaymentGateway {
     public RefundAccount lastRefundAccount;
     public String lastCancelReason;
     public boolean voidFails;
+    /** 가상계좌 취소 응답에 바로 실을 환불 상태(기본 처리중, D292 시험) */
+    public String vaRefundStatus = "PENDING";
 
     public void reset() {
         payments.clear();
@@ -37,6 +39,7 @@ public class FakeGateway implements PaymentGateway {
         lastRefundAccount = null;
         lastCancelReason = null;
         voidFails = false;
+        vaRefundStatus = "PENDING";
     }
 
     @Override
@@ -121,7 +124,7 @@ public class FakeGateway implements PaymentGateway {
         ((List<Object>) p.get("cancels")).add(Map.of("transactionKey", "tx-" + UUID.randomUUID(), "cancelAmount", amount,
                 "cancelReason", reason, "canceledAt", now(), "cardDiscountAmount", 0, "transferDiscountAmount", 0,
                 "easyPayDiscountAmount", 0));
-        if (p.get("virtualAccount") instanceof Map<?, ?> va) ((Map<String, Object>) va).put("refundStatus", "PENDING");
+        if (p.get("virtualAccount") instanceof Map<?, ?> va) ((Map<String, Object>) va).put("refundStatus", vaRefundStatus);
         if (cancelNoResponse) return GatewayResponse.noResponse(req);
         return new GatewayResponse(true, 200, req, json.writeValueAsString(p));
     }
