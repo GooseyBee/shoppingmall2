@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>송장 상세 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<p><a href="deliveries.html">← 송장 목록</a></p>
+<div id="msg" class="msg" role="status"></div>
+<div id="todo" class="tools"></div>
+<div id="info" class="scroll"></div>
+<h2>담긴 상품</h2>
+<div class="scroll"><table><thead><tr><th>상품</th><th>옵션</th><th>단품 품번</th><th>수량</th></tr></thead><tbody id="items"></tbody></table></div>
+<h2>받는 곳</h2>
+<div id="to" class="scroll"></div>
+</main>
+<script src="admin.js"></script>
+<script src="delivery-work.js"></script>
+<script src="delivery.js"></script>
+</body>
+</html>

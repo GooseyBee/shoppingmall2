@@ -133,6 +133,19 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 - 운영: `.env`의 `ADMIN_ALLOWED_IPS`(허용 IP), `ADMIN_INIT_LOGIN_ID`·`ADMIN_INIT_PASSWORD`(첫 관리자).
 - 시험: `AdminFlowTest` 17개, `AllowedIpTest` 1개.
 
+## 관리자 송장 처리 (5-8)
+화면: 관리자 로그인 → 배송(출고 대상, 송장, 택배사). 규칙은 `docs/구현/설계_구현_대조_5-8_송장처리.md`.
+
+| 기능 | 요청(`/api/admin` 아래) |
+|---|---|
+| 출고 대상 | `GET /shippable-orders`, `GET /shippable-orders/{orderId}` |
+| 송장 뽑기·취소 | `POST /deliveries` `{orderId, carrierId, trackingNumber, items:[{orderItemId, quantity}]}`, `POST /deliveries/{id}/cancel` |
+| 넘김·배송완료(50장까지) | `POST /deliveries/hand-over` `{deliveryIds}`, `POST /deliveries/complete` `{deliveryIds, completedAt, receivePlace}` |
+| 송장 조회 | `GET /deliveries`, `GET /deliveries/{id}` |
+| 택배사 | `GET·POST /carriers`, `PUT /carriers/{id}` |
+
+- 개발 DB의 예시는 '잡아 둔 개수'가 기다리는 주문과 맞지 않는 단품이 있어, 일부 예시 주문은 송장을 뽑으면 "잡아 둔 개수가 맞지 않습니다"가 나온다. 새로 주문하면 된다.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

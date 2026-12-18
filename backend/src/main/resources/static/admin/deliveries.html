@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>송장 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<form id="find" class="box">
+  <div class="row"><label for="status">상태</label><select id="status"><option value="">전체</option></select></div>
+  <div class="row"><label for="from">출력일</label><input id="from" type="date"> ~ <input id="to" type="date" aria-label="출력일 끝"></div>
+  <div class="row"><label for="tracking">송장번호</label><input id="tracking" autocomplete="off"></div>
+  <div class="row"><label for="number">주문번호</label><input id="number" autocomplete="off"></div>
+  <button class="main">조회</button>
+</form>
+<div id="msg" class="msg" role="status"></div>
+<div id="bulk" class="tools" hidden><span id="picked">고른 송장 0장</span><button id="handOver">택배사에 넘김</button><button id="complete">배송완료</button><span class="note">한 번에 50장까지. 하나라도 안 되면 모두 처리하지 않습니다.</span></div>
+<div class="scroll"><table><thead><tr><th class="center"><input id="all" type="checkbox" aria-label="모두 고르기"></th><th>송장번호</th><th>택배사</th><th>주문번호</th><th>받는 분</th><th>구분</th><th>상태</th><th>출력</th><th>넘김</th><th>도착</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="pager"></p>
+</main>
+<script src="admin.js"></script>
+<script src="delivery-work.js"></script>
+<script src="deliveries.js"></script>
+</body>
+</html>

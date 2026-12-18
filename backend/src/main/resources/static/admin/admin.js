@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
-  e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined).map(k => k instanceof Node ? k : String(k)));
+  e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false).map(k => k instanceof Node ? k : String(k)));
   return e;
 }
 
@@ -36,20 +36,31 @@ const day = (back = {}) => {
   d.setFullYear(d.getFullYear() - (back.years || 0));
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 };
+/** 지금 시각을 datetime-local 칸에 넣을 모양으로 */
+const minute = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${day()}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+/** 받는 곳 표. 비어 있는 칸은 뺀다 */
+const address = o => [['받는 분', o.recipientName], ['휴대전화', o.recipientMobilePhone], ['전화', o.recipientPhone], ['주소', [o.postalCode && `(${o.postalCode})`, o.baseAddress, o.detailAddress].filter(Boolean).join(' ')], ['배송메시지', o.deliveryMessage]];
+const facts = list => el('table', {className: 'facts'}, el('tbody', {}, list.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v)))));
 const row = cells => el('tr', {}, cells.map(c => c instanceof HTMLTableCellElement ? c : el('td', {}, c ?? '')));
 const options = (map, first) => [first && el('option', {value: ''}, first), ...Object.entries(map).map(([v, t]) => el('option', {value: v}, t))];
 
-/** 위쪽 메뉴. 볼 수 있는 메뉴만 진하게 보이고, 관리자 말고는 아직 화면이 없음 */
-async function header(title) {
+/** 위쪽 메뉴. 화면이 있는 메뉴만 누를 수 있다. area는 지금 화면의 메뉴 */
+async function header(title, area = 'ADMIN') {
   const me = await api('GET', '/auth/me');
   const menus = {ORDER: '주문', PAYMENT: '결제', DELIVERY: '배송', RETURN: '반품', PRODUCT: '상품', DISPLAY: '전시', STOCK: '재고', MEMBER: '회원', INQUIRY: '상담', ADMIN: '관리자'};
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
+  const pages = {
+    DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')]],
+    ADMIN: [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]]
+  };
   const out = el('button', {className: 'small', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
   document.body.prepend(el('header', {}, el('span', {className: 'logo'}, 'ADMIN'),
-    el('nav', {}, Object.entries(menus).filter(([m]) => can(m)).map(([m, t]) => el(m === 'ADMIN' ? 'b' : 'span', {title: m === 'ADMIN' ? '' : '준비 중'}, t))),
+    el('nav', {}, Object.entries(menus).filter(([m]) => can(m)).map(([m, t]) => {
+      const first = (pages[m] || []).find(p => p[2]);
+      return first ? el('a', {href: `/admin/${first[0]}.html`, className: m === area ? 'on' : ''}, t) : el('span', {title: '준비 중'}, t);
+    })),
     el('span', {className: 'who'}, `${me.name}(${me.roleName})`, out)));
-  const pages = [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]];
-  $('main').prepend(el('h1', {}, title), el('div', {className: 'sub'}, pages.filter(p => p[2]).map(([p, t]) =>
+  $('main').prepend(el('h1', {}, title), el('div', {className: 'sub'}, pages[area].filter(p => p[2]).map(([p, t]) =>
     el('a', {href: `/admin/${p}.html`, className: location.pathname.endsWith(`/${p}.html`) ? 'on' : ''}, t))));
   return me;
 }

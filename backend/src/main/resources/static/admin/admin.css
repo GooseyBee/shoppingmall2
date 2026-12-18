@@ -3,7 +3,7 @@ body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",san
 header{display:flex;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid #d1d5db;flex-wrap:wrap}
 header .logo{border:1px solid #111827;padding:4px 16px;letter-spacing:.2em;font-weight:700;font-size:13px}
 header nav{display:flex;gap:14px;flex:1;flex-wrap:wrap}
-header nav span{color:#6b7280}header nav b{color:#111827}
+header nav span{color:#9ca3af}header nav a{color:#374151;text-decoration:none}header nav a.on{color:#111827;font-weight:700}
 header .who{color:#4b5563;display:flex;gap:12px;align-items:center}
 main{max-width:1180px;margin:0 auto;padding:24px}
 main.narrow{max-width:460px}
@@ -20,9 +20,12 @@ button.small{padding:3px 9px;font-size:13px;margin:2px 4px 2px 0}
 :focus-visible{outline:3px solid #2563eb;outline-offset:1px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d1d5db;padding:7px 9px;text-align:left;vertical-align:top}th{background:#f3f4f6;white-space:nowrap}
-#opened th{width:170px}
+#opened th,.facts th{width:170px}
 td.center,th.center{text-align:center}tr.pick{background:#eef2ff}
 .msg{min-height:24px;margin:10px 0;white-space:pre-wrap}.msg.bad{color:#b91c1c}.msg.good{color:#047857}
+.late{color:#b91c1c;font-weight:700}
+a{color:#1d4ed8}
+.tools{display:flex;gap:10px;align-items:center;margin:14px 0;flex-wrap:wrap}
 .note{color:#6b7280;font-size:13px}
 .secret{font-family:ui-monospace,Menlo,monospace;font-size:17px;background:#f3f4f6;padding:6px 10px;border-radius:4px;word-break:break-all}
 .qr{width:210px;height:210px;border:1px solid #d1d5db}

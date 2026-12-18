@@ -1,12 +1,15 @@
 package com.shoppingmall.delivery.service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongConsumer;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,8 +26,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 배송(송장) 업무. 배송_테이블 delivery·delivery_item, 재고 조건 243, 주문상품 상태 조건 168.
  *
- * 송장 출력·취소·인계·배송완료는 관리자 업무라 HTTP API를 열지 않는다(5-5 ★1: 관리자 영역 설계 뒤에 엶).
- * 작업자번호(workerId)는 관리자 번호이며 지금은 시험에서만 넣는다.
+ * 송장 출력·취소·인계·배송완료는 관리자 업무다(5-8, AdminDeliveryController). 작업자번호(workerId)는 로그인한 관리자 번호.
+ * 처음 보내는 송장(FIRST)만 다룬다. 다시 보냄·회수·교환품·반송은 다음 단계(5-8 ★4, 반품 업무).
  * 택배 조회로 자동 배송완료(DLV-07 SYSTEM)는 조회 서비스가 설계에 없어 만들지 않는다(5-5 ★2).
  *
  * 잠그는 순서는 결제 뒤 취소(PaymentService.cancelPaid)와 같다: 주문 → 주문상품 → 단품.
@@ -67,7 +70,7 @@ public class DeliveryService {
         lockOrder(orderId);
         var carrier = jdbc.queryForList("SELECT is_used FROM carrier WHERE carrier_id = ?", carrierId);
         Rules.check(!carrier.isEmpty() && Boolean.TRUE.equals(asBool(carrier.get(0).get("is_used"))), "INVALID_CARRIER", "쓸 수 있는 택배사를 골라 주세요");
-        Rules.check(lines != null && !lines.isEmpty(), "NO_DELIVERY_ITEM", "송장에 담을 상품을 골라 주세요");
+        Rules.check(lines != null && !lines.isEmpty() && lines.stream().noneMatch(java.util.Objects::isNull), "NO_DELIVERY_ITEM", "송장에 담을 상품을 골라 주세요");
 
         Map<Long, Map<String, Object>> items = new LinkedHashMap<>();
         for (var i : jdbc.queryForList("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id FOR UPDATE", orderId))
@@ -128,8 +131,11 @@ public class DeliveryService {
                     + "created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,NOW(),?,NOW(),?)",
                     deliveryId, l.orderItemId(), variantId, l.quantity(), workerId, workerId);
             var v = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity FROM product_variant WHERE product_variant_id = ? FOR UPDATE", variantId);
-            if (num(v, "reserved_quantity") < l.quantity() || num(v, "stock_quantity") < l.quantity())
-                throw new IllegalStateException("잡아 둔 개수나 창고 개수가 모자랍니다: 단품 " + variantId);
+            String what = it.get("product_name") + " " + it.get("color_name") + "/" + it.get("size_name") + ": ";
+            if (num(v, "stock_quantity") < l.quantity())   // 실사로 줄어든 경우(D254)
+                throw ApiException.conflict("OUT_OF_STOCK", what + "창고 개수가 모자라 보낼 수 없습니다(창고 " + v.get("stock_quantity") + "개)");
+            if (num(v, "reserved_quantity") < l.quantity())   // 주문할 때 잡아 두므로 평소에는 생기지 않음. 재고 숫자가 어긋난 것
+                throw ApiException.conflict("RESERVED_MISMATCH", what + "주문에 잡아 둔 개수(" + v.get("reserved_quantity") + "개)가 보낼 수량과 맞지 않습니다. 재고를 먼저 확인해 주세요");
             jdbc.update("UPDATE product_variant SET stock_quantity = stock_quantity - ?, reserved_quantity = reserved_quantity - ?, "
                     + "updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?", l.quantity(), l.quantity(), workerId, variantId);
             stockChange(variantId, -l.quantity(), "OUT", orderId, workerId);
@@ -142,7 +148,7 @@ public class DeliveryService {
     /** 잘못 뽑은 송장 취소(PRINTED → CANCELED, 조건 164). 창고·잡아 둔 개수를 되돌리고 재고변동 OUT_CNCL(조건 243) */
     @Transactional
     public void cancel(long deliveryId, Long workerId) {
-        var d = lockDelivery(deliveryId);
+        var d = lockFirst(deliveryId);
         if (!"PRINTED".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("NOT_CANCELABLE", "택배사에 넘기기 전 송장만 취소할 수 있습니다. 넘긴 뒤에는 반품으로 처리합니다");
         long orderId = num(d, "order_id");
@@ -166,7 +172,7 @@ public class DeliveryService {
      */
     @Transactional
     public void handOver(long deliveryId, Long workerId) {
-        var d = lockDelivery(deliveryId);
+        var d = lockFirst(deliveryId);
         if (!"PRINTED".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("INVALID_DELIVERY_STATUS", "송장출력 상태에서만 택배사에 넘길 수 있습니다");
         jdbc.update("UPDATE delivery SET delivery_status_code = 'IN_TRANSIT', carrier_handover_at = NOW(), worker_id = ?, "
@@ -184,17 +190,24 @@ public class DeliveryService {
     /**
      * 배송완료(IN_TRANSIT → DELIVERED, 조건 160·164). 관리자가 정하므로 배송완료주체 ADMIN(DLV-07).
      * 부재로 합의한 곳에 맡겼으면 수령장소(DLV-19). 주문상품은 모든 수량이 도착해야 DELIVERED(조건 168).
+     * completedAt은 실제 도착한 일시(5-8 ★2). 비우면 지금. 자동 구매확정은 처리한 때(상태이력 일시)부터 센다(5-5 ★5).
      */
     @Transactional
-    public void complete(long deliveryId, String receivePlace, Long workerId) {
+    public void complete(long deliveryId, LocalDateTime completedAt, String receivePlace, Long workerId) {
         String place = Rules.trimToNull(receivePlace);
         Rules.check(place == null || place.length() <= 100, "INVALID_RECEIVE_PLACE", "수령장소는 100자까지입니다");
-        var d = lockDelivery(deliveryId);
+        var d = lockFirst(deliveryId);
         if (!"IN_TRANSIT".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송중인 송장만 배송완료로 바꿀 수 있습니다");
-        jdbc.update("UPDATE delivery SET delivery_status_code = 'DELIVERED', delivery_completed_at = NOW(), "
+        LocalDateTime handedOver = (LocalDateTime) d.get("carrier_handover_at"), now = LocalDateTime.now().withNano(0);
+        LocalDateTime at = completedAt == null ? now : completedAt.withNano(0);
+        if (at.equals(handedOver.truncatedTo(ChronoUnit.MINUTES))) at = handedOver;   // 화면은 분까지만 적음(넘긴 바로 그 분)
+        Rules.check(!at.isAfter(now), "INVALID_COMPLETED_AT", "도착한 일시가 지금보다 뒤입니다");
+        Rules.check(!at.isBefore(handedOver), "INVALID_COMPLETED_AT", "도착한 일시가 택배사에 넘긴 일시("
+                + handedOver.format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) + ")보다 앞입니다");
+        jdbc.update("UPDATE delivery SET delivery_status_code = 'DELIVERED', delivery_completed_at = ?, "
                 + "delivery_completed_actor_code = 'ADMIN', receive_place = ?, worker_id = ?, updated_at = NOW(), updated_by = ? "
-                + "WHERE delivery_id = ?", place, workerId, workerId, deliveryId);
+                + "WHERE delivery_id = ?", at, place, workerId, workerId, deliveryId);
         for (var it : deliveryItems(deliveryId)) {
             long itemId = num(it, "order_item_id");
             Integer arrived = jdbc.queryForObject("SELECT COALESCE(SUM(di.delivery_quantity),0) FROM delivery_item di "
@@ -202,6 +215,40 @@ public class DeliveryService {
                     + "AND d.delivery_reason_code IN ('FIRST','RESEND') AND d.delivery_status_code = 'DELIVERED'", Integer.class, itemId);
             if ("SHIPPING".equals(it.get("order_item_status_code")) && arrived != null && arrived >= num(it, "order_quantity"))
                 setItemStatus(itemId, "SHIPPING", "DELIVERED", "ADMIN", workerId);
+        }
+    }
+
+    // ───────── 여러 장 한꺼번에(5-8 ★1) ─────────
+
+    static final int BULK_MAX = 50;
+
+    /** 여러 장을 택배사에 넘김. 하나라도 안 되면 모두 되돌린다 */
+    @Transactional
+    public void handOverAll(List<Long> ids, Long workerId) {
+        each(ids, id -> handOver(id, workerId));
+    }
+
+    @Transactional
+    public void completeAll(List<Long> ids, LocalDateTime completedAt, String receivePlace, Long workerId) {
+        Rules.check(Rules.trimToNull(receivePlace) == null || ids != null && ids.size() == 1, "RECEIVE_PLACE_ONE", "수령장소는 송장 하나를 처리할 때만 적을 수 있습니다");
+        each(ids, id -> complete(id, completedAt, receivePlace, workerId));
+    }
+
+    /** 주문번호 순서로 처리해서, 두 사람이 겹치는 송장을 동시에 처리해도 서로 기다리다 멈추지 않게 한다 */
+    private void each(List<Long> ids, LongConsumer work) {
+        Rules.check(ids != null && !ids.isEmpty() && ids.stream().noneMatch(java.util.Objects::isNull), "NO_DELIVERY", "송장을 골라 주세요");
+        List<Long> list = ids.stream().distinct().toList();
+        Rules.check(list.size() <= BULK_MAX, "TOO_MANY", "한 번에 " + BULK_MAX + "장까지 처리할 수 있습니다");
+        var rows = jdbc.queryForList("SELECT delivery_id, tracking_number FROM delivery WHERE delivery_id IN ("
+                + String.join(",", java.util.Collections.nCopies(list.size(), "?")) + ") ORDER BY order_id, delivery_id", list.toArray());
+        if (rows.size() != list.size()) throw ApiException.notFound("DELIVERY_NOT_FOUND", "송장을 찾을 수 없습니다");
+        for (var r : rows) {
+            try {
+                work.accept(num(r, "delivery_id"));
+            } catch (ApiException e) {
+                if (list.size() == 1) throw e;
+                throw new ApiException(e.getStatus(), e.getCode(), "송장번호 " + r.get("tracking_number") + ": " + e.getMessage() + ". 모두 처리하지 않았습니다");
+            }
         }
     }
 
@@ -269,6 +316,13 @@ public class DeliveryService {
         lockOrder(orderId);
         jdbc.queryForList("SELECT order_item_id FROM order_item WHERE order_id = ? ORDER BY order_item_id FOR UPDATE", orderId);
         return jdbc.queryForMap("SELECT * FROM delivery WHERE delivery_id = ? FOR UPDATE", deliveryId);
+    }
+
+    private Map<String, Object> lockFirst(long deliveryId) {
+        var d = lockDelivery(deliveryId);
+        if (!"FIRST".equals(d.get("delivery_reason_code")))
+            throw ApiException.conflict("NOT_FIRST_DELIVERY", "처음 보내는 송장만 처리할 수 있습니다(회수·교환품·반송·다시 보냄은 준비 중)");
+        return d;
     }
 
     private void lockOrder(long orderId) {

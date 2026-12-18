@@ -14,6 +14,7 @@ async function next(step) {
   const me = await api('GET', '/auth/me');
   if (me.full) location.href = '/admin/accounts.html';
   else if (me.permissions.includes('ADMIN:VIEW')) location.href = '/admin/roles.html';
+  else if (me.permissions.includes('DELIVERY:VIEW')) location.href = '/admin/shipping.html';
   else { forms.forEach(f => $(f).hidden = true); say(`${me.name}(${me.roleName})님, 로그인했습니다. 맡은 메뉴의 화면은 준비 중입니다.`, true); }
 }
 

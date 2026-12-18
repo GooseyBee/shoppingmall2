@@ -270,7 +270,7 @@ class DeliveryFlowTest {
         assertThat(code(() -> delivery.cancel(d1, WORKER))).isEqualTo("NOT_CANCELABLE");   // 넘긴 뒤에는 바로 취소 못 함
         call(post("/api/orders/" + orderId + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isConflict());
 
-        delivery.complete(d1, " 경비실 ", WORKER);
+        delivery.complete(d1, null, " 경비실 ", WORKER);
         assertThat(itemStatus(it)).isEqualTo("SHIPPING");   // 1개만 도착
         var r1 = jdbc.queryForMap("SELECT * FROM delivery WHERE delivery_id = ?", d1);
         assertThat(r1.get("delivery_status_code")).isEqualTo("DELIVERED");
@@ -283,7 +283,7 @@ class DeliveryFlowTest {
         assertThat(code(() -> print(it, 1))).isEqualTo("OVER_ORDER_QUANTITY");
         delivery.handOver(d2, WORKER);
         assertThat(itemStatus(it)).isEqualTo("SHIPPING");
-        delivery.complete(d2, null, WORKER);
+        delivery.complete(d2, null, null, WORKER);
         assertThat(itemStatus(it)).isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_item_status_history WHERE order_item_id = ? "
                 + "AND changed_status_code IN ('SHIPPING','DELIVERED')", Integer.class, it)).isEqualTo(2);   // 한 번씩만
@@ -296,15 +296,15 @@ class DeliveryFlowTest {
         long v = variant(30000, 10);
         long it = paidItem(v, 1);
         long d = print(it, 1);
-        assertThat(code(() -> delivery.complete(d, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
+        assertThat(code(() -> delivery.complete(d, null, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
         delivery.handOver(d, WORKER);
         assertThat(code(() -> delivery.handOver(d, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
-        delivery.complete(d, null, WORKER);
+        delivery.complete(d, null, null, WORKER);
         assertThat(itemStatus(it)).isEqualTo("DELIVERED");
         assertThat(jdbc.queryForList("SELECT CONCAT(COALESCE(previous_status_code,'-'),'>',changed_status_code,':',change_actor_code) FROM order_item_status_history "
                 + "WHERE order_item_id = ? ORDER BY order_item_status_history_id", String.class, it))
                 .containsExactly("->PENDING:CUSTOMER", "PENDING>PREPARING:SYSTEM", "PREPARING>SHIPPING:ADMIN", "SHIPPING>DELIVERED:ADMIN");
-        assertThat(code(() -> delivery.complete(d, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
+        assertThat(code(() -> delivery.complete(d, null, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
     }
 
     // ───────── 구매확정(조건 39·83·191, ORD-09, 5-5 ★4·★5) ─────────
@@ -313,7 +313,7 @@ class DeliveryFlowTest {
         long it = paidItem(v, 1);
         long d = print(it, 1);
         delivery.handOver(d, WORKER);
-        delivery.complete(d, null, WORKER);
+        delivery.complete(d, null, null, WORKER);
         return it;
     }
 
@@ -364,5 +364,200 @@ class DeliveryFlowTest {
         jdbc.update("UPDATE return_request SET return_request_status_code = 'REVOKED', return_request_revoked_at = NOW() WHERE return_request_id = ?", rr);
         orderJobs.confirmDelivered();
         assertThat(itemStatus(returning)).isEqualTo("CONFIRMED");
+    }
+
+    // ───────── 관리자 송장 처리(5-8) ─────────
+
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+    MockHttpSession admin;
+    long adminId;
+
+    /** 시험용 관리자로 로그인. role: 1 전체 관리, 2 상품, 3 상담, 4 출고 */
+    void admin(String id, long role) throws Exception {
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, is_password_change_required) "
+                + "VALUES (?, '시험관리자', ?, NOW(), ?, FALSE)", id, encoder.encode("Admin12345!"), role);
+        adminId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        admin = new MockHttpSession();
+        asAdmin(post("/api/admin/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Admin12345!\"}").andExpect(status().isOk());
+        String secret = JsonPath.read(body(asAdmin(get("/api/admin/auth/two-factor/setup"), null)), "$.secret");
+        asAdmin(post("/api/admin/auth/two-factor"), "{\"code\":\"" + com.shoppingmall.admin.service.Totp.code(secret,
+                com.shoppingmall.admin.service.Totp.step(java.time.Instant.now().getEpochSecond())) + "\"}").andExpect(jsonPath("$.next").value("DONE"));
+    }
+
+    ResultActions asAdmin(MockHttpServletRequestBuilder b, String json) throws Exception {
+        if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
+        var r = mvc.perform(b.session(admin));
+        if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
+        return r;
+    }
+
+    ResultActions shippable(long orderId) throws Exception {
+        return asAdmin(get("/api/admin/shippable-orders?orderNumber=" + jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = ?", String.class, orderId)), null)
+                .andExpect(status().isOk());
+    }
+
+    ResultActions print(long orderId, long itemId, int qty, String tracking) throws Exception {
+        return asAdmin(post("/api/admin/deliveries"), "{\"orderId\":" + orderId + ",\"carrierId\":1,\"trackingNumber\":\"" + tracking
+                + "\",\"items\":[{\"orderItemId\":" + itemId + ",\"quantity\":" + qty + "}]}");
+    }
+
+    String deliveryStatus(long d) {
+        return jdbc.queryForObject("SELECT delivery_status_code FROM delivery WHERE delivery_id = ?", String.class, d);
+    }
+
+    java.util.Map<String, Object> lastLog() {
+        return jdbc.queryForMap("SELECT * FROM admin_access_log WHERE admin_id = ? ORDER BY admin_access_log_id DESC LIMIT 1", adminId);
+    }
+
+    void paidAt(long orderId, String at) {
+        jdbc.update("UPDATE payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "SET p.payment_requested_at = ?, p.payment_approved_at = ? WHERE pc.order_id = ?", at, at, orderId);
+    }
+
+    @Test
+    void 관리자_출고대상은_보낼것이_남은_주문만_결제일부터_3영업일_기한과_함께_보임() throws Exception {
+        login();
+        long v = variant(30000, 10);
+        long unpaid = order(v, 1), it = paidItem(v, 2), o = orderOf(it);
+        admin("tship", 4);
+        shippable(unpaid).andExpect(jsonPath("$.total").value(0));
+
+        paidAt(o, "2026-12-24 15:00:00");   // 목요일. 25일 성탄절, 26~27일 주말을 건너뜀
+        shippable(o).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.rows[0].dueDate").value("2026-12-30"))
+                .andExpect(jsonPath("$.rows[0].remaining").value(2)).andExpect(jsonPath("$.rows[0].partlySent").value(false));
+        assertThat(lastLog()).containsEntry("admin_menu_code", "DELIVERY").containsEntry("admin_task_code", "VIEW").containsEntry("target_quantity", 1);
+        paidAt(o, "2026-11-20 10:00:00");
+        shippable(o).andExpect(jsonPath("$.rows[0].dueDate").value("2026-11-25")).andExpect(jsonPath("$.rows[0].late").value(true));
+
+        // 결제보류면 빠지고 몇 건인지만 보임. 주소로 바로 열어도 뽑을 수 없음
+        int held = JsonPath.read(body(shippable(o)), "$.heldCount");
+        jdbc.update("INSERT INTO payment_hold (payment_id, held_at, hold_worker_id, hold_reason_content) SELECT p.payment_id, NOW(), 3, '시험' FROM payment p "
+                + "JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = ? AND p.payment_status_code = 'PAID'", o);
+        shippable(o).andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.heldCount").value(held + 1));
+        asAdmin(get("/api/admin/shippable-orders/" + o), null).andExpect(jsonPath("$.held").value(true));
+        print(o, it, 1, tracking()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_HELD"));
+        jdbc.update("UPDATE payment_hold h JOIN payment p ON p.payment_id = h.payment_id JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "SET h.hold_released_at = NOW(), h.release_worker_id = 3, h.release_reason_content = '시험' WHERE pc.order_id = ?", o);
+
+        // 재고대기는 빠짐(D257)
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'BACKORDERED' WHERE order_item_id = ?", it);
+        shippable(o).andExpect(jsonPath("$.total").value(0));
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'PREPARING' WHERE order_item_id = ?", it);
+
+        // 1개만 보내면 남은 1개로 계속 보이고, 다 보내면 사라짐
+        print(o, it, 1, tracking()).andExpect(status().isOk());
+        shippable(o).andExpect(jsonPath("$.rows[0].remaining").value(1));
+        print(o, it, 1, tracking()).andExpect(status().isOk());
+        shippable(o).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void 관리자가_송장을_뽑고_넘기고_도착일시를_적으면_작업자와_접속기록이_남음() throws Exception {
+        login();
+        long v = variant(30000, 10), it = paidItem(v, 1), o = orderOf(it);
+        admin("tship", 4);
+        asAdmin(get("/api/admin/shippable-orders/" + o), null).andExpect(jsonPath("$.recipientName").value("받는분"))
+                .andExpect(jsonPath("$.baseAddress").value("서울 중구 세종대로 1")).andExpect(jsonPath("$.items[0].remaining").value(1));
+        assertThat(lastLog()).containsEntry("data_subject_type_code", "ORDER").containsEntry("data_subject_id", o);
+        String t = tracking();
+        long d = ((Number) JsonPath.read(body(print(o, it, 1, t).andExpect(status().isOk())), "$.deliveryId")).longValue();
+        assertThat(lastLog()).containsEntry("admin_task_code", "EDIT").containsEntry("data_subject_id", o);
+        assertThat(jdbc.queryForObject("SELECT worker_id FROM delivery WHERE delivery_id = ?", Long.class, d)).isEqualTo(adminId);
+
+        // 목록은 이름을 가리고 전화·주소가 없음. 상세에서만 모두 보임
+        String list = body(asAdmin(get("/api/admin/deliveries?trackingNumber=" + t), null).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.rows[0].recipientName").value("받*분")));
+        assertThat(list).doesNotContain("01012345678").doesNotContain("세종대로").doesNotContain("v1:");
+        asAdmin(get("/api/admin/deliveries/" + d), null).andExpect(jsonPath("$.recipientMobilePhone").value("01012345678"))
+                .andExpect(jsonPath("$.lookupUrl").value(endsWith("/" + t))).andExpect(jsonPath("$.workerLoginId").value("tship"));
+
+        asAdmin(post("/api/admin/deliveries/hand-over"), "{\"deliveryIds\":[" + d + "]}").andExpect(jsonPath("$.handedOver").value(1));
+        jdbc.update("UPDATE delivery SET tracking_printed_at = NOW() - INTERVAL 3 DAY, carrier_handover_at = NOW() - INTERVAL 2 DAY WHERE delivery_id = ?", d);
+        String yesterday = now.minusDays(1).truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString();
+        for (String bad : List.of(now.plusDays(1).toString(), now.minusDays(5).toString()))   // 앞날, 넘기기 전
+            asAdmin(post("/api/admin/deliveries/complete"), "{\"deliveryIds\":[" + d + "],\"completedAt\":\"" + bad + "\"}")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_COMPLETED_AT"));
+        asAdmin(post("/api/admin/deliveries/complete"), "{\"deliveryIds\":[" + d + "],\"completedAt\":\"" + yesterday + "\",\"receivePlace\":\"경비실\"}").andExpect(status().isOk());
+        var row = jdbc.queryForMap("SELECT * FROM delivery WHERE delivery_id = ?", d);
+        assertThat(row.get("delivery_completed_at")).isEqualTo(LocalDateTime.parse(yesterday));
+        assertThat(row.get("receive_place")).isEqualTo("경비실");
+        assertThat(jdbc.queryForObject("SELECT worker_id FROM order_item_status_history WHERE order_item_id = ? AND changed_status_code = 'DELIVERED'", Long.class, it)).isEqualTo(adminId);
+        assertThat((String) lastLog().get("lookup_condition_content")).contains("배송완료").contains(String.valueOf(d));
+        // 자동 구매확정은 도착일이 아니라 처리한 때부터 셈(5-5 ★5)
+        assertThat(jdbc.queryForObject("SELECT status_changed_at > NOW() - INTERVAL 1 MINUTE FROM order_item_status_history WHERE order_item_id = ? AND changed_status_code = 'DELIVERED'",
+                Boolean.class, it)).isTrue();
+    }
+
+    @Test
+    void 넘긴_바로_그_분을_도착일시로_적어도_됨() throws Exception {
+        login();
+        long it = paidItem(variant(30000, 10), 1), d = print(it, 1);
+        delivery.handOver(d, WORKER);
+        delivery.complete(d, LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES), null, WORKER);
+        assertThat(deliveryStatus(d)).isEqualTo("DELIVERED");
+    }
+
+    @Test
+    void 여러장은_하나라도_안되면_모두_안되고_어느_송장인지_알려줌() throws Exception {
+        login();
+        long v = variant(30000, 10);
+        long a = print(paidItem(v, 1), 1), b = print(paidItem(v, 1), 1), c = print(paidItem(v, 1), 1);
+        delivery.cancel(c, WORKER);
+        String canceled = jdbc.queryForObject("SELECT tracking_number FROM delivery WHERE delivery_id = ?", String.class, c);
+        // 시험은 바깥 트랜잭션 하나라 되돌리기까지는 볼 수 없음(5-8: 서버를 켜서 확인함)
+        long e = print(paidItem(v, 1), 1);
+        assertThatThrownBy(() -> delivery.handOverAll(List.of(e, c), WORKER)).hasMessageContaining(canceled).hasMessageContaining("모두 처리하지 않았습니다");
+        assertThat(deliveryStatus(e)).isEqualTo("PRINTED");   // 주문 순서로 처리하므로 c에서 멈춤
+        delivery.handOverAll(List.of(b, a, a), WORKER);
+        assertThat(code(() -> delivery.completeAll(List.of(a, b), null, "경비실", WORKER))).isEqualTo("RECEIVE_PLACE_ONE");
+        delivery.completeAll(List.of(a, b), null, null, WORKER);
+        assertThat(deliveryStatus(a) + deliveryStatus(b)).isEqualTo("DELIVEREDDELIVERED");
+        assertThat(code(() -> delivery.handOverAll(java.util.stream.LongStream.rangeClosed(1, 51).boxed().toList(), WORKER))).isEqualTo("TOO_MANY");
+        assertThat(code(() -> delivery.handOverAll(List.of(), WORKER))).isEqualTo("NO_DELIVERY");
+        assertThat(code(() -> delivery.handOverAll(List.of(-1L), WORKER))).isEqualTo("DELIVERY_NOT_FOUND");
+    }
+
+    @Test
+    void 회수송장은_여기서_처리_못하고_창고개수가_모자라면_안내함() throws Exception {
+        assertThat(code(() -> delivery.complete(26, null, null, WORKER))).isEqualTo("NOT_FIRST_DELIVERY");   // 예시: 배송중인 회수 송장
+        login();
+        long v = variant(30000, 10), it = paidItem(v, 2);
+        jdbc.update("UPDATE product_variant SET stock_quantity = 1 WHERE product_variant_id = ?", v);   // 실사로 줄어듦(D254)
+        assertThat(code(() -> print(it, 2))).isEqualTo("OUT_OF_STOCK");
+        // 시험은 바깥 트랜잭션 하나라 실패한 출력의 줄이 남음(서버에서는 되돌려짐). 그래서 다른 주문상품으로 봄
+        jdbc.update("UPDATE product_variant SET stock_quantity = 10 WHERE product_variant_id = ?", v);
+        long it2 = paidItem(v, 2);
+        jdbc.update("UPDATE product_variant SET reserved_quantity = 1 WHERE product_variant_id = ?", v);
+        assertThat(code(() -> print(it2, 2))).isEqualTo("RESERVED_MISMATCH");
+    }
+
+    @Test
+    void 배송_권한이_보기뿐이면_처리_못하고_없으면_보지도_못함() throws Exception {
+        login();
+        long it = paidItem(variant(30000, 10), 1), d = print(it, 1);
+        admin("tcs1", 3);
+        asAdmin(get("/api/admin/deliveries/" + d), null).andExpect(status().isOk());
+        asAdmin(post("/api/admin/deliveries/hand-over"), "{\"deliveryIds\":[" + d + "]}").andExpect(status().isForbidden());
+        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), null).andExpect(status().isForbidden());
+        assertThat(deliveryStatus(d)).isEqualTo("PRINTED");
+        admin("tprod", 2);
+        asAdmin(get("/api/admin/deliveries"), null).andExpect(status().isForbidden());
+        assertThat(lastLog()).containsEntry("is_access_denied", true).containsEntry("admin_menu_code", "DELIVERY");
+        call(get("/api/admin/deliveries"), null).andExpect(status().isUnauthorized());   // 손님
+    }
+
+    @Test
+    void 택배사를_등록하고_사용을_끄면_새_송장에_못_고름() throws Exception {
+        admin("tship", 4);
+        String ok = "{\"name\":\"시험택배\",\"providerCode\":\"ZZTEST\",\"lookupUrl\":\"https://example.com/{tracking_number}\",\"used\":true}";
+        long c = ((Number) JsonPath.read(body(asAdmin(post("/api/admin/carriers"), ok).andExpect(status().isOk())), "$.carrierId")).longValue();
+        asAdmin(post("/api/admin/carriers"), ok).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_PROVIDER_CODE"));
+        for (String url : List.of("javascript:alert(1)//{tracking_number}", "https://example.com/"))
+            asAdmin(put("/api/admin/carriers/" + c), ok.replace("https://example.com/{tracking_number}", url)).andExpect(jsonPath("$.code").value("INVALID_LOOKUP_URL"));
+        asAdmin(put("/api/admin/carriers/" + c), ok.replace("true", "false")).andExpect(status().isOk());
+        login();
+        long it = paidItem(variant(30000, 10), 1);
+        assertThat(code(() -> delivery.print(orderOf(it), c, tracking(), List.of(new Line(it, 1)), WORKER))).isEqualTo("INVALID_CARRIER");
+        asAdmin(put("/api/admin/carriers/-1"), ok.replace("ZZTEST", "ZZTEST2")).andExpect(status().isNotFound());
     }
 }

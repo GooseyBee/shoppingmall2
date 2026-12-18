@@ -137,7 +137,7 @@ class PrivacyFlowTest {
     long deliver(long orderId) {
         long d = delivery.print(orderId, 1, String.valueOf(800_000_000_000L + orderId), List.of(new Line(item(orderId), 1)), 3L);
         delivery.handOver(d, 3L);
-        delivery.complete(d, "경비실 김경비", 3L);
+        delivery.complete(d, null, "경비실 김경비", 3L);
         return d;
     }
 

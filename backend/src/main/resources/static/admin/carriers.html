@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>택배사 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="scroll"><table><thead><tr><th>이름</th><th>대행사 코드</th><th>조회 주소</th><th>사용</th><th id="todo">할 일</th></tr></thead><tbody id="rows"></tbody></table></div>
+<form id="edit" class="box" hidden>
+  <h2 id="formTitle">택배사 등록</h2>
+  <div class="row"><label for="name">이름</label><input id="name" maxlength="100" autocomplete="off" required></div>
+  <div class="row"><label for="code">대행사 코드</label><input id="code" maxlength="200" autocomplete="off" required></div>
+  <div class="row"><label for="url">조회 주소</label><input id="url" size="60" maxlength="500" autocomplete="off" placeholder="https://…{tracking_number}"></div>
+  <p class="note">송장번호가 들어갈 자리에 {tracking_number}를 적습니다. 손님 화면에 조회 링크로 보입니다.</p>
+  <div class="row"><label for="used">사용</label><input id="used" type="checkbox" checked><span class="note">끄면 새 송장에 고를 수 없습니다. 이미 뽑은 송장은 그대로입니다.</span></div>
+  <div class="row"><button class="main">저장</button><button type="button" id="reset" hidden>새로 등록하기</button></div>
+</form>
+</main>
+<script src="admin.js"></script>
+<script src="carriers.js"></script>
+</body>
+</html>
