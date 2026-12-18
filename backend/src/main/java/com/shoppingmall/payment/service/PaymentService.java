@@ -688,8 +688,50 @@ public class PaymentService {
         if (refundId != null) {
             Integer done = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE refund_id = ? "
                     + "AND cancel_status_code = 'DONE'", Integer.class, refundId);
+            // 가상계좌 환불이 처리중이면 환불도 처리중으로 둠. 1시간마다 재조회로 맞춤(결제 조건 271, D287)
             jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? "
-                    + "WHERE refund_id = ? AND refund_amount = ?", at, now, refundId, done);
+                    + "WHERE refund_id = ? AND refund_amount = ? AND NOT EXISTS (SELECT 1 FROM payment_cancel x "
+                    + "WHERE x.refund_id = ? AND x.virtual_account_refund_status_code = 'PENDING')", at, now, refundId, done, refundId);
+        }
+    }
+
+    /**
+     * 가상계좌 환불 처리중(PENDING)인 결제를 대행사에 재조회해 refundStatus를 맞춤(결제 조건 271, D287).
+     * 토스는 국내 가상계좌 환불 결과를 웹훅으로 알리지 않음. 완료면 환불 완료, 실패·일부실패면 환불 실패(관리자가 다시 처리).
+     * refundStatus는 결제 하나에 하나라서 그 결제의 처리중 결제취소를 모두 같은 값으로 바꾼다.
+     * 조회가 안 되면(응답 없음·오류) 그대로 두고 다음 번에 다시 묻는다.
+     */
+    void syncVirtualAccountRefund(long payId) {
+        LocalDateTime now = now();
+        var p = jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ? FOR UPDATE", payId);
+        GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
+        logRequest(payId, null, "LOOKUP", r);
+        if (!r.ok()) {
+            log.warn("가상계좌 환불 결과 재조회 실패: 결제 {} ({}), 다음 번에 다시 조회", payId, errorCode(r));
+            return;
+        }
+        var va = map(parse(r.responseText()), "virtualAccount");
+        String st = va == null ? null : str(va, "refundStatus");
+        if (!Set.of("COMPLETED", "FAILED", "PARTIAL_FAILED").contains(st)) return;   // 아직 처리중
+        List<Long> cancelIds = jdbc.queryForList("SELECT payment_cancel_id FROM payment_cancel WHERE payment_id = ? "
+                + "AND virtual_account_refund_status_code = 'PENDING' FOR UPDATE", Long.class, payId);
+        for (long cancelId : cancelIds) {
+            jdbc.update("UPDATE payment_cancel SET virtual_account_refund_status_code = ?, updated_at = ? WHERE payment_cancel_id = ?",
+                    st, now, cancelId);
+            Object refundId = jdbc.queryForMap("SELECT refund_id FROM payment_cancel WHERE payment_cancel_id = ?", cancelId).get("refund_id");
+            if (refundId == null) continue;
+            if ("COMPLETED".equals(st)) {
+                // 대행사가 완료 일시를 주지 않으므로 완료를 알게 된 때를 적음(◆)
+                Integer done = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE refund_id = ? "
+                        + "AND cancel_status_code = 'DONE'", Integer.class, refundId);
+                jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? "
+                        + "WHERE refund_id = ? AND refund_status_code = 'IN_PROGRESS' AND refund_amount = ? AND NOT EXISTS ("
+                        + "SELECT 1 FROM payment_cancel x WHERE x.refund_id = ? AND x.virtual_account_refund_status_code = 'PENDING')",
+                        now, now, refundId, done, refundId);
+            } else {
+                jdbc.update("UPDATE refund SET refund_status_code = 'FAILED', updated_at = ? WHERE refund_id = ?", now, refundId);
+                log.warn("가상계좌 환불 {}: 결제취소 {}, 환불 {} (관리자가 다시 처리)", st, cancelId, refundId);
+            }
         }
     }
 

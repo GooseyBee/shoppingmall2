@@ -258,12 +258,13 @@ class PrivacyFlowTest {
         long id = paid("VIRTUAL_ACCOUNT", false);
         call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\",\"refundAccount\":{\"bankCode\":\"88\","
                 + "\"accountNumber\":\"110123456789\",\"holderName\":\"김손님\"}}").andExpect(status().isOk());
-        assertThat(privacy.endedAt(id)).isNotNull();
+        assertThat(privacy.endedAt(id)).isNull();   // 가상계좌 환불 처리중(PENDING)이면 환불도 처리중이라 기다림(결제 조건 271, D287)
 
         String cancels = " WHERE payment_id IN (SELECT payment_id FROM payment p JOIN payment_collection c USING (payment_collection_id) WHERE c.order_id = ?)";
         jdbc.update("UPDATE payment_cancel SET virtual_account_refund_status_code = 'FAILED'" + cancels, id);
         assertThat(privacy.endedAt(id)).isNull();
         jdbc.update("UPDATE payment_cancel SET virtual_account_refund_status_code = 'COMPLETED'" + cancels, id);
+        jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = NOW() WHERE order_id = ?", id);
         assertThat(privacy.endedAt(id)).isNotNull();
         jdbc.update("UPDATE refund SET refund_status_code = 'FAILED', refund_completed_at = NULL WHERE order_id = ?", id);
         assertThat(privacy.endedAt(id)).isNull();

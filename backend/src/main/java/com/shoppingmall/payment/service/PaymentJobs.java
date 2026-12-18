@@ -40,6 +40,27 @@ public class PaymentJobs {
     }
 
     /**
+     * 가상계좌 환불 처리중(PENDING)인 결제를 1시간마다 재조회(결제 조건 271, D287. 1시간은 설계에 '출처 없음(Claude 생각)'으로 적힘).
+     * 주문 줄을 먼저 잠근다(조건 96). 다 맞춘 뒤 환불기한이 지났는데 아직 처리중인 환불은 관리자 확인 대상으로 로그에 남긴다.
+     */
+    @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
+    @Transactional
+    public int syncVirtualAccountRefunds() {
+        List<Long> pays = jdbc.queryForList("SELECT DISTINCT payment_id FROM payment_cancel "
+                + "WHERE virtual_account_refund_status_code = 'PENDING' ORDER BY payment_id LIMIT 50", Long.class);
+        for (long id : pays) {
+            jdbc.queryForList("SELECT o.order_id FROM orders o JOIN payment_collection pc ON pc.order_id = o.order_id "
+                    + "JOIN payment p ON p.payment_collection_id = pc.payment_collection_id WHERE p.payment_id = ? FOR UPDATE", id);
+            payments.syncVirtualAccountRefund(id);
+        }
+        List<Long> overdue = jdbc.queryForList("SELECT DISTINCT r.refund_id FROM refund r JOIN payment_cancel c ON c.refund_id = r.refund_id "
+                + "WHERE r.refund_status_code = 'IN_PROGRESS' AND c.virtual_account_refund_status_code = 'PENDING' "
+                + "AND r.refund_due_at < NOW() ORDER BY r.refund_id", Long.class);
+        if (!overdue.isEmpty()) log.warn("환불기한이 지났는데 가상계좌 환불이 아직 처리중(관리자 확인 필요): 환불 {}", overdue);
+        return pays.size();
+    }
+
+    /**
      * 개인정보를 기한 뒤 비움. 매일 새벽 3시 30분.
      * - 대행사 요청·통지 원문: 파기예정일시가 지나면(조건 124)
      * - 결제 IP: 결제요청일시 + 90일(조건 238)

@@ -417,6 +417,46 @@ class PaymentFlowTest {
         assertThat(toss.lastCancelReason).isEqualTo("사이즈를 잘못 골랐어요");
         assertThat(jdbc.queryForObject("SELECT virtual_account_refund_status_code FROM payment_cancel c JOIN payment p USING(payment_id) "
                 + "WHERE p.payment_request_key = ?", String.class, k[0])).isEqualTo("PENDING");
+        // 처리중이면 환불을 완료로 하지 않음(결제 조건 271, D287)
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE order_id = ?", String.class, id)).isEqualTo("IN_PROGRESS");
+
+        jobs.syncVirtualAccountRefunds();   // 대행사도 아직 처리중: 그대로
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE order_id = ?", String.class, id)).isEqualTo("IN_PROGRESS");
+        vaRefundStatus(k[1], "COMPLETED");
+        jobs.syncVirtualAccountRefunds();
+        var done = jdbc.queryForMap("SELECT refund_status_code, refund_completed_at FROM refund WHERE order_id = ?", id);
+        assertThat(done.get("refund_status_code")).isEqualTo("DONE");
+        assertThat(done.get("refund_completed_at")).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT virtual_account_refund_status_code FROM payment_cancel c JOIN payment p USING(payment_id) "
+                + "WHERE p.payment_request_key = ?", String.class, k[0])).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForList("SELECT provider_request_type_code FROM payment_provider_request r JOIN payment p USING(payment_id) "
+                + "WHERE p.payment_request_key = ? ORDER BY payment_provider_request_id", String.class, k[0])).endsWith("CANCEL", "LOOKUP", "LOOKUP");
+    }
+
+    @Test
+    void 가상계좌_환불이_재조회에서_실패면_환불도_실패() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "VIRTUAL_ACCOUNT", "04524");
+        toss.confirmMode = Mode.VIRTUAL_ACCOUNT;
+        var k = pay(id, "VIRTUAL_ACCOUNT");
+        toss.deposit(k[1]);
+        call(post("/api/orders/" + id + "/payments/refresh"), null).andExpect(jsonPath("$.paymentStatusCode").value("PAID"));
+        call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\","
+                + "\"refundAccount\":{\"bankCode\":\"88\",\"accountNumber\":\"110123456789\",\"holderName\":\"홍길동\"}}")
+                .andExpect(status().isOk());
+        vaRefundStatus(k[1], "PARTIAL_FAILED");
+        jobs.syncVirtualAccountRefunds();
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE order_id = ?", String.class, id)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT virtual_account_refund_status_code FROM payment_cancel c JOIN payment p USING(payment_id) "
+                + "WHERE p.payment_request_key = ?", String.class, k[0])).isEqualTo("PARTIAL_FAILED");
+        int before = toss.calls.size();
+        jobs.syncVirtualAccountRefunds();   // 처리중이 아니므로 다시 묻지 않음
+        assertThat(toss.calls.subList(before, toss.calls.size())).noneMatch(c -> c.equals("lookup " + k[1]));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void vaRefundStatus(String paymentKey, String status) {
+        ((Map<String, Object>) toss.payments.get(paymentKey).get("virtualAccount")).put("refundStatus", status);
     }
 
     @Test

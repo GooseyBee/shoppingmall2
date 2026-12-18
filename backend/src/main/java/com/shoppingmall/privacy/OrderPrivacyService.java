@@ -58,8 +58,8 @@ public class OrderPrivacyService {
                 + "+ (SELECT COUNT(*) FROM refund WHERE order_id = o.order_id AND refund_status_code <> 'DONE') "
                 + "+ (SELECT COUNT(*) FROM payment_cancel c JOIN payment p ON p.payment_id = c.payment_id JOIN payment_collection pc "
                 + "   ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = o.order_id AND (c.cancel_status_code = 'REQUESTED' "
-                // 대행사가 고객 계좌로 보내지 못함. 처리중(PENDING)은 나중에 다시 알아보는 기능이 없어 기다리지 않음(끝없이 기다리게 됨)
-                + "   OR c.virtual_account_refund_status_code IN ('FAILED','PARTIAL_FAILED'))) "
+                // 가상계좌 환불이 처리중이거나(1시간마다 재조회로 끝남, 결제 조건 271) 대행사가 고객 계좌로 보내지 못함(D287)
+                + "   OR c.virtual_account_refund_status_code IN ('PENDING','FAILED','PARTIAL_FAILED'))) "
                 + "+ (SELECT COUNT(*) FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "   WHERE pc.order_id = o.order_id AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') "
                 + "   AND NOT EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = o.order_id AND oi.order_item_status_code <> 'CANCELED')) "
