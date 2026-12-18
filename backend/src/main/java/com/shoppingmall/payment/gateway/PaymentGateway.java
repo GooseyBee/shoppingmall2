@@ -13,7 +13,7 @@ public interface PaymentGateway {
      * 결제 취소(토스 POST /v1/payments/{paymentKey}/cancel). idempotencyKey = 우리 취소요청키(멱등키 헤더).
      * refundAccount는 입금된 가상계좌를 돌려줄 때만(은행코드·계좌번호·예금주), 아니면 null.
      */
-    GatewayResponse cancel(String paymentKey, String reason, int amount, String idempotencyKey, RefundAccount refundAccount);
+    GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount refundAccount);
 
     /** 결과 재조회(토스 GET /v1/payments/{paymentKey}) */
     GatewayResponse lookup(String paymentKey);

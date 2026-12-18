@@ -518,32 +518,35 @@ public class OrderService {
         return true;
     }
 
-    // ───────── 배송지 변경(조건 36, 결제 조건 213) ─────────
+    // ───────── 배송지 변경(조건 36, 결제 조건 213·273) ─────────
+
+    /** 배송지 변경 결과. difference: 0이면 바꿨음, 양수면 그만큼 추가배송비를 더 내야 함(결제 조건 273), 음수면 그만큼 돌려줘야 함 */
+    public record AddressChange(OrderView order, Recipient recipient, int difference) {
+    }
 
     /**
      * 취소 빼고 모든 상품이 출고 전일 때만. 추가배송비가 바뀌면:
-     * - 결제 전: 주문 금액과 ORDER 수납을 함께 고침. 승인중·입금대기 결제가 있으면 금액이 이미 대행사에 가 있어 막음(◆)
-     * - 결제 뒤: 늘어나면 EXTRA_DELIVERY 수납을 만들어야 하나 납부기한이 설계에 없고, 줄어들면 돌려줄지 설계에 없어 막음(설계 필요)
+     * - 결제 전: 주문 금액과 ORDER 수납을 함께 고침. 승인중·입금대기 결제가 있으면 금액이 이미 대행사에 가 있어 막음(조건 213)
+     * - 결제 뒤: 바꾸지 않고 차액을 돌려줌. 늘면 손님이 그 자리에서 내고(결제 완료 때 주소를 바꿈), 줄면 배송비 환불과 함께 바꿈(결제 조건 273, AddressChangeService)
      */
     @Transactional
-    public OrderView changeAddress(long orderId, Recipient r) {
+    public AddressChange changeAddress(long orderId, Recipient r) {
         Recipient rc = checkRecipient(r);
         var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+        checkAddressChangeable(orderId);
         var statuses = jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ? AND order_item_status_code <> 'CANCELED'",
                 String.class, orderId);
-        Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
-        if (statuses.isEmpty() || !beforeShipping.containsAll(statuses))
-            throw ApiException.conflict("ADDRESS_NOT_CHANGEABLE", "출고가 시작된 주문은 배송지를 바꿀 수 없습니다");
-        // 송장에는 뽑을 때 주소가 복사돼 있어 바꿔도 송장은 옛 주소(5-5 ★3, 설계 필요)
-        if (!deliveries.printedItemIds(orderId).isEmpty())
-            throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 주문은 지금 배송지를 바꿀 수 없습니다. 고객센터로 문의해 주세요");
         boolean beforePayment = statuses.stream().allMatch("PENDING"::equals);
-        int oldExtra = num(o, "extra_delivery_fee_amount");
-        // 추가배송비는 주문할 때 기준으로 다시 계산(◆ 금액은 주문 시점 정책을 따름)
+        // 추가배송비는 주문할 때 기준으로 다시 계산(조건 213)
         int newExtra = policies.extraDeliveryFee(rc.postalCode(), (LocalDateTime) o.get("ordered_at"));
+        if (!beforePayment) {
+            int diff = newExtra - effectiveExtraDeliveryFee(orderId);
+            if (diff != 0) return new AddressChange(null, rc, diff);
+            applyAddress(orderId, rc);
+            return new AddressChange(view(orderId), rc, 0);
+        }
+        int oldExtra = num(o, "extra_delivery_fee_amount");
         if (newExtra != oldExtra) {
-            if (!beforePayment)
-                throw ApiException.conflict("DESIGN_NEEDED", "추가배송비가 달라지는 주소로는 결제 뒤에 바꿀 수 없습니다(설계 필요)");
             Integer busy = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                     + "WHERE pc.order_id = ? AND p.payment_status_code IN ('IN_PROGRESS','WAITING_DEPOSIT')", Integer.class, orderId);
             if (busy != null && busy > 0)
@@ -554,11 +557,53 @@ public class OrderService {
             jdbc.update("UPDATE payment_collection SET collection_amount = ?, updated_at = NOW() WHERE order_id = ? "
                     + "AND collection_reason_code = 'ORDER' AND collection_status_code = 'PENDING'", expected, orderId);
         }
+        applyAddress(orderId, rc);
+        return new AddressChange(view(orderId), rc, 0);
+    }
+
+    /** 배송지를 바꿀 수 있는 주문인지: 취소 빼고 모두 출고 전, 뽑아 둔 송장 없음(조건 36, 5-5 ★3). 결제 완료 때 다시 부름(D289 ★3) */
+    public void checkAddressChangeable(long orderId) {
+        var statuses = jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ? AND order_item_status_code <> 'CANCELED'",
+                String.class, orderId);
+        Set<String> beforeShipping = Set.of("PENDING", "PREPARING", "BACKORDERED");
+        if (statuses.isEmpty() || !beforeShipping.containsAll(statuses))
+            throw ApiException.conflict("ADDRESS_NOT_CHANGEABLE", "출고가 시작된 주문은 배송지를 바꿀 수 없습니다");
+        // 송장에는 뽑을 때 주소가 복사돼 있어 바꿔도 송장은 옛 주소(5-5 ★3, 설계 필요)
+        if (!deliveries.printedItemIds(orderId).isEmpty())
+            throw ApiException.conflict("DESIGN_NEEDED", "송장을 뽑은 주문은 지금 배송지를 바꿀 수 없습니다. 고객센터로 문의해 주세요");
+    }
+
+    /** 결제 뒤 새 주소의 추가배송비와 지금 추가배송비의 차이(결제 조건 273) */
+    public int extraDeliveryDifference(long orderId, Recipient rc) {
+        var orderedAt = jdbc.queryForObject("SELECT ordered_at FROM orders WHERE order_id = ?", LocalDateTime.class, orderId);
+        return policies.extraDeliveryFee(rc.postalCode(), orderedAt) - effectiveExtraDeliveryFee(orderId);
+    }
+
+    /**
+     * 지금 추가배송비 = 주문의 추가배송비 + 완료된 추가배송비 수납 − 배송지 변경으로 돌려준 배송비(D289 ★4).
+     * 돌려준 배송비 = 환불상품 없이 배송비만 돌려준 고객취소 환불(반품 아님, 실패 아님)
+     */
+    public int effectiveExtraDeliveryFee(long orderId) {
+        Integer v = jdbc.queryForObject("SELECT o.extra_delivery_fee_amount "
+                + "+ (SELECT COALESCE(SUM(collection_amount),0) FROM payment_collection WHERE order_id = o.order_id "
+                + "   AND collection_reason_code = 'EXTRA_DELIVERY' AND collection_status_code = 'PAID') "
+                + "- (SELECT COALESCE(SUM(delivery_fee_refund_amount),0) FROM refund r WHERE r.order_id = o.order_id AND r.refund_reason_code = 'CUSTOMER' "
+                + "   AND r.return_request_id IS NULL AND r.refund_status_code <> 'FAILED' AND NOT EXISTS (SELECT 1 FROM refund_item ri WHERE ri.refund_id = r.refund_id)) FROM orders o WHERE o.order_id = ?", Integer.class, orderId);
+        return v == null ? 0 : v;
+    }
+
+    /** 주문배송지 1줄을 새 주소로(받는 분·연락처·주소는 암호화) */
+    public void applyAddress(long orderId, Recipient rc) {
         jdbc.update("UPDATE order_address SET recipient_name = ?, recipient_mobile_phone_number = ?, recipient_phone_number = ?, "
                         + "postal_code = ?, base_address = ?, detail_address = ?, delivery_message = ?, updated_at = NOW() WHERE order_id = ?",
                 crypto.encrypt(rc.name()), crypto.encrypt(rc.mobilePhone()), enc(rc.phone()), rc.postalCode(),
                 crypto.encrypt(rc.baseAddress()), enc(rc.detailAddress()), enc(rc.deliveryMessage()), orderId);
-        return view(orderId);
+        jdbc.update("UPDATE orders SET updated_at = NOW() WHERE order_id = ?", orderId);
+    }
+
+    /** 손님이 적은 받는 곳 확인(결제 뒤 배송지 변경에서도 씀) */
+    public Recipient checkedRecipient(Recipient r) {
+        return checkRecipient(r);
     }
 
     // ───────── 비회원 개인정보 동의 철회(D102·D135, 5-6 ★3) ─────────

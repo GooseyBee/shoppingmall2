@@ -319,6 +319,11 @@ class PaymentFlowTest {
         assertThat(p.get("payment_expired_at")).isNotNull();
         assertThat(collectionStatus(id)).isEqualTo("EXPIRED");
         assertThat(reserved(v)).isZero();
+        // 기한이 지난 뒤 들어온 돈도 늦은 입금(조건 272)
+        toss.deposit(k[1]);
+        webhookDone(k[0]);
+        assertThat(jdbc.queryForObject("SELECT refund_reason_code FROM refund WHERE order_id = ? AND refund_status_code = 'REQUESTED'",
+                String.class, id)).isEqualTo("LATE_PAYMENT");
     }
 
     @Test
@@ -333,6 +338,61 @@ class PaymentFlowTest {
         assertThat(collectionStatus(id)).isEqualTo("CANCELED");
         assertThat(jdbc.queryForObject("SELECT collection_canceled_at FROM payment_collection WHERE order_id = ?", LocalDateTime.class, id)).isNotNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_cancel WHERE payment_id = ?", Integer.class, p.get("payment_id"))).isZero();
+        // 대행사에는 계좌 정보 없이 전체 취소(VOID)를 보내 가상계좌를 닫음(조건 99, D288)
+        assertThat(toss.calls).contains("cancel " + k[1] + " null");
+        assertThat(toss.lastRefundAccount).isNull();
+        var req = jdbc.queryForMap("SELECT * FROM payment_provider_request WHERE payment_id = ? AND provider_request_type_code = 'VOID'", p.get("payment_id"));
+        assertThat(req.get("payment_cancel_id")).isNull();
+        assertThat(req.get("provider_request_result_code")).isEqualTo("SUCCESS");
+
+        // 그래도 돈이 들어오면 늦은 입금: 환불을 요청 상태로 만들고 손님에게 계좌를 받음(조건 272, D288 ★1)
+        toss.deposit(k[1]);
+        webhookDone(k[0]);
+        assertThat(payment(k[0]).get("payment_status_code")).isEqualTo("PAID");
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE order_id = ?", id);
+        assertThat(rf.get("refund_reason_code")).isEqualTo("LATE_PAYMENT");
+        assertThat(rf.get("refund_status_code")).isEqualTo("REQUESTED");
+        assertThat(rf).containsEntry("refund_item_total_amount", 20000).containsEntry("delivery_fee_refund_amount", 3000).containsEntry("refund_amount", 23000);
+        assertThat(rf.get("refund_bank_code")).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refund_item WHERE refund_id = ?", Integer.class, rf.get("refund_id"))).isEqualTo(1);
+        long refundId = ((Number) rf.get("refund_id")).longValue();
+        call(get("/api/orders/" + id + "/refunds"), null).andExpect(jsonPath("$[0].accountNeeded").value(true));
+
+        call(post("/api/orders/" + id + "/refunds/" + refundId + "/account"), "{\"bankCode\":\"88\",\"accountNumber\":\"110123456789\",\"holderName\":\"홍길동\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.refundStatusCode").value("IN_PROGRESS")).andExpect(jsonPath("$.accountNeeded").value(false));
+        assertThat(toss.lastRefundAccount.accountNumber()).isEqualTo("110123456789");
+        var c = jdbc.queryForMap("SELECT * FROM payment_cancel WHERE refund_id = ?", refundId);
+        assertThat(c).containsEntry("cancel_amount", 23000).containsEntry("cancel_reason_code", "LATE_PAYMENT").containsEntry("cancel_status_code", "DONE");
+        assertThat(payment(k[0]).get("payment_status_code")).isEqualTo("CANCELED");
+        assertThat((String) jdbc.queryForObject("SELECT refund_account_number FROM refund WHERE refund_id = ?", String.class, refundId)).startsWith("v1:");
+        // 대행사 환불이 끝나면 환불 완료(D287)
+        toss.payments.get(k[1]).put("virtualAccount", new java.util.LinkedHashMap<>(Map.of("refundStatus", "COMPLETED")));
+        jobs.syncVirtualAccountRefunds();
+        assertThat(jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE refund_id = ?", String.class, refundId)).isEqualTo("DONE");
+        call(post("/api/orders/" + id + "/refunds/" + refundId + "/account"), "{\"bankCode\":\"88\",\"accountNumber\":\"1\",\"holderName\":\"홍\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ACCOUNT_NOT_NEEDED"));
+    }
+
+    void webhookDone(String requestKey) throws Exception {
+        String raw = "{\"createdAt\":\"2026-12-13T10:00:00.000000\",\"secret\":\"s\",\"status\":\"DONE\",\"transactionKey\":\"t\",\"orderId\":\"" + requestKey + "\"}";
+        call(post("/api/payments/toss/webhook"), raw).andExpect(status().isOk());
+    }
+
+    @Test
+    void 가상계좌_닫기가_실패해도_입금전취소는_그대로고_다시_보내지_않음() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "VIRTUAL_ACCOUNT", "04524");
+        toss.confirmMode = Mode.VIRTUAL_ACCOUNT;
+        var k = pay(id, "VIRTUAL_ACCOUNT");
+        toss.voidFails = true;
+        call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isOk());
+        var p = payment(k[0]);
+        assertThat(p.get("payment_status_code")).isEqualTo("VOIDED");
+        assertThat(jdbc.queryForObject("SELECT provider_request_result_code FROM payment_provider_request WHERE payment_id = ? "
+                + "AND provider_request_type_code = 'VOID'", String.class, p.get("payment_id"))).isEqualTo("FAILED");
+        jobs.resolveUnanswered();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_provider_request WHERE payment_id = ? AND provider_request_type_code = 'VOID'",
+                Integer.class, p.get("payment_id"))).isEqualTo(1);
     }
 
     // ───────── 결제 뒤 취소·환불(주문 조건 35·37·58·59, 결제 조건 113~117·143·146~153) ─────────
@@ -510,21 +570,111 @@ class PaymentFlowTest {
     // ───────── 배송지 변경(주문 조건 36, 결제 조건 213) ─────────
 
     @Test
-    void 배송지를_바꾸면_결제전에는_추가배송비와_받을돈을_다시_계산하고_결제뒤에는_추가배송비가_달라지면_막음() throws Exception {
+    void 배송지를_바꾸면_결제전에는_추가배송비와_받을돈을_다시_계산함() throws Exception {
         login();
         long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
         call(patch("/api/orders/" + id + "/address"), recipient("63100")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.extraDeliveryFeeAmount").value(3000)).andExpect(jsonPath("$.expectedPaymentAmount").value(26000))
                 .andExpect(jsonPath("$.address.postalCode").value("63100"));
         assertThat(jdbc.queryForObject("SELECT collection_amount FROM payment_collection WHERE order_id = ?", Integer.class, id)).isEqualTo(26000);
-
         pay(id, "CARD");
-        call(patch("/api/orders/" + id + "/address"), recipient("04524"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DESIGN_NEEDED"));
-        call(patch("/api/orders/" + id + "/address"), recipient("63101")).andExpect(status().isOk());   // 같은 추가배송비면 바꿈
+        call(patch("/api/orders/" + id + "/address"), recipient("63101")).andExpect(status().isOk());   // 같은 추가배송비면 바로 바꿈
         jdbc.update("UPDATE order_item SET order_item_status_code = 'SHIPPING' WHERE order_id = ?", id);
         call(patch("/api/orders/" + id + "/address"), recipient("63101"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADDRESS_NOT_CHANGEABLE"));
+    }
+
+    String postal(long orderId) {
+        return jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId);
+    }
+
+    String addressPayment(long orderId, String postal, String method) {
+        return recipient(postal).replace("}", ",\"paymentMethod\":\"" + method + "\"}");
+    }
+
+    /** 추가배송비 결제 시작 → 승인. 돌려주는 값: 결제요청키 */
+    String payExtra(long orderId, String postal) throws Exception {
+        String started = body(call(post("/api/orders/" + orderId + "/address/payment"), addressPayment(orderId, postal, "CARD"))
+                .andExpect(status().isCreated()));
+        String key = JsonPath.read(started, "$.paymentRequestKey");
+        int amount = JsonPath.read(started, "$.amount");
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + key + "\",\"amount\":" + amount + "}")
+                .andExpect(status().isOk());
+        return key;
+    }
+
+    @Test
+    void 결제뒤_추가배송비가_늘면_그자리에서_내고_완료되면_주소가_바뀌고_줄면_차액을_돌려줌() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        var k = pay(id, "CARD");
+        call(patch("/api/orders/" + id + "/address"), recipient("63100"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EXTRA_PAYMENT_REQUIRED"));
+        assertThat(postal(id)).isEqualTo("04524");
+        call(post("/api/orders/" + id + "/address/payment"), addressPayment(id, "63100", "VIRTUAL_ACCOUNT"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PAYMENT_METHOD"));
+
+        String key = payExtra(id, "63100");
+        var c = jdbc.queryForMap("SELECT pc.* FROM payment_collection pc JOIN payment p USING(payment_collection_id) WHERE p.payment_request_key = ?", key);
+        assertThat(c).containsEntry("collection_reason_code", "EXTRA_DELIVERY").containsEntry("collection_amount", 3000)
+                .containsEntry("collection_status_code", "PAID");
+        assertThat(c.get("collection_due_at")).isNotNull();
+        assertThat(payment(key).get("payment_status_code")).isEqualTo("PAID");
+        assertThat(postal(id)).isEqualTo("63100");
+        call(patch("/api/orders/" + id + "/address"), recipient("63101")).andExpect(status().isOk());   // 이미 낸 추가배송비와 같음
+
+        // 줄면 차액을 배송비 환불 + 결제취소(조건 218, D289 ★4)
+        call(patch("/api/orders/" + id + "/address"), recipient("04524")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.address.postalCode").value("04524"));
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE order_id = ?", id);
+        assertThat(rf).containsEntry("refund_reason_code", "CUSTOMER").containsEntry("refund_item_total_amount", 0)
+                .containsEntry("delivery_fee_refund_amount", 3000).containsEntry("refund_amount", 3000).containsEntry("refund_status_code", "DONE");
+        assertThat(jdbc.queryForObject("SELECT cancel_amount FROM payment_cancel WHERE refund_id = ?", Integer.class, rf.get("refund_id"))).isEqualTo(3000);
+        assertThat(payment(k[0]).get("payment_status_code")).isEqualTo("PARTIAL_CANCELED");
+        // 다시 늘면 또 내야 함
+        call(patch("/api/orders/" + id + "/address"), recipient("63100"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EXTRA_PAYMENT_REQUIRED"));
+    }
+
+    @Test
+    void 추가배송비를_안내고_기한이_지나면_주소는_그대로고_수납은_기한만료() throws Exception {
+        login();
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        pay(id, "CARD");
+        String started = body(call(post("/api/orders/" + id + "/address/payment"), addressPayment(id, "63100", "CARD")).andExpect(status().isCreated()));
+        String key = JsonPath.read(started, "$.paymentRequestKey");
+        jdbc.update("UPDATE payment_collection SET created_at = NOW() - INTERVAL 2 HOUR, collection_due_at = NOW() - INTERVAL 1 SECOND WHERE order_id = ? AND collection_reason_code = 'EXTRA_DELIVERY'", id);
+        jobs.expireExtraCollections();
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'EXTRA_DELIVERY'",
+                String.class, id)).isEqualTo("EXPIRED");
+        assertThat(payment(key).get("payment_status_code")).isEqualTo("EXPIRED");
+        assertThat(postal(id)).isEqualTo("04524");
+    }
+
+    @Test
+    void 추가배송비가_결제됐는데_새주소를_모르거나_그사이_출고되면_그결제를_취소함() throws Exception {
+        login();
+        // 새 주소를 모름(응답이 끊겨 나중에 완료된 경우와 같음, D289 ★2)
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        pay(id, "CARD");
+        String started = body(call(post("/api/orders/" + id + "/address/payment"), addressPayment(id, "63100", "CARD")).andExpect(status().isCreated()));
+        String key = JsonPath.read(started, "$.paymentRequestKey");
+        session.removeAttribute("pendingAddress");
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + key + "\",\"amount\":3000}")
+                .andExpect(status().isOk());
+        assertThat(payment(key).get("payment_status_code")).isEqualTo("CANCELED");
+        assertThat(postal(id)).isEqualTo("04524");
+
+        // 결제하는 사이 출고가 시작됨(D289 ★3)
+        long id2 = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
+        pay(id2, "CARD");
+        String started2 = body(call(post("/api/orders/" + id2 + "/address/payment"), addressPayment(id2, "63100", "CARD")).andExpect(status().isCreated()));
+        String key2 = JsonPath.read(started2, "$.paymentRequestKey");
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'SHIPPING' WHERE order_id = ?", id2);
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + key2 + "\",\"amount\":3000}")
+                .andExpect(status().isOk());
+        assertThat(payment(key2).get("payment_status_code")).isEqualTo("CANCELED");
+        assertThat(postal(id2)).isEqualTo("04524");
     }
 
     @Test

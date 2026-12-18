@@ -83,10 +83,13 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 | 다시 조회 | `POST /api/orders/{id}/payments/refresh` (개발 PC에서 가상계좌 입금 확인) |
 | 토스 통지 | `POST /api/payments/toss/webhook` (인터넷 주소가 있을 때 토스 개발자센터에 DEPOSIT_CALLBACK만 등록) |
 | 결제 뒤 취소 | `POST /api/orders/{id}/cancel` `{reasonCode, reasonContent, items:[{orderItemId, quantity}], refundAccount:{bankCode, accountNumber, holderName}}` (items 없으면 남은 전부, 가상계좌로 냈으면 refundAccount 필수) |
-| 배송지 변경 | `PATCH /api/orders/{id}/address` `{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage}` (출고 전만) |
+| 배송지 변경 | `PATCH /api/orders/{id}/address` `{name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage, refundAccount}` (출고 전만). 결제 뒤 추가배송비가 늘면 409 `EXTRA_PAYMENT_REQUIRED`, 줄면 차액을 돌려주며 바꿈(가상계좌로 냈으면 refundAccount 필수, D289) |
+| 추가배송비 결제 | `POST /api/orders/{id}/address/payment` `{…주소, paymentMethod}` (카드·간편결제만) → 결제창 → `POST /api/payments/confirm`이 완료되면 주소가 바뀜. 새 주소는 세션에만(D289) |
+| 환불 목록·계좌 | `GET /api/orders/{id}/refunds` (accountNeeded = 늦게 입금된 돈을 돌려받을 계좌 필요), `POST /api/orders/{id}/refunds/{refundId}/account` `{bankCode, accountNumber, holderName}` (D288) |
 
 시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8081/pay-test.html`.
 가상계좌 환불이 처리중(PENDING)이면 환불도 처리중으로 두고, 1시간마다 토스에 다시 물어 완료·실패로 맞춘다. 환불기한이 지나도 처리중이면 서버 로그에 '관리자 확인 필요'(결제 조건 271, D287, 2026-12-18).
+입금 전에 취소한 가상계좌는 토스에서도 닫고(VOID), 그래도 늦게 입금되면 환불을 요청 상태로 만들어 손님에게 계좌를 받는다(D288). 기한이 지난 추가배송비 수납은 1분마다 기한만료로(D289).
 
 로그인은 30분이면 풀리고 주문 결제기한도 30분이라, 시험이 길어지면 다시 로그인하고 새 주문을 만든다. 실제 시험 결과(2026-12-14 가상계좌 성공, 카드는 카드사 인증 때문에 못 함)는 대조표 맨 아래.
 승인중으로 남은 결제와 요청 중인 취소는 1분마다 다시 조회하고(토스가 "그런 결제 없음"이라 하면 실패로 끝냄), 대행사 원문·결제 IP·환불 계좌는 기한이 지나면 매일 03:30에 비운다.

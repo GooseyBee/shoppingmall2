@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import com.shoppingmall.order.service.CartService;
 import com.shoppingmall.order.web.GuestCartCookie;
 import com.shoppingmall.order.web.OrderAccess;
+import com.shoppingmall.order.web.PendingAddress;
 import com.shoppingmall.payment.service.PaymentService;
 import com.shoppingmall.payment.service.PaymentService.PaymentView;
 import com.shoppingmall.payment.service.PaymentService.Started;
@@ -53,7 +54,9 @@ public class PaymentController {
     public PaymentView confirm(@RequestBody ConfirmRequest r, HttpServletRequest req) {
         access.check(req, payments.orderIdOfRequestKey(r.orderId()));
         String token = GuestCartCookie.read(req);
-        return payments.confirm(r.orderId(), r.paymentKey(), r.amount(), token == null ? null : carts.guestTokenHash(token));
+        // 결제 뒤 배송지 변경의 추가배송비 결제면 세션에 둔 새 주소를 함께 넘김(결제 조건 273)
+        return payments.confirm(r.orderId(), r.paymentKey(), r.amount(), token == null ? null : carts.guestTokenHash(token),
+                PendingAddress.take(req, r.orderId()));
     }
 
     /** 진행 중 결제를 대행사에 다시 조회(가상계좌 입금 확인 등, 5-4 ★3) */

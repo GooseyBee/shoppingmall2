@@ -39,6 +39,12 @@ public class PaymentJobs {
         return pays.size() + cancels.size();
     }
 
+    /** 1분마다: 납부기한이 지난 추가배송비 수납을 기한만료로(결제 조건 273. 결제창을 닫았으면 주소는 그대로) */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+    public int expireExtraCollections() {
+        return payments.expireExtraCollections();
+    }
+
     /**
      * 가상계좌 환불 처리중(PENDING)인 결제를 1시간마다 재조회(결제 조건 271, D287. 1시간은 설계에 '출처 없음(Claude 생각)'으로 적힘).
      * 주문 줄을 먼저 잠근다(조건 96). 다 맞춘 뒤 환불기한이 지났는데 아직 처리중인 환불은 관리자 확인 대상으로 로그에 남긴다.

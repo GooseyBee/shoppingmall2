@@ -44,10 +44,10 @@ public class TossPaymentsGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResponse cancel(String paymentKey, String reason, int amount, String idempotencyKey, RefundAccount account) {
+    public GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("cancelReason", reason);
-        body.put("cancelAmount", amount);
+        if (amount != null) body.put("cancelAmount", amount);   // 비우면 전체 취소(입금 전 가상계좌 VOID, 결제 조건 99)
         if (account != null)
             body.put("refundReceiveAccount", Map.of("bank", account.bankCode(), "accountNumber", account.accountNumber(),
                     "holderName", account.holderName()));

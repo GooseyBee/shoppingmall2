@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.common.web.LoginSession;
 import com.shoppingmall.order.service.OrderService;
+import com.shoppingmall.order.service.OrderService.AddressChange;
 import com.shoppingmall.order.service.OrderService.Candidate;
 import com.shoppingmall.order.service.OrderService.OrderView;
 import com.shoppingmall.order.service.OrderService.PlaceRequest;
@@ -18,6 +19,8 @@ import com.shoppingmall.order.service.OrderService.Summary;
 import com.shoppingmall.payment.gateway.PaymentGateway.RefundAccount;
 import com.shoppingmall.payment.service.PaymentService;
 import com.shoppingmall.payment.service.PaymentService.CancelPart;
+import com.shoppingmall.payment.service.PaymentService.RefundSummary;
+import com.shoppingmall.payment.service.PaymentService.Started;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -84,15 +87,56 @@ public class OrderController {
             if (r.items() != null && !r.items().isEmpty())
                 throw ApiException.badRequest("WHOLE_ORDER_ONLY", "입금 전에는 주문 전체만 취소할 수 있습니다");
             orders.cancelBeforePayment(orderId, r.reasonCode(), r.reasonContent());
+            payments.voidVirtualAccounts(orderId);   // 취소가 끝난 뒤 대행사에서 가상계좌를 닫음(결제 조건 99)
             return Map.of("canceled", true);
         }
         return Map.of("canceled", true, "refund", payments.cancelPaid(orderId, r.items(), r.reasonCode(), r.reasonContent(), r.refundAccount()));
     }
 
+    /** 배송지 변경. 결제 뒤 추가배송비가 줄면 차액을 돌려주며 바꿈(가상계좌로 냈으면 refundAccount 필수) */
+    public record AddressRequest(String name, String mobilePhone, String phone, String postalCode, String baseAddress,
+                                 String detailAddress, String deliveryMessage, RefundAccount refundAccount, String paymentMethod) {
+        Recipient recipient() {
+            return new Recipient(name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage);
+        }
+    }
+
+    /**
+     * 배송지 변경(주문 조건 36, 결제 조건 213·273). 결제 뒤 추가배송비가 늘면 409 EXTRA_PAYMENT_REQUIRED:
+     * 화면은 같은 내용으로 POST .../address/payment를 불러 차액을 결제하고, 결제가 완료되면 주소가 바뀐다
+     */
     @PatchMapping("/orders/{orderId}/address")
-    public OrderView changeAddress(@PathVariable long orderId, @RequestBody Recipient r, HttpServletRequest req) {
+    public OrderView changeAddress(@PathVariable long orderId, @RequestBody AddressRequest r, HttpServletRequest req) {
         access.check(req, orderId);
-        return orders.changeAddress(orderId, r);
+        AddressChange c = orders.changeAddress(orderId, r.recipient());
+        if (c.difference() > 0)
+            throw ApiException.conflict("EXTRA_PAYMENT_REQUIRED", "추가배송비 " + String.format("%,d", c.difference()) + "원을 더 내야 배송지를 바꿀 수 있습니다");
+        if (c.difference() < 0) payments.changeAddressWithRefund(orderId, c.recipient(), r.refundAccount());
+        return orders.view(orderId);
+    }
+
+    /** 늘어난 추가배송비 결제 시작(카드·간편결제). 새 주소는 이 브라우저 세션에만 두고 결제가 완료되면 바꿈(결제 조건 273) */
+    @PostMapping("/orders/{orderId}/address/payment")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Started startAddressPayment(@PathVariable long orderId, @RequestBody AddressRequest r, HttpServletRequest req) {
+        access.check(req, orderId);
+        Recipient rc = orders.checkedRecipient(r.recipient());
+        Started s = payments.startExtraDelivery(orderId, rc, r.paymentMethod(), req.getRemoteAddr());
+        PendingAddress.put(req, s.paymentRequestKey(), rc);
+        return s;
+    }
+
+    /** 주문의 환불 목록. accountNeeded면 환불 계좌를 받아야 함(늦은 가상계좌 입금, 결제 조건 272) */
+    @GetMapping("/orders/{orderId}/refunds")
+    public List<RefundSummary> refunds(@PathVariable long orderId, HttpServletRequest req) {
+        access.check(req, orderId);
+        return payments.refunds(orderId);
+    }
+
+    @PostMapping("/orders/{orderId}/refunds/{refundId}/account")
+    public RefundSummary refundAccount(@PathVariable long orderId, @PathVariable long refundId, @RequestBody RefundAccount a, HttpServletRequest req) {
+        access.check(req, orderId);
+        return payments.submitRefundAccount(orderId, refundId, a);
     }
 
     /** 손님이 직접 구매확정(ORD-09, 5-5 ★4). 회원은 자기 주문, 비회원은 조회에 성공한 주문 */

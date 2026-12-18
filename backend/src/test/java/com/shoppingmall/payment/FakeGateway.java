@@ -26,6 +26,7 @@ public class FakeGateway implements PaymentGateway {
     public boolean cancelNoResponse;
     public RefundAccount lastRefundAccount;
     public String lastCancelReason;
+    public boolean voidFails;
 
     public void reset() {
         payments.clear();
@@ -35,6 +36,7 @@ public class FakeGateway implements PaymentGateway {
         cancelNoResponse = false;
         lastRefundAccount = null;
         lastCancelReason = null;
+        voidFails = false;
     }
 
     @Override
@@ -97,11 +99,18 @@ public class FakeGateway implements PaymentGateway {
 
     @Override
     @SuppressWarnings("unchecked")
-    public GatewayResponse cancel(String paymentKey, String reason, int amount, String idempotencyKey, RefundAccount account) {
+    public GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
         calls.add("cancel " + paymentKey + " " + amount);
         lastRefundAccount = account;
         lastCancelReason = reason;
         var p = payments.get(paymentKey);
+        if (amount == null) {
+            // 입금 전 가상계좌 전체 취소(VOID): 계좌 정보 없이 닫힘
+            String req = "POST cancel " + paymentKey + " (VOID)";
+            if (voidFails) return new GatewayResponse(true, 400, req, "{\"code\":\"NOT_CANCELABLE_PAYMENT\",\"message\":\"취소할 수 없는 결제입니다\"}");
+            p.put("status", "CANCELED");
+            return new GatewayResponse(true, 200, req, json.writeValueAsString(p));
+        }
         String req = "POST cancel " + paymentKey + " " + amount;
         int balance = ((Number) p.get("balanceAmount")).intValue();
         if (amount > balance)
