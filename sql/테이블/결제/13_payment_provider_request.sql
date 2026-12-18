@@ -1,4 +1,4 @@
--- 내용확인 248a8aef4d432848
+-- 내용확인 eb36f8657d214e07
 -- payment_provider_request 결제대행사요청 (파생 · 이력)
 --   우리가 결제 대행사에 보낸 요청 1건과 받은 응답: 결제 승인, 결제 취소, 결과 재조회, 가상계좌 발급.
 --   보낼 때마다 1줄이며 응답을 못 받아도 남긴다. 응답이 없으면 재조회로 결과를 확정한다(PAY-06).
@@ -16,7 +16,7 @@ CREATE TABLE payment_provider_request (
   payment_provider_request_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '결제대행사요청번호: 대행사 요청을 식별하는 일련번호. DB가 자동으로 부여한다(D141)',
   payment_id BIGINT NOT NULL COMMENT '결제번호: 요청한 결제의 번호',
   payment_cancel_id BIGINT NULL COMMENT '결제취소번호: 취소 요청일 때 그 결제취소의 번호. 다른 요청이면 비어 있다',
-  provider_request_type_code VARCHAR(30) NOT NULL COMMENT '대행사요청유형코드: APPROVE 결제 승인, CANCEL 결제 취소, LOOKUP 결과 재조회, VIRTUAL_ACCOUNT 가상계좌 발급 중 하나(D242: 현금영수증·에스크로 배송 요청은 넣지 않음)',
+  provider_request_type_code VARCHAR(30) NOT NULL COMMENT '대행사요청유형코드: APPROVE 결제 승인, CANCEL 결제 취소, VOID 입금 전 취소(가상계좌 닫기, D288), LOOKUP 결과 재조회, VIRTUAL_ACCOUNT 가상계좌 발급 중 하나(D242: 현금영수증·에스크로 배송 요청은 넣지 않음)',
   provider_request_raw_text MEDIUMTEXT NULL COMMENT '대행사요청원문: 보낸 글 전체(암호화). 예정일이 지나거나 탈퇴·동의 철회하면 비운다',
   provider_response_raw_text MEDIUMTEXT NULL COMMENT '대행사응답원문: 받은 글 전체(암호화). 응답을 못 받았거나 원문을 비웠으면 비어 있다',
   provider_response_code VARCHAR(30) NULL COMMENT '대행사응답코드: 대행사가 준 결과 코드(대행사 값을 그대로, 코드 사전에 넣지 않음). 성공했거나 응답을 못 받았으면 비어 있다',
