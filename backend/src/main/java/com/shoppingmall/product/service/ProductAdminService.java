@@ -32,7 +32,7 @@ public class ProductAdminService {
 
     public static final int PAGE_SIZE = 50;
     static final Set<String> NOTICE_TYPES_WITH_MATERIAL_TABLE = Set.of("CLOTHING", "BEDDING");   // 소재는 product_material(product_notice 규칙)
-    /** 고시 유형별 product_notice 필수 항목(product_notice 규칙, D64·D69). 굽·기능성·인증은 해당 상품인지 알 칸이 없어 검사하지 않음 */
+    /** 고시 유형별 product_notice 필수 항목(product_notice 규칙, D64·D69). 굽·기능성·인증은 상품의 해당여부 칸으로(조건 275, FLAG_NOTICE_ITEMS) */
     static final Map<String, List<String>> REQUIRED_NOTICE_ITEMS = Map.of(
             "SHOES", List.of("MATERIAL"), "BAG", List.of("KIND", "MATERIAL"), "FASHION_ACC", List.of("KIND", "MATERIAL"),
             "BEDDING", List.of("COMPOSITION"));
@@ -43,8 +43,13 @@ public class ProductAdminService {
     public record ProductInput(String productCode, String productName, String productEnglishName, String productDescription,
                                String seasonCode, LocalDateTime saleEndAt, Integer maxPurchaseQuantity, String noticeTypeCode,
                                String manufactureCompanyName, String importerName, String manufactureCountryCode,
-                               String manufactureYearMonth, String washingMethodContent) {
+                               String manufactureYearMonth, String washingMethodContent,
+                               Boolean heeledWomenShoes, Boolean functionalProduct, Boolean kcCertificationTarget) {
     }
+
+    /** 상품 해당여부 칸 → 꼭 있어야 하는(아니면 없어야 하는) 고시 항목(조건 275, D294) */
+    static final Map<String, String> FLAG_NOTICE_ITEMS = Map.of(
+            "is_heeled_women_shoes", "HEEL_HEIGHT", "is_functional_product", "FUNCTIONAL", "is_kc_certification_target", "CERTIFICATION");
 
     public record VariantInput(List<String> colorCodes, List<String> sizeCodes, Integer stockAlertQuantity) {
     }
@@ -134,11 +139,12 @@ public class ProductAdminService {
         try {
             jdbc.update("INSERT INTO product (product_code, product_name, product_english_name, product_description, season_code, "
                             + "sale_status_code, sale_end_at, max_purchase_quantity, notice_type_code, manufacture_company_name, importer_name, "
-                            + "manufacture_country_code, manufacture_year_month, washing_method_content, created_by, updated_by) "
-                            + "VALUES (?,?,?,?,?, 'READY', ?,?,?,?,?,?,?,?,?,?)",
+                            + "manufacture_country_code, manufacture_year_month, washing_method_content, is_heeled_women_shoes, is_functional_product, "
+                            + "is_kc_certification_target, created_by, updated_by) VALUES (?,?,?,?,?, 'READY', ?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     code, p.productName(), p.productEnglishName(), p.productDescription(), p.seasonCode(), p.saleEndAt(),
                     p.maxPurchaseQuantity(), p.noticeTypeCode(), p.manufactureCompanyName(), p.importerName(), p.manufactureCountryCode(),
-                    p.manufactureYearMonth(), p.washingMethodContent(), workerId, workerId);
+                    p.manufactureYearMonth(), p.washingMethodContent(), p.heeledWomenShoes(), p.functionalProduct(), p.kcCertificationTarget(),
+                    workerId, workerId);
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("DUPLICATE_PRODUCT_CODE", "이미 있는 상품코드입니다");
         }
@@ -154,10 +160,11 @@ public class ProductAdminService {
         var p = checked(in, status, (LocalDateTime) cur.get("sale_start_at"));
         jdbc.update("UPDATE product SET product_name = ?, product_english_name = ?, product_description = ?, season_code = ?, sale_end_at = ?, "
                         + "max_purchase_quantity = ?, notice_type_code = ?, manufacture_company_name = ?, importer_name = ?, manufacture_country_code = ?, "
-                        + "manufacture_year_month = ?, washing_method_content = ?, updated_at = NOW(), updated_by = ? WHERE product_id = ?",
+                        + "manufacture_year_month = ?, washing_method_content = ?, is_heeled_women_shoes = ?, is_functional_product = ?, "
+                        + "is_kc_certification_target = ?, updated_at = NOW(), updated_by = ? WHERE product_id = ?",
                 p.productName(), p.productEnglishName(), p.productDescription(), p.seasonCode(), p.saleEndAt(), p.maxPurchaseQuantity(),
                 p.noticeTypeCode(), p.manufactureCompanyName(), p.importerName(), p.manufactureCountryCode(), p.manufactureYearMonth(),
-                p.washingMethodContent(), workerId, productId);
+                p.washingMethodContent(), p.heeledWomenShoes(), p.functionalProduct(), p.kcCertificationTarget(), workerId, productId);
         if (!"READY".equals(status) || cur.get("sale_start_at") != null) {
             // 판매 중이거나 예약된 상품은 고시가 늘 갖춰져 있어야 함(D64). 소재 표 쪽 고시 항목이 바뀐 경우도 여기서 막힘
             List<String> miss = missing(productId, saleCheckTime(cur));
@@ -454,6 +461,13 @@ public class ProductAdminService {
             var names = codes.names("NOTICE_ITEM");
             for (String item : REQUIRED_NOTICE_ITEMS.getOrDefault(type, List.of()))
                 if (!have.contains(item)) miss.add("고시 항목 " + names.getOrDefault(item, item));
+            // 해당여부가 true면 그 줄이 꼭 있고, false면 두지 않음(조건 275, D294)
+            for (var e : FLAG_NOTICE_ITEMS.entrySet()) {
+                boolean on = Boolean.TRUE.equals(p.get(e.getKey()));
+                String n = names.getOrDefault(e.getValue(), e.getValue());
+                if (on && !have.contains(e.getValue())) miss.add("고시 항목 " + n);
+                if (!on && have.contains(e.getValue())) miss.add("고시 항목 " + n + " 줄 빼기(해당 상품이 아님)");
+            }
             // 의류·침구의 소재는 소재 표에서 보임(product_notice 규칙)
             if (NOTICE_TYPES_WITH_MATERIAL_TABLE.contains(type)) {
                 Integer mat = jdbc.queryForObject("SELECT COUNT(*) FROM product_material WHERE product_id = ?", Integer.class, productId);
@@ -508,7 +522,8 @@ public class ProductAdminService {
             if (!miss.isEmpty()) throw notReady(miss);
         }
         return new ProductInput(null, name, eng, Rules.trimToNull(in.productDescription()), season, end, in.maxPurchaseQuantity(), type, maker,
-                importer, country, ym, Rules.trimToNull(in.washingMethodContent()));
+                importer, country, ym, Rules.trimToNull(in.washingMethodContent()), Boolean.TRUE.equals(in.heeledWomenShoes()),
+                Boolean.TRUE.equals(in.functionalProduct()), Boolean.TRUE.equals(in.kcCertificationTarget()));
     }
 
     /** 판매 중이거나 예약된 상품의 고시·가격이 바뀐 뒤 다시 검사 */

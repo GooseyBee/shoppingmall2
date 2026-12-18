@@ -27,7 +27,8 @@ function baseBody() {
     productDescription: val('#productDescription'), seasonCode: val('#seasonCode'), saleEndAt: val('#saleEndAt'),
     maxPurchaseQuantity: num('#maxPurchaseQuantity'), noticeTypeCode: val('#noticeTypeCode'), manufactureCompanyName: val('#manufactureCompanyName'),
     importerName: val('#importerName'), manufactureCountryCode: val('#manufactureCountryCode'), manufactureYearMonth: val('#manufactureYearMonth'),
-    washingMethodContent: val('#washingMethodContent')};
+    washingMethodContent: val('#washingMethodContent'), heeledWomenShoes: $('#heeledWomenShoes').checked,
+    functionalProduct: $('#functionalProduct').checked, kcCertificationTarget: $('#kcCertificationTarget').checked};
 }
 
 async function load() {
@@ -37,6 +38,8 @@ async function load() {
     'manufactureCompanyName', 'manufactureCountryCode', 'importerName', 'manufactureYearMonth', 'washingMethodContent'])
     $('#' + k).value = P[k.replace(/[A-Z]/g, c => '_' + c.toLowerCase())] ?? '';
   $('#productCode').value = P.product_code; $('#productCode').readOnly = true;
+  $('#heeledWomenShoes').checked = !!P.is_heeled_women_shoes; $('#functionalProduct').checked = !!P.is_functional_product;
+  $('#kcCertificationTarget').checked = !!P.is_kc_certification_target;
   $('#saleEndAt').value = local(P.sale_end_at);
   $('#rest').hidden = false;
   $('#missing').hidden = !P.missingForSale.length;

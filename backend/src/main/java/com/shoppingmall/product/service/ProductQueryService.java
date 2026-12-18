@@ -244,7 +244,7 @@ public class ProductQueryService {
             List<VariantStock> vs = stocks.getOrDefault(r.productId(), List.of());
             List<CodeName> colors = vs.stream().map(VariantStock::color).distinct()
                     .map(c -> new CodeName(c, colorNames.get(c))).toList();
-            boolean soldOut = vs.stream().noneMatch(v -> v.sellable() > 0);
+            boolean soldOut = vs.stream().noneMatch(v -> v.sellable() > 0 && !v.saleStopped());   // D295
             return new Card(r.productId(), r.name(), r.englishName(), r.status(), r.price(), mainImage.get(r.productId()),
                     colors, soldOut, purchasable(r.status(), r.startAt(), r.endAt(), r.price(), now));
         }).toList();
@@ -281,7 +281,8 @@ public class ProductQueryService {
         List<Variant> variants = vs.stream()
                 .sorted(Comparator.comparing(VariantStock::color).thenComparingInt(v -> sizeOrder.indexOf(v.size())))
                 .map(v -> new Variant(v.variantId(), cn(v.color(), colorN), cn(v.size(), sizeN), v.sellable() <= 0, v.saleStopped())).toList();
-        boolean soldOut = vs.stream().noneMatch(v -> v.sellable() > 0);
+        // 상품 품절 = 팔 수 있는 개수가 있고 판매중지가 아닌 단품이 하나도 없음(조건 274, D295)
+        boolean soldOut = vs.stream().noneMatch(v -> v.sellable() > 0 && !v.saleStopped());
 
         List<Image> images = jdbc.query("SELECT image_sequence, image_url, color_code FROM product_image "
                         + "WHERE product_id = :id ORDER BY image_sequence", Map.of("id", productId),

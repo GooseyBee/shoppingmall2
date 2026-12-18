@@ -214,7 +214,8 @@ class OrderFlowTest {
         call(post("/api/orders"), orderJson(UUID.randomUUID().toString(), "[{\"productVariantId\":" + v + ",\"quantity\":1}]", "04524", null))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VARIANT_SALE_STOPPED"));
         call(get("/api/products/" + p), null).andExpect(jsonPath("$.variants[0].saleStopped").value(true))
-                .andExpect(jsonPath("$.variants[0].soldOut").value(false));   // 품절과 다름
+                .andExpect(jsonPath("$.variants[0].soldOut").value(false))   // 옵션은 품절과 다름
+                .andExpect(jsonPath("$.soldOut").value(true));   // 상품은 살 수 있는 단품이 없으면 품절(D295)
     }
 
     @Test

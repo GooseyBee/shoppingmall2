@@ -29,6 +29,10 @@
     <label for="importerName">수입자</label><input id="importerName" maxlength="100"><span class="note">제조국이 대한민국이 아니면 꼭 적음</span></div>
   <div class="row"><label for="manufactureYearMonth">제조연월</label><input id="manufactureYearMonth" maxlength="6" placeholder="202601" class="w6"><span class="note">의류는 꼭 적음</span></div>
   <div class="row"><label for="washingMethodContent">세탁방법·취급 주의</label><textarea id="washingMethodContent" rows="2" cols="60"></textarea></div>
+  <div class="row"><span>고시 해당</span><label><input type="checkbox" id="heeledWomenShoes"> 굽 사용 여성화</label>
+    <label><input type="checkbox" id="functionalProduct"> 기능성(보온·방수 등) 표시 상품</label>
+    <label><input type="checkbox" id="kcCertificationTarget"> KC 인증 대상(면제 품목 포함)</label>
+    <span class="note">고르면 아래 고시 항목에 굽높이·기능성·인증 줄이 꼭 있어야 하고, 고르지 않으면 그 줄을 두지 않습니다</span></div>
   <div class="row"><button class="main" id="saveBase">저장</button></div>
 </form>
 
@@ -60,7 +64,7 @@
 </section>
 
 <section class="box"><h2>소재 구성</h2><p class="note">부위마다 합이 100%여야 합니다. 의류·침구는 소재를 여기에 적습니다.</p><div id="materials"></div></section>
-<section class="box"><h2>고시 항목</h2><p class="note">신발: 소재 / 가방·패션잡화: 종류, 소재 / 침구: 제품구성. 굽 있는 여성화는 굽높이, 기능성 의류는 기능성, 인증 대상은 인증도 적습니다.</p><div id="notices"></div></section>
+<section class="box"><h2>고시 항목</h2><p class="note">신발: 소재 / 가방·패션잡화: 종류, 소재 / 침구: 제품구성. 위 '고시 해당'에서 고른 것은 굽높이·기능성·인증 줄을 적습니다. 인증은 KC 마크와 식별부호, 또는 면제 사실을 적습니다.</p><div id="notices"></div></section>
 <section class="box"><h2>실측 사이즈(cm)</h2><div id="measurements"></div></section>
 
 <section class="box">

@@ -174,6 +174,30 @@ class ProductAdminFlowTest {
     }
 
     @Test
+    void 고시_해당여부를_켜면_그_고시줄이_꼭_있고_끄면_두지_않음() throws Exception {
+        admin("tpa9", 2);
+        long id = ready();
+        String flags = ",\"functionalProduct\":true,\"kcCertificationTarget\":true";
+        call(put("/api/admin/products/" + id), "{\"productName\":\"기능성 자켓\"" + CLOTHING + flags + "}").andExpect(status().isOk());   // 준비중이면 저장은 됨
+        var p = jdbc.queryForMap("SELECT is_heeled_women_shoes, is_functional_product, is_kc_certification_target FROM product WHERE product_id = ?", id);
+        assertThat(p).containsEntry("is_heeled_women_shoes", false).containsEntry("is_functional_product", true).containsEntry("is_kc_certification_target", true);
+        // 판매중으로 바꿀 때 검사(조건 275, D294)
+        assertThat((String) JsonPath.read(body(changeStatus(id, "ON_SALE", null).andExpect(status().isConflict())), "$.message"))
+                .contains("기능성", "인증").doesNotContain("굽높이");
+        call(put("/api/admin/products/" + id + "/notices"), "[{\"noticeItemCode\":\"FUNCTIONAL\",\"noticeContent\":\"방수 시험성적서 보유\"},"
+                + "{\"noticeItemCode\":\"CERTIFICATION\",\"noticeContent\":\"KC 마크, 안전확인 신고번호 EX-1\"},"
+                + "{\"noticeItemCode\":\"HEEL_HEIGHT\",\"noticeContent\":\"3cm\"}]").andExpect(status().isOk());
+        assertThat((String) JsonPath.read(body(changeStatus(id, "ON_SALE", null).andExpect(status().isConflict())), "$.message"))
+                .contains("굽높이 줄 빼기");   // 굽 사용 여성화가 아니면 그 줄을 두지 않음
+        call(put("/api/admin/products/" + id + "/notices"), "[{\"noticeItemCode\":\"FUNCTIONAL\",\"noticeContent\":\"방수 시험성적서 보유\"},"
+                + "{\"noticeItemCode\":\"CERTIFICATION\",\"noticeContent\":\"KC 마크, 안전확인 신고번호 EX-1\"}]").andExpect(status().isOk());
+        changeStatus(id, "ON_SALE", null).andExpect(status().isOk());
+        // 판매 중에는 해당여부를 끄면 남은 줄 때문에 막힘
+        call(put("/api/admin/products/" + id), "{\"productName\":\"기능성 자켓\"" + CLOTHING + ",\"kcCertificationTarget\":true}")
+                .andExpect(jsonPath("$.code").value("NOT_READY_FOR_SALE"));
+    }
+
+    @Test
     void 판매예약은_미래만_되고_그때_자동으로_판매중() throws Exception {
         admin("tpa4", 2);
         long id = ready();

@@ -161,7 +161,8 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 | 등록·수정 | `POST /api/admin/products`(준비중으로), `PUT …/products/{id}` |
 | 판매상태 | `POST …/products/{id}/status {saleStatusCode, saleStartAt}` (READY+일시 = 예약, READY만 = 예약 취소) |
 | 단품·입고 | `POST …/products/{id}/variants {colorCodes, sizeCodes, stockAlertQuantity}`, `PUT/DELETE …/product-variants/{id}`, 입고 `POST …/product-variants/{id}/stock-in {quantity}`(재고 권한) |
-| 단품 판매중지 | `PUT …/product-variants/{id}/sale-stopped {saleStopped}` (조건 274, D293: 장바구니 담기·주문이 막힘, 이미 받은 주문은 그대로. 상품 상세 `variants[].saleStopped`, 장바구니 줄 `VARIANT_SALE_STOPPED`) |
+| 고시 해당여부 | 상품 정보에 `heeledWomenShoes`·`functionalProduct`·`kcCertificationTarget`(조건 275, D294: 켜면 굽높이·기능성·인증 고시 줄 필수, 끄면 두지 않음. 판매 예약·판매중 때 검사) |
+| 단품 판매중지 | `PUT …/product-variants/{id}/sale-stopped {saleStopped}` (조건 274, D293: 장바구니 담기·주문이 막힘, 이미 받은 주문은 그대로. 상품 상세 `variants[].saleStopped`, 장바구니 줄 `VARIANT_SALE_STOPPED`. 상품 품절은 살 수 있는 단품이 없을 때, D295) |
 | 이미지 | 파일 `POST …/product-images`(multipart file) → `{imageUrl}`, 목록 저장 `PUT …/products/{id}/images [{imageUrl, colorCode}]` |
 | 소재·고시·실측 | `PUT …/products/{id}/materials`, `…/notices`, `…/measurements` (목록 통째로) |
 | 가격 | `POST …/products/{id}/prices {normalPrice, discountMethodCode, discountRate, discountPrice, priceStartAt}`, 예약 지우기 `DELETE …/prices?priceStartAt=` |
