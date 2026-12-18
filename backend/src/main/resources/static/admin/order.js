@@ -1,7 +1,7 @@
 // 관리자 주문 상세(5-11): 보기, 출고 전 취소, 주문메모
 const id = new URLSearchParams(location.search).get('id');
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
-let D, canEdit = false;
+let D, canEdit = false, canPay = false;
 const actors = {CUSTOMER: '고객', ADMIN: '관리자', SYSTEM: '시스템'};
 const refundReasons = {CUSTOMER: '고객취소', OUT_OF_STOCK: '품절', LATE_PAYMENT: '늦은 입금', RETURN: '반품', ETC: '기타'};
 const refundStates = {REQUESTED: '요청', IN_PROGRESS: '처리중', DONE: '완료', FAILED: '실패'};
@@ -49,6 +49,18 @@ async function load() {
     `${h.previous_status_name || '처음'} → ${h.changed_status_name}`, (actors[h.change_actor_code] || h.change_actor_code) + (h.worker_name ? ` ${h.worker_name}` : ''),
     [h.change_reason_name, h.change_reason_content].filter(Boolean).join(': ')])));
 
+  // 결제보류(5-12)
+  const open = D.holds.some(h => !h.hold_released_at);
+  $('#holdRow').hidden = !canPay || open;
+  $('#holds').replaceChildren(...D.holds.map(h => row([`${time(h.held_at)} ${h.hold_worker_name || ''}`, h.hold_reason_content,
+    h.hold_released_at ? `${time(h.hold_released_at)} ${h.release_worker_name || '시스템'}` : '보류 중', h.release_reason_content || '',
+    el('td', {}, !h.hold_released_at && canPay && el('button', {className: 'small', onclick: async () => {
+      const why = await ask('보류 해제', '보류를 푸는 사유를 적습니다', '해제 사유', true);
+      if (why === null) return;
+      try { await api('POST', `/payment-holds/${h.payment_hold_id}/release`, {reasonContent: why}); say('보류를 풀었습니다', true); await load(); } catch (e) { say(e.message); }
+    }}, '해제'))])));
+  if (!D.holds.length) $('#holds').append(el('tr', {}, el('td', {colSpan: 5, className: 'center'}, '보류가 없습니다')));
+
   $('#memos').replaceChildren(...D.memos.map(m => row([time(m.created_at), m.writer_name, m.memo_content])));
   if (!D.memos.length) $('#memos').append(el('tr', {}, el('td', {colSpan: 3, className: 'center'}, '메모가 없습니다')));
 }
@@ -66,6 +78,12 @@ $('#cancel').onclick = () => act($('#cancel'), async () => {
   $('#reasonContent').value = '';
   await load();
 });
+$('#hold').onclick = () => act($('#hold'), async () => {
+  await api('POST', `/orders/${id}/holds`, {reasonContent: $('#holdReason').value});
+  $('#holdReason').value = '';
+  say('결제를 보류했습니다', true);
+  await load();
+});
 $('#addMemo').onclick = () => act($('#addMemo'), async () => {
   await api('POST', `/orders/${id}/memos`, {memoContent: $('#memo').value});
   $('#memo').value = '';
@@ -76,6 +94,7 @@ $('#addMemo').onclick = () => act($('#addMemo'), async () => {
 (async () => {
   const me = await header('주문 상세', 'ORDER');
   canEdit = me.full || me.permissions.includes('ORDER:EDIT');
+  canPay = me.full || me.permissions.includes('PAYMENT:EDIT');
   $('#addMemo').disabled = $('#memo').disabled = !canEdit;
   await load();
   $('#reason').replaceChildren(...options(D.cancelReasons));

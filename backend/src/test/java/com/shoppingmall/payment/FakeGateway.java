@@ -27,6 +27,9 @@ public class FakeGateway implements PaymentGateway {
     public RefundAccount lastRefundAccount;
     public String lastCancelReason;
     public boolean voidFails;
+    /** 부분·전체 취소를 대행사가 거절(5-12 다시 시도 시험) */
+    public boolean cancelFails;
+    public final List<String> cancelKeys = new ArrayList<>();
     /** 가상계좌 취소 응답에 바로 실을 환불 상태(기본 처리중, D292 시험) */
     public String vaRefundStatus = "PENDING";
 
@@ -39,6 +42,8 @@ public class FakeGateway implements PaymentGateway {
         lastRefundAccount = null;
         lastCancelReason = null;
         voidFails = false;
+        cancelFails = false;
+        cancelKeys.clear();
         vaRefundStatus = "PENDING";
     }
 
@@ -115,6 +120,8 @@ public class FakeGateway implements PaymentGateway {
             return new GatewayResponse(true, 200, req, json.writeValueAsString(p));
         }
         String req = "POST cancel " + paymentKey + " " + amount;
+        cancelKeys.add(idempotencyKey);
+        if (cancelFails) return new GatewayResponse(true, 400, req, "{\"code\":\"FAILED_INTERNAL_SYSTEM_PROCESSING\",\"message\":\"내부 시스템 처리 작업이 실패했습니다\"}");
         int balance = ((Number) p.get("balanceAmount")).intValue();
         if (amount > balance)
             return new GatewayResponse(true, 403, req, "{\"code\":\"NOT_CANCELABLE_AMOUNT\",\"message\":\"취소할 수 없는 금액입니다\"}");

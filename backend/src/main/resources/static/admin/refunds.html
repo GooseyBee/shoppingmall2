@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>환불 처리 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="find" class="tools">
+  <label for="view">보기</label><select id="view">
+    <option value="">완료 안 된 환불 모두</option><option value="FAILED">실패</option><option value="IN_PROGRESS">처리중</option>
+    <option value="ACCOUNT_NEEDED">손님 계좌 필요(늦은 입금)</option><option value="OVERDUE">환불기한 지남</option><option value="DONE">완료</option></select>
+  <button class="main">찾기</button>
+</form>
+<p class="note">다시 시도는 실패한 결제취소만 새 요청으로 다시 보냅니다. 대행사는 실패 원인을 확인한 뒤 다시 보내라고 하므로, 확인한 내용을 꼭 적습니다.
+  가상계좌 환불 실패(취소는 끝났는데 손님 계좌로 못 보냄)는 다시 보낼 수 없어 '관리자 확인 필요'로만 보입니다. 늦게 돌려줄 때 더 주는 지연배상금은 아직 계산하지 않습니다.</p>
+<div class="scroll"><table><thead><tr><th>환불</th><th>주문번호</th><th>사유</th><th>환불금액</th><th>상태</th><th>기한</th><th>결제취소</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="refunds.js"></script>
+</body>
+</html>

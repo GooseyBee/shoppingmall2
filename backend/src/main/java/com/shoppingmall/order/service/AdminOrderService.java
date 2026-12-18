@@ -29,6 +29,7 @@ public class AdminOrderService {
     private final JdbcTemplate jdbc;
     private final CodeService codes;
     private final OrderService orders;
+    private final com.shoppingmall.payment.service.AdminPaymentService payments;
 
     public record Search(String orderNumber, LocalDate from, LocalDate to, String itemStatus, String memberLoginId, boolean refundAccountNeeded) {
     }
@@ -116,6 +117,7 @@ public class AdminOrderService {
                 + "refund_bank_code, refund_status_code = 'REQUESTED' AND refund_reason_code = 'LATE_PAYMENT' AND refund_account_number IS NULL AS account_needed "
                 + "FROM refund WHERE order_id = ? ORDER BY refund_id", orderId));
         m.put("memos", memos(orderId));
+        m.put("holds", payments.holds(orderId));   // 결제보류(5-12)
         var reasons = new LinkedHashMap<String, String>();
         reasons.put("CHANGE_OF_MIND", "단순변심(고객 요청)");
         reasons.put("OUT_OF_STOCK", "품절");

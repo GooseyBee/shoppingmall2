@@ -31,6 +31,12 @@
   <div class="scroll"><table><thead><tr><th>환불번호</th><th>사유</th><th>상품 몫</th><th>배송비 환불</th><th>처음 배송비 뺌</th><th>환불금액</th><th>상태</th><th>기한</th></tr></thead><tbody id="refunds"></tbody></table></div>
 </section>
 
+<section class="box"><h2>결제보류</h2>
+  <p class="note">보류 중이면 출고(송장 뽑기)하지 않습니다. 결제를 모두 취소하면 저절로 풀립니다.</p>
+  <div class="row" id="holdRow" hidden><input id="holdReason" maxlength="1000" size="50" placeholder="보류 사유(예: 도난 카드 의심)" aria-label="보류 사유"><button id="hold" class="main">결제 보류</button></div>
+  <div class="scroll"><table><thead><tr><th>보류</th><th>사유</th><th>해제</th><th>해제 사유</th><th></th></tr></thead><tbody id="holds"></tbody></table></div>
+</section>
+
 <section class="box"><h2>배송</h2><div class="scroll"><table><thead><tr><th>송장</th><th>택배사</th><th>상태</th><th>출고</th><th>배송완료</th></tr></thead><tbody id="deliveries"></tbody></table></div></section>
 
 <section class="box"><h2>상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>상품</th><th>바뀜</th><th>누가</th><th>사유</th></tr></thead><tbody id="history"></tbody></table></div></section>

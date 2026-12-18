@@ -712,9 +712,18 @@ public class PaymentService {
                         + "created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?, 'REQUESTED', ?,?,?,?,?, 1, ?,?,?,?)",
                 payId, refundId, key, amount, reasonCode, content, actor, workerId, now, now, workerId, now, workerId);
         long cancelId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        sendCancel(cancelId, acc);
+        return cancelId;
+    }
+
+    /** 요청 상태 결제취소 1줄을 대행사에 보내고 응답대로 완료·실패·재조회(조건 111·143·233) */
+    private void sendCancel(long cancelId, RefundAccount acc) {
+        var c = jdbc.queryForMap("SELECT * FROM payment_cancel WHERE payment_cancel_id = ?", cancelId);
+        long payId = num(c, "payment_id");
+        String content = (String) c.get("cancel_reason_content");
         String paymentKey = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
-        String reason = cut(content != null ? content : codes.names("PAY_CANCEL_RSN").get(reasonCode), CANCEL_REASON_MAX);   // 조건 143
-        GatewayResponse r = gateway.cancel(paymentKey, reason, amount, key, acc);
+        String reason = cut(content != null ? content : codes.names("PAY_CANCEL_RSN").get((String) c.get("cancel_reason_code")), CANCEL_REASON_MAX);   // 조건 143
+        GatewayResponse r = gateway.cancel(paymentKey, reason, (int) num(c, "cancel_amount"), (String) c.get("cancel_request_key"), acc);
         logRequest(payId, cancelId, "CANCEL", r);
         if (!r.responded()) resolveCancel(cancelId);
         else if (r.ok()) completeCancel(cancelId, parse(r.responseText()));
@@ -722,7 +731,49 @@ public class PaymentService {
             Map<String, Object> err = parse(r.responseText());
             failCancel(cancelId, str(err, "code") == null ? "HTTP_" + r.httpStatus() : str(err, "code"), str(err, "message"));
         }
-        return cancelId;
+    }
+
+    /**
+     * 실패한 결제취소 다시 시도(5-12 ★1 A): 같은 줄을 요청으로 되돌리고 시도횟수 + 1, 새 취소요청키로 다시 보냄.
+     * 토스는 같은 멱등키면 첫 실패 응답만 돌려주고, 키를 바꿔 다시 보낼 때는 원인을 먼저 확인하라고 함(멱등키 문서) → 확인 내용 필수.
+     * 같은 환불에 가상계좌 환불 실패가 있으면 다시 시도하지 않음(★2 A: 관리자 확인 필요, 설계에 알릴 것 58)
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public String retryCancel(long refundId, long cancelId, String checkContent, long workerId) {
+        var rfs = jdbc.queryForList("SELECT order_id FROM refund WHERE refund_id = ?", Long.class, refundId);
+        if (rfs.isEmpty()) throw ApiException.notFound("REFUND_NOT_FOUND", "환불을 찾을 수 없습니다");
+        lockOrder(rfs.get(0));
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE refund_id = ? FOR UPDATE", refundId);
+        var cs = jdbc.queryForList("SELECT * FROM payment_cancel WHERE payment_cancel_id = ? AND refund_id = ? FOR UPDATE", cancelId, refundId);
+        if (cs.isEmpty()) throw ApiException.notFound("CANCEL_NOT_FOUND", "결제취소를 찾을 수 없습니다");
+        var c = cs.get(0);
+        String check = Rules.trimToNull(checkContent);
+        Rules.check(check != null && check.length() <= 500, "CHECK_CONTENT_REQUIRED", "실패 원인을 확인한 내용을 500자 안으로 적어 주세요");
+        if (!"FAILED".equals(rf.get("refund_status_code")) || !"FAILED".equals(c.get("cancel_status_code")))
+            throw ApiException.conflict("NOT_RETRYABLE", "실패한 환불의 실패한 결제취소만 다시 보낼 수 있습니다");
+        Integer vaFailed = jdbc.queryForObject("SELECT COUNT(*) FROM payment_cancel WHERE refund_id = ? "
+                + "AND virtual_account_refund_status_code IN ('FAILED','PARTIAL_FAILED')", Integer.class, refundId);
+        if (vaFailed != null && vaFailed > 0)
+            throw ApiException.conflict("VA_REFUND_FAILED", "가상계좌 환불이 실패한 환불은 다시 보낼 수 없습니다. 관리자 확인이 필요합니다");
+        long payId = num(c, "payment_id");
+        var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
+        Integer pending = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE payment_id = ? "
+                + "AND cancel_status_code = 'REQUESTED'", Integer.class, payId);
+        int balance = (int) (num(p, "approved_payment_amount") - num(p, "canceled_total_amount")) - (pending == null ? 0 : pending);   // 조건 117
+        if (num(c, "cancel_amount") > balance)
+            throw ApiException.conflict("NOT_ENOUGH_BALANCE", "결제의 남은 금액이 모자라 다시 보낼 수 없습니다. 대행사에서 확인해 주세요");
+        RefundAccount acc = null;
+        if ("VIRTUAL_ACCOUNT".equals(p.get("payment_method_code"))) {
+            Rules.check(rf.get("refund_account_number") != null, "REFUND_ACCOUNT_REQUIRED", "환불 계좌가 없어 다시 보낼 수 없습니다");
+            acc = new RefundAccount((String) rf.get("refund_bank_code"), crypto.decrypt((String) rf.get("refund_account_number")),
+                    crypto.decrypt((String) rf.get("refund_account_holder_name")));
+        }
+        LocalDateTime now = now();
+        jdbc.update("UPDATE payment_cancel SET cancel_status_code = 'REQUESTED', cancel_request_key = ?, cancel_attempt_count = cancel_attempt_count + 1, "
+                + "updated_at = ?, updated_by = ? WHERE payment_cancel_id = ?", UUID.randomUUID().toString(), now, workerId, cancelId);   // 취소요청일시는 처음 요청 그대로 ◆
+        jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ?, updated_by = ? WHERE refund_id = ?", now, workerId, refundId);
+        sendCancel(cancelId, acc);
+        return jdbc.queryForObject("SELECT refund_status_code FROM refund WHERE refund_id = ?", String.class, refundId);
     }
 
     /** 응답이 끊긴 취소를 재조회: 남은 금액이 이 취소만큼 줄었으면 완료로(조건 233). 아니면 요청 상태로 두고 다시 조회 */
@@ -765,6 +816,10 @@ public class PaymentService {
         jdbc.update("UPDATE payment SET canceled_total_amount = canceled_total_amount + ?, payment_status_code = "
                         + "IF(canceled_total_amount = approved_payment_amount, 'CANCELED', 'PARTIAL_CANCELED'), updated_at = ? WHERE payment_id = ?",
                 amount, now, payId);
+        // 전액 취소하면 결제보류도 함께 해제(조건 120). 시스템이 풀었으므로 해제작업자는 빈칸(release_worker_id 설명)
+        jdbc.update("UPDATE payment_hold h JOIN payment p ON p.payment_id = h.payment_id SET h.hold_released_at = ?, "
+                + "h.release_reason_content = '전액 취소', h.updated_at = ? WHERE h.payment_id = ? AND h.hold_released_at IS NULL "
+                + "AND p.payment_status_code = 'CANCELED'", now, now, payId);
         Object refundId = c.get("refund_id");
         if (refundId != null && ("FAILED".equals(vaStatus) || "PARTIAL_FAILED".equals(vaStatus))) {
             // 취소 응답에서 바로 가상계좌 환불 실패가 오면 재조회 결과와 같게 환불 실패(관리자가 다시 처리, 결제 조건 271, D292)
