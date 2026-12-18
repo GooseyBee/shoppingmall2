@@ -774,8 +774,9 @@ public class PaymentService {
             Integer done = jdbc.queryForObject("SELECT COALESCE(SUM(cancel_amount),0) FROM payment_cancel WHERE refund_id = ? "
                     + "AND cancel_status_code = 'DONE'", Integer.class, refundId);
             // 바로 완료(COMPLETED)면 환불 완료(D292). 가상계좌 환불이 처리중이면 환불도 처리중으로 둠. 1시간마다 재조회로 맞춤(결제 조건 271, D287)
+            // 같은 환불의 다른 결제취소가 이미 환불을 실패로 만들었으면 완료로 덮지 않음(관리자가 다시 처리)
             jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? "
-                    + "WHERE refund_id = ? AND refund_amount = ? AND NOT EXISTS (SELECT 1 FROM payment_cancel x "
+                    + "WHERE refund_id = ? AND refund_status_code <> 'FAILED' AND refund_amount = ? AND NOT EXISTS (SELECT 1 FROM payment_cancel x "
                     + "WHERE x.refund_id = ? AND x.virtual_account_refund_status_code = 'PENDING')", at, now, refundId, done, refundId);
         }
     }

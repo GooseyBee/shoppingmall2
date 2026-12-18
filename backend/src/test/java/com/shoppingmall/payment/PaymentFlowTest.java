@@ -685,6 +685,27 @@ class PaymentFlowTest {
     }
 
     @Test
+    void 가상계좌_환불이_바로_실패하면_같은환불의_카드취소가_끝나도_환불은_실패로_남음() throws Exception {
+        login();
+        toss.confirmMode = Mode.VIRTUAL_ACCOUNT;
+        long id = order(variant(product(20000), 10), 1, "DIRECT", "VIRTUAL_ACCOUNT", "04524");
+        var k = pay(id, "VIRTUAL_ACCOUNT");
+        toss.deposit(k[1]);
+        call(post("/api/orders/" + id + "/payments/refresh"), null).andExpect(jsonPath("$.paymentStatusCode").value("PAID"));
+        toss.confirmMode = Mode.CARD;
+        String key = payExtra(id, "63100");
+        toss.vaRefundStatus = "FAILED";
+        call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\",\"refundAccount\":{\"bankCode\":\"88\","
+                + "\"accountNumber\":\"110123456789\",\"holderName\":\"홍길동\"}}").andExpect(status().isOk());
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE order_id = ?", id);
+        assertThat(jdbc.queryForList("SELECT cancel_status_code FROM payment_cancel WHERE refund_id = ?", String.class, rf.get("refund_id")))
+                .containsExactly("DONE", "DONE");
+        assertThat(payment(key).get("payment_status_code")).isEqualTo("CANCELED");
+        assertThat(rf.get("refund_status_code")).isEqualTo("FAILED");   // 카드 취소가 끝나도 완료로 덮이지 않음
+        assertThat(rf.get("refund_completed_at")).isNull();
+    }
+
+    @Test
     void 추가배송비를_안내고_기한이_지나면_주소는_그대로고_수납은_기한만료() throws Exception {
         login();
         long id = order(variant(product(20000), 10), 1, "DIRECT", "CARD", "04524");
