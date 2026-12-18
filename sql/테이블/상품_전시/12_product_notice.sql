@@ -1,4 +1,4 @@
--- 내용확인 3acd7989f83967b2
+-- 내용확인 e7d9abda7bf87f66
 -- product_notice 상품고시 (파생 · 상세)
 --   상품정보고시 중 품목(의류·신발·가방 등)마다 다른 항목의 내용.
 --   상품 × 항목마다 1줄(예: 굽높이 5cm).
@@ -11,7 +11,7 @@
 -- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, product
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
---   [규칙] 필수 항목: SHOES: MATERIAL / BAG·FASHION_ACC: KIND, MATERIAL / BEDDING: COMPOSITION. 굽을 사용하는 여성화는 HEEL_HEIGHT, 기능성 의류는 FUNCTIONAL, 인증 대상은 CERTIFICATION 추가. 판매 예약·판매중 변경 때 검증(애플리케이션, D64·D69)
+--   [규칙] 필수 항목: SHOES: MATERIAL / BAG·FASHION_ACC: KIND, MATERIAL / BEDDING: COMPOSITION. 275. 상품의 굽사용여성화여부·기능성여부·KC인증대상여부가 true면 HEEL_HEIGHT·FUNCTIONAL·CERTIFICATION 줄이 꼭 있고, false면 그 줄을 두지 않음. 제공할 수 없는 항목은 구체적 사유를 적음(고시 Ⅱ.3). 판매 예약·판매중 변경 때 검증(애플리케이션, D64·D69, D294)
 --   [규칙] 다른 테이블의 항목: 의류·침구의 소재는 product_material, 색상·치수는 product_variant·product_measurement, 품질보증기준·A/S는 common_notice에서 표시하며 여기에 중복 등록하지 않음
 --   [규칙] notice_item_code: code 테이블 NOTICE_ITEM 그룹에 등록된 값만 허용(애플리케이션에서 검증)
 --   [삭제] product_id: 상품 삭제 시 함께 삭제(CASCADE, D48)

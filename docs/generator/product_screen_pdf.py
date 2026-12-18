@@ -23,6 +23,9 @@ importer_name|S|예시상사|고시의 수입자
 manufacture_country_code|S|CN|고시의 제조국. 화면은 나라 이름
 manufacture_year_month|S|202608|고시의 제조연월
 washing_method_content|S|찬물 손세탁|고시의 세탁 방법
+is_heeled_women_shoes|N|false|관리자 등록에서 고름. true면 고시에 굽높이 줄 필수
+is_functional_product|N|false|관리자 등록에서 고름. true면 고시에 기능성 줄 필수
+is_kc_certification_target|N|true|관리자 등록에서 고름. true면 고시에 인증 줄 필수
 #product_variant|네이비 / S|2026-09-01 10:00>2026-11-25 11:10|3
 product_variant_id|N|1|DB가 자동으로 붙임. 장바구니에 저장되는 값
 product_id|N|1|product에서

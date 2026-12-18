@@ -198,7 +198,8 @@ P = [
     (9, "T9", "머플러", "MUFFLER", "26FW", "READY", N, N, N, N, N, N, N, N, N, N),
     (10, "T10", "레더 벨트", "LEATHER BELT", "26SS", "END", "2026-03-01 10:00", "2026-09-30 23:59", 10, N, "FASHION_ACC", "예시피혁", N, "KR", N, "물에 닿지 않게 보관."),
 ]
-D["product"] = [[i, c, n, e, "상품 설명(예시).", s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws, *sysc(ss or "2026-11-01 10:00", ADMIN)]
+FUNC, KC = {5}, {2, 4, 6, 7, 10}   # 고시 해당여부(D294). 굽 사용 여성화는 없음
+D["product"] = [[i, c, n, e, "상품 설명(예시).", s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws, "false", "true" if i in FUNC else "false", "true" if i in KC else "false", *sysc(ss or "2026-11-01 10:00", ADMIN)]
                 for i, c, n, e, s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws in P]
 
 # (번호, 상품, 색상, 사이즈, 품번, 창고, 잡아둔, 묶인, 알림기준)
@@ -261,9 +262,9 @@ D["display_product"] = [[g, p, s, *sysc("2026-08-20 09:00", ADMIN)] for g, p, s 
 D["product_link"] = [[p, q, "STYLING", s, *sysc("2026-09-01 09:00", ADMIN)] for p, q, s in [
     (1, 3, 1), (1, 4, 2), (2, 3, 1), (2, 6, 2), (3, 1, 1), (5, 3, 1), (6, 3, 1), (7, 6, 1), (7, 9, 2), (8, 3, 1)]]
 D["product_notice"] = [[p, k, c, *sysc("2026-08-20 09:00", ADMIN)] for p, k, c in [
-    (4, "KIND", "볼캡"), (4, "MATERIAL", "면 100%"), (10, "KIND", "벨트"), (10, "MATERIAL", "소가죽"), (10, "CERTIFICATION", "해당 없음"),
-    (5, "FUNCTIONAL", "보온 기능 시험성적서 보유"), (2, "CERTIFICATION", "해당 없음"), (6, "CERTIFICATION", "해당 없음"),
-    (7, "CERTIFICATION", "해당 없음"), (4, "CERTIFICATION", "해당 없음")]]
+    (4, "KIND", "볼캡"), (4, "MATERIAL", "면 100%"), (10, "KIND", "벨트"), (10, "MATERIAL", "소가죽"), (10, "CERTIFICATION", "KC 마크, 안전확인 신고번호 EX-26-0010(지어낸 값)"),
+    (5, "FUNCTIONAL", "보온 기능 시험성적서 보유"), (2, "CERTIFICATION", "KC 마크, 안전확인 신고번호 EX-20-0002(지어낸 값)"), (6, "CERTIFICATION", "개별법에 따라 KC 인증 면제 품목(지어낸 예시)"),
+    (7, "CERTIFICATION", "KC 마크, 안전확인 신고번호 EX-26-0007(지어낸 값)"), (4, "CERTIFICATION", "KC 마크, 안전확인 신고번호 EX-20-0004(지어낸 값)")]]
 D["common_notice"] = [[1, "관련 법 및 소비자분쟁해결기준에 따름", "고객센터", "0212345678", *sysc("2020-08-01 09:00", ADMIN)]]   # 한 행만 허용(설계)
 
 

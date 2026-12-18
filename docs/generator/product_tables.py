@@ -26,6 +26,9 @@ table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·
     ("제조국가코드", "manufacture_country_code", "", "", "코드", "", "code(COUNTRY)", "상품정보고시 항목인 제조국. ISO 국가 코드(KR 대한민국, CN 중국, VN 베트남 등)로 저장하고 화면에는 국가명을 표시한다(D9, D59)"),
     ("제조연월", "manufacture_year_month", "", "", "연월", "", "", "상품정보고시 항목인 제조연월. YYYYMM 형식이며 재생산 시 관리자가 수정한다. 의류만 필수이며 준비중일 때는 비워 둘 수 있다(D36, D58, D70)"),
     ("세탁방법내용", "washing_method_content", "", "", "내용", "", "", "상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 신발·가방·잡화는 취급 시 주의사항을 기재한다. 기타 재화는 선택이며 준비중일 때는 비워 둘 수 있다(D9, D58)"),
+    ("굽사용여성화여부", "is_heeled_women_shoes", "", "Y", "여부", "false", "", "굽 재료를 사용하는 여성화이면 true. true면 상품고시에 굽높이(HEEL_HEIGHT) 줄이 있어야 한다(고시 제2022-15호 구두/신발, D294)"),
+    ("기능성여부", "is_functional_product", "", "Y", "여부", "false", "", "기능성(보온·방수 등)을 표시해 파는 상품이면 true. true면 상품고시에 기능성(FUNCTIONAL) 줄이 있어야 한다(D294)"),
+    ("KC인증대상여부", "is_kc_certification_target", "", "Y", "여부", "false", "", "KC 인증·신고 대상이거나 개별법으로 면제된 품목이면 true. true면 상품고시에 인증(CERTIFICATION) 줄에 KC 마크와 식별부호, 또는 면제 사실을 적는다(고시 Ⅱ.6, D294)"),
 ], [("CHECK", "manufacture_year_month", "YYYYMM 형식의 6자리 숫자이며 월은 01~12"),
     ("CHECK", "sale_start_at", "판매 상태가 READY가 아니면 NOT NULL(D53)"),
     ("CHECK", "sale_end_at", "NULL이거나, sale_start_at이 NOT NULL이고 그보다 이후(D61, D67)"),
@@ -171,7 +174,7 @@ table("product_notice", "상품고시", "상품 고시", "파생(상세).\n상�
     ("고시항목코드", "notice_item_code", "PK", "Y", "코드", "", "code(NOTICE_ITEM)", "고시 항목. KIND 종류, MATERIAL 소재, HEEL_HEIGHT 굽높이, COMPOSITION 제품구성, FUNCTIONAL 기능성 성적서·허가서, CERTIFICATION 인증·허가(KC 등)"),
     ("고시내용", "notice_content", "", "Y", "내용", "", "", "항목의 내용(예: KIND 볼캡, HEEL_HEIGHT 5cm). 인증은 식별부호까지 글자로 기재한다"),
 ], [("CHECK", "notice_content", "빈 문자열과 공백만 있는 값을 허용하지 않음(D67)"),
-    ("규칙", "필수 항목", "SHOES: MATERIAL / BAG·FASHION_ACC: KIND, MATERIAL / BEDDING: COMPOSITION. 굽을 사용하는 여성화는 HEEL_HEIGHT, 기능성 의류는 FUNCTIONAL, 인증 대상은 CERTIFICATION 추가. 판매 예약·판매중 변경 때 검증(애플리케이션, D64·D69)"),
+    ("규칙", "필수 항목", "SHOES: MATERIAL / BAG·FASHION_ACC: KIND, MATERIAL / BEDDING: COMPOSITION. 275. 상품의 굽사용여성화여부·기능성여부·KC인증대상여부가 true면 HEEL_HEIGHT·FUNCTIONAL·CERTIFICATION 줄이 꼭 있고, false면 그 줄을 두지 않음. 제공할 수 없는 항목은 구체적 사유를 적음(고시 Ⅱ.3). 판매 예약·판매중 변경 때 검증(애플리케이션, D64·D69, D294)"),
     ("규칙", "다른 테이블의 항목", "의류·침구의 소재는 product_material, 색상·치수는 product_variant·product_measurement, 품질보증기준·A/S는 common_notice에서 표시하며 여기에 중복 등록하지 않음"),
     ("규칙", "notice_item_code", "code 테이블 NOTICE_ITEM 그룹에 등록된 값만 허용(애플리케이션에서 검증)"),
     ("삭제", "product_id", "상품 삭제 시 함께 삭제(CASCADE, D48)")], [])

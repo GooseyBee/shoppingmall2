@@ -1,4 +1,4 @@
--- 내용확인 a6e14b33580489cd
+-- 내용확인 fd1e9c70aa7438a0
 -- product 상품 (핵심 · 대상)
 --   옷 한 모델.
 --   색상·사이즈가 달라도 상품은 하나다(D3).
@@ -40,6 +40,9 @@ CREATE TABLE product (
   manufacture_country_code VARCHAR(30) NULL COMMENT '제조국가코드: 상품정보고시 항목인 제조국. ISO 국가 코드(KR 대한민국, CN 중국, VN 베트남 등)로 저장하고 화면에는 국가명을 표시한다(D9, D59)',
   manufacture_year_month CHAR(6) NULL COMMENT '제조연월: 상품정보고시 항목인 제조연월. YYYYMM 형식이며 재생산 시 관리자가 수정한다. 의류만 필수이며 준비중일 때는 비워 둘 수 있다(D36, D58, D70)',
   washing_method_content TEXT NULL COMMENT '세탁방법내용: 상품정보고시 항목인 세탁 방법 및 취급 시 주의사항. 신발·가방·잡화는 취급 시 주의사항을 기재한다. 기타 재화는 선택이며 준비중일 때는 비워 둘 수 있다(D9, D58)',
+  is_heeled_women_shoes BOOLEAN NOT NULL DEFAULT false COMMENT '굽사용여성화여부: 굽 재료를 사용하는 여성화이면 true. true면 상품고시에 굽높이(HEEL_HEIGHT) 줄이 있어야 한다(고시 제2022-15호 구두/신발, D294)',
+  is_functional_product BOOLEAN NOT NULL DEFAULT false COMMENT '기능성여부: 기능성(보온·방수 등)을 표시해 파는 상품이면 true. true면 상품고시에 기능성(FUNCTIONAL) 줄이 있어야 한다(D294)',
+  is_kc_certification_target BOOLEAN NOT NULL DEFAULT false COMMENT 'KC인증대상여부: KC 인증·신고 대상이거나 개별법으로 면제된 품목이면 true. true면 상품고시에 인증(CERTIFICATION) 줄에 KC 마크와 식별부호, 또는 면제 사실을 적는다(고시 Ⅱ.6, D294)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록일시: 행을 최초로 등록한 일시(D44)',
   created_by BIGINT NULL COMMENT '등록사용자번호: 행을 등록한 관리자의 번호. 시스템 자동 처리나 고객 행위로 생성된 경우 비어 있다(D44, D280)',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '수정일시: 행을 마지막으로 수정한 일시. 등록 시에는 등록일시와 같다(D44)',
