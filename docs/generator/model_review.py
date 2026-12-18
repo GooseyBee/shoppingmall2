@@ -78,7 +78,7 @@ TRACE = {
  "DLV-04": ("✅", "delivery.recipient_name delivery.base_address", "D160"),
  "DLV-05": ("✅", "delivery.carrier_handover_at", ""),
  "DLV-06": ("✅", "carrier.delivery_lookup_url delivery.delivery_status_code", ""),
- "DLV-07": ("✅", "delivery.delivery_completed_at delivery.delivery_completed_actor_code order_item_status_history", ""),
+ "DLV-07": ("✅", "delivery.delivery_completed_at delivery.delivery_completed_actor_code order_item_status_history", "택배 조회 자동은 보류(D291), 칸은 있음"),
  "DLV-08": ("✅", "delivery_issue.issue_type_code delivery_issue.responsibility_code delivery_issue.handling_method_code", ""),
  "DLV-09": ("✅", "delivery.delivery_reason_code delivery.origin_delivery_id", ""),
  "DLV-10": ("⏸", "", "알림 영역(미설계), 환급은 환불"),
