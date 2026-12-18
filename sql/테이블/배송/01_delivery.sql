@@ -1,4 +1,4 @@
--- 내용확인 b1196540c33c5930
+-- 내용확인 a27b5574fad459c8
 -- delivery 배송 (핵심 · 대상)
 --   송장 1장 = 1줄. 처음 보냄·다시 보냄·교환품·검수 불합격 반송·반품 회수를 모두 담는다.
 --   송장을 출력하면(회수는 택배사에 접수해 송장번호를 받으면) 생기고, 송장을 취소해도 남는다.
@@ -16,7 +16,7 @@
 --   [규칙] 받는 곳 복사: 167. FIRST·RESEND는 주문배송지에서, PICKUP은 고객이 적은 회수지에서 복사(애플리케이션, D160)
 --   [규칙] 주문상품 상태: 168. 하나라도 인계되면 주문상품은 SHIPPING, 모든 수량이 도착하면 DELIVERED. 주문상품상태이력에 남김(애플리케이션, D163, D196)
 --   [규칙] 에스크로 나눠 보내기: 169. 에스크로 결제는 한 주문상품을 두 송장에 나눠 보내지 않음(애플리케이션, 토스 상품 하나 = 배송 하나, Q125)
---   [규칙] 인계 뒤 취소: 170. 택배사에 넘긴 뒤에는 바로 취소할 수 없고 반품으로 처리(애플리케이션, DLV-05)
+--   [규칙] 인계 뒤 취소: 170. 택배사에 넘긴 뒤에는 바로 취소할 수 없고 반품으로 처리. 송장을 뽑은 뒤·넘기기 전에는 손님 취소·배송지 변경을 막고 관리자가 송장을 취소한 뒤에만 됨(주문 조건 35, D290)(애플리케이션, DLV-05)
 --   [삭제] : 배송·반품 기록은 삭제 거부(RESTRICT). 분리보관만 기한 뒤 삭제
 
 CREATE TABLE delivery (
@@ -38,7 +38,7 @@ CREATE TABLE delivery (
   tracking_printed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '송장출력일시: 송장을 출력한(회수는 접수해 송장번호를 받은) 일시',
   carrier_handover_at DATETIME NULL COMMENT '택배사인계일시: 택배사에 물건을 넘긴 일시. 이때부터 바로 취소할 수 없다(DLV-05)',
   delivery_completed_at DATETIME NULL COMMENT '배송완료일시: 받는 사람에게 전달된(회수는 창고에 도착한) 일시(DLV-07)',
-  delivery_completed_actor_code VARCHAR(30) NULL COMMENT '배송완료주체코드: 배송완료를 정한 쪽. SYSTEM 택배 조회로 자동, ADMIN 관리자가 고침(DLV-07)',
+  delivery_completed_actor_code VARCHAR(30) NULL COMMENT '배송완료주체코드: 배송완료를 정한 쪽. SYSTEM 택배 조회로 자동, ADMIN 관리자가 고침(DLV-07). 택배 조회 서비스를 고르기 전에는 ADMIN만(D291)',
   receive_place VARCHAR(100) NULL COMMENT '수령장소: 부재로 고객과 합의해 맡긴 곳(경비실 등). 맡기면 배송완료로 본다(DLV-19, 택배 약관 15조 2항)',
   delivery_canceled_at DATETIME NULL COMMENT '배송취소일시: 잘못 뽑은 송장을 취소한 일시(DLV-03)',
   worker_id BIGINT NULL COMMENT '작업자번호: 송장을 만들거나 마지막으로 상태를 고친 관리자의 번호. 시스템이 했으면 비어 있다',

@@ -207,7 +207,8 @@ V = [(1, 1, "NV", "S", "T1NVS", 20, 2, 0, 5), (2, 1, "NV", "M", "T1NVM", 15, 1, 
      (7, 5, "PK", "00F", "T5PK00F", 6, 1, 0, 2), (8, 6, "IV", "00F", "T6IV00F", 9, 0, 0, 2), (9, 6, "BK", "00F", "T6BK00F", 4, 0, 0, 2),
      (10, 1, "NV", "L", "T1NVL", 5, 0, 0, 2), (11, 7, "BK", "M", "T7BKM", 3, 1, 0, 1), (12, 7, "BK", "L", "T7BKL", 0, 0, 0, 1),
      (13, 8, "WH", "M", "T8WHM", 25, 0, 0, N), (14, 9, "GR", "00F", "T9GR00F", 0, 0, 0, N), (15, 10, "BK", "00F", "T10BK00F", 2, 0, 0, N)]
-D["product_variant"] = [[i, p, c, s, code, st, rv, hd, al, *sysc("2020-09-01 09:00" if p <= 4 else "2026-08-20 09:00", ADMIN)]
+STOPPED = {10: "2026-11-20 10:00"}   # 단품 판매중지(D293): 네이비 L만 더 팔지 않음
+D["product_variant"] = [[i, p, c, s, code, st, rv, hd, al, "true" if i in STOPPED else "false", *sysc("2020-09-01 09:00" if p <= 4 else "2026-08-20 09:00", ADMIN, STOPPED.get(i), ADMIN if i in STOPPED else N)]
                         for i, p, c, s, code, st, rv, hd, al in V]
 
 IMG = "https://img.example.com/products"

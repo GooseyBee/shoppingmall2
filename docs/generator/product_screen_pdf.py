@@ -33,6 +33,7 @@ stock_quantity|C|12|창고에 있는 개수. 팔 수 있는 개수(창고−잡�
 reserved_quantity|C|2|주문했지만 송장 전. 팔 수 있는 개수에서 뺌
 held_quantity|C|1|검수 중 반품·불량. 팔 수 있는 개수에서 뺌
 stock_alert_quantity|N|3|팔 수 있는 개수가 이하면 알림
+is_variant_sale_stopped|S|true|사이즈 칸에 '판매중지'(품절과 다름), 고를 수 없음
 #product_image|이미지 1번|2026-09-01 10:10|3
 product_id|N|1|product에서
 image_sequence|C|1|보이는 순서. 1번이 큰 사진
@@ -115,7 +116,7 @@ def detail(p):
     g = f'{h(p, PIC, I + "image_url", I + "image_sequence", I + "color_code", cls="img")}<div class="ths">{PIC * 5}</div>'
     r = f'<div class="crumb">{h(p, "홈 › 상의 › 후드", P + "representative_display_group_id")}</div><div class="ttl">{h(p, "레이어드 후드", P + "product_name")}</div><div class="row2">{h(p, "LAYERED HOODIE", P + "product_english_name")} {h(p, "품번 T1", P + "product_code")}</div>'
     r += f'<div class="row2">{h(p, "<s>79,000원</s>", R + "normal_price")} <span class="big2">63,200원</span> {h(p, "20%", R + "discount_rate")}</div>'
-    r += fr("색상", h(p, '<span class="opt on" style="margin:0">네이비</span>', V + "color_code") + '<span class="opt">그레이</span>') + fr("사이즈", h(p, '<span class="opt on" style="margin:0">S</span>', V + "size_code") + '<span class="opt">M</span>' + h(p, '<span class="opt out" style="margin:0">L 품절</span>', V + "stock_quantity", V + "reserved_quantity", V + "held_quantity"))
+    r += fr("색상", h(p, '<span class="opt on" style="margin:0">네이비</span>', V + "color_code") + '<span class="opt">그레이</span>') + fr("사이즈", h(p, '<span class="opt on" style="margin:0">S</span>', V + "size_code") + h(p, '<span class="opt out" style="margin:0">M 품절</span>', V + "stock_quantity", V + "reserved_quantity", V + "held_quantity") + h(p, '<span class="opt out" style="margin:0">L 판매중지</span>', V + "is_variant_sale_stopped"))
     r += fr("수량", h(p, '<span>−</span><span>1</span><span>＋</span>', P + "max_purchase_quantity", cls="step")) + '<div class="row2" style="justify-content:space-between"><b>총 상품금액</b><span class="big2">63,200원 (1개)</span></div>'
     r += f'<div class="row2">{h(p, "<span class=duo><span class=w>장바구니</span><span>바로구매</span></span>", P + "sale_status_code")}</div>'
     l = fr("설명", h(p, "두 겹으로 보이는 후드", P + "product_description")) + fr("소재", h(p, "겉감", A + "material_part_code") + h(p, "면", A + "fiber_code") + h(p, "100%", A + "material_rate"))
