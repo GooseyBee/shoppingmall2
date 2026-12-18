@@ -1,6 +1,7 @@
 package com.shoppingmall.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -195,6 +196,16 @@ class ProductAdminFlowTest {
         // 판매 중에는 해당여부를 끄면 남은 줄 때문에 막힘
         call(put("/api/admin/products/" + id), "{\"productName\":\"기능성 자켓\"" + CLOTHING + ",\"kcCertificationTarget\":true}")
                 .andExpect(jsonPath("$.code").value("NOT_READY_FOR_SALE"));
+    }
+
+    @Test
+    void 반송도착_재고변동은_창고만_늘고_묶인개수는_그대로() {
+        // D298, 조건 242: DLV_BACK = 창고 +, 묶인 0
+        assertThat(jdbc.queryForObject("SELECT code_name FROM code WHERE code_group_code = 'STCK_CHG_RSN' AND code = 'DLV_BACK'", String.class)).isEqualTo("반송도착");
+        jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, stock_change_reason_code, stock_changed_at) "
+                + "VALUES (1, 1, 0, 'DLV_BACK', NOW())");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, "
+                + "stock_change_reason_code, stock_changed_at) VALUES (1, 1, 1, 'DLV_BACK', NOW())")).hasMessageContaining("ck_stock_change_history_sign");
     }
 
     @Test
