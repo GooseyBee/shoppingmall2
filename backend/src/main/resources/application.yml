@@ -18,6 +18,10 @@ spring:
     user: shop_migrate
     password: ${DB_MIGRATE_PASSWORD}
     locations: classpath:db/migration,classpath:db/seed   # db/seed = 개발용 예시 데이터(V2)
+  servlet:
+    multipart:              # 상품 이미지 올리기(5-9). 한 장 10MB까지(◆, 설계에 없음)
+      max-file-size: 10MB
+      max-request-size: 10MB
 server:
   port: 8081                  # 8080 대신 8081(사용자 요청 2026-12-15)
   servlet:
@@ -34,3 +38,7 @@ admin:
   init-name: ${ADMIN_INIT_NAME:첫 관리자}
   init-password: ${ADMIN_INIT_PASSWORD:}          # 첫 로그인 때 바꿔야 함
   cleaner-password: ${DB_CLEANER_PASSWORD}        # 기한 지난 기록을 지우는 DB 계정 shop_cleaner
+
+# 상품 이미지 파일을 두는 폴더(5-9 ★1). 상대 경로는 서버를 켠 폴더(backend) 기준
+product:
+  image-dir: ${PRODUCT_IMAGE_DIR:uploads/product}

@@ -148,6 +148,21 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 - 개발 DB의 예시는 '잡아 둔 개수'가 기다리는 주문과 맞지 않는 단품이 있어, 일부 예시 주문은 송장을 뽑으면 "잡아 둔 개수가 맞지 않습니다"가 나온다. 새로 주문하면 된다.
 
+## 관리자 상품 등록 (5-9)
+화면: 관리자 로그인 → 상품(상품 목록, 상품 등록). 규칙은 `docs/구현/설계_구현_대조_5-9_상품등록.md`.
+
+| 할 일 | API |
+|---|---|
+| 목록·보기 | `GET /api/admin/products?keyword=&status=&page=`, `GET …/products/{id}`, 선택지 `GET …/product-codes` |
+| 등록·수정 | `POST /api/admin/products`(준비중으로), `PUT …/products/{id}` |
+| 판매상태 | `POST …/products/{id}/status {saleStatusCode, saleStartAt}` (READY+일시 = 예약, READY만 = 예약 취소) |
+| 단품·입고 | `POST …/products/{id}/variants {colorCodes, sizeCodes, stockAlertQuantity}`, `PUT/DELETE …/product-variants/{id}`, 입고 `POST …/product-variants/{id}/stock-in {quantity}`(재고 권한) |
+| 이미지 | 파일 `POST …/product-images`(multipart file) → `{imageUrl}`, 목록 저장 `PUT …/products/{id}/images [{imageUrl, colorCode}]` |
+| 소재·고시·실측 | `PUT …/products/{id}/materials`, `…/notices`, `…/measurements` (목록 통째로) |
+| 가격 | `POST …/products/{id}/prices {normalPrice, discountMethodCode, discountRate, discountPrice, priceStartAt}`, 예약 지우기 `DELETE …/prices?priceStartAt=` |
+
+올린 이미지는 `backend/uploads/product/`(GitHub에 올리지 않음, 다른 곳은 `PRODUCT_IMAGE_DIR`).
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

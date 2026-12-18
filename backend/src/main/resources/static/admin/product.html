@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상품 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<p><a href="products.html">← 상품 목록</a></p>
+<div id="msg" class="msg" role="status"></div>
+<div id="missing" class="msg bad" hidden></div>
+
+<form id="base" class="box">
+  <h2>기본 정보</h2>
+  <div class="row"><label for="productCode">상품코드</label><input id="productCode" maxlength="30" autocomplete="off" required placeholder="J6122KJK03"><span class="note">영문 대문자·숫자. 단품코드에 들어가므로 등록한 뒤에는 바꿀 수 없습니다</span></div>
+  <div class="row"><label for="productName">상품명</label><input id="productName" maxlength="100" size="40" required><span class="note">색상명은 넣지 않습니다</span></div>
+  <div class="row"><label for="productEnglishName">영문명</label><input id="productEnglishName" maxlength="100" size="40"></div>
+  <div class="row"><label for="productDescription">상품 설명</label><textarea id="productDescription" rows="4" cols="60"></textarea></div>
+  <div class="row"><label for="seasonCode">시즌</label><select id="seasonCode"></select>
+    <label for="maxPurchaseQuantity">최대구매수량</label><input id="maxPurchaseQuantity" type="number" min="1" class="w6"><span class="note">비우면 제한 없음</span></div>
+  <div class="row"><label for="saleEndAt">판매종료일시</label><input id="saleEndAt" type="datetime-local"><span class="note">이 시각이 되면 자동으로 판매종료. 판매 예약이나 판매를 시작한 뒤 적습니다</span></div>
+  <h3>상품정보고시</h3>
+  <p class="note">준비중일 때는 비워 둘 수 있고, 판매 예약·판매중으로 바꿀 때 모두 있어야 합니다.</p>
+  <div class="row"><label for="noticeTypeCode">고시 유형</label><select id="noticeTypeCode"></select></div>
+  <div class="row"><label for="manufactureCompanyName">제조회사</label><input id="manufactureCompanyName" maxlength="100">
+    <label for="manufactureCountryCode">제조국</label><select id="manufactureCountryCode"></select>
+    <label for="importerName">수입자</label><input id="importerName" maxlength="100"><span class="note">제조국이 대한민국이 아니면 꼭 적음</span></div>
+  <div class="row"><label for="manufactureYearMonth">제조연월</label><input id="manufactureYearMonth" maxlength="6" placeholder="202601" class="w6"><span class="note">의류는 꼭 적음</span></div>
+  <div class="row"><label for="washingMethodContent">세탁방법·취급 주의</label><textarea id="washingMethodContent" rows="2" cols="60"></textarea></div>
+  <div class="row"><button class="main" id="saveBase">저장</button></div>
+</form>
+
+<div id="rest" hidden>
+<section class="box">
+  <h2>판매상태 <span id="statusNow"></span></h2>
+  <div class="tools" id="statusTools"></div>
+  <div class="row"><label for="reserveAt">판매 예약</label><input id="reserveAt" type="datetime-local"><button id="reserve" class="small">예약</button><button id="unreserve" class="small">예약 취소</button>
+    <span class="note">준비중일 때만. 그 시각이 되면 자동으로 판매중이 됩니다</span></div>
+</section>
+
+<section class="box">
+  <h2>단품(색상 × 사이즈)</h2>
+  <div class="scroll"><table><thead><tr><th>색상</th><th>사이즈</th><th>단품코드</th><th>창고</th><th>잡아 둠</th><th>묶임</th><th>팔 수 있음</th><th>알림 기준</th><th>할 일</th></tr></thead><tbody id="variants"></tbody></table></div>
+  <h3>단품 만들기</h3>
+  <div class="row"><span>색상</span><span id="colors"></span></div>
+  <div class="row"><span>사이즈</span><span id="sizes"></span></div>
+  <div class="row"><label for="firstQty">처음 개수</label><input id="firstQty" type="number" min="0" value="0" class="w6">
+    <label for="alertQty">알림 기준</label><input id="alertQty" type="number" min="0" class="w6"><button id="addVariants" class="main">만들기</button>
+    <span class="note">처음 개수는 단품마다 '입고'로 기록됩니다(재고 권한)</span></div>
+</section>
+
+<section class="box">
+  <h2>이미지</h2>
+  <p class="note">맨 위가 대표 이미지(목록·상세 첫 장)입니다. 색상을 고르면 손님이 그 색을 골랐을 때 보입니다.</p>
+  <div id="images"></div>
+  <div class="row"><label for="file">파일 올리기</label><input id="file" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+    <button id="saveImages" class="main">이미지 저장</button></div>
+</section>
+
+<section class="box"><h2>소재 구성</h2><p class="note">부위마다 합이 100%여야 합니다. 의류·침구는 소재를 여기에 적습니다.</p><div id="materials"></div></section>
+<section class="box"><h2>고시 항목</h2><p class="note">신발: 소재 / 가방·패션잡화: 종류, 소재 / 침구: 제품구성. 굽 있는 여성화는 굽높이, 기능성 의류는 기능성, 인증 대상은 인증도 적습니다.</p><div id="notices"></div></section>
+<section class="box"><h2>실측 사이즈(cm)</h2><div id="measurements"></div></section>
+
+<section class="box">
+  <h2>가격</h2>
+  <div class="scroll"><table><thead><tr><th>적용 기간</th><th>정상가</th><th>할인</th><th>할 일</th></tr></thead><tbody id="prices"></tbody></table></div>
+  <h3>새 가격</h3>
+  <div class="row"><label for="normalPrice">정상가</label><input id="normalPrice" type="number" min="1" class="w8">
+    <label for="method">할인</label><select id="method"></select>
+    <input id="rate" type="number" min="1" max="99" placeholder="할인율 %" class="w7" hidden><input id="dcPrice" type="number" min="0" placeholder="할인가" class="w8" hidden></div>
+  <div class="row"><label for="priceStart">시작 일시</label><input id="priceStart" type="datetime-local"><span class="note">비우면 지금부터. 그 시각에 지금 가격이 끝납니다</span>
+    <button id="addPrice" class="main">가격 넣기</button></div>
+</section>
+
+<section class="box"><h2>판매상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>바뀜</th><th>작업자</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</div>
+</main>
+<script src="admin.js"></script>
+<script src="product.js"></script>
+</body>
+</html>

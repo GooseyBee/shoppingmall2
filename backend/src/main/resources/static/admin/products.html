@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상품 목록 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="find" class="tools">
+  <label for="keyword">상품코드·상품명</label><input id="keyword" autocomplete="off">
+  <label for="status">판매상태</label><select id="status"></select>
+  <button class="main">찾기</button>
+</form>
+<div class="scroll"><table><thead><tr><th>번호</th><th>대표 이미지</th><th>상품코드</th><th>상품명</th><th>판매상태</th><th>판매 기간</th><th>단품</th><th>팔 수 있는 개수</th><th>지금 정상가</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="products.js"></script>
+</body>
+</html>

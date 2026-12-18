@@ -1,0 +1,172 @@
+let id = new URLSearchParams(location.search).get('id'), C = {}, P = null, canEdit = false, canStock = false, canDelete = false;
+const nm = (g, v) => (C[g] || {})[v] || v || '';
+const val = s => { const v = $(s).value.trim(); return v === '' ? null : v; };
+const num = s => { const v = val(s); return v === null ? null : Number(v); };
+const local = s => s ? String(s).slice(0, 16) : '';
+const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
+
+/** 줄 편집기: cols = [[이름, 'select'|'text'|'number', 코드그룹 또는 속성]] */
+function editor(box, cols, rows, save) {
+  const tbody = el('tbody');
+  const add = r => {
+    const tr = el('tr', {}, cols.map(([k, type, g]) => el('td', {}, type === 'select'
+      ? Object.assign(el('select', {'data-k': k}, ...options(C[g], '고르기')), {value: r[k] ?? ''})
+      : el('input', {type, value: r[k] ?? '', 'data-k': k, ...(g || {})}))),
+      el('td', {}, el('button', {type: 'button', className: 'small', onclick: () => tr.remove()}, '빼기')));
+    tbody.append(tr);
+  };
+  rows.forEach(add);
+  const read = () => [...tbody.rows].map(tr => Object.fromEntries([...tr.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim() === '' ? null : i.type === 'number' ? Number(i.value) : i.value.trim()])));
+  const saveBtn = el('button', {type: 'button', className: 'main', onclick: () => act(saveBtn, async () => { await api('PUT', `/products/${id}/${save}`, read()); say('저장했습니다', true); await load(); })}, '저장');
+  box.replaceChildren(el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, cols.map(c => el('th', {}, c[3])), el('th'))), tbody)),
+    canEdit ? el('div', {className: 'row'}, el('button', {type: 'button', className: 'small', onclick: () => add({})}, '줄 더하기'), saveBtn) : '');
+}
+
+function baseBody() {
+  return {productCode: val('#productCode'), productName: val('#productName'), productEnglishName: val('#productEnglishName'),
+    productDescription: val('#productDescription'), seasonCode: val('#seasonCode'), saleEndAt: val('#saleEndAt'),
+    maxPurchaseQuantity: num('#maxPurchaseQuantity'), noticeTypeCode: val('#noticeTypeCode'), manufactureCompanyName: val('#manufactureCompanyName'),
+    importerName: val('#importerName'), manufactureCountryCode: val('#manufactureCountryCode'), manufactureYearMonth: val('#manufactureYearMonth'),
+    washingMethodContent: val('#washingMethodContent')};
+}
+
+async function load() {
+  P = await api('GET', '/products/' + id);
+  document.title = P.product_name + ' - 관리자';
+  for (const k of ['productName', 'productEnglishName', 'productDescription', 'seasonCode', 'maxPurchaseQuantity', 'noticeTypeCode',
+    'manufactureCompanyName', 'manufactureCountryCode', 'importerName', 'manufactureYearMonth', 'washingMethodContent'])
+    $('#' + k).value = P[k.replace(/[A-Z]/g, c => '_' + c.toLowerCase())] ?? '';
+  $('#productCode').value = P.product_code; $('#productCode').readOnly = true;
+  $('#saleEndAt').value = local(P.sale_end_at);
+  $('#rest').hidden = false;
+  $('#missing').hidden = !P.missingForSale.length;
+  $('#missing').textContent = '판매하려면 채울 것: ' + P.missingForSale.join(', ');
+
+  // 판매상태
+  const st = P.sale_status_code;
+  $('#statusNow').textContent = `: ${nm('SALE_STAT', st)}${P.sale_start_at ? ` · 시작 ${time(P.sale_start_at)}` : ''}${P.sale_end_at ? ` · 종료 ${time(P.sale_end_at)}` : ''}`;
+  const moves = {READY: [['ON_SALE', '지금 판매 시작']], ON_SALE: [['PAUSE', '일시중지'], ['END', '판매종료']], PAUSE: [['ON_SALE', '다시 판매'], ['END', '판매종료']], END: [['ON_SALE', '다시 판매']]}[st] || [];
+  $('#statusTools').replaceChildren(...(canEdit ? moves.map(([to, t]) => {
+    const b = el('button', {className: 'main', onclick: () => act(b, async () => {
+      if (to === 'END' && !confirm('판매종료하면 목록에서 사라집니다. 바꿀까요?')) return;
+      await api('POST', `/products/${id}/status`, {saleStatusCode: to}); say(t + ': 바꿨습니다', true); await load();
+    })}, t);
+    return b;
+  }) : []));
+  $('#reserve').hidden = $('#unreserve').hidden = $('#reserveAt').hidden = !(canEdit && st === 'READY');
+  $('#reserveAt').value = st === 'READY' ? local(P.sale_start_at) : '';
+
+  // 단품
+  $('#variants').replaceChildren(...P.variants.map(v => row([nm('COLR', v.color_code), nm('SIZE', v.size_code), v.product_variant_code, v.stock_quantity,
+    v.reserved_quantity, v.held_quantity, v.sellable_quantity, v.stock_alert_quantity ?? '', el('td', {}, canStock && el('button', {className: 'small', onclick: async () => {
+      const q = await ask('입고', `${nm('COLR', v.color_code)} / ${nm('SIZE', v.size_code)}: 들어온 개수`, '개수', true);
+      if (q === null) return;
+      try { await api('POST', `/product-variants/${v.product_variant_id}/stock-in`, {quantity: Number(q)}); say('입고했습니다', true); await load(); } catch (e) { say(e.message); }
+    }}, '입고'), canEdit && el('button', {className: 'small', onclick: async () => {
+      const q = await ask('재고 알림 기준', '팔 수 있는 개수가 이 개수 이하가 되면 알립니다. 비우면 알리지 않습니다', '개수');
+      if (q === null) return;
+      try { await api('PUT', `/product-variants/${v.product_variant_id}`, {stockAlertQuantity: q === '' ? null : Number(q)}); await load(); } catch (e) { say(e.message); }
+    }}, '알림 기준'), canDelete && el('button', {className: 'small', onclick: async () => {
+      if (!confirm(v.product_variant_code + ' 단품을 지울까요? 주문·재고 기록이 있으면 지울 수 없습니다')) return;
+      try { await api('DELETE', `/product-variants/${v.product_variant_id}`); say('지웠습니다', true); await load(); } catch (e) { say(e.message); }
+    }}, '지우기'))])));
+
+  // 이미지
+  images = P.images.map(i => ({imageUrl: i.image_url, colorCode: i.color_code}));
+  drawImages();
+
+  editor($('#materials'), [['materialPartCode', 'select', 'MATR_PART', '부위'], ['fiberCode', 'select', 'FIBR', '섬유'], ['materialRate', 'number', {min: 1, max: 100, className: 'w6'}, '혼용률(%)']],
+    P.materials.map(m => ({materialPartCode: m.material_part_code, fiberCode: m.fiber_code, materialRate: m.material_rate})), 'materials');
+  editor($('#notices'), [['noticeItemCode', 'select', 'NOTICE_ITEM', '항목'], ['noticeContent', 'text', {size: 50}, '내용']],
+    P.notices.map(n => ({noticeItemCode: n.notice_item_code, noticeContent: n.notice_content})), 'notices');
+  editor($('#measurements'), [['sizeCode', 'select', 'SIZE', '사이즈'], ['measurementPartCode', 'select', 'MSR_PART', '부위'], ['measurementLength', 'number', {step: '0.1', min: '0.1', className: 'w6'}, '길이(cm)']],
+    P.measurements.map(m => ({sizeCode: m.size_code, measurementPartCode: m.measurement_part_code, measurementLength: m.measurement_length})), 'measurements');
+
+  // 가격
+  const now = new Date();
+  $('#prices').replaceChildren(...P.prices.map(p => row([`${time(p.price_start_at)} ~ ${p.price_end_at ? time(p.price_end_at) : ''}`, won(p.normal_price),
+    p.discount_method_code === 'RATE' ? p.discount_rate + '%' : p.discount_method_code === 'PRICE' ? won(p.discount_price) : '없음',
+    el('td', {}, canDelete && new Date(p.price_start_at) > now && el('button', {className: 'small', onclick: async () => {
+      if (!confirm('예약한 가격을 지울까요?')) return;
+      try { await api('DELETE', `/products/${id}/prices?priceStartAt=${encodeURIComponent(p.price_start_at)}`); await load(); } catch (e) { say(e.message); }
+    }}, '예약 지우기'))])));
+  $('#history').replaceChildren(...P.statusHistory.map(h => row([time(h.sale_status_changed_at),
+    `${h.previous_sale_status_code ? nm('SALE_STAT', h.previous_sale_status_code) + ' → ' : ''}${nm('SALE_STAT', h.changed_sale_status_code)}`, h.worker_id ? '관리자 ' + h.worker_id : '자동'])));
+}
+
+let images = [];
+function drawImages() {
+  const colors = Object.fromEntries([...new Set(P.variants.map(v => v.color_code))].map(c => [c, nm('COLR', c)]));
+  $('#images').replaceChildren(...images.map((im, i) => el('div', {className: 'row'}, el('img', {src: im.imageUrl, alt: '', className: 'thumb80'}),
+    `${i + 1}${i === 0 ? '(대표)' : ''}`, Object.assign(el('select', {onchange: e => im.colorCode = e.target.value || null}, ...options(colors, '모든 색')), {value: im.colorCode || ''}),
+    canEdit && el('button', {type: 'button', className: 'small', disabled: i === 0, onclick: () => { images.splice(i - 1, 0, images.splice(i, 1)[0]); drawImages(); }}, '위로'),
+    canEdit && el('button', {type: 'button', className: 'small', onclick: () => { images.splice(i, 1); drawImages(); }}, '빼기'))));
+  if (!images.length) $('#images').append(el('p', {className: 'note'}, '이미지가 없습니다'));
+}
+
+$('#file').onchange = () => act($('#file'), async () => {
+  for (const f of $('#file').files) {
+    const fd = new FormData(); fd.append('file', f);
+    const res = await fetch('/api/admin/product-images', {method: 'POST', body: fd});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || '올리지 못했습니다');
+    images.push({imageUrl: data.imageUrl, colorCode: null});
+  }
+  $('#file').value = '';
+  drawImages();
+  say('올렸습니다. "이미지 저장"을 눌러야 상품에 들어갑니다', true);
+});
+$('#saveImages').onclick = () => act($('#saveImages'), async () => { await api('PUT', `/products/${id}/images`, images); say('이미지를 저장했습니다', true); await load(); });
+
+$('#base').addEventListener('submit', e => {
+  e.preventDefault();
+  act($('#saveBase'), async () => {
+    if (id) { await api('PUT', '/products/' + id, baseBody()); say('저장했습니다', true); await load(); return; }
+    const r = await api('POST', '/products', baseBody());
+    id = r.productId;
+    history.replaceState(null, '', 'product.html?id=' + id);
+    say('등록했습니다(준비중). 아래에서 단품·이미지·가격을 채워 주세요', true);
+    await load();
+  }).then(() => $('#msg').scrollIntoView({block: 'center'}));
+});
+
+$('#reserve').onclick = () => act($('#reserve'), async () => {
+  if (!val('#reserveAt')) throw new Error('예약 일시를 적어 주세요');
+  await api('POST', `/products/${id}/status`, {saleStatusCode: 'READY', saleStartAt: val('#reserveAt')}); say('판매를 예약했습니다', true); await load();
+});
+$('#unreserve').onclick = () => act($('#unreserve'), async () => { await api('POST', `/products/${id}/status`, {saleStatusCode: 'READY'}); say('예약을 취소했습니다', true); await load(); });
+
+$('#addVariants').onclick = () => act($('#addVariants'), async () => {
+  const pick = box => [...box.querySelectorAll('input:checked')].map(i => i.value);
+  const r = await api('POST', `/products/${id}/variants`, {colorCodes: pick($('#colors')), sizeCodes: pick($('#sizes')), stockAlertQuantity: num('#alertQty')});
+  const first = num('#firstQty') || 0;
+  if (first > 0) for (const v of r.productVariantIds) await api('POST', `/product-variants/${v}/stock-in`, {quantity: first});
+  say(`단품 ${r.productVariantIds.length}개를 만들었습니다${first > 0 ? `(각 ${first}개 입고)` : ''}`, true);
+  await load();
+});
+
+$('#method').onchange = () => { $('#rate').hidden = $('#method').value !== 'RATE'; $('#dcPrice').hidden = $('#method').value !== 'PRICE'; };
+$('#addPrice').onclick = () => act($('#addPrice'), async () => {
+  const m = $('#method').value || 'NONE';
+  await api('POST', `/products/${id}/prices`, {normalPrice: num('#normalPrice'), discountMethodCode: m, discountRate: m === 'RATE' ? num('#rate') : null,
+    discountPrice: m === 'PRICE' ? num('#dcPrice') : null, priceStartAt: val('#priceStart')});
+  say('가격을 넣었습니다', true);
+  $('#priceStart').value = '';
+  await load();
+});
+
+(async () => {
+  const me = await header(id ? '상품 수정' : '상품 등록', 'PRODUCT');
+  canEdit = me.full || me.permissions.includes('PRODUCT:EDIT');
+  canDelete = me.full || me.permissions.includes('PRODUCT:DELETE');
+  canStock = me.full || me.permissions.includes('STOCK:EDIT');
+  C = await api('GET', '/product-codes');
+  for (const [sel, g] of [['#seasonCode', 'SEASON'], ['#noticeTypeCode', 'NOTICE_TYPE'], ['#manufactureCountryCode', 'COUNTRY']]) $(sel).replaceChildren(...options(C[g], '없음'));
+  $('#method').replaceChildren(...options(C.DC_MTHD));
+  const boxes = (g) => Object.entries(C[g]).map(([v, t]) => el('label', {}, el('input', {type: 'checkbox', value: v}), t, ' '));
+  $('#colors').replaceChildren(...boxes('COLR'));
+  $('#sizes').replaceChildren(...boxes('SIZE'));
+  if (!canEdit) { for (const e of document.querySelectorAll('#base input, #base select, #base textarea, #base button')) e.disabled = true; }
+  for (const s of ['#addVariants', '#saveImages', '#file', '#addPrice']) $(s).disabled = !canEdit;
+  if (id) await load();
+})().catch(e => say(e.message));
