@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주문 상세 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="two">
+<section class="box"><h2>주문</h2><div id="summary"></div></section>
+<section class="box"><h2>주문자·받는 곳</h2><div id="people"></div></section>
+</div>
+
+<section class="box">
+  <h2>주문상품</h2>
+  <div class="scroll"><table><thead><tr><th>취소</th><th>상품</th><th>단품코드</th><th>수량</th><th>결제금액</th><th>상태</th></tr></thead><tbody id="items"></tbody></table></div>
+  <div id="cancelArea">
+    <h3>관리자 취소(출고 전)</h3>
+    <p class="note" id="cancelNote"></p>
+    <div class="row"><label for="reason">사유</label><select id="reason"></select><input id="reasonContent" maxlength="1000" size="40" placeholder="기타면 꼭 적음"></div>
+    <div class="row" id="accountRow" hidden><label for="bank">환불 계좌</label><select id="bank"></select><input id="accountNumber" placeholder="계좌번호(숫자만)" class="w8"><input id="holderName" placeholder="예금주" class="w7">
+      <span class="note">가상계좌로 낸 주문은 손님에게 들은 계좌를 적습니다</span></div>
+    <div class="row"><button id="cancel" class="main">취소하기</button></div>
+  </div>
+</section>
+
+<section class="box"><h2>결제·환불</h2><div id="payment"></div>
+  <div class="scroll"><table><thead><tr><th>환불번호</th><th>사유</th><th>상품 몫</th><th>배송비 환불</th><th>처음 배송비 뺌</th><th>환불금액</th><th>상태</th><th>기한</th></tr></thead><tbody id="refunds"></tbody></table></div>
+</section>
+
+<section class="box"><h2>배송</h2><div class="scroll"><table><thead><tr><th>송장</th><th>택배사</th><th>상태</th><th>출고</th><th>배송완료</th></tr></thead><tbody id="deliveries"></tbody></table></div></section>
+
+<section class="box"><h2>상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>상품</th><th>바뀜</th><th>누가</th><th>사유</th></tr></thead><tbody id="history"></tbody></table></div></section>
+
+<section class="box">
+  <h2>주문메모</h2>
+  <p class="note">손님에게 보이지 않습니다. 고치거나 지울 수 없으니 이름·연락처·주소는 적지 마세요.</p>
+  <div class="row"><textarea id="memo" rows="2" cols="70" maxlength="1000" aria-label="새 메모"></textarea><button id="addMemo" class="main">메모 남기기</button></div>
+  <div class="scroll"><table><thead><tr><th>일시</th><th>쓴 사람</th><th>내용</th></tr></thead><tbody id="memos"></tbody></table></div>
+</section>
+</main>
+<script src="admin.js"></script>
+<script src="order.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주문 목록 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="find" class="tools">
+  <label for="orderNumber">주문번호</label><input id="orderNumber" autocomplete="off" class="w8">
+  <label for="from">주문일</label><input id="from" type="date"> ~ <input id="to" type="date" aria-label="주문일 끝">
+  <label for="itemStatus">상품 상태</label><select id="itemStatus"></select>
+  <label for="memberLoginId">회원 아이디</label><input id="memberLoginId" autocomplete="off" class="w8">
+  <label><input id="refundAccountNeeded" type="checkbox"> 계좌 받을 환불(늦은 입금)</label>
+  <button class="main">찾기</button>
+</form>
+<div class="scroll"><table><thead><tr><th>주문번호</th><th>주문일시</th><th>주문자</th><th>상품</th><th>결제예정금액</th><th>결제</th><th>상품 상태</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="orders.js"></script>
+</body>
+</html>

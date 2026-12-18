@@ -283,9 +283,15 @@ public class OrderService {
 
     /** 상태이력 한 줄(조건 57·64). 이전 상태는 바로 앞 줄의 이후 상태 */
     public void history(long itemId, String from, String to, String actor, String reasonCode, String reasonContent) {
+        history(itemId, from, to, actor, reasonCode, reasonContent, null);
+    }
+
+    /** 관리자가 바꾸면 작업자번호도(상태이력 worker_id, D124) */
+    public void history(long itemId, String from, String to, String actor, String reasonCode, String reasonContent, Long workerId) {
         jdbc.update("INSERT INTO order_item_status_history (order_item_id, previous_status_code, changed_status_code, "
-                        + "status_changed_at, change_actor_code, change_reason_code, change_reason_content, created_at, updated_at) "
-                        + "VALUES (?,?,?,NOW(6),?,?,?,NOW(),NOW())", itemId, from, to, actor, reasonCode, reasonContent);
+                        + "status_changed_at, change_actor_code, worker_id, change_reason_code, change_reason_content, created_at, created_by, "
+                        + "updated_at, updated_by) VALUES (?,?,?,NOW(6),?,?,?,?,NOW(),?,NOW(),?)",
+                itemId, from, to, actor, workerId, reasonCode, reasonContent, workerId, workerId);
     }
 
     // ───────── 조회 ─────────
@@ -468,12 +474,31 @@ public class OrderService {
         cancelPending(orderId, "CUSTOMER", reasonCode, content, true);
     }
 
+    /** 관리자가 입금 전 주문 전체를 취소(5-11 ★2: 단순변심·품절·기타, 기타면 내용 필수). 변경주체 ADMIN + 작업자 */
+    @Transactional
+    public void adminCancelBeforePayment(long orderId, String reasonCode, String reasonContent, long workerId) {
+        String content = checkAdminReason(reasonCode, reasonContent);
+        cancelPending(orderId, "ADMIN", reasonCode, content, true, workerId);
+    }
+
+    /** 관리자 취소 사유(5-11 ★2). 결제기한 지남(PAYMENT_EXPIRED)은 시스템만 씀 */
+    public static String checkAdminReason(String reasonCode, String reasonContent) {
+        Rules.check(Set.of("CHANGE_OF_MIND", "OUT_OF_STOCK", "ETC").contains(reasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
+        String content = Rules.trimToNull(reasonContent);
+        Rules.check(!"ETC".equals(reasonCode) || content != null, "CANCEL_REASON_REQUIRED", "취소 사유를 적어 주세요");
+        return content;
+    }
+
     /**
      * 주문 전체가 PENDING이면 CANCELED로 바꾸고 잡아 둔 개수를 한 번만 되돌림. 아니면 고객 취소는 거부, 자동 취소는 건너뜀.
      * 결제 쪽(결제 조건 99·100·215): 고객 취소면 수납 취소·입금대기 결제는 입금전취소(결제취소 줄은 만들지 않음),
      * 기한이 지나 자동 취소면 수납·결제 모두 기한만료. 승인중 결제가 있으면 결과가 정해질 때까지 취소하지 않는다.
      */
     boolean cancelPending(long orderId, String actor, String reasonCode, String content, boolean strict) {
+        return cancelPending(orderId, actor, reasonCode, content, strict, null);
+    }
+
+    boolean cancelPending(long orderId, String actor, String reasonCode, String content, boolean strict, Long workerId) {
         jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId);   // 결제와 겹치면 먼저 잠근 쪽(결제 조건 96)
         Integer inProgress = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc "
                 + "ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = ? AND p.payment_status_code = 'IN_PROGRESS'",
@@ -492,7 +517,7 @@ public class OrderService {
         for (var i : items) {
             long itemId = ((Number) i.get("order_item_id")).longValue();
             jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED', updated_at = NOW() WHERE order_item_id = ?", itemId);
-            history(itemId, "PENDING", "CANCELED", actor, reasonCode, content);
+            history(itemId, "PENDING", "CANCELED", actor, reasonCode, content, workerId);
             jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity - ?, updated_at = NOW() "
                     + "WHERE product_variant_id = ?", i.get("order_quantity"), i.get("product_variant_id"));
         }

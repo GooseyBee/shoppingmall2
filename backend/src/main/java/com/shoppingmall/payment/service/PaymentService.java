@@ -477,6 +477,22 @@ public class PaymentService {
         Rules.check("CHANGE_OF_MIND".equals(orderReasonCode) || "ETC".equals(orderReasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
         String content = Rules.trimToNull(reasonContent);
         Rules.check(!"ETC".equals(orderReasonCode) || content != null, "CANCEL_REASON_REQUIRED", "취소 사유를 적어 주세요");
+        return cancelPaidBy(orderId, parts, orderReasonCode, content, account, "CUSTOMER", null);
+    }
+
+    /**
+     * 관리자가 결제 뒤 출고 전 상품을 취소(5-11). 사유 단순변심·품절·기타(★2), 변경주체·취소주체 ADMIN + 작업자.
+     * 가상계좌면 관리자가 손님에게 들은 계좌를 입력(★4)
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public RefundView adminCancelPaid(long orderId, List<CancelPart> parts, String orderReasonCode, String reasonContent,
+                                      RefundAccount account, long workerId) {
+        String content = com.shoppingmall.order.service.OrderService.checkAdminReason(orderReasonCode, reasonContent);
+        return cancelPaidBy(orderId, parts, orderReasonCode, content, account, "ADMIN", workerId);
+    }
+
+    private RefundView cancelPaidBy(long orderId, List<CancelPart> parts, String orderReasonCode, String content,
+                                    RefundAccount account, String actor, Long workerId) {
         LocalDateTime now = now();
         var o = lockOrder(orderId);
         var items = jdbc.queryForList("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id FOR UPDATE", orderId);
@@ -519,7 +535,7 @@ public class PaymentService {
         RefundAccount acc = va ? checkAccount(account) : null;
 
         // 줄 나누기(주문 조건 37·59) 후 취소(조건 35·58)
-        String history = "CHANGE_OF_MIND".equals(orderReasonCode) ? "CHANGE_OF_MIND" : "ETC";
+        String history = orderReasonCode;
         List<Long> canceled = new ArrayList<>();
         int itemTotal = 0;
         for (var e : targets.entrySet()) {
@@ -532,7 +548,7 @@ public class PaymentService {
             }
             String from = (String) line.get("order_item_status_code");
             jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED', updated_at = ? WHERE order_item_id = ?", now, lineId);
-            orders.history(lineId, from, "CANCELED", "CUSTOMER", history, content);
+            orders.history(lineId, from, "CANCELED", actor, history, content, workerId);
             jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity - ?, updated_at = ? WHERE product_variant_id = ?",
                     e.getValue(), now, line.get("product_variant_id"));
             itemTotal += jdbc.queryForObject("SELECT order_item_payment_amount FROM order_item WHERE order_item_id = ?", Integer.class, lineId);
@@ -556,7 +572,9 @@ public class PaymentService {
             // 남은 상품이 무료 배송 기준 아래로 내려가면 처음 면제한 배송비를 뺌(이미 뺀 만큼은 다시 빼지 않음)
             int remainingTotal = remaining.stream().mapToInt(r -> (int) (num(r, "sale_unit_price") * num(r, "order_quantity")
                     - num(r, "coupon_discount_amount"))).sum();
-            int should = num(o, "delivery_fee_amount") == 0 ? policies.deliveryFee(remainingTotal, (LocalDateTime) o.get("ordered_at")) : 0;
+            // 품절로 취소하면 손님 잘못이 아니므로 빼지 않음(5-11 ★3, 설계에 알릴 것 56)
+            int should = num(o, "delivery_fee_amount") == 0 && !"OUT_OF_STOCK".equals(orderReasonCode)
+                    ? policies.deliveryFee(remainingTotal, (LocalDateTime) o.get("ordered_at")) : 0;
             Integer prior = jdbc.queryForObject("SELECT COALESCE(SUM(initial_delivery_fee_deduction_amount),0) FROM refund "
                     + "WHERE order_id = ? AND refund_status_code <> 'FAILED'", Integer.class, orderId);
             deduction = Math.max(0, should - (prior == null ? 0 : prior));
@@ -570,15 +588,19 @@ public class PaymentService {
         if (refundAmount > 0 && refundAmount < balance && Boolean.FALSE.equals(p.get("is_partial_cancelable")))
             throw ApiException.conflict("PARTIAL_CANCEL_NOT_ALLOWED", "이 결제는 전체 취소만 할 수 있습니다");
 
-        String payReason = "CHANGE_OF_MIND".equals(orderReasonCode) ? "CUSTOMER" : "ETC";
+        String payReason = switch (orderReasonCode) {
+            case "CHANGE_OF_MIND" -> "CUSTOMER";
+            case "OUT_OF_STOCK" -> "OUT_OF_STOCK";
+            default -> "ETC";
+        };
         LocalDateTime due = businessDays.plus(now, REFUND_BUSINESS_DAYS);
         jdbc.update("INSERT INTO refund (order_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, "
                         + "initial_delivery_fee_deduction_amount, refund_amount, refund_due_at, refund_status_code, refund_bank_code, "
-                        + "refund_account_number, refund_account_holder_name, refund_requested_at, created_at, updated_at) "
-                        + "VALUES (?,?,?,?,?,?,?, 'REQUESTED', ?,?,?,?,?,?)",
+                        + "refund_account_number, refund_account_holder_name, refund_requested_at, worker_id, created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (?,?,?,?,?,?,?, 'REQUESTED', ?,?,?,?,?,?,?,?,?)",
                 orderId, payReason, itemTotal, deliveryRefund, deduction, refundAmount, due,
                 acc == null ? null : acc.bankCode(), acc == null ? null : crypto.encrypt(acc.accountNumber()),
-                acc == null ? null : crypto.encrypt(acc.holderName()), now, now, now);
+                acc == null ? null : crypto.encrypt(acc.holderName()), now, workerId, now, workerId, now, workerId);
         long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         for (long lineId : canceled)
             jdbc.update("INSERT INTO refund_item (refund_id, order_item_id, refund_quantity, refund_item_amount, created_at, updated_at) "
@@ -589,7 +611,7 @@ public class PaymentService {
             jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? WHERE refund_id = ?", now, now, refundId);
         } else {
             jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ? WHERE refund_id = ?", now, refundId);
-            requestCancel(payId, refundId, refundAmount, payReason, content, "CUSTOMER", acc);
+            requestCancel(payId, refundId, refundAmount, payReason, content, actor, acc, workerId);
         }
         var rf = jdbc.queryForMap("SELECT * FROM refund WHERE refund_id = ?", refundId);
         return new RefundView(refundId, itemTotal, deliveryRefund, deduction, refundAmount, (String) rf.get("refund_status_code"), due, canceled);
@@ -660,12 +682,17 @@ public class PaymentService {
      * 결제취소 1줄(요청)을 만들고 대행사에 보냄. 멱등키 = 취소요청키(조건 111). 응답이 끊기면 재조회로 정함(조건 233).
      */
     private long requestCancel(long payId, Long refundId, int amount, String reasonCode, String content, String actor, RefundAccount acc) {
+        return requestCancel(payId, refundId, amount, reasonCode, content, actor, acc, null);
+    }
+
+    private long requestCancel(long payId, Long refundId, int amount, String reasonCode, String content, String actor, RefundAccount acc,
+                               Long workerId) {
         LocalDateTime now = now();
         String key = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO payment_cancel (payment_id, refund_id, cancel_request_key, cancel_amount, cancel_status_code, "
-                        + "cancel_reason_code, cancel_reason_content, cancel_actor_code, cancel_requested_at, cancel_attempt_count, "
-                        + "created_at, updated_at) VALUES (?,?,?,?, 'REQUESTED', ?,?,?,?, 1, ?,?)",
-                payId, refundId, key, amount, reasonCode, content, actor, now, now, now);
+                        + "cancel_reason_code, cancel_reason_content, cancel_actor_code, worker_id, cancel_requested_at, cancel_attempt_count, "
+                        + "created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?, 'REQUESTED', ?,?,?,?,?, 1, ?,?,?,?)",
+                payId, refundId, key, amount, reasonCode, content, actor, workerId, now, now, workerId, now, workerId);
         long cancelId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         String paymentKey = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
         String reason = cut(content != null ? content : codes.names("PAY_CANCEL_RSN").get(reasonCode), CANCEL_REASON_MAX);   // 조건 143

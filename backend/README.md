@@ -178,6 +178,18 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 카테고리는 3단계까지, 기획전은 맨 위 한 단계. 대표 카테고리인 진열은 대표를 먼저 바꿔야 뺄 수 있다. 시험: `DisplayAdminFlowTest` 4개.
 
+## 관리자 주문 관리 (5-11)
+화면: 관리자 로그인 → 주문(주문 목록 → 주문 상세). 규칙은 `docs/구현/설계_구현_대조_5-11_주문관리.md`. 주문(ORDER) 권한, 상세·취소·메모는 정보주체(ORDER)를 접속기록에.
+
+| 하는 일 | API (`/api/admin`) |
+|---|---|
+| 주문 목록 | `GET /orders?orderNumber=&from=&to=&itemStatus=&memberLoginId=&refundAccountNeeded=&page=` (이름·연락처는 넣지 않음) |
+| 주문 상세 | `GET /orders/{id}` (주문, 상태이력·작업자, 환불, 주문메모) |
+| 관리자 취소(출고 전) | `POST /orders/{id}/cancel` `{reasonCode(CHANGE_OF_MIND·OUT_OF_STOCK·ETC), reasonContent, items:[{orderItemId, quantity}], refundAccount}` |
+| 주문메모 | `POST /orders/{id}/memos` `{memoContent}` (고치기·지우기 없음) |
+
+품절로 일부 취소하면 처음 배송비를 빼지 않는다(5-11 ★3). 시험: `AdminOrderFlowTest` 5개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

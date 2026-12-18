@@ -50,6 +50,7 @@ async function header(title, area = 'ADMIN') {
   const menus = {ORDER: '주문', PAYMENT: '결제', DELIVERY: '배송', RETURN: '반품', PRODUCT: '상품', DISPLAY: '전시', STOCK: '재고', MEMBER: '회원', INQUIRY: '상담', ADMIN: '관리자'};
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const pages = {
+    ORDER: [['orders', '주문 목록', can('ORDER')]],
     PRODUCT: [['products', '상품 목록', can('PRODUCT')], ['product', '상품 등록', me.full || me.permissions.includes('PRODUCT:EDIT')]],
     DISPLAY: [['display', '카테고리·기획전', can('DISPLAY')]],
     DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')]],
