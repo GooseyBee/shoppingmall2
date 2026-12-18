@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>카테고리·기획전 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="two">
+<section>
+  <h2>카테고리 <span class="note">3단계까지</span></h2>
+  <div class="scroll"><table><thead><tr><th>이름</th><th>상품</th><th>순서</th></tr></thead><tbody id="cats"></tbody></table></div>
+  <h2>기획전</h2>
+  <div class="scroll"><table><thead><tr><th>이름</th><th>노출 기간</th><th>상품</th><th>순서</th></tr></thead><tbody id="exhs"></tbody></table></div>
+  <form id="form" class="box">
+    <h3 id="formTitle">새로 만들기</h3>
+    <div class="row"><label for="type">유형</label><select id="type"></select><span class="note">만든 뒤에는 바꿀 수 없습니다</span></div>
+    <div class="row"><label for="name">이름</label><input id="name" maxlength="100" required></div>
+    <div class="row" id="parentRow"><label for="parent">상위 카테고리</label><select id="parent"></select></div>
+    <div class="row" id="periodRow"><label for="start">노출 시작</label><input id="start" type="datetime-local"><label for="end">노출 종료</label><input id="end" type="datetime-local"><span class="note">비우면 제한 없음</span></div>
+    <div class="row"><button class="main" id="save">저장</button><button type="button" id="new">새로 만들기</button><button type="button" id="remove">지우기</button></div>
+  </form>
+</section>
+<section>
+  <h2 id="groupTitle">진열 상품</h2>
+  <p class="note" id="groupNote">왼쪽에서 카테고리나 기획전을 고르세요. 손님 화면에는 판매중·일시품절 상품만 보이고, 상위 카테고리에는 아래 카테고리 상품도 함께 보입니다.</p>
+  <div id="groupArea" hidden>
+    <div class="scroll"><table><thead><tr><th>순서</th><th>이미지</th><th>상품코드</th><th>상품명</th><th>판매상태</th><th>할 일</th></tr></thead><tbody id="products"></tbody></table></div>
+    <div class="row"><button class="main" id="saveOrder">순서 저장</button><span class="note">↑↓로 옮긴 뒤 저장합니다</span></div>
+    <form id="find" class="tools">
+      <label for="keyword">상품 찾기</label><input id="keyword" placeholder="상품코드·상품명" autocomplete="off"><button>찾기</button>
+      <label for="productNo">상품번호</label><input id="productNo" type="number" min="1" class="w7"><button type="button" id="addNo">넣기</button>
+    </form>
+    <div class="scroll"><table><tbody id="found"></tbody></table></div>
+  </div>
+</section>
+</div>
+</main>
+<script src="admin.js"></script>
+<script src="display.js"></script>
+</body>
+</html>

@@ -166,6 +166,18 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 올린 이미지는 `backend/uploads/product/`(GitHub에 올리지 않음, 다른 곳은 `PRODUCT_IMAGE_DIR`).
 
+## 관리자 전시 (5-10)
+화면: 관리자 로그인 → 전시(카테고리·기획전), 상품 수정 화면 아래 '전시' 칸. 규칙은 `docs/구현/설계_구현_대조_5-10_전시.md`. 모두 전시(DISPLAY) 권한.
+
+| 하는 일 | API (`/api/admin`) |
+|---|---|
+| 묶음 목록·만들기·고치기·지우기 | `GET·POST /display-groups`, `PUT·DELETE /display-groups/{id}` `{displayGroupName, displayTypeCode(CAT·EXH), parentDisplayGroupId, displayStartAt, displayEndAt}` |
+| 묶음 순서 | `POST /display-groups/{id}/move` `{direction: -1 또는 1}` |
+| 진열 상품 | `GET·POST /display-groups/{id}/products` `{productId}`, `DELETE /display-groups/{id}/products/{productId}`, `PUT /display-groups/{id}/products/order` `{productIds}` |
+| 상품의 전시 | `GET /products/{id}/display`, `PUT /products/{id}/representative-category` `{displayGroupId}`, `PUT /products/{id}/links` `[{linkedProductId, productLinkTypeCode}]` |
+
+카테고리는 3단계까지, 기획전은 맨 위 한 단계. 대표 카테고리인 진열은 대표를 먼저 바꿔야 뺄 수 있다. 시험: `DisplayAdminFlowTest` 4개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

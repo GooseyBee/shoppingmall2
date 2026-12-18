@@ -155,6 +155,35 @@ $('#addPrice').onclick = () => act($('#addPrice'), async () => {
   await load();
 });
 
+// ───────── 전시: 진열된 곳·대표 카테고리·함께 스타일링(5-10, DISPLAY 권한) ─────────
+let canDisplay = false, canDisplayEdit = false, links = [];
+async function loadDisplay() {
+  if (!canDisplay || !id) return;
+  const d = await api('GET', `/products/${id}/display`);
+  $('#displayBox').hidden = false;
+  $('#displayedIn').textContent = d.groups.length ? d.groups.map(g => g.display_group_name + (g.display_type_code === 'EXH' ? '(기획전)' : '')).join(', ') : '아직 없음';
+  $('#representative').replaceChildren(el('option', {value: ''}, '없음'),
+    ...d.groups.filter(g => g.display_type_code === 'CAT').map(g => el('option', {value: g.display_group_id}, g.display_group_name)));
+  $('#representative').value = d.representativeDisplayGroupId ?? '';
+  links = d.links.map(l => ({id: l.linked_product_id, code: l.product_code, name: l.product_name, status: l.sale_status_code}));
+  drawLinks();
+}
+function drawLinks() {
+  $('#links').replaceChildren(...links.map((l, i) => row([i + 1, l.id, l.code || '', l.name || '(저장하면 보임)', nm('SALE_STAT', l.status),
+    el('td', {},
+      el('button', {type: 'button', className: 'small', disabled: !canDisplayEdit || i === 0, onclick: () => { [links[i - 1], links[i]] = [links[i], links[i - 1]]; drawLinks(); }}, '↑'),
+      el('button', {type: 'button', className: 'small', disabled: !canDisplayEdit || i === links.length - 1, onclick: () => { [links[i + 1], links[i]] = [links[i], links[i + 1]]; drawLinks(); }}, '↓'),
+      el('button', {type: 'button', className: 'small', disabled: !canDisplayEdit, onclick: () => { links.splice(i, 1); drawLinks(); }}, '빼기'))])));
+  if (!links.length) $('#links').append(el('tr', {}, el('td', {colSpan: 6, className: 'center'}, '연결한 상품이 없습니다')));
+}
+$('#addLink').onclick = () => { const n = num('#linkNo'); if (n) { links.push({id: n}); $('#linkNo').value = ''; drawLinks(); } };
+$('#saveLinks').onclick = () => act($('#saveLinks'), async () => {
+  await api('PUT', `/products/${id}/links`, links.map(l => ({linkedProductId: l.id, productLinkTypeCode: 'STYLING'}))); say('함께 스타일링을 저장했습니다', true); await loadDisplay();
+});
+$('#saveRepresentative').onclick = () => act($('#saveRepresentative'), async () => {
+  await api('PUT', `/products/${id}/representative-category`, {displayGroupId: val('#representative') && Number(val('#representative'))}); say('대표 카테고리를 저장했습니다', true); await loadDisplay();
+});
+
 (async () => {
   const me = await header(id ? '상품 수정' : '상품 등록', 'PRODUCT');
   canEdit = me.full || me.permissions.includes('PRODUCT:EDIT');
@@ -168,5 +197,8 @@ $('#addPrice').onclick = () => act($('#addPrice'), async () => {
   $('#sizes').replaceChildren(...boxes('SIZE'));
   if (!canEdit) { for (const e of document.querySelectorAll('#base input, #base select, #base textarea, #base button')) e.disabled = true; }
   for (const s of ['#addVariants', '#saveImages', '#file', '#addPrice']) $(s).disabled = !canEdit;
-  if (id) await load();
+  canDisplay = me.full || me.permissions.includes('DISPLAY:VIEW');
+  canDisplayEdit = me.full || me.permissions.includes('DISPLAY:EDIT');
+  for (const s of ['#saveRepresentative', '#representative', '#addLink', '#saveLinks', '#linkNo']) $(s).disabled = !canDisplayEdit;
+  if (id) { await load(); await loadDisplay(); }
 })().catch(e => say(e.message));
