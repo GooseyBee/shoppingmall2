@@ -178,7 +178,8 @@ CHECKS = {
   ("159", "return_request", "(delivery_reason_code NOT IN ('EXCHANGE','RETURN_BACK','PICKUP') OR return_request_id IS NOT NULL) AND (delivery_reason_code NOT IN ('FIRST','RESEND') OR return_request_id IS NULL)"),
   ("160", "status_dates", "(delivery_status_code NOT IN ('IN_TRANSIT','DELIVERED','RETURNED') OR carrier_handover_at IS NOT NULL)"
    " AND (delivery_status_code <> 'DELIVERED' OR (" + notnull("delivery_completed_at", "delivery_completed_actor_code") + "))"
-   " AND (delivery_status_code <> 'CANCELED' OR (delivery_canceled_at IS NOT NULL AND carrier_handover_at IS NULL))"),
+   " AND (delivery_status_code <> 'CANCELED' OR (delivery_canceled_at IS NOT NULL AND carrier_handover_at IS NULL))"
+   " AND (delivery_status_code = 'CANCELED') = (delivery_cancel_reason_content IS NOT NULL) AND " + text("delivery_cancel_reason_content")),
   ("161", "date_order", after("carrier_handover_at", "tracking_printed_at") + " AND " + after("delivery_completed_at", "COALESCE(carrier_handover_at, tracking_printed_at)")),
   ("163", "postal_text", POST("postal_code") + " AND " + text("tracking_number", *RECV, "delivery_message", "receive_place"))],
  "carrier": [("172", "text", text("carrier_name", "delivery_lookup_url"))],

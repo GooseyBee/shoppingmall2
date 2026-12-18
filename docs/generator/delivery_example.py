@@ -133,8 +133,8 @@ for i, x in enumerate(DL, 1):
     put("delivery", delivery_id=i, order_id=o, carrier_id=x["carrier"], tracking_number=f"{[0, 6, 2, 4][x['carrier']]}{20000000000 + i * 7919:011d}", delivery_reason_code=x["why"],
         origin_delivery_id=ID.get(x["origin"]), return_request_id=x["rr"], **rec(N if gone else to),
         delivery_message=N if gone or x["why"] == "PICKUP" else ADDR.get(o, {}).get("delivery_message"), delivery_status_code=x["st"], tracking_printed_at=x["printed"],
-        carrier_handover_at=x["hand"], delivery_completed_at=x["done"], delivery_completed_actor_code="SYSTEM" if x["done"] else N, receive_place=x["place"],
-        delivery_canceled_at=x["cancel"], worker_id=x["worker"], at=x["printed"], by=x["worker"], up=x["up"] or x["cancel"] or x["done"] or x["hand"], uby=3 if x["cancel"] else N)
+        carrier_handover_at=x["hand"], delivery_completed_at=x["done"], delivery_completed_actor_code="ADMIN" if x["done"] else N, receive_place=x["place"],
+        delivery_canceled_at=x["cancel"], delivery_cancel_reason_content="받는 분 주소를 잘못 골라 다시 뽑음" if x["cancel"] else N, worker_id=x["worker"], at=x["printed"], by=x["worker"], up=x["up"] or x["cancel"] or x["done"] or x["hand"], uby=3 if x["cancel"] else N)
     for it, q in x["items"]:
         v = RR[x["rr"] - 1]["ex"] if x["why"] == "EXCHANGE" else OI[it]["product_variant_id"]
         put("delivery_item", delivery_id=i, order_item_id=it, sent_product_variant_id=v, delivery_quantity=q, at=x["printed"], by=x["worker"])

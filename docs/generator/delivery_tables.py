@@ -39,6 +39,7 @@ table("delivery", "배송", "핵심(대상).\n송장 1장 = 1줄. 처음 보냄�
     ("배송완료주체코드", "delivery_completed_actor_code", "", "", "코드", "", "code(CHANGE_ACTOR)", "배송완료를 정한 쪽. SYSTEM 택배 조회로 자동, ADMIN 관리자가 고침(DLV-07). 택배 조회 서비스를 고르기 전에는 ADMIN만(D291)"),
     ("수령장소", "receive_place", "", "", "명", "", "", "부재로 고객과 합의해 맡긴 곳(경비실 등). 맡기면 배송완료로 본다(DLV-19, 택배 약관 15조 2항)"),
     ("배송취소일시", "delivery_canceled_at", "", "", "일시", "", "", "잘못 뽑은 송장을 취소한 일시(DLV-03)"),
+    ("배송취소사유내용", "delivery_cancel_reason_content", "", "", "내용", "", "", "송장을 취소한 까닭(예: 주소 잘못 입력). 송장취소면 필수(DLV-07 '왜', D299)"),
     worker("작업자번호", "worker_id", "송장을 만들거나 마지막으로 상태를 고친 관리자의 번호. 시스템이 했으면 비어 있다"),
 ])
 
@@ -181,12 +182,12 @@ CHECKS = {
         ('UK', 'carrier_id, tracking_number', '157. 같은 택배사의 송장번호 중복 금지(D163)'),
         ('CHECK', 'origin_delivery_id', '158. 배송사유가 RESEND이면 NOT NULL, FIRST이면 NULL'),
         ('CHECK', 'return_request_id', '159. 배송사유가 EXCHANGE·RETURN_BACK·PICKUP이면 NOT NULL, FIRST·RESEND이면 NULL'),
-        ('CHECK', '상태와 일시', '160. IN_TRANSIT·DELIVERED·RETURNED이면 택배사인계일시 NOT NULL, DELIVERED이면 배송완료일시·배송완료주체코드 NOT NULL, CANCELED이면 배송취소일시 NOT NULL이고 택배사인계일시 NULL'),
+        ('CHECK', '상태와 일시', '160. IN_TRANSIT·DELIVERED·RETURNED이면 택배사인계일시 NOT NULL, DELIVERED이면 배송완료일시·배송완료주체코드 NOT NULL, CANCELED이면 배송취소일시·배송취소사유내용 NOT NULL이고 택배사인계일시 NULL, 아니면 둘 다 NULL(D299)'),
         ('CHECK', '일시 순서', '161. 송장출력일시 ≤ 택배사인계일시 ≤ 배송완료일시'),
         ('규칙', '수령인 5칸', '162. 수령인명·수령인휴대전화번호·우편번호·기본주소는 배송분리보관이나 5년 뒤 파기(주문 조건 54) 전에는 필수(애플리케이션, D235)'),
         ('CHECK', 'postal_code, 글자 칸', '163. 우편번호는 숫자 5자리. 송장번호·수령장소 등 글자 칸은 NULL이 아니면 빈 글자 금지'),
         ('규칙', 'delivery_status_code', '164. 상태 순서: PRINTED → IN_TRANSIT → DELIVERED·RETURNED, PRINTED → CANCELED. 배송완료는 되돌리지 않음(누르기 전에 한 번 더 확인). RETURNED는 물건이 창고에 도착했을 때 바꿈(조건 243)(애플리케이션, D297, D298)'),
-        ('규칙', '출고 대상', '165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만. 나눠 보내는 중(SHIPPING)인 주문상품의 남은 수량도 됨(애플리케이션, DLV-01, 조건 120, D285)'),
+        ('규칙', '출고 대상', '165. FIRST 송장은 결제 완료이고 결제보류가 아닌 주문상품만. 출고 기한은 대금을 모두 받은 날부터 3영업일(법 제15조 1항), 적립금으로만 낸 주문은 주문일시부터(D299). 나눠 보내는 중(SHIPPING)인 주문상품의 남은 수량도 됨(애플리케이션, DLV-01, 조건 120, D285)'),
         ('규칙', '한 번에 처리', '276. 관리자의 인계·배송완료는 50장까지 한 번에 처리하고 하나라도 안 되면 모두 하지 않음(한 트랜잭션). 송장 뽑기는 한 주문씩(애플리케이션, D297)'),
         ('규칙', '동시 처리', '166. 인계와 고객 취소가 동시에 오면 주문상품 줄을 잠가 먼저 처리된 쪽을 따름(애플리케이션, DLV-05)'),
         ('규칙', '받는 곳 복사', '167. FIRST·RESEND는 주문배송지에서, PICKUP은 고객이 적은 회수지에서 복사(애플리케이션, D160)'),
