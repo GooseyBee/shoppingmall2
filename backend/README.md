@@ -193,6 +193,17 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 품절로 일부 취소하면 처음 배송비를 빼지 않는다(5-11 ★3). 시험: `AdminOrderFlowTest` 5개.
 
+## 관리자 결제 관리 (5-12)
+화면: 관리자 로그인 → 결제(환불 처리), 주문 상세의 결제보류 칸. 규칙은 `docs/구현/설계_구현_대조_5-12_결제관리.md`. 결제(PAYMENT) 권한.
+
+| 하는 일 | API (`/api/admin`) |
+|---|---|
+| 환불 처리 목록 | `GET /refunds?view=(FAILED·IN_PROGRESS·ACCOUNT_NEEDED·OVERDUE·DONE)&page=` (비우면 완료 안 된 것 모두, 결제취소 줄 포함) |
+| 실패한 결제취소 다시 보내기 | `POST /refunds/{refundId}/cancels/{cancelId}/retry {checkContent}` (새 취소요청키, 시도횟수 + 1. 가상계좌 환불 실패는 409) |
+| 결제보류·해제 | `POST /orders/{id}/holds {reasonContent}`, `POST /payment-holds/{id}/release {reasonContent}` (전액 취소하면 저절로 해제) |
+
+지연배상금은 계산하지 않음(설계에_알릴것 59). 시험: `AdminPaymentFlowTest` 3개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)
