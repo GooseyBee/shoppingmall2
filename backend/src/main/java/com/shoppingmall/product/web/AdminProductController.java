@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.shoppingmall.member.service.Rules;
 import com.shoppingmall.admin.AdminApi;
 import com.shoppingmall.admin.AdminWork;
 import com.shoppingmall.admin.Menu;
@@ -103,6 +104,18 @@ public class AdminProductController {
     public Map<String, Object> changeVariant(@PathVariable long variantId, @RequestBody AlertRequest r) {
         products.changeVariantAlert(variantId, r.stockAlertQuantity(), worker());
         AdminWork.now().lookup("단품 재고 알림 기준 수정: 단품번호 " + variantId, 1);
+        return Map.of("changed", true);
+    }
+
+    public record SaleStopRequest(Boolean saleStopped) {
+    }
+
+    @PutMapping("/product-variants/{variantId}/sale-stopped")
+    @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
+    public Map<String, Object> changeVariantSaleStopped(@PathVariable long variantId, @RequestBody SaleStopRequest r) {
+        Rules.check(r.saleStopped() != null, "INVALID_SALE_STOPPED", "판매중지 여부를 골라 주세요");
+        products.changeVariantSaleStopped(variantId, r.saleStopped(), worker());
+        AdminWork.now().lookup("단품 판매" + (r.saleStopped() ? "중지" : " 다시 시작") + ": 단품번호 " + variantId, 1);
         return Map.of("changed", true);
     }
 

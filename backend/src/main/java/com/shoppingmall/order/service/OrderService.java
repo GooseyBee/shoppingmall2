@@ -145,6 +145,9 @@ public class OrderService {
             VariantInfo v = info.get(e.getKey());
             if (v == null) throw ApiException.notFound("VARIANT_NOT_FOUND", "옵션을 찾을 수 없습니다");
             if (!v.purchasable()) throw ApiException.conflict("NOT_ON_SALE", v.productName() + "은(는) 지금 구매할 수 없습니다");
+            // 판매중지 단품은 주문할 수 없음(이미 장바구니에 담긴 줄도, 조건 274·32, D293)
+            if (v.saleStopped()) throw ApiException.conflict("VARIANT_SALE_STOPPED",
+                    v.productName() + " " + v.colorName() + " " + v.sizeName() + "은(는) 판매를 멈춘 옵션입니다");
             perProduct.merge(v.productId(), e.getValue(), Integer::sum);
         }
         // 최대 구매 수량: 회원은 누적(취소·반품 제외), 비회원은 이 주문만(D60)

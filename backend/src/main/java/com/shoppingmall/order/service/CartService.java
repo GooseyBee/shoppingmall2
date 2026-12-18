@@ -181,8 +181,11 @@ public class CartService {
         VariantInfo v = variants.find(List.of(variantId), LocalDateTime.now()).get(variantId);
         if (v == null) throw ApiException.notFound("VARIANT_NOT_FOUND", "옵션을 찾을 수 없습니다");
         if (v.unavailableReason() != null)
-            throw ApiException.conflict(v.unavailableReason(), "SOLD_OUT".equals(v.unavailableReason())
-                    ? "품절된 옵션입니다" : "지금 구매할 수 없는 상품입니다");
+            throw ApiException.conflict(v.unavailableReason(), switch (v.unavailableReason()) {
+                case "SOLD_OUT" -> "품절된 옵션입니다";
+                case "VARIANT_SALE_STOPPED" -> "판매를 멈춘 옵션입니다";
+                default -> "지금 구매할 수 없는 상품입니다";
+            });
         if (newQty > v.sellable()) throw ApiException.conflict("NOT_ENOUGH_STOCK", "남은 수량은 " + v.sellable() + "개입니다");
         if (v.maxPurchaseQuantity() != null) {
             Integer others = jdbc.queryForObject("SELECT COALESCE(SUM(ci.cart_quantity),0) FROM cart_item ci "

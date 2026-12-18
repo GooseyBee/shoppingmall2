@@ -58,7 +58,7 @@ async function load() {
 
   // 단품
   $('#variants').replaceChildren(...P.variants.map(v => row([nm('COLR', v.color_code), nm('SIZE', v.size_code), v.product_variant_code, v.stock_quantity,
-    v.reserved_quantity, v.held_quantity, v.sellable_quantity, v.stock_alert_quantity ?? '', el('td', {}, canStock && el('button', {className: 'small', onclick: async () => {
+    v.reserved_quantity, v.held_quantity, v.sellable_quantity, v.stock_alert_quantity ?? '', v.is_variant_sale_stopped ? '판매중지' : '판매', el('td', {}, canStock && el('button', {className: 'small', onclick: async () => {
       const q = await ask('입고', `${nm('COLR', v.color_code)} / ${nm('SIZE', v.size_code)}: 들어온 개수`, '개수', true);
       if (q === null) return;
       try { await api('POST', `/product-variants/${v.product_variant_id}/stock-in`, {quantity: Number(q)}); say('입고했습니다', true); await load(); } catch (e) { say(e.message); }
@@ -66,7 +66,11 @@ async function load() {
       const q = await ask('재고 알림 기준', '팔 수 있는 개수가 이 개수 이하가 되면 알립니다. 비우면 알리지 않습니다', '개수');
       if (q === null) return;
       try { await api('PUT', `/product-variants/${v.product_variant_id}`, {stockAlertQuantity: q === '' ? null : Number(q)}); await load(); } catch (e) { say(e.message); }
-    }}, '알림 기준'), canDelete && el('button', {className: 'small', onclick: async () => {
+    }}, '알림 기준'), canEdit && el('button', {className: 'small', onclick: async () => {
+      const stop = !v.is_variant_sale_stopped;
+      if (!confirm(v.product_variant_code + (stop ? ' 단품 판매를 멈출까요? 장바구니 담기·주문이 막히고, 이미 받은 주문은 그대로 보냅니다' : ' 단품을 다시 팔까요?'))) return;
+      try { await api('PUT', `/product-variants/${v.product_variant_id}/sale-stopped`, {saleStopped: stop}); say(stop ? '판매를 멈췄습니다' : '다시 팝니다', true); await load(); } catch (e) { say(e.message); }
+    }}, v.is_variant_sale_stopped ? '판매 다시 시작' : '판매중지'), canDelete && el('button', {className: 'small', onclick: async () => {
       if (!confirm(v.product_variant_code + ' 단품을 지울까요? 주문·재고 기록이 있으면 지울 수 없습니다')) return;
       try { await api('DELETE', `/product-variants/${v.product_variant_id}`); say('지웠습니다', true); await load(); } catch (e) { say(e.message); }
     }}, '지우기'))])));

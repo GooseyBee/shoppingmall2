@@ -52,7 +52,8 @@ public class ProductQueryService {
                        Price price, String imageUrl, List<CodeName> colors, boolean soldOut, boolean purchasable) {
     }
 
-    public record Variant(long productVariantId, CodeName color, CodeName size, boolean soldOut) {
+    /** saleStopped: 판매중지 단품(조건 274, D293). 품절과 다르게 보이고 고를 수 없음 */
+    public record Variant(long productVariantId, CodeName color, CodeName size, boolean soldOut, boolean saleStopped) {
     }
 
     public record Image(int imageSequence, String imageUrl, String colorCode) {
@@ -122,7 +123,7 @@ public class ProductQueryService {
                        LocalDateTime endAt, long groupId, int displaySequence, Price price) {
     }
 
-    private record VariantStock(long productId, long variantId, String color, String size, int sellable) {
+    private record VariantStock(long productId, long variantId, String color, String size, int sellable, boolean saleStopped) {
     }
 
     /**
@@ -208,10 +209,10 @@ public class ProductQueryService {
     private Map<Long, List<VariantStock>> variantStocks(Collection<Long> productIds) {
         if (productIds.isEmpty()) return Map.of();
         return jdbc.query("SELECT v.product_id, v.product_variant_id, v.color_code, v.size_code, "
-                                + "v.stock_quantity - v.reserved_quantity - v.held_quantity "
+                                + "v.stock_quantity - v.reserved_quantity - v.held_quantity, v.is_variant_sale_stopped "
                                 + "FROM product_variant v WHERE v.product_id IN (:ids) ORDER BY v.product_variant_id",
                         new MapSqlParameterSource("ids", productIds),
-                        (rs, i) -> new VariantStock(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getInt(5)))
+                        (rs, i) -> new VariantStock(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean(6)))
                 .stream().collect(Collectors.groupingBy(VariantStock::productId));
     }
 
@@ -279,7 +280,7 @@ public class ProductQueryService {
         List<String> sizeOrder = new ArrayList<>(sizeN.keySet());
         List<Variant> variants = vs.stream()
                 .sorted(Comparator.comparing(VariantStock::color).thenComparingInt(v -> sizeOrder.indexOf(v.size())))
-                .map(v -> new Variant(v.variantId(), cn(v.color(), colorN), cn(v.size(), sizeN), v.sellable() <= 0)).toList();
+                .map(v -> new Variant(v.variantId(), cn(v.color(), colorN), cn(v.size(), sizeN), v.sellable() <= 0, v.saleStopped())).toList();
         boolean soldOut = vs.stream().noneMatch(v -> v.sellable() > 0);
 
         List<Image> images = jdbc.query("SELECT image_sequence, image_url, color_code FROM product_image "

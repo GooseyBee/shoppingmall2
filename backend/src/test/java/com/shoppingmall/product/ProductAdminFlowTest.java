@@ -219,6 +219,13 @@ class ProductAdminFlowTest {
         call(post("/api/admin/product-variants/" + bk + "/stock-in"), "{\"quantity\":12}").andExpect(status().isOk());
         call(post("/api/admin/product-variants/" + bk + "/stock-in"), "{\"quantity\":0}").andExpect(jsonPath("$.code").value("INVALID_QUANTITY"));
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM product_variant WHERE product_variant_id = ?", Integer.class, bk)).isEqualTo(12);
+        // 단품 판매중지(조건 274, D293): 이력 없이 수정사용자·수정일시
+        call(put("/api/admin/product-variants/" + bk + "/sale-stopped"), "{\"saleStopped\":true}").andExpect(status().isOk());
+        var sv = jdbc.queryForMap("SELECT is_variant_sale_stopped, updated_by FROM product_variant WHERE product_variant_id = ?", bk);
+        assertThat(sv.get("is_variant_sale_stopped")).isEqualTo(true);
+        assertThat(sv.get("updated_by")).isNotNull();
+        call(put("/api/admin/product-variants/" + bk + "/sale-stopped"), "{}").andExpect(jsonPath("$.code").value("INVALID_SALE_STOPPED"));
+        call(put("/api/admin/product-variants/" + bk + "/sale-stopped"), "{\"saleStopped\":false}").andExpect(status().isOk());
         var h = jdbc.queryForMap("SELECT * FROM stock_change_history WHERE product_variant_id = ?", bk);
         assertThat(h.get("stock_change_reason_code")).isEqualTo("IN");
         assertThat(((Number) h.get("stock_change_quantity")).intValue()).isEqualTo(12);

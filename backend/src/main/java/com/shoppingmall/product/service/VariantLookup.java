@@ -26,11 +26,12 @@ public class VariantLookup {
     public record VariantInfo(long productVariantId, long productId, String productName, String productVariantCode,
                               String colorCode, String colorName, String sizeCode, String sizeName, int sellable,
                               String saleStatusCode, Integer maxPurchaseQuantity, Price price, boolean purchasable,
-                              String imageUrl) {
+                              String imageUrl, boolean saleStopped) {
 
-        /** 살 수 없는 이유(조건 8: 품절·판매종료·일시중지·판매 시작 전). 살 수 있으면 null */
+        /** 살 수 없는 이유(조건 8: 품절·판매종료·일시중지·판매 시작 전·단품 판매중지). 살 수 있으면 null */
         public String unavailableReason() {
             if (!purchasable) return "NOT_ON_SALE";
+            if (saleStopped) return "VARIANT_SALE_STOPPED";   // 조건 274(D293)
             if (sellable <= 0) return "SOLD_OUT";
             return null;
         }
@@ -43,7 +44,7 @@ public class VariantLookup {
         jdbc.query("SELECT v.product_variant_id, p.product_id, p.product_name, v.product_variant_code, v.color_code, "
                         + "v.size_code, v.stock_quantity - v.reserved_quantity - v.held_quantity, p.sale_status_code, "
                         + "p.max_purchase_quantity, p.sale_start_at, p.sale_end_at, "
-                        + "pp.normal_price, pp.discount_method_code, pp.discount_rate, pp.discount_price, img.image_url "
+                        + "pp.normal_price, pp.discount_method_code, pp.discount_rate, pp.discount_price, img.image_url, v.is_variant_sale_stopped "
                         + "FROM product_variant v JOIN product p ON p.product_id = v.product_id "
                         + "LEFT JOIN product_price_history pp ON pp.product_id = p.product_id "
                         + "  AND pp.price_start_at <= :now AND (pp.price_end_at IS NULL OR pp.price_end_at > :now) "
@@ -58,7 +59,7 @@ public class VariantLookup {
                     long id = rs.getLong(1);
                     out.put(id, new VariantInfo(id, rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5),
                             colorN.get(rs.getString(5)), rs.getString(6), sizeN.get(rs.getString(6)), rs.getInt(7),
-                            rs.getString(8), (Integer) rs.getObject(9), price, ok, rs.getString(16)));
+                            rs.getString(8), (Integer) rs.getObject(9), price, ok, rs.getString(16), rs.getBoolean(17)));
                 });
         return out;
     }

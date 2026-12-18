@@ -202,6 +202,22 @@ class OrderFlowTest {
     }
 
     @Test
+    void 판매중지_단품은_장바구니에_못담고_이미담긴줄도_주문할때_막힘_상품화면엔_판매중지() throws Exception {
+        login("user05");
+        long p = product(10000, null), v = variant(p, "BK", "M", 5);
+        call(post("/api/cart/items"), "{\"productVariantId\":" + v + ",\"quantity\":1}").andExpect(status().isOk());
+        jdbc.update("UPDATE product_variant SET is_variant_sale_stopped = TRUE WHERE product_variant_id = ?", v);   // 조건 274(D293)
+
+        call(get("/api/cart"), null).andExpect(jsonPath("$.lines[?(@.productVariantId == " + v + ")].unavailableReason").value("VARIANT_SALE_STOPPED"));
+        call(post("/api/cart/items"), "{\"productVariantId\":" + v + ",\"quantity\":1}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VARIANT_SALE_STOPPED"));
+        call(post("/api/orders"), orderJson(UUID.randomUUID().toString(), "[{\"productVariantId\":" + v + ",\"quantity\":1}]", "04524", null))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VARIANT_SALE_STOPPED"));
+        call(get("/api/products/" + p), null).andExpect(jsonPath("$.variants[0].saleStopped").value(true))
+                .andExpect(jsonPath("$.variants[0].soldOut").value(false));   // 품절과 다름
+    }
+
+    @Test
     void 재고가_모자라면_주문이_안되고_잡은재고도_되돌림() throws Exception {
         login("user05");
         long p = product(10000, null), ok = variant(p, "BK", "M", 5), few = variant(p, "WH", "M", 1);

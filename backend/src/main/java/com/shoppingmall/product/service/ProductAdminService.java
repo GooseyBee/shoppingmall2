@@ -107,8 +107,8 @@ public class ProductAdminService {
         if (list.isEmpty()) throw notFound();
         var m = new LinkedHashMap<String, Object>(list.get(0));
         m.put("variants", jdbc.queryForList("SELECT product_variant_id, color_code, size_code, product_variant_code, stock_quantity, "
-                + "reserved_quantity, held_quantity, stock_alert_quantity, stock_quantity - reserved_quantity - held_quantity AS sellable_quantity "
-                + "FROM product_variant WHERE product_id = ? ORDER BY product_variant_id", productId));
+                + "reserved_quantity, held_quantity, stock_alert_quantity, stock_quantity - reserved_quantity - held_quantity AS sellable_quantity, "
+                + "is_variant_sale_stopped FROM product_variant WHERE product_id = ? ORDER BY product_variant_id", productId));
         m.put("images", jdbc.queryForList("SELECT image_sequence, image_url, color_code FROM product_image WHERE product_id = ? ORDER BY image_sequence", productId));
         m.put("measurements", jdbc.queryForList("SELECT size_code, measurement_part_code, measurement_length FROM product_measurement "
                 + "WHERE product_id = ? ORDER BY size_code, measurement_part_code", productId));
@@ -248,6 +248,13 @@ public class ProductAdminService {
                 made.add(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
             }
         return made;
+    }
+
+    /** 단품 판매중지 켜고 끄기(조건 274, D293). 이력 표 없이 수정사용자·수정일시만. 이미 받은 주문은 그대로 */
+    public void changeVariantSaleStopped(long variantId, boolean stopped, long workerId) {
+        if (jdbc.update("UPDATE product_variant SET is_variant_sale_stopped = ?, updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?",
+                stopped, workerId, variantId) == 0)
+            throw ApiException.notFound("VARIANT_NOT_FOUND", "단품을 찾을 수 없습니다");
     }
 
     public void changeVariantAlert(long variantId, Integer stockAlertQuantity, long workerId) {
