@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주문 내역</title>
+<link rel="stylesheet" href="shop.css">
+
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<h1>주문 내역</h1><div class="side-menu"><a href="mypage.html">← 마이페이지</a></div><table><thead><tr><th>주문일시</th><th>주문번호</th><th>상품</th><th>총 결제액</th><th>상태</th></tr></thead><tbody id="rows"></tbody></table>
+<section class="box" id="linkBox" hidden><h2>비회원으로 한 주문 잇기</h2><p class="note">같은 휴대전화로 비회원 주문한 것이 있습니다. 주문번호와 그때 정한 비밀번호를 넣으면 회원 주문으로 옮깁니다.</p><div id="cands"></div><div class="tools"><input id="lnum" placeholder="주문번호"><input id="lpw" type="password" placeholder="비회원 비밀번호"><button id="link">잇기</button></div></section>
+</main>
+<script src="shop.js"></script>
+<script src="my-orders.js"></script>
+</body>
+</html>

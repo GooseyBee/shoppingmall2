@@ -105,6 +105,24 @@ class OrderFlowTest {
         return ((Number) JsonPath.read(body, "$.orderId")).longValue();
     }
 
+    // ───────── 주문서 화면용(5-15) ─────────
+
+    @Test
+    void 주문서_금액_미리보기는_주문한_금액과_같고_재고를_잡지_않음() throws Exception {
+        long p = product(30000, 2), v = variant(p, "BK", "M", 5);
+        String items = "[{\"productVariantId\":" + v + ",\"quantity\":1}]";
+        call(post("/api/orders/quote"), "{\"items\":[{\"productVariantId\":" + v + ",\"quantity\":3}]}").andExpect(jsonPath("$.code").value("OVER_MAX_PURCHASE"));
+        call(post("/api/orders/quote"), "{\"items\":[{\"productVariantId\":" + v + ",\"quantity\":9}]}").andExpect(jsonPath("$.code").value("NOT_ENOUGH_STOCK"));
+        String q = call(post("/api/orders/quote"), "{\"items\":" + items + ",\"postalCode\":\"63000\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.productAmount").value(30000)).andReturn().getResponse().getContentAsString();
+        assertThat(reserved(v)).isZero();
+        call(get("/api/terms/guest-order"), null).andExpect(jsonPath("$.length()").value(3));
+        call(get("/api/banks"), null).andExpect(jsonPath("$[0].code").exists());
+        String placed = call(post("/api/orders"), orderJson(java.util.UUID.randomUUID().toString(), items, "63000", guestJson("Guest12345!")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(placed, "$.expectedPaymentAmount")).isEqualTo((Integer) JsonPath.read(q, "$.expectedPaymentAmount"));
+    }
+
     // ───────── 장바구니(조건 4·5·6·7·8) ─────────
 
     @Test

@@ -225,8 +225,11 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 | 차례 | 화면 | 상태 |
 |---|---|---|
 | 1차 둘러보기 | 첫 화면 `index.html`, 상품 목록 `list.html?g=`, 상품 상세 `product.html?id=`, 장바구니 `cart.html` | 만듦(2026-12-19) |
-| 2차 주문·결제 | 주문서, 토스 결제창, 결제 결과 | 5-15 |
-| 3차 계정 | 가입·로그인·찾기, 마이페이지, 비회원 주문 조회 | 5-16 |
+| 2차 주문·결제 | 주문서 `order.html`(`?from=cart` 또는 `?p=&v=&q=` 바로구매), 결제 결과 `pay-result.html` | 만듦(2026-12-19, 점검 전) |
+| 3차 계정 | 로그인 `login.html`, 가입 `join.html`, 아이디·비밀번호 찾기 `find.html`, 마이페이지 `mypage.html`, 배송지 `my-addresses.html`, 주문 내역 `my-orders.html`·상세 `my-order.html?id=`, 비회원 주문 조회 `guest-order.html` | 만듦(2026-12-19, 점검 전) |
+
+화면 때문에 더한 API(◆): `POST /api/orders/quote`(금액 미리 보기, 재고 안 잡음), `GET /api/terms/guest-order`, `GET /api/banks`, `POST /api/members/find-id`, `POST /api/members/reset-password`(인증 목적 FIND_ID·RESET_PASSWORD는 로그인 없이). 테스트 131개 통과.
+개발 중 휴대전화 인증번호는 서버 기록(LogSmsSender)에 찍힙니다.
 
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과

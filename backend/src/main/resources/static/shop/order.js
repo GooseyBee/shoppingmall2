@@ -1,0 +1,62 @@
+// 주문서(5-15): 장바구니(CART) 또는 바로구매(DIRECT), 회원은 배송지 목록, 비회원은 이메일·비밀번호·약관, 금액 미리 보기, 주문 → 토스 결제창
+const fromCart = param('from') === 'cart';
+const requestKey = uuid();   // 같은 화면에서 다시 눌러도 주문이 두 번 생기지 않게(주문요청키)
+let items = [], me = null, rf, guest = null, terms = [];
+
+async function loadItems() {
+  if (fromCart) {
+    const c = await api('GET', '/cart');
+    return c.lines.filter(l => !l.unavailableReason).map(l => ({productVariantId: l.productVariantId, quantity: l.quantity, name: l.productName, option: `${l.colorName || ''} / ${l.sizeName || ''}`, price: l.price}));
+  }
+  const v = Number(param('v')), q = Number(param('q') || 1), p = await api('GET', '/products/' + param('p'));
+  const x = p.variants.find(y => y.productVariantId === v);
+  return x ? [{productVariantId: v, quantity: q, name: p.productName, option: `${x.color.name || x.color.code} / ${x.size.name || x.size.code}`, price: p.price}] : [];
+}
+
+async function quote() {
+  try {
+    const r = await api('POST', '/orders/quote', {items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), postalCode: rf.inputs.postalCode.value.trim() || null});
+    $('#amounts').replaceChildren(el('table', {}, [['상품 정상가 합계', won(r.normalTotalAmount)], ['상품 할인', '−' + won(r.productDiscountTotalAmount)], ['배송비', won(r.deliveryFeeAmount)],
+      ['추가배송비(도서·산간)', won(r.extraDeliveryFeeAmount)]].map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))), el('div', {className: 'total'}, el('span', {}, '결제할 금액'), el('span', {}, won(r.expectedPaymentAmount))));
+    say('', true, $('#msg2'));
+  } catch (e) { say(e.message, false, $('#msg2')); }
+}
+
+(async () => {
+  ({me} = await header());
+  items = await loadItems();
+  if (!items.length) { say('주문할 상품이 없습니다'); $('#pay').disabled = true; return; }
+  $('#items').replaceChildren(...items.map(i => el('tr', {}, el('td', {}, i.name), el('td', {}, i.option), el('td', {}, i.quantity), el('td', {}, i.price ? won(i.price.salePrice * i.quantity) : ''))));
+  let start = {};
+  if (me) {
+    const addrs = await api('GET', '/members/me/addresses');
+    const fill = a => { for (const [k, v] of Object.entries({name: a.recipientName, mobilePhone: a.recipientMobilePhone, phone: a.recipientPhone, postalCode: a.postalCode, baseAddress: a.baseAddress, detailAddress: a.detailAddress})) rf.inputs[k].value = v || ''; quote(); };
+    start = addrs.find(a => a.isDefault) || addrs[0] || {name: me.name, mobilePhone: me.mobilePhone};
+    $('#addrPick').replaceChildren(...addrs.map(a => el('button', {type: 'button', onclick: () => fill(a)}, (a.addressName || a.recipientName) + (a.isDefault ? ' (기본)' : ''))));
+  } else {
+    $('#guestBox').hidden = false;
+    terms = await api('GET', '/terms/guest-order');
+    guest = {email: el('input', {type: 'email', autocomplete: 'email'}), password: el('input', {type: 'password', autocomplete: 'new-password'}), password2: el('input', {type: 'password', autocomplete: 'new-password'}),
+      checks: terms.map(t => el('input', {type: 'checkbox', value: t.termsId}))};
+    $('#guest').replaceChildren(field('이메일', guest.email), field('조회 비밀번호', guest.password, '10~16자, 영문 대소문자·숫자·특수문자 중 2가지 이상'), field('비밀번호 확인', guest.password2),
+      ...terms.map((t, k) => el('div', {}, el('label', {}, guest.checks[k], ` ${t.title} (필수)`), el('div', {className: 'terms'}, t.content))));
+  }
+  rf = recipientForm(start);
+  $('#recipient').replaceChildren(rf.box);
+  rf.inputs.postalCode.addEventListener('change', quote);
+  $('#methods').replaceChildren(...Object.entries(PAY_METHODS).map(([c, n], k) => el('label', {}, el('input', {type: 'radio', name: 'method', value: c, checked: k === 0}), ' ' + n)));
+  await quote();
+  $('#pay').onclick = () => act($('#pay'), async () => {
+    const method = document.querySelector('input[name=method]:checked').value;
+    const body = {orderRequestKey: requestKey, orderChannel: matchMedia('(max-width: 760px)').matches ? 'MOBILE' : 'PC', orderSource: fromCart ? 'CART' : 'DIRECT', paymentMethod: method,
+      items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), recipient: rf.get()};
+    if (!me) {
+      if (guest.password.value !== guest.password2.value) throw new Error('비밀번호 확인이 맞지 않습니다');
+      body.guest = {email: guest.email.value.trim(), password: guest.password.value, agreedTermsIds: guest.checks.filter(c => c.checked).map(c => Number(c.value))};
+    }
+    const placed = await api('POST', '/orders', body);
+    if (placed.expectedPaymentAmount === 0) { location.href = 'pay-result.html?order=' + placed.orderId + '&free=1'; return; }
+    const started = await api('POST', `/orders/${placed.orderId}/payments`, {paymentMethod: method});
+    await openToss(started, method);
+  });
+})().catch(e => say(e.message));

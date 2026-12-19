@@ -143,6 +143,47 @@ public class MemberService {
         log(memberId, MemberChangeHistory.PASSWORD, null, null, now);   // 비밀번호는 바뀐 사실만
     }
 
+    /**
+     * 아이디 찾기(CUS-02): 휴대전화 인증(FIND_ID)을 마친 번호의 회원 중 이름이 같은 회원. 탈퇴 회원은 찾지 않음.
+     * ◆ 인증으로 본인임을 확인했으므로 아이디를 가리지 않고 보여 줌. 이름이 다르거나 없으면 같은 오류(어느 쪽이 틀렸는지 알리지 않음)
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> findId(String name, String phone, Long verificationId) {
+        Rules.mobile(phone);
+        Rules.check(verificationId != null, "NOT_VERIFIED", "휴대전화 인증을 먼저 해 주세요");
+        verification.requireVerified(verificationId, VerificationService.FIND_ID, phone, null);
+        Member m = members.findByMobilePhoneHash(crypto.phoneHash(phone))
+                .filter(x -> !Member.WITHDRAWN.equals(x.getMemberStatusCode()))
+                .filter(x -> name != null && name.strip().equals(x.getMemberName()))
+                .orElseThrow(() -> ApiException.notFound("MEMBER_NOT_FOUND", "이름과 휴대전화가 맞는 회원이 없습니다"));
+        var ls = logins.findByMemberId(m.getMemberId());
+        String loginId = ls.stream().filter(l -> MemberLogin.ID.equals(l.getLoginMethodCode())).map(MemberLogin::getLoginIdentifier).findFirst().orElse(null);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("loginId", loginId);
+        out.put("loginMethods", ls.stream().map(MemberLogin::getLoginMethodCode).toList());
+        out.put("joinedAt", m.getJoinedAt());
+        return out;
+    }
+
+    /** 비밀번호 재설정(CUS-02, D73): 아이디의 회원 휴대전화로 인증(RESET_PASSWORD)했으면 새 비밀번호로. 잠금도 풀림(로그인 성공과 같게 ◆) */
+    @Transactional
+    public void resetPassword(String loginId, String phone, Long verificationId, String next) {
+        Rules.mobile(phone);
+        Rules.check(verificationId != null, "NOT_VERIFIED", "휴대전화 인증을 먼저 해 주세요");
+        verification.requireVerified(verificationId, VerificationService.RESET_PASSWORD, phone, null);
+        MemberLogin l = logins.findByLoginMethodCodeAndLoginIdentifier(MemberLogin.ID, loginId == null ? "" : loginId.strip())
+                .orElseThrow(() -> ApiException.notFound("MEMBER_NOT_FOUND", "아이디와 휴대전화가 맞는 회원이 없습니다"));
+        Member m = members.findById(l.getMemberId()).filter(x -> !Member.WITHDRAWN.equals(x.getMemberStatusCode()))
+                .filter(x -> crypto.phoneHash(phone).equals(x.getMobilePhoneHash()))
+                .orElseThrow(() -> ApiException.notFound("MEMBER_NOT_FOUND", "아이디와 휴대전화가 맞는 회원이 없습니다"));
+        Rules.password(next);
+        MemberPassword pw = passwords.findById(m.getMemberId())
+                .orElseThrow(() -> ApiException.badRequest("NO_PASSWORD", "소셜 로그인 회원은 비밀번호가 없습니다"));
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        pw.change(encoder.encode(next), now);
+        log(m.getMemberId(), MemberChangeHistory.PASSWORD, null, null, now);
+    }
+
     /** 문자·이메일 수신 동의를 바꾼다. 바뀐 것만 현재 약관 버전으로 한 줄씩 더한다 */
     @Transactional
     public void changeMarketing(long memberId, Boolean sms, Boolean email) {

@@ -55,6 +55,20 @@ public class OrderController {
         return p;
     }
 
+    public record QuoteRequest(List<OrderService.Item> items, String postalCode) {
+    }
+
+    /** 주문서 금액 미리 보기(5-15 ◆): 재고는 잡지 않음 */
+    @PostMapping("/orders/quote")
+    public OrderService.Quote quote(@RequestBody QuoteRequest r, HttpServletRequest req) {
+        return orders.quote(LoginSession.memberIdOrNull(req), r.items(), r.postalCode());
+    }
+
+    @GetMapping("/terms/guest-order")
+    public List<Map<String, Object>> guestTerms() {
+        return orders.guestTermsView();
+    }
+
     @GetMapping("/members/me/orders")
     public List<Summary> myOrders(HttpServletRequest req) {
         return orders.myOrders(LoginSession.requireMemberId(req));

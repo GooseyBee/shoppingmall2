@@ -105,6 +105,29 @@ class CustomerFlowTest {
     }
 
     @Test
+    void 아이디는_이름과_휴대전화_인증으로_찾고_비밀번호는_아이디와_인증으로_다시_정함() throws Exception {
+        call(post("/api/members"), signupJson(verify("JOIN", phone), "[1,10,3]")).andExpect(status().isCreated());
+        // 인증 없이·다른 목적 인증으로는 안 됨(목적 일치)
+        call(post("/api/members/find-id"), "{\"name\":\"시험손님\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + verify("JOIN", phone) + "}")
+                .andExpect(jsonPath("$.code").value("NOT_VERIFIED"));
+        long fid = verify("FIND_ID", phone);
+        call(post("/api/members/find-id"), "{\"name\":\"다른사람\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + fid + "}")
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        call(post("/api/members/find-id"), "{\"name\":\"시험손님\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + fid + "}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.loginId").value("flowtest1"));
+
+        long rid = verify("RESET_PASSWORD", phone);
+        call(post("/api/members/reset-password"), "{\"loginId\":\"user03\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + rid + ",\"newPassword\":\"Newpass123!\"}")
+                .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));   // 남의 아이디 + 내 번호
+        call(post("/api/members/reset-password"), "{\"loginId\":\"flowtest1\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + rid + ",\"newPassword\":\"short\"}")
+                .andExpect(status().isBadRequest());
+        call(post("/api/members/reset-password"), "{\"loginId\":\"flowtest1\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + rid + ",\"newPassword\":\"Newpass123!\"}")
+                .andExpect(status().isOk());
+        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd12345!\"}").andExpect(status().isUnauthorized());
+        call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Newpass123!\"}").andExpect(status().isOk());
+    }
+
+    @Test
     void 비밀번호_5번_틀리면_잠김() throws Exception {
         for (int i = 0; i < 4; i++) {
             call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Wrong123!\"}").andExpect(status().isUnauthorized());

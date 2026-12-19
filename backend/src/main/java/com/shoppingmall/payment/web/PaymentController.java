@@ -1,5 +1,6 @@
 package com.shoppingmall.payment.web;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +27,7 @@ public class PaymentController {
     private final PaymentService payments;
     private final OrderAccess access;
     private final CartService carts;
+    private final com.shoppingmall.common.code.CodeService codes;
 
     /** 결제창을 띄울 브라우저용 클라이언트 키(공개값). 시크릿 키는 서버 밖으로 내보내지 않는다 */
     @Value("${TOSS_CLIENT_KEY:}")
@@ -35,6 +37,12 @@ public class PaymentController {
     }
 
     public record ConfirmRequest(String paymentKey, String orderId, Integer amount) {
+    }
+
+    /** 환불 계좌 입력 칸의 은행 목록(BANK 코드, 5-16 ◆ 화면용) */
+    @GetMapping("/banks")
+    public List<Map<String, String>> banks() {
+        return codes.names("BANK").entrySet().stream().map(e -> Map.of("code", e.getKey(), "name", e.getValue())).toList();
     }
 
     @GetMapping("/payments/config")

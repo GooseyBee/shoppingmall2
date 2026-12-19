@@ -51,8 +51,8 @@ async function addToCart() {
   $('#minus').onclick = () => { qty = Math.max(1, qty - 1); showOptions(); };
   $('#plus').onclick = () => { qty += 1; showOptions(); };
   $('#toCart').onclick = () => act($('#toCart'), async () => { await addToCart(); say('장바구니에 담았습니다', true, $('#msg2')); });
-  // ◆ 주문서(5-15)를 만들기 전까지 바로구매는 담고 장바구니로 감
-  $('#buyNow').onclick = () => act($('#buyNow'), async () => { await addToCart(); location.href = 'cart.html'; });
+  // 바로구매(DIRECT): 장바구니에 담지 않고 주문서로(장바구니 조건 10, D260)
+  $('#buyNow').onclick = () => { location.href = `order.html?p=${P.productId}&v=${variant().productVariantId}&q=${qty}`; };
   $('#desc').replaceChildren(el('p', {}, P.productDescription || ''));
   $('#materials').replaceChildren(...P.materials.map(m => el('div', {}, `${m.part.name || m.part.code} ${m.fiber.name || m.fiber.code} ${m.rate}%`)));
   const parts = [...new Map(P.measurements.map(m => [m.part.code, m.part])).values()];

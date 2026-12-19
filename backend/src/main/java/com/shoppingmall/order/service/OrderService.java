@@ -223,6 +223,57 @@ public class OrderService {
         return new Placed(orderId, number, expected, expiresAt);
     }
 
+    public record Quote(int normalTotalAmount, int productDiscountTotalAmount, int productAmount, int deliveryFeeAmount,
+                        int extraDeliveryFeeAmount, int expectedPaymentAmount) {
+    }
+
+    /**
+     * 주문서에 보일 금액 미리 계산(5-15 ◆ 화면용). place와 같은 규칙(구매 가능·판매중지·최대 구매 수량, 배송비·추가배송비, 조건 18·22·23·29)으로 셈하고
+     * 재고는 잡지 않음. 우편번호가 없으면 추가배송비 0
+     */
+    @Transactional(readOnly = true)
+    public Quote quote(Long memberId, List<Item> items, String postalCode) {
+        Rules.check(items != null && !items.isEmpty(), "EMPTY_ORDER", "주문할 상품을 골라 주세요");
+        Map<Long, Integer> qty = new LinkedHashMap<>();
+        for (Item it : items) {
+            Rules.check(it.productVariantId() != null && it.quantity() != null && it.quantity() >= 1, "INVALID_QUANTITY", "수량은 1개 이상이어야 합니다");
+            qty.merge(it.productVariantId(), it.quantity(), Integer::sum);
+        }
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        Map<Long, VariantInfo> info = variants.find(qty.keySet(), now);
+        Map<Long, Integer> perProduct = new HashMap<>();
+        int normalTotal = 0, discountTotal = 0;
+        for (var e : qty.entrySet()) {
+            VariantInfo v = info.get(e.getKey());
+            if (v == null) throw ApiException.notFound("VARIANT_NOT_FOUND", "옵션을 찾을 수 없습니다");
+            if (!v.purchasable()) throw ApiException.conflict("NOT_ON_SALE", v.productName() + "은(는) 지금 구매할 수 없습니다");
+            if (v.saleStopped()) throw ApiException.conflict("VARIANT_SALE_STOPPED", v.productName() + " " + v.colorName() + " " + v.sizeName() + "은(는) 판매를 멈춘 옵션입니다");
+            if (e.getValue() > v.sellable()) throw ApiException.conflict("NOT_ENOUGH_STOCK", v.productName() + " " + v.colorName() + "/" + v.sizeName() + "의 남은 수량이 부족합니다");
+            perProduct.merge(v.productId(), e.getValue(), Integer::sum);
+            normalTotal += v.price().normalPrice() * e.getValue();
+            discountTotal += (v.price().normalPrice() - v.price().salePrice()) * e.getValue();
+        }
+        Map<Long, Integer> bought = memberId == null ? Map.of() : variants.memberBought(memberId, perProduct.keySet());
+        for (VariantInfo v : info.values())
+            if (CartService.overMax(v, perProduct.get(v.productId()), bought))
+                throw ApiException.conflict("OVER_MAX_PURCHASE", v.productName() + "은(는) 1인 " + v.maxPurchaseQuantity() + "개까지 살 수 있습니다");
+        int fee = policies.deliveryFee(normalTotal - discountTotal, now);
+        boolean postal = postalCode != null && Rules.POSTAL.matcher(postalCode).matches();
+        int extra = postal ? policies.extraDeliveryFee(postalCode, now) : 0;
+        return new Quote(normalTotal, discountTotal, normalTotal - discountTotal, fee, extra, normalTotal - discountTotal + fee + extra);
+    }
+
+    /** 비회원 주문의 필수 약관(지금 시행 중인 버전, 조건 31·69·70). 주문서에 보임 */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> guestTermsView() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String type : GUEST_TERMS)
+            out.addAll(jdbc.queryForList("SELECT terms_id AS termsId, terms_type_code AS type, terms_version AS version, terms_title AS title, "
+                    + "terms_content AS content, is_required AS required FROM terms WHERE terms_type_code = ? AND effective_at <= NOW() "
+                    + "ORDER BY effective_at DESC, terms_version DESC LIMIT 1", type));
+        return out;
+    }
+
     private Recipient checkRecipient(Recipient r) {
         Rules.check(r != null, "INVALID_RECIPIENT", "받는 분 정보를 입력해 주세요");
         String name = Rules.requiredEncrypted(r.name(), "INVALID_RECIPIENT_NAME", "받는 분 이름");

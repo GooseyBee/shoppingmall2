@@ -37,6 +37,5 @@ async function show() {
   await header();
   V = await api('GET', '/cart');
   await show();
-  // ◆ 주문서는 5-15에서 만듦
-  $('#order').onclick = () => say('주문서 화면은 다음 단계(5-15)에서 만듭니다');
+  $('#order').onclick = () => { location.href = 'order.html?from=cart'; };
 })().catch(e => say(e.message));

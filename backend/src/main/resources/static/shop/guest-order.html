@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>비회원 주문 조회</title>
+<link rel="stylesheet" href="shop.css">
+<script src="https://js.tosspayments.com/v2/standard"></script>
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<h1>비회원 주문 조회</h1><form id="f" class="tools"><input id="num" placeholder="주문번호" required><input id="pw" type="password" placeholder="주문할 때 정한 비밀번호" required><button class="main">조회</button></form><div id="view"></div><section class="box" id="revokeBox" hidden><h2>개인정보 동의 철회</h2><p class="note">동의를 거두면 이 주문의 개인정보는 따로 보관하거나 지우고, 이후로는 조회할 수 없습니다. 배송이 끝나지 않은 주문은 끝난 뒤 옮깁니다.</p><button id="revoke">동의 철회</button></section>
+</main>
+<script src="shop.js"></script>
+<script src="order-view.js"></script>
+<script src="guest-order.js"></script>
+</body>
+</html>

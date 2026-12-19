@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class SignupController {
 
     private final SignupService signup;
+    private final com.shoppingmall.member.service.MemberService members;
     private final VerificationService verification;
 
     public record TermsView(long termsId, String type, int version, String title, String content, boolean required,
@@ -48,14 +49,14 @@ public class SignupController {
         return Map.of("loginId", loginId, "available", signup.loginIdAvailable(loginId));
     }
 
-    /** 가입(JOIN)은 로그인 없이, 번호 변경(CHANGE_CONTACT)은 로그인해야 보낼 수 있다 */
+    /** 가입(JOIN)·아이디 찾기(FIND_ID)·비밀번호 재설정(RESET_PASSWORD)은 로그인 없이, 번호 변경(CHANGE_CONTACT)은 로그인해야 보낼 수 있다(인증목적코드 4개) */
     @PostMapping("/verifications")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> send(@RequestBody SendRequest r, HttpServletRequest req) {
         Long memberId = null;
         if (VerificationService.CHANGE_CONTACT.equals(r.purpose())) memberId = LoginSession.requireMemberId(req);
-        else if (!VerificationService.JOIN.equals(r.purpose()))
-            throw com.shoppingmall.common.web.ApiException.badRequest("INVALID_PURPOSE", "인증 목적은 JOIN 또는 CHANGE_CONTACT입니다");
+        else if (!java.util.Set.of(VerificationService.JOIN, VerificationService.FIND_ID, VerificationService.RESET_PASSWORD).contains(r.purpose()))
+            throw com.shoppingmall.common.web.ApiException.badRequest("INVALID_PURPOSE", "인증 목적은 JOIN·FIND_ID·RESET_PASSWORD·CHANGE_CONTACT 중 하나입니다");
         MemberVerification v = verification.send(r.purpose(), r.mobilePhone(), memberId);
         return Map.of("verificationId", v.getMemberVerificationId(), "expiresAt", v.getExpiresAt());
     }
@@ -64,6 +65,25 @@ public class SignupController {
     public Map<String, Object> confirm(@PathVariable long id, @RequestBody ConfirmRequest r) {
         verification.confirm(id, r.code());
         return Map.of("verificationId", id, "verified", true);
+    }
+
+    public record FindIdRequest(String name, String mobilePhone, Long verificationId) {
+    }
+
+    public record ResetPasswordRequest(String loginId, String mobilePhone, Long verificationId, String newPassword) {
+    }
+
+    /** 아이디 찾기(CUS-02): 이름 + 휴대전화 인증(FIND_ID). 아이디 가입이 아니면 loginId 비고 로그인 수단만 */
+    @PostMapping("/members/find-id")
+    public Map<String, Object> findId(@RequestBody FindIdRequest r) {
+        return members.findId(r.name(), r.mobilePhone(), r.verificationId());
+    }
+
+    /** 비밀번호 재설정(CUS-02, D73): 아이디 + 휴대전화 인증(RESET_PASSWORD) 뒤 새 비밀번호 */
+    @PostMapping("/members/reset-password")
+    public Map<String, Object> resetPassword(@RequestBody ResetPasswordRequest r) {
+        members.resetPassword(r.loginId(), r.mobilePhone(), r.verificationId(), r.newPassword());
+        return Map.of("reset", true);
     }
 
     @PostMapping("/members")

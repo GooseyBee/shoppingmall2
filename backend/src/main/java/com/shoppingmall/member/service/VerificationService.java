@@ -19,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class VerificationService {
 
-    public static final String JOIN = "JOIN", CHANGE_CONTACT = "CHANGE_CONTACT";
+    public static final String JOIN = "JOIN", CHANGE_CONTACT = "CHANGE_CONTACT", FIND_ID = "FIND_ID", RESET_PASSWORD = "RESET_PASSWORD";
 
     private final MemberVerificationRepository verifications;
     private final CryptoService crypto;
