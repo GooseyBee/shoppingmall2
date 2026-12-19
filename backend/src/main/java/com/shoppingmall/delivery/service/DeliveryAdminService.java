@@ -132,7 +132,7 @@ public class DeliveryAdminService {
     public Map<String, Object> detail(long deliveryId) {
         var d = one("SELECT d.delivery_id AS deliveryId, d.order_id AS orderId, o.order_number AS orderNumber, c.carrier_name AS carrierName, c.delivery_lookup_url, "
                 + "d.tracking_number AS trackingNumber, d.delivery_reason_code AS reasonCode, d.delivery_status_code AS statusCode, d.tracking_printed_at AS printedAt, "
-                + "d.carrier_handover_at AS handedOverAt, d.delivery_completed_at AS completedAt, d.delivery_canceled_at AS canceledAt, d.receive_place AS receivePlace, "
+                + "d.carrier_handover_at AS handedOverAt, d.delivery_completed_at AS completedAt, d.delivery_canceled_at AS canceledAt, d.delivery_cancel_reason_content AS cancelReason, d.receive_place AS receivePlace, "
                 + "w.admin_login_identifier AS workerLoginId, d.recipient_name, d.recipient_mobile_phone_number, d.recipient_phone_number, d.postal_code, "
                 + "d.base_address, d.detail_address, d.delivery_message FROM delivery d JOIN orders o ON o.order_id = d.order_id "
                 + "JOIN carrier c ON c.carrier_id = d.carrier_id LEFT JOIN admin w ON w.admin_id = d.worker_id WHERE d.delivery_id = ?",

@@ -145,15 +145,21 @@ public class DeliveryService {
 
     // ───────── 송장 취소 ─────────
 
-    /** 잘못 뽑은 송장 취소(PRINTED → CANCELED, 조건 164). 창고·잡아 둔 개수를 되돌리고 재고변동 OUT_CNCL(조건 243) */
+    /** 송장취소사유 길이. ◆ 설계에 길이 없음(결제보류 사유와 같게) */
+    static final int CANCEL_REASON_MAX = 1000;
+
+    /** 잘못 뽑은 송장 취소(PRINTED → CANCELED, 조건 164). 사유 필수(조건 160, D299). 창고·잡아 둔 개수를 되돌리고 재고변동 OUT_CNCL(조건 243) */
     @Transactional
-    public void cancel(long deliveryId, Long workerId) {
+    public void cancel(long deliveryId, String reasonContent, Long workerId) {
+        String reason = reasonContent == null ? null : reasonContent.strip();
+        if (reason == null || reason.isEmpty() || reason.length() > CANCEL_REASON_MAX)
+            throw ApiException.badRequest("CANCEL_REASON_REQUIRED", "송장을 취소하는 사유를 " + CANCEL_REASON_MAX + "자 안으로 적어 주세요");
         var d = lockFirst(deliveryId);
         if (!"PRINTED".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("NOT_CANCELABLE", "택배사에 넘기기 전 송장만 취소할 수 있습니다. 넘긴 뒤에는 반품으로 처리합니다");
         long orderId = num(d, "order_id");
-        jdbc.update("UPDATE delivery SET delivery_status_code = 'CANCELED', delivery_canceled_at = NOW(), worker_id = ?, "
-                + "updated_at = NOW(), updated_by = ? WHERE delivery_id = ?", workerId, workerId, deliveryId);
+        jdbc.update("UPDATE delivery SET delivery_status_code = 'CANCELED', delivery_canceled_at = NOW(), delivery_cancel_reason_content = ?, worker_id = ?, "
+                + "updated_at = NOW(), updated_by = ? WHERE delivery_id = ?", reason, workerId, workerId, deliveryId);
         for (var di : jdbc.queryForList("SELECT * FROM delivery_item WHERE delivery_id = ?", deliveryId)) {
             long variantId = num(di, "sent_product_variant_id");
             int q = (int) num(di, "delivery_quantity");

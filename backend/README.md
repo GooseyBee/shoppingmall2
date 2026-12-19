@@ -145,7 +145,7 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 | 기능 | 요청(`/api/admin` 아래) |
 |---|---|
 | 출고 대상 | `GET /shippable-orders`, `GET /shippable-orders/{orderId}` |
-| 송장 뽑기·취소 | `POST /deliveries` `{orderId, carrierId, trackingNumber, items:[{orderItemId, quantity}]}`, `POST /deliveries/{id}/cancel` |
+| 송장 뽑기·취소 | `POST /deliveries` `{orderId, carrierId, trackingNumber, items:[{orderItemId, quantity}]}`, `POST /deliveries/{id}/cancel {reasonContent}` (사유 필수, D299) |
 | 넘김·배송완료(50장까지) | `POST /deliveries/hand-over` `{deliveryIds}`, `POST /deliveries/complete` `{deliveryIds, completedAt, receivePlace}` |
 | 송장 조회 | `GET /deliveries`, `GET /deliveries/{id}` |
 | 택배사 | `GET·POST /carriers`, `PUT /carriers/{id}` |

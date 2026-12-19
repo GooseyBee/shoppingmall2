@@ -237,11 +237,12 @@ class DeliveryFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refund WHERE order_id = ?", Integer.class, orderId)).isZero();
 
         // 송장 취소: 창고·잡아 둔 개수 되돌림, OUT_CNCL, 고객 화면에서 사라짐
-        delivery.cancel(d, WORKER);
+        delivery.cancel(d, "받는 분 주소를 잘못 골라 다시 뽑음", WORKER);
         assertThat(stockAndReserved(v)).containsExactly(10, 1);
         var row = jdbc.queryForMap("SELECT * FROM delivery WHERE delivery_id = ?", d);
         assertThat(row.get("delivery_status_code")).isEqualTo("CANCELED");
         assertThat(row.get("delivery_canceled_at")).isNotNull();
+        assertThat(row.get("delivery_cancel_reason_content")).isEqualTo("받는 분 주소를 잘못 골라 다시 뽑음");   // D299
         assertThat(jdbc.queryForList("SELECT stock_change_reason_code FROM stock_change_history WHERE product_variant_id = ? ORDER BY stock_change_id",
                 String.class, v)).containsExactly("OUT", "OUT_CNCL");
         call(get("/api/members/me/orders/" + orderId), null)
@@ -249,7 +250,7 @@ class DeliveryFlowTest {
 
         // 취소한 송장은 보낸 수량에 넣지 않으므로 다시 뽑을 수 있음
         long again = print(it, 1);
-        delivery.cancel(again, WORKER);
+        delivery.cancel(again, "다시 뽑음", WORKER);
         call(post("/api/orders/" + orderId + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isOk());
         assertThat(itemStatus(it)).isEqualTo("CANCELED");
         assertThat(stockAndReserved(v)).containsExactly(10, 0);
@@ -267,7 +268,7 @@ class DeliveryFlowTest {
         long d1 = print(it, 1);
         delivery.handOver(d1, WORKER);
         assertThat(itemStatus(it)).isEqualTo("SHIPPING");
-        assertThat(code(() -> delivery.cancel(d1, WORKER))).isEqualTo("NOT_CANCELABLE");   // 넘긴 뒤에는 바로 취소 못 함
+        assertThat(code(() -> delivery.cancel(d1, "다시 뽑음", WORKER))).isEqualTo("NOT_CANCELABLE");   // 넘긴 뒤에는 바로 취소 못 함
         call(post("/api/orders/" + orderId + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isConflict());
 
         delivery.complete(d1, null, " 경비실 ", WORKER);
@@ -502,7 +503,7 @@ class DeliveryFlowTest {
         login();
         long v = variant(30000, 10);
         long a = print(paidItem(v, 1), 1), b = print(paidItem(v, 1), 1), c = print(paidItem(v, 1), 1);
-        delivery.cancel(c, WORKER);
+        delivery.cancel(c, "다시 뽑음", WORKER);
         String canceled = jdbc.queryForObject("SELECT tracking_number FROM delivery WHERE delivery_id = ?", String.class, c);
         // 시험은 바깥 트랜잭션 하나라 되돌리기까지는 볼 수 없음(5-8: 서버를 켜서 확인함)
         long e = print(paidItem(v, 1), 1);
@@ -532,13 +533,30 @@ class DeliveryFlowTest {
     }
 
     @Test
+    void 송장_취소는_사유를_꼭_적어야_하고_상세에_보임() throws Exception {
+        login();
+        long it = paidItem(variant(30000, 10), 1), d = print(it, 1);
+        admin("tcan1", 1);
+        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANCEL_REASON_REQUIRED"));
+        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), "{\"reasonContent\":\"  \"}").andExpect(jsonPath("$.code").value("CANCEL_REASON_REQUIRED"));
+        assertThat(deliveryStatus(d)).isEqualTo("PRINTED");
+        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), "{\"reasonContent\":\" 받는 분 주소를 잘못 골라 다시 뽑음 \"}").andExpect(status().isOk());
+        asAdmin(get("/api/admin/deliveries/" + d), null).andExpect(jsonPath("$.cancelReason").value("받는 분 주소를 잘못 골라 다시 뽑음"));
+        // 조건 160(D299): 취소가 아니면 사유를 넣을 수 없음, 취소인데 비우면 안 됨
+        long d2 = print(paidItem(variant(30000, 10), 1), 1);
+        assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_cancel_reason_content = '잘못' WHERE delivery_id = ?", d2)).hasMessageContaining("ck_delivery_status_dates");
+        assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_cancel_reason_content = NULL WHERE delivery_id = ?", d)).hasMessageContaining("ck_delivery_status_dates");
+    }
+
+    @Test
     void 배송_권한이_보기뿐이면_처리_못하고_없으면_보지도_못함() throws Exception {
         login();
         long it = paidItem(variant(30000, 10), 1), d = print(it, 1);
         admin("tcs1", 3);
         asAdmin(get("/api/admin/deliveries/" + d), null).andExpect(status().isOk());
         asAdmin(post("/api/admin/deliveries/hand-over"), "{\"deliveryIds\":[" + d + "]}").andExpect(status().isForbidden());
-        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), null).andExpect(status().isForbidden());
+        asAdmin(post("/api/admin/deliveries/" + d + "/cancel"), "{\"reasonContent\":\"주소 잘못\"}").andExpect(status().isForbidden());
         assertThat(deliveryStatus(d)).isEqualTo("PRINTED");
         admin("tprod", 2);
         asAdmin(get("/api/admin/deliveries"), null).andExpect(status().isForbidden());

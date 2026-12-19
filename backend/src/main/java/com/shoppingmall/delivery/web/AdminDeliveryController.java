@@ -36,6 +36,9 @@ public class AdminDeliveryController {
     public record PrintRequest(Long orderId, Long carrierId, String trackingNumber, List<DeliveryService.Line> items) {
     }
 
+    public record CancelRequest(String reasonContent) {
+    }
+
     public record HandOverRequest(List<Long> deliveryIds) {
     }
 
@@ -94,8 +97,8 @@ public class AdminDeliveryController {
 
     @PostMapping("/deliveries/{id}/cancel")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
-    public Map<String, Object> cancel(@PathVariable long id) {
-        deliveries.cancel(id, AdminWork.now().admin().adminId());
+    public Map<String, Object> cancel(@PathVariable long id, @RequestBody(required = false) CancelRequest r) {
+        deliveries.cancel(id, r == null ? null : r.reasonContent(), AdminWork.now().admin().adminId());
         record(List.of(id), "송장 취소");
         return Map.of("canceled", 1);
     }
