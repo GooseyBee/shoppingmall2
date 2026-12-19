@@ -30,6 +30,7 @@ public class AdminOrderService {
     private final CodeService codes;
     private final OrderService orders;
     private final com.shoppingmall.payment.service.AdminPaymentService payments;
+    private final com.shoppingmall.stock.service.StockService stock;
 
     public record Search(String orderNumber, LocalDate from, LocalDate to, String itemStatus, String memberLoginId, boolean refundAccountNeeded) {
     }
@@ -118,6 +119,7 @@ public class AdminOrderService {
                 + "FROM refund WHERE order_id = ? ORDER BY refund_id", orderId));
         m.put("memos", memos(orderId));
         m.put("holds", payments.holds(orderId));   // 결제보류(5-12)
+        m.put("shortages", stock.shortagesOfOrder(orderId));   // 재고가 모자란 주문상품(5-13)
         var reasons = new LinkedHashMap<String, String>();
         reasons.put("CHANGE_OF_MIND", "단순변심(고객 요청)");
         reasons.put("OUT_OF_STOCK", "품절");

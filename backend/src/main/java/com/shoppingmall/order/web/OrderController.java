@@ -34,6 +34,7 @@ public class OrderController {
     private final OrderService orders;
     private final PaymentService payments;
     private final OrderAccess access;
+    private final com.shoppingmall.stock.service.StockService stock;
 
     /**
      * 취소 요청. 입금 전이면 주문 전체(items 비움). 결제 뒤면 items가 비면 남은 상품 전체, 있으면 그 상품·수량만.
@@ -90,7 +91,22 @@ public class OrderController {
             payments.voidVirtualAccounts(orderId);   // 취소가 끝난 뒤 대행사에서 가상계좌를 닫음(결제 조건 99)
             return Map.of("canceled", true);
         }
+        if ("OUT_OF_STOCK".equals(r.reasonCode())) stock.checkOutOfStockCancel(orderId, r.items());
         return Map.of("canceled", true, "refund", payments.cancelPaid(orderId, r.items(), r.reasonCode(), r.reasonContent(), r.refundAccount()));
+    }
+
+    /** 재고가 모자란 주문상품(조건 241, 5-13). canWait면 기다리기를 고를 수 있음(배송준비중만) */
+    @GetMapping("/orders/{orderId}/shortages")
+    public List<Map<String, Object>> shortages(@PathVariable long orderId, HttpServletRequest req) {
+        access.check(req, orderId);
+        return stock.shortagesOfOrder(orderId);
+    }
+
+    /** 손님이 기다리기를 고름(BACKORDERED, 5-13 ★3 A). 취소는 /cancel(사유 OUT_OF_STOCK이 아니라 손님 사유로) */
+    @PostMapping("/orders/{orderId}/items/{itemId}/backorder")
+    public Map<String, Object> backorder(@PathVariable long orderId, @PathVariable long itemId, HttpServletRequest req) {
+        access.check(req, orderId);
+        return Map.of("orderItemId", stock.backorder(orderId, itemId, "CUSTOMER", null));
     }
 
     /** 배송지 변경. 결제 뒤 추가배송비가 줄면 차액을 돌려주며 바꿈(가상계좌로 냈으면 refundAccount 필수) */

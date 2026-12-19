@@ -204,6 +204,21 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 지연배상금은 계산하지 않음(설계에_알릴것 59). 시험: `AdminPaymentFlowTest` 3개.
 
+## 관리자 재고 (5-13)
+화면: 관리자 로그인 → 재고(재고 목록 → 단품 재고), 주문 상세의 '재고 부족'. 규칙은 `docs/구현/설계_구현_대조_5-13_재고.md`. 재고(STOCK) 권한, 재고대기로 바꾸기는 주문(ORDER) 권한.
+
+| 하는 일 | API |
+|---|---|
+| 재고 목록 | `GET /api/admin/stock?view=(SHORT·ALERT·BACKORDERED·MISMATCH)&keyword=&page=` |
+| 단품 재고(이력·모자란 주문상품·재고대기) | `GET /api/admin/product-variants/{id}/stock?page=` |
+| 입고·불량·폐기·실사 | `POST /api/admin/product-variants/{id}/stock-changes {type: IN·DFCT·DISP·ADJ, quantity}` (실사는 센 개수) |
+| 알림 기준 | `PUT /api/admin/product-variants/{id}/stock-alert {quantity}` (비우면 null) |
+| 재고대기 되돌림 다시 셈 | `POST /api/admin/product-variants/{id}/release-backorders` |
+| 재고대기로(관리자·손님) | `POST /api/admin/orders/{id}/items/{itemId}/backorder`, `POST /api/orders/{id}/items/{itemId}/backorder` |
+| 손님: 모자란 상품 | `GET /api/orders/{id}/shortages`, 취소는 `POST /api/orders/{id}/cancel`에 `reasonCode: OUT_OF_STOCK`(모자란 것만) |
+
+시험: `StockFlowTest` 3개.
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)

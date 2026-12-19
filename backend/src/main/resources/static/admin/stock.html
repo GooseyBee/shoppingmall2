@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>재고 목록 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="find" class="tools">
+  <label for="keyword">상품명·단품코드</label><input id="keyword" autocomplete="off">
+  <label for="view">보기</label><select id="view">
+    <option value="">모두</option><option value="SHORT">모자람(주문보다 적음)</option><option value="ALERT">알림 기준 이하</option>
+    <option value="BACKORDERED">재고대기 있음</option><option value="MISMATCH">이력 합계와 다름(점검)</option></select>
+  <button class="main">찾기</button>
+</form>
+<p class="note">팔 수 있는 개수 = 창고 − 잡아 둔 − 묶인(검수 중 반품·불량). 모자람은 창고 − 묶인 개수가 아직 보내지 않은 주문 수량보다 적은 것입니다. 알림을 보내는 기능은 아직 없어 이 목록에서 봅니다.</p>
+<div class="scroll"><table><thead><tr><th>상품</th><th>단품코드</th><th>창고</th><th>잡아 둔</th><th>묶인</th><th>팔 수 있는</th><th>알림 기준</th><th>살필 것</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="stock.js"></script>
+</body>
+</html>

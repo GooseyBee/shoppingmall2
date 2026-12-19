@@ -474,7 +474,8 @@ public class PaymentService {
     @Transactional(noRollbackFor = ApiException.class)
     public RefundView cancelPaid(long orderId, List<CancelPart> parts, String orderReasonCode, String reasonContent,
                                  RefundAccount account) {
-        Rules.check("CHANGE_OF_MIND".equals(orderReasonCode) || "ETC".equals(orderReasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
+        // 품절(OUT_OF_STOCK)은 재고가 모자란 상품을 손님이 취소로 고를 때만(조건 241, 5-13): OrderController가 StockService.checkOutOfStockCancel로 확인
+        Rules.check(Set.of("CHANGE_OF_MIND", "ETC", "OUT_OF_STOCK").contains(orderReasonCode), "INVALID_CANCEL_REASON", "취소 사유를 골라 주세요");
         String content = Rules.trimToNull(reasonContent);
         Rules.check(!"ETC".equals(orderReasonCode) || content != null, "CANCEL_REASON_REQUIRED", "취소 사유를 적어 주세요");
         return cancelPaidBy(orderId, parts, orderReasonCode, content, account, "CUSTOMER", null);
@@ -647,9 +648,9 @@ public class PaymentService {
 
     /**
      * 주문상품 줄 나누기(주문 조건 37·59): 취소할 수량 q를 새 줄로. 쿠폰·적립금 몫은 수량 비율로 내림, 남는 금액은 원래 줄에.
-     * 새 줄의 원주문상품번호 = 원래 줄. 새 줄의 상태이력 첫 줄을 남긴다.
+     * 새 줄의 원주문상품번호 = 원래 줄. 새 줄의 상태이력 첫 줄을 남긴다. 재고대기(5-13)도 씀.
      */
-    private long split(Map<String, Object> line, int q, LocalDateTime now) {
+    public long split(Map<String, Object> line, int q, LocalDateTime now) {
         long id = num(line, "order_item_id");
         int n = (int) num(line, "order_quantity");
         int normal = (int) num(line, "normal_unit_price"), sale = (int) num(line, "sale_unit_price");

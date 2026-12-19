@@ -24,8 +24,14 @@ async function load() {
     const can = !beforePayment && ['PREPARING', 'BACKORDERED'].includes(i.statusCode);
     const qty = el('input', {type: 'number', min: 1, max: i.quantity, value: i.quantity, className: 'w6', disabled: !can || !canEdit, 'aria-label': '취소 수량', 'data-item': i.orderItemId});
     const pick = el('input', {type: 'checkbox', disabled: !can || !canEdit, 'aria-label': '취소할 상품', 'data-item': i.orderItemId});
+    // 재고 부족(5-13): 모자란 수량, 손님 답을 받아 재고대기로(★3 A)
+    const s = (D.shortages || []).find(x => x.orderItemId === i.orderItemId);
+    const status = s ? [i.statusName, el('strong', {}, ` · 재고 부족 ${s.shortQuantity}개`), canEdit && s.canWait && el('button', {className: 'small', onclick: async () => {
+      if (await ask('재고대기로', `손님이 기다리기를 골랐을 때 누릅니다. 모자란 ${s.shortQuantity}개를 재고대기로 바꾸고, 다시 들어오면 먼저 보냅니다.`, null) === null) return;
+      try { await api('POST', `/orders/${id}/items/${i.orderItemId}/backorder`); say('재고대기로 바꿨습니다', true); await load(); } catch (e) { say(e.message); }
+    }}, '재고대기로')] : i.statusName;
     return row([el('td', {}, can ? [pick, ' ', qty] : ''), `${i.productName} / ${i.colorName || ''} ${i.sizeName || ''}`, i.productVariantCode, i.quantity,
-      won(i.paymentAmount), i.statusName]);
+      won(i.paymentAmount), el('td', {}, status)]);
   }));
   $('#cancelArea').hidden = !canEdit || !o.cancelable;
   $('#cancelNote').textContent = beforePayment ? '입금 전 주문은 주문 전체를 취소합니다. 가상계좌는 대행사에서도 닫습니다.'

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>단품 재고 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<p><a href="stock.html">← 재고 목록</a></p>
+<section class="box"><h2 id="name">단품</h2><div id="info"></div></section>
+<section class="box" id="editBox" hidden>
+  <h2>재고 바꾸기</h2>
+  <form id="change" class="tools">
+    <label for="type">무엇</label><select id="type">
+      <option value="IN">입고(창고 +)</option><option value="DFCT">불량(묶인 +)</option><option value="DISP">폐기(창고 −, 묶인 −)</option><option value="ADJ">실사(센 개수로 맞춤)</option></select>
+    <label for="qty" id="qtyLabel">수량</label><input id="qty" type="number" min="0" class="w6" required>
+    <button class="main">저장</button>
+  </form>
+  <p class="note">불량은 창고에 그대로 두고 팔 수 있는 개수에서만 뺍니다. 폐기는 묶인 것 안에서만 합니다. 실사는 묶인 것(검수 중 반품·불량)까지 센 전체 개수를 적고, 묶인 개수보다 적으면 먼저 폐기로 처리합니다.</p>
+  <form id="alertForm" class="tools">
+    <label for="alert">알림 기준(팔 수 있는 개수가 이 이하면 목록에 표시, 비우면 안 봄)</label><input id="alert" type="number" min="0" class="w6">
+    <button>알림 기준 저장</button>
+  </form>
+</section>
+<section class="box"><h2>재고가 모자란 주문상품</h2>
+  <p class="note">창고 − 묶인 개수를 먼저 주문한 줄부터 나눠 주고, 못 받은 몫입니다(늦게 주문한 줄부터 모자람). 손님이 기다리기를 고르면 주문 상세에서 재고대기로 바꾸고, 취소는 품절 사유로 합니다.</p>
+  <div class="scroll"><table><thead><tr><th>주문번호</th><th>주문일시</th><th>상태</th><th>보낼 수량</th><th>모자란 수량</th></tr></thead><tbody id="short"></tbody></table></div></section>
+<section class="box"><h2>재고대기</h2>
+  <div class="scroll"><table><thead><tr><th>주문번호</th><th>재고대기가 된 때</th><th>수량</th></tr></thead><tbody id="back"></tbody></table></div>
+  <p class="tools"><button id="release" hidden>재고대기 다시 셈</button> <span class="note">입고·실사로 늘면 저절로 되돌립니다. 주문 취소·송장 취소로 남는 개수가 생겼을 때 누릅니다.</span></p></section>
+<section class="box"><h2>재고변동이력</h2>
+  <div class="scroll"><table><thead><tr><th>일시</th><th>사유</th><th>창고 ±</th><th>묶인 ±</th><th>주문번호</th><th>작업자</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div id="pages" class="tools"></div></section>
+</main>
+<script src="admin.js"></script>
+<script src="stock-item.js"></script>
+</body>
+</html>

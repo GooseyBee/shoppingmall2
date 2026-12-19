@@ -39,6 +39,7 @@ public class ProductAdminService {
 
     private final JdbcTemplate jdbc;
     private final CodeService codes;
+    private final com.shoppingmall.stock.service.StockService stock;
 
     public record ProductInput(String productCode, String productName, String productEnglishName, String productDescription,
                                String seasonCode, LocalDateTime saleEndAt, Integer maxPurchaseQuantity, String noticeTypeCode,
@@ -297,16 +298,9 @@ public class ProductAdminService {
         jdbc.update("UPDATE product SET updated_at = NOW(), updated_by = ? WHERE product_id = ?", workerId, productId);
     }
 
-    /** 입고: 창고 개수를 늘리고 재고변동 IN 1줄(INV-03, 조건 242, 5-9 ★2) */
+    /** 입고: 창고 개수를 늘리고 재고변동 IN 1줄(INV-03, 조건 242, 5-9 ★2). 재고 메뉴와 같은 처리(5-13 StockService) */
     public void stockIn(long variantId, Integer quantity, long workerId) {
-        Rules.check(quantity != null && quantity >= 1, "INVALID_QUANTITY", "입고 수량을 1 이상으로 적어 주세요");
-        var v = jdbc.queryForList("SELECT product_variant_id FROM product_variant WHERE product_variant_id = ? FOR UPDATE", variantId);
-        if (v.isEmpty()) throw ApiException.notFound("VARIANT_NOT_FOUND", "단품을 찾을 수 없습니다");
-        jdbc.update("UPDATE product_variant SET stock_quantity = stock_quantity + ?, updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?",
-                quantity, workerId, variantId);
-        jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, stock_change_reason_code, "
-                + "stock_changed_at, order_id, worker_id, created_by, updated_by) VALUES (?,?,0,'IN',NOW(),NULL,?,?,?)",
-                variantId, quantity, workerId, workerId, workerId);
+        stock.change(variantId, "IN", quantity, workerId);
     }
 
     // ───────── 이미지·실측·소재·고시 (목록 통째로 바꿈) ─────────
