@@ -23,7 +23,8 @@ async function renderOrder(o, box, reload) {
     const waitBtn = s && s.canWait && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/backorder`), '재고대기로 바꿨습니다. 다시 들어오면 먼저 보냅니다')}, '기다리기');
     const confirmBtn = i.statusCode === 'DELIVERED' && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/confirm`), '구매를 확정했습니다')}, '구매확정');
     return el('tr', {}, el('td', {}, pick || ''), el('td', {}, i.productName), el('td', {}, `${i.colorName || ''} / ${i.sizeName || ''}`), el('td', {}, i.quantity), el('td', {}, won(i.paymentAmount)),
-      el('td', {}, i.statusName || i.statusCode, s && el('div', {className: 'msg bad'}, `재고가 ${s.shortQuantity}개 모자랍니다. 기다리거나 품절로 취소할 수 있습니다`), waitBtn, confirmBtn));
+      el('td', {}, i.statusName || i.statusCode, s && i.statusCode !== 'BACKORDERED' && el('div', {className: 'msg bad'}, `재고가 ${s.shortQuantity}개 모자랍니다. 기다리거나 품절로 취소할 수 있습니다`),
+        i.statusCode === 'BACKORDERED' && el('div', {className: 'note'}, '재고가 들어오면 먼저 보냅니다. 기다리지 않으려면 품절로 취소할 수 있습니다'), waitBtn, confirmBtn));
   });
 
   // 결제
@@ -46,7 +47,7 @@ async function renderOrder(o, box, reload) {
   // 취소
   let cancelBox = null;
   if (o.cancelable) {
-    const reason = el('select', {}, el('option', {value: 'CHANGE_OF_MIND'}, '단순 변심'), shortages.length > 0 && el('option', {value: 'OUT_OF_STOCK'}, '품절(재고 부족 상품만)'), el('option', {value: 'ETC'}, '기타(적어 주세요)'));
+    const reason = el('select', {}, el('option', {value: 'CHANGE_OF_MIND'}, '단순 변심'), (shortages.length > 0 || o.items.some(i => i.statusCode === 'BACKORDERED')) && el('option', {value: 'OUT_OF_STOCK'}, '품절(재고 부족·재고대기 상품만)'), el('option', {value: 'ETC'}, '기타(적어 주세요)'));
     const content = el('input', {placeholder: '기타 사유', size: 30});
     const acc = !beforePayment && va ? await accountForm() : null;
     const b = el('button', {onclick: () => run(b, async () => {
@@ -73,7 +74,8 @@ async function renderOrder(o, box, reload) {
         if (e.code !== 'EXTRA_PAYMENT_REQUIRED') throw e;
         say(e.message + ' 결제창으로 갑니다');
         const s = await api('POST', `/orders/${o.orderId}/address/payment`, {...body, paymentMethod: 'CARD'});
-        await openToss(s, 'CARD', '&kind=address');
+        try { await openToss(s, 'CARD', '&kind=address'); }
+        catch (x) { throw new Error((x.message || '결제를 마치지 못했습니다') + ' 배송지는 바뀌지 않았습니다.'); }
       }
     })}, '배송지 바꾸기');
     addrBox.append(el('details', {}, el('summary', {}, '배송지 바꾸기'), rf.box, acc && [el('p', {className: 'note'}, '추가배송비가 줄어 돌려받을 때 가상계좌 결제면 계좌가 필요합니다.'), acc.box], el('div', {className: 'tools'}, b)));
