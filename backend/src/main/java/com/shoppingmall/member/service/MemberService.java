@@ -145,7 +145,7 @@ public class MemberService {
 
     /**
      * 아이디 찾기(CUS-02): 휴대전화 인증(FIND_ID)을 마친 번호의 회원 중 이름이 같은 회원. 탈퇴 회원은 찾지 않음.
-     * ◆ 인증으로 본인임을 확인했으므로 아이디를 가리지 않고 보여 줌. 이름이 다르거나 없으면 같은 오류(어느 쪽이 틀렸는지 알리지 않음)
+     * 인증으로 본인임을 확인했으므로 아이디를 가리지 않고 보여 줌(알릴 것 65, 사용자 정함 2026-12-19). 이름이 다르거나 없으면 같은 오류(어느 쪽이 틀렸는지 알리지 않음)
      */
     @Transactional(readOnly = true)
     public Map<String, Object> findId(String name, String phone, Long verificationId) {
