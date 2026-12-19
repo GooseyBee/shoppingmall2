@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>장바구니</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<h1>장바구니</h1>
+<table class="cart"><thead><tr><th></th><th>상품</th><th>옵션</th><th>수량</th><th>금액</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<div class="total"><span>주문할 수 있는 상품금액</span><span id="sum"></span></div>
+<p class="note">배송비와 추가배송비는 주문서에서 배송지를 넣으면 계산합니다. 품절·판매종료·판매중지 상품은 주문할 수 없어 금액에서 빠집니다.</p>
+<div class="tools"><button id="order" class="main">주문하기</button></div>
+</main>
+<script src="shop.js"></script>
+<script src="cart.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상품</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="crumb" id="crumb"></div>
+<div class="detail">
+  <div><div id="big"></div><div class="thumbs" id="thumbs"></div></div>
+  <div>
+    <h1 id="name"></h1>
+    <div class="note" id="en"></div>
+    <div id="price"></div>
+    <div id="state"></div>
+    <div class="row"><span class="lbl">색상</span><div id="colorOpts"></div></div>
+    <div class="row"><span class="lbl">사이즈</span><div id="sizeOpts"></div></div>
+    <div class="row"><span class="lbl">수량</span><span class="qty"><button type="button" id="minus" aria-label="하나 빼기">−</button><span id="qty">1</span><button type="button" id="plus" aria-label="하나 더하기">＋</button></span> <span class="note" id="maxNote"></span></div>
+    <div class="total"><span>총 상품금액</span><span id="sum"></span></div>
+    <div class="buy"><button id="toCart">장바구니</button><button id="buyNow" class="main">바로구매</button></div>
+    <div id="msg2" class="msg" role="status"></div>
+  </div>
+</div>
+<h2>상품 설명</h2><div id="desc"></div>
+<h2>소재</h2><div id="materials"></div>
+<h2>실측 사이즈 (cm)</h2><div id="measure"></div>
+<h2 id="stylingTitle" hidden>함께 스타일링</h2><div class="grid" id="styling"></div>
+<h2>상품정보 제공고시</h2><div id="notice"></div>
+</main>
+<script src="shop.js"></script>
+<script src="product.js"></script>
+</body>
+</html>

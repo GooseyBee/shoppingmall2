@@ -219,6 +219,15 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 시험: `StockFlowTest` 3개.
 
+## 손님 화면 (5-14~)
+주소: `/shop/index.html`. 규칙은 `docs/구현/설계_구현_대조_5-14_손님화면.md`. 서버가 HTML·JS를 그대로 보냄(빌드 없음, 관리자 화면과 같은 방식).
+
+| 차례 | 화면 | 상태 |
+|---|---|---|
+| 1차 둘러보기 | 첫 화면 `index.html`, 상품 목록 `list.html?g=`, 상품 상세 `product.html?id=`, 장바구니 `cart.html` | 만듦(2026-12-19) |
+| 2차 주문·결제 | 주문서, 토스 결제창, 결제 결과 | 5-15 |
+| 3차 계정 | 가입·로그인·찾기, 마이페이지, 비회원 주문 조회 | 5-16 |
+
 ## 폴더
 - `db/` 스키마 생성기와 생성 결과
 - `src/main/java/com/shoppingmall/` 소스 (영역별 패키지: member, product, order, payment, delivery, privacy, admin)
