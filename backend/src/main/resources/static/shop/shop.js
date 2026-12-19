@@ -101,6 +101,22 @@ function field(label, input, note) {
   return el('div', {className: 'row'}, el('label', {htmlFor: input.id}, label), input, note && el('span', {className: 'note'}, note));
 }
 
+/**
+ * 주소 찾기(알릴 것 66, 사용자 정함 2026-12-19): 카카오(다음) 우편번호 서비스. 고른 주소의 우편번호·도로명주소(없으면 지번)를 넣고
+ * 나머지 주소 칸으로 감. 우편번호 칸에 change를 보내 주문서 금액(추가배송비)을 다시 셈. 서비스를 못 불러오면 직접 적을 수 있게 칸은 그대로 둠
+ */
+function findAddressButton(f) {
+  return el('button', {type: 'button', onclick: () => {
+    if (!window.daum || !daum.Postcode) { say('주소 찾기를 불러오지 못했습니다. 우편번호와 주소를 직접 적어 주세요'); return; }
+    new daum.Postcode({oncomplete: d => {
+      f.postalCode.value = d.zonecode;
+      f.baseAddress.value = d.roadAddress || d.jibunAddress || d.address;
+      f.postalCode.dispatchEvent(new Event('change'));
+      f.detailAddress.focus();
+    }}).open();
+  }}, '주소 찾기');
+}
+
 /** 받는 분 칸 묶음. get()은 서버로 보낼 모양 */
 function recipientForm(v = {}) {
   const f = {name: el('input', {value: v.recipientName || v.name || '', autocomplete: 'name'}), mobilePhone: el('input', {value: v.mobilePhone || v.recipientMobilePhone || '', placeholder: '숫자만', inputMode: 'numeric'}),
@@ -108,7 +124,7 @@ function recipientForm(v = {}) {
     baseAddress: el('input', {value: v.baseAddress || '', size: 40}), detailAddress: el('input', {value: v.detailAddress || '', size: 30}),
     deliveryMessage: el('input', {value: v.deliveryMessage || '', maxLength: 100, size: 40, placeholder: '100자까지'})};
   const box = el('div', {}, field('받는 분', f.name), field('휴대전화', f.mobilePhone), field('일반전화', f.phone),
-    field('우편번호', f.postalCode, '◆ 주소 찾기는 아직 없어 직접 적습니다'), field('주소', f.baseAddress), field('나머지 주소', f.detailAddress), field('배송 메시지', f.deliveryMessage));
+    el('div', {className: 'row'}, el('label', {htmlFor: f.postalCode.id = 'f' + Math.random().toString(36).slice(2, 8)}, '우편번호'), f.postalCode, findAddressButton(f)), field('주소', f.baseAddress), field('나머지 주소', f.detailAddress), field('배송 메시지', f.deliveryMessage));
   const get = () => Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim() || null]));
   return {box, get, inputs: f};
 }
