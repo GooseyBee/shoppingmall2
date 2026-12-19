@@ -87,7 +87,7 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 | 추가배송비 결제 | `POST /api/orders/{id}/address/payment` `{…주소, paymentMethod}` (카드·간편결제만) → 결제창 → `POST /api/payments/confirm`이 완료되면 주소가 바뀜. 새 주소는 세션에만(D289) |
 | 환불 목록·계좌 | `GET /api/orders/{id}/refunds` (accountNeeded = 늦게 입금된 돈을 돌려받을 계좌 필요), `POST /api/orders/{id}/refunds/{refundId}/account` `{bankCode, accountNumber, holderName}` (D288) |
 
-시험 페이지: 서버를 켜고 로그인·주문한 같은 브라우저에서 `http://localhost:8081/pay-test.html`.
+시험 페이지 `pay-test.html`은 손님 주문서(`/shop/order.html`)가 대신해 지움(2026-12-19, 사용자 승인).
 가상계좌 환불이 처리중(PENDING)이면 환불도 처리중으로 두고, 1시간마다 토스에 다시 물어 완료·실패로 맞춘다. 환불기한이 지나도 처리중이면 서버 로그에 '관리자 확인 필요'(결제 조건 271, D287, 2026-12-18). 취소 응답에서 바로 실패가 오면 환불 실패, 완료가 오면 환불 완료(D292).
 입금 전에 취소한 가상계좌는 토스에서도 닫고(VOID), 그래도 늦게 입금되면 환불을 요청 상태로 만들어 손님에게 계좌를 받는다(D288). 기한이 지난 추가배송비 수납은 1분마다 기한만료로(D289).
 

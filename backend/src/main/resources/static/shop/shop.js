@@ -81,7 +81,7 @@ async function needLogin() {
   }
 }
 
-/** 토스 결제창(5-15 ★3 A, pay-test.html과 같은 방식). started = POST .../payments 응답. 돌아올 곳은 pay-result.html */
+/** 토스 결제창(5-15 ★3 A, 예전 시험 페이지 pay-test.html과 같은 방식). started = POST .../payments 응답. 돌아올 곳은 pay-result.html */
 async function openToss(started, method, extra = '') {
   const config = await api('GET', '/payments/config');
   if (!config.configured) throw new Error('결제 키가 설정되지 않았습니다(관리자에게 알려 주세요)');
