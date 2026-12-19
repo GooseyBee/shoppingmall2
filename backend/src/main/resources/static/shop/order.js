@@ -1,6 +1,6 @@
 // 주문서(5-15): 장바구니(CART) 또는 바로구매(DIRECT), 회원은 배송지 목록, 비회원은 이메일·비밀번호·약관, 금액 미리 보기, 주문 → 토스 결제창
 const fromCart = param('from') === 'cart';
-const requestKey = uuid();   // 같은 화면에서 다시 눌러도 주문이 두 번 생기지 않게(주문요청키)
+let requestKey = uuid();   // 한 번 누르는 동안 두 번 생기지 않게(주문요청키). 결제창을 닫아 취소하면 새 키
 let items = [], me = null, rf, guest = null, terms = [];
 
 async function loadItems() {
@@ -56,7 +56,14 @@ async function quote() {
     }
     const placed = await api('POST', '/orders', body);
     if (placed.expectedPaymentAmount === 0) { location.href = 'pay-result.html?order=' + placed.orderId + '&free=1'; return; }
-    const started = await api('POST', `/orders/${placed.orderId}/payments`, {paymentMethod: method});
-    await openToss(started, method);
+    try {
+      const started = await api('POST', `/orders/${placed.orderId}/payments`, {paymentMethod: method});
+      await openToss(started, method);
+    } catch (e) {
+      // 결제창을 닫음·결제 실패: 주문을 바로 취소하고 다음엔 새 주문(알릴 것 67)
+      await abandonOrder(placed.orderId);
+      requestKey = uuid();
+      throw new Error((e.message || '결제를 마치지 못했습니다') + ' 주문은 취소했습니다. 고칠 것을 고친 뒤 다시 결제하기를 누르면 새로 주문합니다.');
+    }
   });
 })().catch(e => say(e.message));

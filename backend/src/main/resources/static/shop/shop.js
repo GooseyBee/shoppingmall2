@@ -92,6 +92,9 @@ async function openToss(started, method, extra = '') {
   await TossPayments(config.clientKey).payment({customerKey: TossPayments.ANONYMOUS}).requestPayment(req);
 }
 
+/** 결제창을 닫거나 결제가 안 된 주문은 바로 취소(알릴 것 67, 사용자 정함 2026-12-19): 재고를 풀고, 다시 누르면 새 주문. 손님 취소 사유 '기타' */
+const abandonOrder = orderId => api('POST', `/orders/${orderId}/cancel`, {reasonCode: 'ETC', reasonContent: '결제창을 닫음(결제 전 자동 취소)'}).catch(() => null);
+
 const PAY_METHODS = {CARD: '카드·간편결제', TRANSFER: '계좌이체', VIRTUAL_ACCOUNT: '가상계좌(무통장)'};
 
 /** 칸 하나(라벨 + 입력) */

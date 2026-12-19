@@ -6,7 +6,11 @@
   $('#links').replaceChildren(el('a', {href: detail}, el('button', {className: 'main'}, '주문 보기')), el('a', {href: 'index.html'}, el('button', {}, '계속 쇼핑')));
   if (q.get('free')) { $('#result').replaceChildren(el('p', {}, '결제할 금액이 없어 주문을 마쳤습니다.')); return; }
   if (q.get('fail')) {
-    $('#result').replaceChildren(el('p', {className: 'msg bad'}, q.get('message') || '결제를 마치지 못했습니다'), el('p', {className: 'note'}, `(${q.get('code') || ''}) 주문은 남아 있어 주문 보기에서 다시 결제할 수 있습니다. 입금 기한이 지나면 저절로 취소됩니다.`));
+    // 휴대폰 결제창은 실패 주소로 돌아옴. 주문서에서 한 것과 같이 바로 취소(알릴 것 67). 배송지 추가결제(kind=address)는 주문을 취소하지 않음
+    const canceled = q.get('kind') !== 'address' && await abandonOrder(order);
+    $('#result').replaceChildren(el('p', {className: 'msg bad'}, q.get('message') || '결제를 마치지 못했습니다'),
+      el('p', {className: 'note'}, `(${q.get('code') || ''}) ` + (canceled ? '주문은 취소했습니다. 다시 주문해 주세요.' : '배송지는 바뀌지 않았습니다.')));
+    $('#links').replaceChildren(el('a', {href: canceled ? 'cart.html' : detail}, el('button', {className: 'main'}, canceled ? '장바구니로' : '주문 보기')), el('a', {href: 'index.html'}, el('button', {}, '계속 쇼핑')));
     return;
   }
   if (!q.get('paymentKey')) { say('결제 정보가 없습니다'); return; }
