@@ -176,7 +176,7 @@ issue_failure_content|N|NULL|실패했을 때만
 payment_id|N|11|payment에서
 archive_reason_code|N|WITHDRAWN|회원이 탈퇴
 archived_at|N|2026-11-10 21:00|탈퇴해 옮긴 일시
-retention_until_date|N|2031-10-11|주문분리보관과 같은 날
+retention_until_date|N|2031-10-20|주문분리보관과 같은 날
 virtual_account_number|N|00000000000008|옮긴 계좌번호. 암호화해 저장
 depositor_name|N|송여섯|옮긴 입금자명. 암호화해 저장
 """)

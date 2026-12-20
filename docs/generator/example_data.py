@@ -143,9 +143,11 @@ def arch(order_id, member, i, name, end, at, post, base):
 def plus_days(d, n):
     import datetime
     return str(datetime.date.fromisoformat(d) + datetime.timedelta(days=n))
+# 주문이 끝난 날(조건 227)이 반품 거절일인 주문: 보존기한은 이날 + 5년(설계에_알릴것 35)
+RR_END = {13: "2026-09-26 10:00"}
 def add_old():
     steps = []
-    DATA["order_archive"] = [arch(8, 6, 6, "송여섯", "2026-10-11 14:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 8")]
+    DATA["order_archive"] = [arch(8, 6, 6, "송여섯", "2026-10-20 11:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 8")]
     for o, m, day, end, at, name in OLD:
         cancel, oi, start = o == 15, o + 3, day + " 09:00"
         CHANNEL.append("PC")
@@ -157,7 +159,7 @@ def add_old():
             s += [("SHIPPING", plus_days(day, 1) + " 15:00:00.000000", AD), ("DELIVERED", plus_days(day, 3) + " 14:00:00.000000", SY), ("CONFIRMED", plus_days(day, 10) + " 14:00:00.000000", SY)]
         steps.append((oi, s))
         if not m: DATA["order_terms_agreement"] += [[o, t, start, REVOKED.get((o, t)), start, N, REVOKED.get((o, t), start), N] for t in (1, 2, 3)]
-        DATA["order_archive"].append(arch(o, m, 30 + o if not m else m, name, end, at, "48058", f"부산 해운대구 예시로 {o}"))
+        DATA["order_archive"].append(arch(o, m, 30 + o if not m else m, name, RR_END.get(o, end), at, "48058", f"부산 해운대구 예시로 {o}"))
     n = len(DATA["order_item_status_history"])
     DATA["order_item_status_history"] += [[n + h[0], *h[1:]] for h in chain(steps)]
 add_old()
