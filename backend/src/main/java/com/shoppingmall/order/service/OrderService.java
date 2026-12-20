@@ -69,7 +69,8 @@ public class OrderService {
 
     public record ItemView(long orderItemId, long productVariantId, String productName, String colorName, String sizeName,
                            String productVariantCode, int quantity, int normalUnitPrice, int saleUnitPrice,
-                           int productDiscountAmount, int paymentAmount, String statusCode, String statusName) {
+                           int productDiscountAmount, int paymentAmount, String statusCode, String statusName,
+                           boolean returnInProgress) {
     }
 
     public record AddressView(String recipientName, String mobilePhone, String phone, String postalCode,
@@ -437,12 +438,13 @@ public class OrderService {
     public OrderView view(long orderId) {
         var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ?", orderId);
         Map<String, String> statusN = codes.names("ORDER_ITEM_STATUS");
-        List<ItemView> items = jdbc.query("SELECT * FROM order_item WHERE order_id = ? ORDER BY order_item_id",
+        List<ItemView> items = jdbc.query("SELECT oi.*, " + RETURN_IN_PROGRESS + " AS in_return FROM order_item oi WHERE oi.order_id = ? ORDER BY oi.order_item_id",
                 (rs, i) -> new ItemView(rs.getLong("order_item_id"), rs.getLong("product_variant_id"), rs.getString("product_name"),
                         rs.getString("color_name"), rs.getString("size_name"), rs.getString("product_variant_code"),
                         rs.getInt("order_quantity"), rs.getInt("normal_unit_price"), rs.getInt("sale_unit_price"),
                         rs.getInt("product_discount_amount"), rs.getInt("order_item_payment_amount"),
-                        rs.getString("order_item_status_code"), statusN.get(rs.getString("order_item_status_code"))), orderId);
+                        rs.getString("order_item_status_code"), statusN.get(rs.getString("order_item_status_code")),
+                        rs.getBoolean("in_return")), orderId);   // 반품 진행 중이면 화면이 구매확정 단추를 숨김(서버도 막음)
         AddressView addr = jdbc.query("SELECT * FROM order_address WHERE order_id = ?", (rs, i) -> new AddressView(
                 dec(rs.getString("recipient_name")), dec(rs.getString("recipient_mobile_phone_number")),
                 dec(rs.getString("recipient_phone_number")), rs.getString("postal_code"), dec(rs.getString("base_address")),

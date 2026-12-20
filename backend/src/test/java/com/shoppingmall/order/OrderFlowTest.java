@@ -209,6 +209,14 @@ class OrderFlowTest {
     }
 
     @Test
+    void 반품이_진행_중인_상품은_상세에_표시되어_구매확정_단추를_숨기고_서버도_막음() throws Exception {
+        login("user01");   // 예시 주문 28: 배송완료, 주문상품 31에 반품 신청(REQUESTED)
+        call(get("/api/members/me/orders/28"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.orderItemId == 31)].returnInProgress", hasItem(true)));
+        call(post("/api/orders/28/items/31/confirm"), null).andExpect(status().isConflict());
+    }
+
+    @Test
     void 무료배송은_할인뒤_상품금액_5만원부터_추가배송비는_무료여도_받음() throws Exception {
         login("user05");
         long p = product(50000, null), v = variant(p, "BK", "M", 10);

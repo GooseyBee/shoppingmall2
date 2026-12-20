@@ -21,7 +21,7 @@ async function renderOrder(o, box, reload) {
       picks.set(i.orderItemId, {c, q}); pick = [c, ' ', q];
     }
     const waitBtn = s && s.canWait && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/backorder`), '재고대기로 바꿨습니다. 다시 들어오면 먼저 보냅니다')}, '기다리기');
-    const confirmBtn = i.statusCode === 'DELIVERED' && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/confirm`), '구매를 확정했습니다')}, '구매확정');
+    const confirmBtn = i.statusCode === 'DELIVERED' && !i.returnInProgress && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/confirm`), '구매를 확정했습니다')}, '구매확정');
     return el('tr', {}, el('td', {}, pick || ''), el('td', {}, i.productName), el('td', {}, `${i.colorName || ''} / ${i.sizeName || ''}`), el('td', {}, i.quantity), el('td', {}, won(i.paymentAmount)),
       el('td', {}, i.statusName || i.statusCode, s && i.statusCode !== 'BACKORDERED' && el('div', {className: 'msg bad'}, `재고가 ${s.shortQuantity}개 모자랍니다. 기다리거나 품절로 취소할 수 있습니다`),
         i.statusCode === 'BACKORDERED' && el('div', {className: 'note'}, '재고가 들어오면 먼저 보냅니다. 기다리지 않으려면 품절로 취소할 수 있습니다'), waitBtn, confirmBtn));
