@@ -50,13 +50,13 @@ async function header(title, area = 'ADMIN') {
   const menus = {ORDER: '주문', PAYMENT: '결제', DELIVERY: '배송', RETURN: '반품', PRODUCT: '상품', DISPLAY: '전시', STOCK: '재고', MEMBER: '회원', INQUIRY: '상담', ADMIN: '관리자'};
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const pages = {
-    ORDER: [['orders', '주문 목록', can('ORDER')]],
-    PAYMENT: [['refunds', '환불 처리', can('PAYMENT')]],
+    ORDER: [['orders', '주문 목록', can('ORDER')], ['order-policy', '주문 기준', can('ORDER')]],
+    PAYMENT: [['refunds', '환불 처리', can('PAYMENT')], ['payment-policy', '결제 기한', can('PAYMENT')]],
     STOCK: [['stock', '재고 목록', can('STOCK')]],
     MEMBER: [['members', '회원 목록', can('MEMBER')]],
     PRODUCT: [['products', '상품 목록', can('PRODUCT')], ['product', '상품 등록', me.full || me.permissions.includes('PRODUCT:EDIT')]],
     DISPLAY: [['display', '카테고리·기획전', can('DISPLAY')]],
-    DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['issues', '배송 문제', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')]],
+    DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['issues', '배송 문제', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')], ['delivery-policy', '배송비·지역', can('DELIVERY')]],
     ADMIN: [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]]
   };
   const out = el('button', {className: 'small', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
