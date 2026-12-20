@@ -25,6 +25,7 @@
 
 <section class="box"><h2>로그인 수단</h2><div class="scroll"><table><thead><tr><th>수단</th><th>아이디</th><th>연결일시</th></tr></thead><tbody id="logins"></tbody></table></div></section>
 <section class="box"><h2>상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>바뀜</th><th>사유</th><th>누가</th></tr></thead><tbody id="statusHistory"></tbody></table></div></section>
+<section class="box"><h2>등급 산정 결과(지금 기준)</h2><p class="note">구매확정(교환완료 포함)한 주문상품의 결제금액을 등급마다 정한 기간 안에서 더합니다. 매달 1일 정기 산정 때 이 결과대로 바뀝니다(관리자 조정도 덮음).</p><div class="scroll"><table><thead><tr><th>등급</th><th>기준</th><th>그 기간 구매금액</th><th>들어감</th></tr></thead><tbody id="gradeCheck"></tbody></table></div></section>
 <section class="box"><h2>등급 이력</h2><div class="scroll"><table><thead><tr><th>시작</th><th>끝</th><th>등급</th><th>사유</th><th>누가</th></tr></thead><tbody id="gradeHistory"></tbody></table></div></section>
 <section class="box"><h2>적립금</h2><div id="pointBalance"></div>
   <div class="row" id="pointEdit" hidden><label for="pointAmount">조정</label><input id="pointAmount" type="number" step="1" placeholder="더하면 +, 빼면 −"><input id="pointReason" maxlength="500" size="40" placeholder="사유(꼭 적음)"><button id="pointAdjust" class="main">조정하기</button></div>

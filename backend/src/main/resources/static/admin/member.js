@@ -37,6 +37,9 @@ async function load() {
   $('#gradeHistory').replaceChildren(...D.gradeHistory.map(h => row([time(h.grade_start_at), time(h.grade_end_at) || '지금', h.member_grade_name,
     h.grade_change_reason_name, h.changed_by_name || '시스템'])));
   empty($('#gradeHistory'), 5, '이력이 없습니다');
+  const GC = await api('GET', `/members/${id}/grade-check`).catch(() => null);
+  if (GC) $('#gradeCheck').replaceChildren(...GC.grades.map(g => row([g.member_grade_name + (g.member_grade_id === GC.targetGradeId ? ' ← 산정 결과' : '') + (g.member_grade_id === D.gradeId ? ' (지금)' : ''),
+    `${won(g.minimum_purchase_amount)} 이상 · ${g.calculation_month_count ? '최근 ' + g.calculation_month_count + '개월' : '전체 기간'}`, won(g.purchaseAmount), g.qualified ? '예' : '아니오'])));
   $('#orders').replaceChildren(...D.orders.map(o => row([el('a', {href: 'order.html?id=' + o.order_id}, o.order_number), time(o.ordered_at), won(o.expected_payment_amount)])));
   empty($('#orders'), 3, '주문이 없습니다');
   $('#loginHistory').replaceChildren(...D.loginHistory.map(h => row([time(h.login_at), h.login_method_code,

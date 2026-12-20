@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>등급 기준 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<p class="note">구매금액 = 구매확정(교환완료 포함)한 주문상품의 결제금액. 등급마다 정한 기간 안에서 더해, 기준을 넘는 쓰는 등급 중 순번이 가장 높은 것이 됩니다.
+매달 1일 새벽 4시 30분에 정기 산정하며, 관리자가 조정한 등급도 그때 덮습니다. 추가 적립률을 바꾸면 바꾼 뒤 들어온 주문부터 적용됩니다.</p>
+<p class="note">약속: 쓰는 등급 중 최소 구매 금액 0원인 기본 등급이 꼭 하나 · 순번이 겹치지 않음 · 순번이 높을수록 최소 금액이 큼 · 회원이 있는 등급은 쓰지 않음으로 못 바꿈.</p>
+<div class="scroll"><table><thead><tr><th>등급 이름</th><th>최소 구매 금액(원)</th><th>산정 개월(비우면 전체)</th><th>추가 적립률(%)</th><th>순번</th><th>사용</th><th>회원 수</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="tools" id="calcBox" hidden><button id="calc" type="button">지금 산정하기</button><span class="note">정기 산정을 기다리지 않고 모든 회원의 등급을 지금 다시 정합니다.</span></div>
+</main>
+<script src="admin.js"></script>
+<script src="grades.js"></script>
+</body>
+</html>
