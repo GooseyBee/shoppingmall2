@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상품 문의 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="tools"><label for="view">보기</label><select id="view"><option value="WAITING">답변대기(오래된 것부터)</option><option value="">모두</option></select>
+<span class="note">답변은 상품 화면에 보입니다(비밀 문의는 쓴 손님만). 답변이 달리면 손님은 문의를 고치거나 지울 수 없습니다.</span></div>
+<div class="scroll"><table><thead><tr><th>쓴 때</th><th>상품</th><th>회원</th><th>문의</th><th>답변</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="inquiries.js"></script>
+</body>
+</html>

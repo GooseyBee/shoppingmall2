@@ -91,6 +91,8 @@ async function addToCart() {
     ['품질보증기준', n.qualityWarrantyStandardContent], ['A/S', [n.asManagerName, n.asPhoneNumber].filter(Boolean).join(' ')]].filter(r => r[1]);
   $('#notice').replaceChildren(el('table', {}, rows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))));
   await showReviews(P.productId);
+  qnaForm(P.productId);
+  await showQna(P.productId);
 })().catch(e => say(e.message));
 
 /** 후기(5-23 ◆): 숨기지 않은 것만, 최근 것부터 20개씩. 쓴 사람은 아이디 앞 3자만 */
@@ -103,4 +105,41 @@ async function showReviews(productId, page = 1) {
   const last = Math.max(1, Math.ceil(r.total / r.pageSize));
   $('#reviewPages').replaceChildren(last > 1 ? el('div', {}, el('button', {disabled: page <= 1, onclick: () => showReviews(productId, page - 1)}, '이전'), ` ${page} / ${last} `,
     el('button', {disabled: page >= last, onclick: () => showReviews(productId, page + 1)}, '다음')) : '');
+}
+
+/** 상품 문의(5-24 ◆): 회원만 씀, 비밀문의는 쓴 사람만 내용·답변을 봄, 답변 전에만 고치기·지우기 */
+function qnaForm(productId) {
+  if (!ME) { $('#qnaForm').replaceChildren(el('p', {className: 'note'}, el('a', {href: 'login.html?next=' + encodeURIComponent(location.pathname + location.search)}, '로그인'), '하면 문의를 남길 수 있습니다.')); return; }
+  const text = el('textarea', {maxLength: 1000, rows: 3, placeholder: '사이즈·소재 등 궁금한 것을 적어 주세요(5자 이상)', 'aria-label': '문의 내용'});
+  const secret = el('input', {type: 'checkbox', id: 'qnaSecret'});
+  const b = el('button', {type: 'button', onclick: () => act(b, async () => {
+    await api('POST', `/products/${productId}/inquiries`, {content: text.value.trim(), secret: secret.checked});
+    text.value = ''; secret.checked = false; say('문의를 남겼습니다', true); await showQna(productId);
+  })}, '문의 남기기');
+  $('#qnaForm').replaceChildren(el('div', {className: 'review'}, text, el('div', {}, secret, el('label', {htmlFor: 'qnaSecret'}, ' 비밀 문의(나와 관리자만 봄) '), b)));
+}
+
+async function showQna(productId, page = 1) {
+  const r = await api('GET', `/products/${productId}/inquiries?page=${page}`);
+  $('#qnaTitle').textContent = r.total ? `상품 문의 ${r.total}개` : '상품 문의';
+  $('#qna').replaceChildren(...(r.rows.length ? r.rows.map(q => {
+    const hiddenText = q.secret && q.content === null;
+    const tools = q.mine && !q.answeredAt ? el('div', {},
+      el('button', {type: 'button', className: 'small', onclick: e => {
+        const item = e.target.closest('.review-item'), t = el('textarea', {maxLength: 1000, rows: 3, 'aria-label': '문의 고치기'});
+        t.value = q.content;
+        const save = el('button', {type: 'button', className: 'small', onclick: () => act(save, async () => {
+          await api('PUT', '/members/me/inquiries/' + q.inquiryId, {content: t.value.trim(), secret: q.secret}); await showQna(productId, page);
+        })}, '저장');
+        item.querySelector('p').replaceWith(el('div', {className: 'review'}, t, save, ' ', el('button', {type: 'button', className: 'small', onclick: () => showQna(productId, page)}, '그만두기')));
+      }}, '고치기'), ' ',
+      el('button', {type: 'button', className: 'small', onclick: e => act(e.target, async () => { await api('DELETE', '/members/me/inquiries/' + q.inquiryId); await showQna(productId, page); })}, '지우기')) : '';
+    return el('div', {className: 'review-item'},
+      el('div', {}, el('b', {}, q.answeredAt ? '답변완료' : '답변대기'), ` ${q.writer} · ${time(q.writtenAt).slice(0, 10)}${q.secret ? ' · 🔒 비밀' : ''}`),
+      el('p', {}, hiddenText ? '비밀 문의입니다.' : q.content),
+      !hiddenText && q.answer ? el('p', {className: 'note'}, '↳ 답변: ' + q.answer) : '', tools);
+  }) : [el('p', {className: 'note'}, '아직 문의가 없습니다.')]));
+  const last = Math.max(1, Math.ceil(r.total / r.pageSize));
+  $('#qnaPages').replaceChildren(last > 1 ? el('div', {}, el('button', {disabled: page <= 1, onclick: () => showQna(productId, page - 1)}, '이전'), ` ${page} / ${last} `,
+    el('button', {disabled: page >= last, onclick: () => showQna(productId, page + 1)}, '다음')) : '');
 }

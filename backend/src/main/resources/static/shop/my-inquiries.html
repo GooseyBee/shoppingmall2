@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1:1 문의</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<h1>1:1 문의</h1><div class="side-menu"><a href="mypage.html">← 마이페이지</a></div>
+<div class="review">
+<label for="order">주문(고르지 않아도 됨)</label> <select id="order"><option value="">주문과 상관없는 문의</option></select>
+<input id="title" maxlength="100" placeholder="제목(2자 이상)" aria-label="제목">
+<textarea id="content" maxlength="2000" rows="4" placeholder="문의 내용(5자 이상)" aria-label="문의 내용"></textarea>
+<button id="send" type="button">문의 보내기</button>
+</div>
+<h2>내 문의</h2>
+<div id="rows"></div>
+</main>
+<script src="shop.js"></script>
+<script src="my-inquiries.js"></script>
+</body>
+</html>
