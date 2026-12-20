@@ -64,6 +64,7 @@ function render(D) {
   const p = D.pickup;
   const facts1 = facts([['주문', el('a', {href: 'order.html?id=' + D.order_id}, D.order_number)], ['종류', D.codes.type[D.return_request_type_code]], ['사유', D.codes.reason[D.return_reason_code]],
     ['사유 내용', D.return_reason_content], ['책임', D.codes.responsibility[D.responsibility_code]], ['신청', `${time(D.return_requested_at)} · ${D.request_actor_code === 'ADMIN' ? '관리자 접수' : '손님'}`],
+    ['교환품 재고', D.exchange_waiting ? '모자람: 손님이 기다리면 그대로 두고 재입고 뒤 받아 주기, 반품을 원하면 손님이 철회하고 반품을 새로 신청' : null],
     ['반품 배송비', D.return_delivery_fee_amount ? won(D.return_delivery_fee_amount) + ' (환불에서 뺌)' : null],
     ['교환 왕복 배송비', D.exchange_round_trip_delivery_fee_amount ? won(D.exchange_round_trip_delivery_fee_amount) + ' · ' + ((D.fee || []).map(f => ({PENDING: '안 냄(기한 ' + time(f.collection_due_at) + ')', PAID: '냄', CANCELED: '취소', EXPIRED: '기한만료'})[f.collection_status_code]).join(', ') || '') : null],
     ['도착', time(D.return_arrived_at)], ['환불 기한', D.refundDueAt ? time(D.refundDueAt) : null], ['마침', time(D.return_completed_at)]]);

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -220,6 +221,27 @@ class ReturnFlowTest {
         assertThat(jdbc.queryForObject("SELECT sent_product_variant_id FROM delivery_item WHERE delivery_id = ?", Long.class, send)).isEqualTo(l);
         assertThat(stock(l)).containsExactly(lb[0] - 1, lb[1], lb[2]);   // 풀고 창고에서 뺌(D255)
         assertThat(itemStatus(it)).isEqualTo("EXCHANGED");
+    }
+
+    @Test
+    void 교환품_재고가_모자라면_기다리는_중으로_보이고_재입고되면_풀림() throws Exception {
+        long m = variant(10), it = paidItem(m, 1);
+        long l = otherSize(m, "L", 5);
+        long orderId = delivered(it, 1);
+        long id = ask(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, l, null);
+        java.util.function.Supplier<Boolean> waiting = () -> returns.forOrder(orderId).stream()
+                .filter(r -> ((Number) r.get("returnRequestId")).longValue() == id).findFirst().map(r -> (Boolean) r.get("exchangeWaiting")).orElseThrow();
+        assertThat(waiting.get()).isFalse();
+
+        jdbc.update("UPDATE product_variant SET stock_quantity = reserved_quantity + held_quantity WHERE product_variant_id = ?", l);   // 다른 손님이 다 사 감
+        assertThat(waiting.get()).isTrue();
+        assertThat(((Number) returns.detail(id).get("exchange_waiting")).intValue()).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        var rows = (List<Map<String, Object>>) returns.list("EXCHANGE_WAITING", 1).get("rows");
+        assertThat(rows).extracting(r -> ((Number) r.get("return_request_id")).longValue()).contains(id);
+
+        jdbc.update("UPDATE product_variant SET stock_quantity = stock_quantity + 1 WHERE product_variant_id = ?", l);   // 재입고
+        assertThat(waiting.get()).isFalse();
     }
 
     @Test

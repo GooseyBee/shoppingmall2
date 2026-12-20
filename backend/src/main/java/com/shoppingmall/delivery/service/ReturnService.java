@@ -254,7 +254,7 @@ public class ReturnService {
         var names = codes.names("RETURN_STATUS");
         var rsn = codes.names("RETURN_RSN");
         List<Map<String, Object>> out = new ArrayList<>();
-        for (var r : jdbc.queryForList("SELECT * FROM return_request WHERE order_id = ? ORDER BY return_request_id DESC", orderId)) {
+        for (var r : jdbc.queryForList("SELECT rr.*, " + EXCHANGE_WAITING + " AS exchange_waiting FROM return_request rr WHERE rr.order_id = ? ORDER BY rr.return_request_id DESC", orderId)) {
             long id = ((Number) r.get("return_request_id")).longValue();
             var m = new LinkedHashMap<String, Object>();
             m.put("returnRequestId", id);
@@ -271,6 +271,7 @@ public class ReturnService {
             m.put("feeStatus", fee.isEmpty() ? null : fee.get(0).get("collection_status_code"));
             m.put("feeDueAt", fee.isEmpty() ? null : fee.get(0).get("collection_due_at"));
             m.put("revocable", "REQUESTED".equals(r.get("return_request_status_code")));
+            m.put("exchangeWaiting", ((Number) r.get("exchange_waiting")).intValue() != 0);
             out.add(m);
         }
         return out;
@@ -313,6 +314,8 @@ public class ReturnService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> list(String status, int page) {
+        // 교환품 재고를 기다리는 것만 보기(5-20 ★ A) ◆
+        if ("EXCHANGE_WAITING".equals(status)) return listWaiting(page);
         int p = Math.max(1, page);
         String where = status == null || status.isBlank() ? "" : " WHERE rr.return_request_status_code = ?";
         List<Object> args = new ArrayList<>();
@@ -327,7 +330,7 @@ public class ReturnService {
         var rows = jdbc.queryForList("SELECT rr.return_request_id, rr.order_id, o.order_number, rr.return_request_type_code, rr.return_reason_code, rr.responsibility_code, "
                 + "rr.return_request_status_code, rr.return_requested_at, rr.return_arrived_at, rr.return_completed_at, "
                 + "(SELECT GROUP_CONCAT(CONCAT(oi.product_name, ' ', ri.return_request_quantity, '개') SEPARATOR ', ') FROM return_item ri JOIN order_item oi ON oi.order_item_id = ri.order_item_id "
-                + " WHERE ri.return_request_id = rr.return_request_id) AS item_summary FROM return_request rr JOIN orders o ON o.order_id = rr.order_id" + where
+                + " WHERE ri.return_request_id = rr.return_request_id) AS item_summary, " + EXCHANGE_WAITING + " AS exchange_waiting FROM return_request rr JOIN orders o ON o.order_id = rr.order_id" + where
                 + " ORDER BY CASE WHEN rr.return_request_status_code IN ('ARRIVED','INSPECTED') THEN 0 WHEN rr.return_request_status_code IN ('REQUESTED','PICKING_UP') THEN 1 ELSE 2 END, "
                 + "CASE WHEN rr.return_request_status_code IN ('COMPLETED','REVOKED','REJECTED') THEN NULL ELSE COALESCE(rr.return_arrived_at, rr.return_requested_at) END, "
                 + "rr.return_requested_at DESC, rr.return_request_id "
@@ -335,9 +338,21 @@ public class ReturnService {
         return Map.of("rows", rows, "total", total, "page", p, "pageSize", PAGE_SIZE, "codes", allCodes());
     }
 
+    private Map<String, Object> listWaiting(int page) {
+        int p = Math.max(1, page);
+        String where = " WHERE " + EXCHANGE_WAITING;
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM return_request rr" + where, Integer.class);
+        var rows = jdbc.queryForList("SELECT rr.return_request_id, rr.order_id, o.order_number, rr.return_request_type_code, rr.return_reason_code, rr.responsibility_code, "
+                + "rr.return_request_status_code, rr.return_requested_at, rr.return_arrived_at, rr.return_completed_at, "
+                + "(SELECT GROUP_CONCAT(CONCAT(oi.product_name, ' ', ri.return_request_quantity, '개') SEPARATOR ', ') FROM return_item ri JOIN order_item oi ON oi.order_item_id = ri.order_item_id "
+                + " WHERE ri.return_request_id = rr.return_request_id) AS item_summary, TRUE AS exchange_waiting FROM return_request rr JOIN orders o ON o.order_id = rr.order_id" + where
+                + " ORDER BY rr.return_requested_at, rr.return_request_id LIMIT ? OFFSET ?", PAGE_SIZE, (p - 1) * PAGE_SIZE);
+        return Map.of("rows", rows, "total", total, "page", p, "pageSize", PAGE_SIZE, "codes", allCodes());
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> detail(long id) {
-        var list = jdbc.queryForList("SELECT rr.*, o.order_number FROM return_request rr JOIN orders o ON o.order_id = rr.order_id WHERE rr.return_request_id = ?", id);
+        var list = jdbc.queryForList("SELECT rr.*, o.order_number, " + EXCHANGE_WAITING + " AS exchange_waiting FROM return_request rr JOIN orders o ON o.order_id = rr.order_id WHERE rr.return_request_id = ?", id);
         if (list.isEmpty()) throw ApiException.notFound("RETURN_NOT_FOUND", "반품 신청을 찾을 수 없습니다");
         var r = list.get(0);
         var m = new LinkedHashMap<String, Object>();
@@ -388,7 +403,7 @@ public class ReturnService {
                 var pv = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ? FOR UPDATE", v);
                 int sellable = num(pv, "stock_quantity") - num(pv, "reserved_quantity") - num(pv, "held_quantity");
                 if (sellable < q)
-                    throw ApiException.conflict("OUT_OF_STOCK", i.get("product_name") + ": 바꿔 줄 단품이 모자랍니다(" + Math.max(sellable, 0) + "개). 손님에게 기다릴지 반품할지 물어봐 주세요");
+                    throw ApiException.conflict("OUT_OF_STOCK", i.get("product_name") + ": 바꿔 줄 단품이 모자랍니다(" + Math.max(sellable, 0) + "개). 손님에게 기다릴지 반품할지 물어봐 주세요. 기다리면 신청을 그대로 두고, 재입고된 뒤 다시 받아 주세요");
                 jdbc.update("UPDATE product_variant SET reserved_quantity = reserved_quantity + ?, updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?", q, workerId, v);
             }
         long deliveryId = newDelivery(orderId, carrierId, trackingNumber, "PICKUP", id, pickupAddress(r), "IN_TRANSIT", workerId);
@@ -594,6 +609,14 @@ public class ReturnService {
         if (p.isEmpty()) throw new IllegalStateException("반품정책이 없습니다");
         return p.get(0);
     }
+
+    /**
+     * 교환품 재고를 기다리는 중(5-20 ★, 사용자 "A" 2026-12-20): 받아 주기 전(신청됨)인 교환에서 바꿔 줄 단품의 팔 수 있는 개수가
+     * 신청 수량보다 적음. 상태를 새로 두지 않고 그때그때 계산함. 재입고되면 저절로 풀림. rr = return_request 별칭
+     */
+    static final String EXCHANGE_WAITING = "(rr.return_request_type_code = 'EXCHANGE' AND rr.return_request_status_code = 'REQUESTED' AND EXISTS ("
+            + "SELECT 1 FROM return_item wi JOIN product_variant wv ON wv.product_variant_id = wi.exchange_product_variant_id "
+            + "WHERE wi.return_request_id = rr.return_request_id AND wv.stock_quantity - wv.reserved_quantity - wv.held_quantity < wi.return_request_quantity))";
 
     private static String activeQty(String col) {
         return "(SELECT COALESCE(SUM(ri.return_request_quantity),0) FROM return_item ri JOIN return_request rr ON rr.return_request_id = ri.return_request_id "

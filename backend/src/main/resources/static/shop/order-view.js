@@ -115,6 +115,7 @@ function returnSection(o, returns, opt, run) {
     const revokeBtn = r.revocable && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/returns/${r.returnRequestId}/revoke`), '신청을 철회했습니다')}, '철회');
     return el('div', {className: 'ret'}, el('div', {}, el('b', {}, (r.typeCode === 'EXCHANGE' ? '교환' : '반품') + ' · ' + (r.statusName || r.statusCode)), ` · ${r.reasonName} · ${time(r.requestedAt)}`),
       el('div', {className: 'note'}, r.items.map(i => `${i.productName} ${i.optionName} ${i.quantity}개` + (i.exchangeOption ? ` → ${i.exchangeOption}` : '')).join(', ')),
+      r.exchangeWaiting && el('div', {className: 'note'}, '바꿔 드릴 상품의 재고가 없어 다시 들어오기를 기다리고 있습니다. 기다리지 않고 환불을 원하시면 이 신청을 철회한 뒤 반품을 신청해 주세요.'),
       r.returnFee > 0 && el('div', {className: 'note'}, `반품 배송비 ${won(r.returnFee)}은 돌려받을 금액에서 뺍니다.`),
       fee && el('div', {className: 'note'}, `${time(r.feeDueAt)}까지 내야 회수를 시작합니다. 기한이 지나면 신청이 철회됩니다.`),
       el('div', {className: 'tools'}, payBtn, revokeBtn));
