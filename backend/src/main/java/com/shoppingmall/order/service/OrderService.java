@@ -46,6 +46,7 @@ public class OrderService {
     private final DeliveryService deliveries;
     private final PasswordEncoder encoder;
     private final OrderPrivacyService privacy;
+    private final com.shoppingmall.point.PointService points;
     private final SecureRandom random = new SecureRandom();
 
     // ───────── 요청·응답 모양 ─────────
@@ -61,7 +62,7 @@ public class OrderService {
     }
 
     public record PlaceRequest(String orderRequestKey, String orderChannel, String orderSource, String paymentMethod,
-                               List<Item> items, Recipient recipient, Guest guest) {
+                               List<Item> items, Recipient recipient, Guest guest, Integer usedPointAmount) {
     }
 
     public record Placed(long orderId, String orderNumber, int expectedPaymentAmount, LocalDateTime paymentExpiresAt) {
@@ -178,42 +179,55 @@ public class OrderService {
             }
         }
 
-        // 금액(D88, 조건 18·22·23·29). 쿠폰·적립금은 범위 밖이라 0
+        // 금액(D88, 조건 18·22·23·29). 쿠폰은 범위 밖이라 0. 적립금은 상품 금액까지만, 비회원은 0(조건 30·52, 5-22 ◆)
         int normalTotal = 0, discountTotal = 0;
         for (var e : qty.entrySet()) {
             var p = info.get(e.getKey()).price();
             normalTotal += p.normalPrice() * e.getValue();
             discountTotal += (p.normalPrice() - p.salePrice()) * e.getValue();
         }
+        int used = checkUsedPoint(memberId, r.usedPointAmount(), normalTotal - discountTotal);
         int fee = policies.deliveryFee(normalTotal - discountTotal, now);
         int extra = policies.extraDeliveryFee(rc.postalCode(), now);
-        int expected = normalTotal - discountTotal + fee + extra;
+        int expected = normalTotal - discountTotal - used + fee + extra;
         LocalDateTime expiresAt = expected > 0 ? now.plusMinutes(policies.paymentLimitMinutes(r.paymentMethod(), now)) : null;
 
         String number = newOrderNumber(now);
         jdbc.update("INSERT INTO orders (order_number, order_request_key, ordered_at, order_channel_code, order_source_code, "
                         + "payment_expires_at, member_id, normal_total_amount, product_discount_total_amount, coupon_discount_total_amount, "
                         + "delivery_fee_amount, extra_delivery_fee_amount, used_point_amount, expected_payment_amount, "
-                        + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?,?,?)",
+                        + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?)",
                 number, key, now, r.orderChannel(), r.orderSource(), expiresAt, memberId, normalTotal, discountTotal, fee, extra,
-                expected, now, now);
+                used, expected, now, now);
         long orderId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if (used > 0) points.use(memberId, orderId, used);   // 모자라면 409, 주문 전체가 되돌아감
         // 받을 돈 1건(결제 조건 210·213·217): 결제예정금액이 있으면 ORDER 수납(대기), 납부기한은 비움(주문 결제기한을 따름)
         if (expected > 0) createOrderCollection(orderId);
 
-        for (var e : qty.entrySet()) {
+        // 적립금을 상품마다 나눔(5-22 ◆). 적립예정: 상품·쿠폰은 규칙이 없어 0, 회원은 등급 추가적립률 × 결제금액(5-22 ◆, D265를 바꿈)
+        var lines = new ArrayList<>(qty.entrySet());
+        int[] share = com.shoppingmall.point.PointService.allocate(used,
+                lines.stream().mapToInt(e -> info.get(e.getKey()).price().salePrice() * e.getValue()).toArray());
+        java.math.BigDecimal rate = guest ? null : points.gradeRate(memberId);
+        for (int k = 0; k < lines.size(); k++) {
+            var e = lines.get(k);
             VariantInfo v = info.get(e.getKey());
             int q = e.getValue(), n = v.price().normalPrice(), s = v.price().salePrice();
-            // 적립예정금액 3개는 0(5-3 ★1: 포인트 영역 보류라 계산 규칙 없음)
+            int pay = s * q - share[k];
             jdbc.update("INSERT INTO order_item (order_id, product_variant_id, product_name, color_name, size_name, "
                             + "product_variant_code, order_quantity, normal_unit_price, sale_unit_price, product_discount_amount, "
                             + "coupon_discount_amount, point_discount_amount, order_item_payment_amount, expected_product_point_amount, "
                             + "expected_member_point_amount, expected_coupon_point_amount, order_item_status_code, created_at, updated_at) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?,0,0,?,0,0,0,'PENDING',?,?)",
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,?,0,'PENDING',?,?)",
                     orderId, v.productVariantId(), v.productName(), v.colorName(), v.sizeName(), v.productVariantCode(),
-                    q, n, s, (n - s) * q, s * q, now, now);
+                    q, n, s, (n - s) * q, share[k], pay, com.shoppingmall.point.PointService.memberPoint(pay, rate), now, now);
             long itemId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             history(itemId, null, "PENDING", "CUSTOMER", null, null);
+            // 적립금으로 모두 냈으면 낼 돈이 없어 바로 배송준비중(D96: 결제기한 없음, D220: 수납 없음)
+            if (expected == 0) {
+                jdbc.update("UPDATE order_item SET order_item_status_code = 'PREPARING', updated_at = ? WHERE order_item_id = ?", now, itemId);
+                history(itemId, "PENDING", "PREPARING", "SYSTEM", null, null);
+            }
         }
 
         jdbc.update("INSERT INTO order_address (order_id, recipient_name, recipient_mobile_phone_number, recipient_phone_number, "
@@ -234,8 +248,20 @@ public class OrderService {
         return new Placed(orderId, number, expected, expiresAt);
     }
 
+    /** 쓸 적립금 검사: 비회원은 0만, 0 이상, 상품 금액(할인 뒤)까지(조건 30·52). 잔액은 쓸 때 다시 막음 */
+    private int checkUsedPoint(Long memberId, Integer used, int productAmount) {
+        int u = used == null ? 0 : used;
+        if (u == 0) return 0;
+        Rules.check(memberId != null, "GUEST_CANNOT_USE_POINT", "적립금은 회원만 쓸 수 있습니다");
+        Rules.check(u > 0, "INVALID_POINT_AMOUNT", "쓸 적립금을 확인해 주세요");
+        Rules.check(u <= productAmount, "POINT_OVER_PRODUCT_AMOUNT", "적립금은 상품 금액(" + productAmount + "원)까지만 쓸 수 있습니다(배송비 제외)");
+        int b = points.balance(memberId);
+        if (u > b) throw ApiException.conflict("NOT_ENOUGH_POINT", "적립금이 모자랍니다(지금 " + b + "원)");
+        return u;
+    }
+
     public record Quote(int normalTotalAmount, int productDiscountTotalAmount, int productAmount, int deliveryFeeAmount,
-                        int extraDeliveryFeeAmount, int expectedPaymentAmount) {
+                        int extraDeliveryFeeAmount, int expectedPaymentAmount, int usedPointAmount, Integer pointBalance, int expectedPointAmount) {
     }
 
     /**
@@ -244,6 +270,11 @@ public class OrderService {
      */
     @Transactional(readOnly = true)
     public Quote quote(Long memberId, List<Item> items, String postalCode) {
+        return quote(memberId, items, postalCode, 0);
+    }
+
+    @Transactional(readOnly = true)
+    public Quote quote(Long memberId, List<Item> items, String postalCode, Integer usedPointAmount) {
         Rules.check(items != null && !items.isEmpty(), "EMPTY_ORDER", "주문할 상품을 골라 주세요");
         Map<Long, Integer> qty = new LinkedHashMap<>();
         for (Item it : items) {
@@ -271,7 +302,19 @@ public class OrderService {
         int fee = policies.deliveryFee(normalTotal - discountTotal, now);
         boolean postal = postalCode != null && Rules.POSTAL.matcher(postalCode).matches();
         int extra = postal ? policies.extraDeliveryFee(postalCode, now) : 0;
-        return new Quote(normalTotal, discountTotal, normalTotal - discountTotal, fee, extra, normalTotal - discountTotal + fee + extra);
+        int used = checkUsedPoint(memberId, usedPointAmount, normalTotal - discountTotal);
+        // 적립 예정(회원 등급): 상품마다 나눈 결제금액으로 셈(place와 같게)
+        int earn = 0;
+        if (memberId != null) {
+            var lines = new ArrayList<>(qty.entrySet());
+            int[] share = com.shoppingmall.point.PointService.allocate(used,
+                    lines.stream().mapToInt(e -> info.get(e.getKey()).price().salePrice() * e.getValue()).toArray());
+            var rate = points.gradeRate(memberId);
+            for (int k = 0; k < lines.size(); k++)
+                earn += com.shoppingmall.point.PointService.memberPoint(info.get(lines.get(k).getKey()).price().salePrice() * lines.get(k).getValue() - share[k], rate);
+        }
+        return new Quote(normalTotal, discountTotal, normalTotal - discountTotal, fee, extra, normalTotal - discountTotal - used + fee + extra,
+                used, memberId == null ? null : points.balance(memberId), earn);
     }
 
     /** 비회원 주문의 필수 약관(지금 시행 중인 버전, 조건 31·69·70). 주문서에 보임 */
@@ -357,6 +400,7 @@ public class OrderService {
                         + "status_changed_at, change_actor_code, worker_id, change_reason_code, change_reason_content, created_at, created_by, "
                         + "updated_at, updated_by) VALUES (?,?,?,NOW(6),?,?,?,?,NOW(),?,NOW(),?)",
                 itemId, from, to, actor, workerId, reasonCode, reasonContent, workerId, workerId);
+        points.afterStatus(itemId, to);   // 구매확정·교환 → 적립, 취소·반품 → 쓴 적립금 돌려줌(5-22 ◆)
     }
 
     // ───────── 조회 ─────────
@@ -386,9 +430,10 @@ public class OrderService {
         return out;
     }
 
-    static final String PAID_OR_ISSUED = "EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p "
+    // 적립금으로 모두 내서 낼 돈이 0원인 주문도 보임(5-22 ◆)
+    static final String PAID_OR_ISSUED = "(o.expected_payment_amount = 0 OR EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p "
             + "ON p.payment_collection_id = pc.payment_collection_id WHERE pc.order_id = o.order_id "
-            + "AND (p.payment_approved_at IS NOT NULL OR EXISTS (SELECT 1 FROM payment_virtual_account va WHERE va.payment_id = p.payment_id)))";
+            + "AND (p.payment_approved_at IS NOT NULL OR EXISTS (SELECT 1 FROM payment_virtual_account va WHERE va.payment_id = p.payment_id))))";
 
     /** 회원 자기 주문 상세. 결제 화면에서도 보므로 결제 전 주문도 본다 */
     @Transactional(readOnly = true)

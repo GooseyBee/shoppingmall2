@@ -15,6 +15,13 @@ async function load() {
     facts([['이름', D.name], ['휴대전화', D.mobilePhone], ['이메일', D.email], ['생년월일', D.birthDate], ['성별', genders[D.genderCode]]]));
 
   const withdrawn = D.statusCode === 'WITHDRAWN';
+  // 적립금(5-22 ◆): 최근 50줄, 조정은 회원 등록수정 권한
+  const P = await api('GET', `/members/${id}/points`);
+  $('#pointBalance').replaceChildren(facts([['지금 잔액', won(P.balance)], ['이력', P.total + '줄' + (P.total > P.rows.length ? ' (최근 ' + P.rows.length + '줄만 보임)' : '')]]));
+  $('#pointEdit').hidden = !canEdit || withdrawn;
+  $('#pointRows').replaceChildren(...P.rows.map(h => row([time(h.changedAt), [h.typeName, h.orderNumber && '주문 ' + h.orderNumber, h.productName, h.reason].filter(Boolean).join(' · '),
+    (h.amount > 0 ? '+' : '') + won(h.amount), won(h.balanceAfter)])));
+  empty($('#pointRows'), 4, '적립금 이력이 없습니다');
   $('#editArea').hidden = !canEdit || withdrawn;
   $('#suspendRow').hidden = D.statusCode !== 'ACTIVE';
   $('#reactivateRow').hidden = D.statusCode !== 'SUSPENDED';
@@ -54,6 +61,15 @@ $('#reactivate').addEventListener('click', e => act(e.target, async () => {
 $('#changeGrade').addEventListener('click', e => act(e.target, async () => {
   await api('PUT', `/members/${id}/grade`, {gradeId: Number($('#grade').value)});
   say('등급을 바꿨습니다', true);
+  await load();
+}));
+
+$('#pointAdjust').addEventListener('click', () => act($('#pointAdjust'), async () => {
+  const amount = Math.trunc(Number($('#pointAmount').value));
+  if (!amount) throw new Error('더하거나 뺄 금액을 적어 주세요');
+  await api('POST', `/members/${id}/points`, {amount, reason: $('#pointReason').value.trim()});
+  $('#pointAmount').value = ''; $('#pointReason').value = '';
+  say('적립금을 조정했습니다', true);
   await load();
 }));
 

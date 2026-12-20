@@ -1,0 +1,177 @@
+package com.shoppingmall.point;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jayway.jsonpath.JsonPath;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.order.service.OrderService;
+
+/** 적립금(5-22 ◆): 주문에 쓰기·나눠 담기, 입금 전 취소로 돌려받기, 구매확정 적립, 적립금만으로 주문, 관리자 조정. 끝나면 되돌림 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class PointFlowTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PointService points;
+    @Autowired OrderService orders;
+
+    final LocalDateTime now = LocalDateTime.now().withNano(0);
+    MockHttpSession session = new MockHttpSession();
+    int seq;
+
+    long product(int price) {
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
+                + "VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZP" + (++seq) + System.nanoTime() % 100000, "적립시험" + seq, now.minusDays(1));
+        long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,?,'NONE')", id, now.minusDays(1), price);
+        jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', 'M', ?, 10)", id, "ZPV" + id);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
+        if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
+        return mvc.perform(b.session(session));
+    }
+
+    String order(String items, Integer point) {
+        return "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":" + items
+                + ",\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}"
+                + (point == null ? "" : ",\"usedPointAmount\":" + point) + "}";
+    }
+
+    long member1() throws Exception {
+        call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
+        return jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
+    }
+
+    int sumHistory(long memberId) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, memberId);
+    }
+
+    @Test
+    void 주문에_쓰면_상품마다_나눠_담고_입금전_취소하면_돌려받음() throws Exception {
+        long m = member1();
+        points.adjust(m, 20000, "시험 적립", 1);
+        int before = points.balance(m);
+        long a = product(30000), b = product(10000);
+        String items = "[{\"productVariantId\":" + a + ",\"quantity\":1},{\"productVariantId\":" + b + ",\"quantity\":1}]";
+
+        call(post("/api/orders/quote"), "{\"items\":" + items + ",\"usedPointAmount\":5000}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.usedPointAmount").value(5000)).andExpect(jsonPath("$.pointBalance").value(before));
+        call(post("/api/orders"), order(items, before + 1)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_ENOUGH_POINT"));
+        call(post("/api/orders"), order(items, 40001)).andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.oneOf("POINT_OVER_PRODUCT_AMOUNT", "NOT_ENOUGH_POINT")));
+
+        String placed = call(post("/api/orders"), order(items, 5000)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        var o = jdbc.queryForMap("SELECT used_point_amount, normal_total_amount, delivery_fee_amount, extra_delivery_fee_amount, expected_payment_amount FROM orders WHERE order_id = ?", orderId);
+        assertThat(((Number) o.get("used_point_amount")).intValue()).isEqualTo(5000);
+        assertThat(((Number) o.get("expected_payment_amount")).intValue()).isEqualTo(40000 - 5000 + ((Number) o.get("delivery_fee_amount")).intValue() + ((Number) o.get("extra_delivery_fee_amount")).intValue());
+        List<Integer> shares = jdbc.queryForList("SELECT point_discount_amount FROM order_item WHERE order_id = ? ORDER BY order_item_id", Integer.class, orderId);
+        assertThat(shares).containsExactly(3750, 1250);   // 30000:10000, 남는 원은 마지막
+        assertThat(points.balance(m)).isEqualTo(before - 5000);
+        assertThat(sumHistory(m)).isEqualTo(points.balance(m));   // 잔액 = 이력 합
+
+        call(post("/api/orders/" + orderId + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isOk());
+        assertThat(points.balance(m)).isEqualTo(before);
+        // 상품마다 취소되며 그 몫씩 돌려줌(3750 + 1250)
+        assertThat(jdbc.queryForList("SELECT point_change_amount FROM point_history WHERE order_id = ? AND point_change_type_code = 'USE_CNCL' ORDER BY point_history_id", Integer.class, orderId))
+                .containsExactly(3750, 1250);
+        call(get("/api/members/me/points"), null).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(before))
+                .andExpect(jsonPath("$.rows[0].typeCode").value("USE_CNCL"));
+    }
+
+    @Test
+    void 구매확정하면_등급_추가적립률만큼_한번만_적립() throws Exception {
+        long m = member1();
+        jdbc.update("UPDATE member SET member_grade_id = 3 WHERE member_id = ?", m);   // 골드 1.0%
+        long a = product(30000);
+        String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1}]", null)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        long item = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
+        assertThat(jdbc.queryForObject("SELECT expected_member_point_amount FROM order_item WHERE order_item_id = ?", Integer.class, item)).isEqualTo(300);
+        int before = points.balance(m);
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'DELIVERED' WHERE order_item_id = ?", item);
+        assertThat(orders.confirm(orderId, item, "CUSTOMER")).isTrue();
+        assertThat(points.balance(m)).isEqualTo(before + 300);
+        points.afterStatus(item, "CONFIRMED");   // 다시 불려도 두 번 적립하지 않음
+        assertThat(points.balance(m)).isEqualTo(before + 300);
+    }
+
+    @Test
+    void 나눈_줄이_취소되면_그_줄의_몫만_돌려줌() throws Exception {
+        long m = member1();
+        points.adjust(m, 10000, "시험 적립", 1);
+        long a = product(30000), b = product(10000);
+        String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1},{\"productVariantId\":" + b + ",\"quantity\":1}]", 4000))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        long second = jdbc.queryForObject("SELECT MAX(order_item_id) FROM order_item WHERE order_id = ?", Long.class, orderId);
+        int before = points.balance(m);
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED' WHERE order_item_id = ?", second);
+        points.afterStatus(second, "CANCELED");
+        assertThat(points.balance(m)).isEqualTo(before + 1000);   // 4000의 1/4
+        points.afterStatus(second, "CANCELED");
+        assertThat(points.balance(m)).isEqualTo(before + 1000);   // 이미 돌려준 만큼은 다시 안 줌
+    }
+
+    @Test
+    void 적립금으로_모두_내면_결제없이_바로_배송준비중이고_내_주문에_보임() throws Exception {
+        long m = member1();
+        long a = product(200000);
+        points.adjust(m, 200000, "시험 적립", 1);
+        String q = call(post("/api/orders/quote"), "{\"items\":[{\"productVariantId\":" + a + ",\"quantity\":1}],\"postalCode\":\"04524\"}").andReturn().getResponse().getContentAsString();
+        int fee = JsonPath.read(q, "$.deliveryFeeAmount");
+        org.junit.jupiter.api.Assumptions.assumeTrue(fee == 0, "무료 배송 기준이 20만 원보다 높음");
+        String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1}]", 200000)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.expectedPaymentAmount").value(0)).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        assertThat(jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_id = ?", String.class, orderId)).isEqualTo("PREPARING");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection WHERE order_id = ?", Integer.class, orderId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT payment_expires_at FROM orders WHERE order_id = ?", LocalDateTime.class, orderId)).isNull();
+        call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[?(@.orderId == " + orderId + ")]").isNotEmpty());
+    }
+
+    @Test
+    void 관리자_조정은_사유가_있어야_하고_잔액보다_많이_뺄_수_없음() throws Exception {
+        long m = member1();
+        int b = points.balance(m);
+        assertThat(code(() -> points.adjust(m, 1000, " ", 1))).isEqualTo("REASON_REQUIRED");
+        assertThat(code(() -> points.adjust(m, 0, "x", 1))).isEqualTo("INVALID_POINT_AMOUNT");
+        assertThat(code(() -> points.adjust(m, -(b + 1), "회수", 1))).isEqualTo("NOT_ENOUGH_POINT");
+        points.adjust(m, 700, "보상", 1);
+        var h = jdbc.queryForMap("SELECT point_change_type_code, point_balance_after_amount, worker_id FROM point_history WHERE member_id = ? ORDER BY point_history_id DESC LIMIT 1", m);
+        assertThat(h.get("point_change_type_code")).isEqualTo("ADJ");
+        assertThat(((Number) h.get("point_balance_after_amount")).intValue()).isEqualTo(b + 700);
+        assertThat(sumHistory(m)).isEqualTo(points.balance(m));
+        assertThat(PointService.allocate(100, new int[] {1, 1, 1})).containsExactly(33, 33, 34);
+    }
+
+    static String code(Runnable r) {
+        try {
+            r.run();
+            return null;
+        } catch (ApiException e) {
+            return e.getCode();
+        }
+    }
+}
