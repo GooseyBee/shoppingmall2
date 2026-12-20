@@ -168,7 +168,8 @@ class PaymentFlowTest {
         assertThat(log.get("provider_request_result_code")).isEqualTo("SUCCESS");
         assertThat((String) log.get("provider_response_raw_text")).startsWith("v1:");
         // 이제 주문 목록에 보임(D107)
-        call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[*].orderId", hasItem((int) id)));
+        call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[*].orderId", hasItem((int) id)))
+                .andExpect(jsonPath("$[?(@.orderId == " + id + ")].statusLabel", hasItem("배송준비중")));   // 모두 같은 상태면 이름만(알릴 것 68)
         // 같은 결제를 다시 승인하려 해도 대행사에 두 번 보내지 않음
         int calls = toss.calls.size();
         call(post("/api/payments/confirm"), "{\"paymentKey\":\"" + k[1] + "\",\"orderId\":\"" + k[0] + "\",\"amount\":23000}")

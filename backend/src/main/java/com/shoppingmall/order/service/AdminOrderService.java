@@ -72,7 +72,7 @@ public class AdminOrderService {
                 + "(SELECT ml.login_identifier FROM member_login ml WHERE ml.member_id = o.member_id ORDER BY ml.member_login_id LIMIT 1) AS member_login_id, "
                 + "(SELECT oi.product_name FROM order_item oi WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_product, "
                 + "(SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_count, "
-                + "(SELECT GROUP_CONCAT(DISTINCT oi.order_item_status_code) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_statuses, "
+                + "(SELECT GROUP_CONCAT(oi.order_item_status_code ORDER BY oi.order_item_id) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_statuses, "
                 + "(SELECT p.payment_status_code FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "  WHERE pc.order_id = o.order_id AND pc.collection_reason_code = 'ORDER' ORDER BY p.payment_id DESC LIMIT 1) AS payment_status, "
                 + "EXISTS (SELECT 1 FROM refund r WHERE r.order_id = o.order_id AND r.refund_status_code = 'REQUESTED' "
@@ -81,7 +81,9 @@ public class AdminOrderService {
         for (var r : rows) {
             r.put("payment_status_name", payN.get((String) r.get("payment_status")));
             String st = (String) r.get("item_statuses");
-            r.put("item_status_names", st == null ? "" : String.join(", ", Arrays.stream(st.split(",")).map(s -> itemN.getOrDefault(s, s)).toList()));
+            var lines = new LinkedHashMap<String, Integer>();   // 관리자는 처리할 주문상품 줄 수를 셈(알릴 것 68)
+            if (st != null) for (String c : st.split(",")) lines.merge(c, 1, Integer::sum);
+            r.put("item_status_names", lines.isEmpty() ? "" : OrderService.statusLabel(lines, itemN, "건"));
         }
         var m = new LinkedHashMap<String, Object>();
         m.put("page", p);

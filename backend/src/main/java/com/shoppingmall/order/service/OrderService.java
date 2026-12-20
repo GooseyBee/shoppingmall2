@@ -94,7 +94,17 @@ public class OrderService {
     }
 
     public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount, int totalPaymentAmount,
-                          String firstProductName, int itemCount, List<String> statusCodes) {
+                          String firstProductName, int itemCount, List<String> statusCodes, String statusLabel) {
+    }
+
+    /**
+     * 주문 목록에 보일 상태(설계 되짚기 5번, 알릴 것 68): 모두 같은 상태면 상태 이름만, 섞이면 "배송중 3개 · 취소 1개".
+     * 손님 목록은 수량을 세어 "개", 관리자 목록은 주문상품 줄 수를 세어 "건". 상태는 주문상품 순서대로 처음 나온 것부터.
+     */
+    static String statusLabel(LinkedHashMap<String, Integer> counts, Map<String, String> names, String unit) {
+        if (counts.size() == 1) return names.getOrDefault(counts.keySet().iterator().next(), counts.keySet().iterator().next());
+        return String.join(" · ", counts.entrySet().stream()
+                .map(e -> names.getOrDefault(e.getKey(), e.getKey()) + " " + e.getValue() + unit).toList());
     }
 
     public record Candidate(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount) {
@@ -360,14 +370,17 @@ public class OrderService {
                 + " AS total_payment_amount FROM orders o "
                 + "WHERE o.member_id = ? AND " + PAID_OR_ISSUED + " ORDER BY o.ordered_at DESC, o.order_id DESC", memberId);
         List<Summary> out = new ArrayList<>();
+        Map<String, String> itemN = codes.names("ORDER_ITEM_STATUS");
         for (var o : orders) {
             long id = ((Number) o.get("order_id")).longValue();
-            var items = jdbc.queryForList("SELECT product_name, order_item_status_code FROM order_item WHERE order_id = ? "
+            var items = jdbc.queryForList("SELECT product_name, order_item_status_code, order_quantity FROM order_item WHERE order_id = ? "
                     + "ORDER BY order_item_id", id);
+            var qty = new LinkedHashMap<String, Integer>();   // 손님은 실제 상품 개수(수량)를 셈
+            for (var i : items) qty.merge((String) i.get("order_item_status_code"), ((Number) i.get("order_quantity")).intValue(), Integer::sum);
             out.add(new Summary(id, (String) o.get("order_number"), (LocalDateTime) o.get("ordered_at"),
                     ((Number) o.get("expected_payment_amount")).intValue(), ((Number) o.get("total_payment_amount")).intValue(),
                     (String) items.get(0).get("product_name"),
-                    items.size(), items.stream().map(i -> (String) i.get("order_item_status_code")).distinct().toList()));
+                    items.size(), List.copyOf(qty.keySet()), statusLabel(qty, itemN, "개")));
         }
         return out;
     }
