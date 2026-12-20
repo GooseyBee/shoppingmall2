@@ -1,0 +1,72 @@
+package com.shoppingmall.delivery.web;
+
+import java.util.*;
+
+import org.springframework.web.bind.annotation.*;
+
+import com.shoppingmall.admin.AdminApi;
+import com.shoppingmall.admin.AdminWork;
+import com.shoppingmall.admin.Menu;
+import com.shoppingmall.admin.Task;
+import com.shoppingmall.delivery.service.DeliveryIssueService;
+import com.shoppingmall.delivery.service.DeliveryIssueService.DamagedLine;
+import com.shoppingmall.delivery.service.DeliveryIssueService.IssueRequest;
+import com.shoppingmall.member.service.Rules;
+
+import lombok.RequiredArgsConstructor;
+
+/** 관리자 배송 메뉴: 배송 문제·되돌아옴·다시 보냄(5-18) */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminDeliveryIssueController {
+
+    private final DeliveryIssueService issues;
+
+    public record ReturnedRequest(List<DamagedLine> damaged) {
+    }
+
+    public record ResendRequest(Long carrierId, String trackingNumber) {
+    }
+
+    @GetMapping("/delivery-issues")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
+    public Map<String, Object> list(@RequestParam(defaultValue = "true") boolean open, @RequestParam(defaultValue = "1") int page) {
+        var m = issues.list(open, page);
+        AdminWork.now().lookup(open ? "배송 문제 처리 중" : "배송 문제 모두", ((List<?>) m.get("rows")).size());
+        return m;
+    }
+
+    @GetMapping("/deliveries/{id}/issues")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
+    public Map<String, Object> forDelivery(@PathVariable long id) {
+        return Map.of("rows", issues.forDelivery(id), "codes", issues.allCodes());
+    }
+
+    @PostMapping("/deliveries/{id}/issues")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> add(@PathVariable long id, @RequestBody IssueRequest r) {
+        return Map.of("deliveryIssueId", issues.add(id, r, AdminWork.now().admin().adminId()));
+    }
+
+    @PutMapping("/delivery-issues/{issueId}")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> update(@PathVariable long issueId, @RequestBody IssueRequest r) {
+        issues.update(issueId, r, AdminWork.now().admin().adminId());
+        return Map.of("deliveryIssueId", issueId);
+    }
+
+    @PostMapping("/deliveries/{id}/returned")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> returned(@PathVariable long id, @RequestBody(required = false) ReturnedRequest r) {
+        issues.returned(id, r == null ? null : r.damaged(), AdminWork.now().admin().adminId());
+        return Map.of("deliveryStatusCode", "RETURNED");
+    }
+
+    @PostMapping("/deliveries/{id}/resend")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {
+        Rules.check(r.carrierId() != null, "INVALID_INPUT", "택배사를 골라 주세요");
+        return Map.of("deliveryId", issues.resend(id, r.carrierId(), r.trackingNumber(), AdminWork.now().admin().adminId()));
+    }
+}

@@ -140,9 +140,14 @@ public class DeliveryAdminService {
         recipient(d);
         String url = (String) d.remove("delivery_lookup_url");
         d.put("lookupUrl", url == null ? null : url.replace(CarrierService.PLACE, (String) d.get("trackingNumber")));
-        d.put("items", jdbc.queryForList("SELECT oi.product_name AS productName, oi.color_name AS colorName, oi.size_name AS sizeName, v.product_variant_code AS variantCode, "
+        d.put("items", jdbc.queryForList("SELECT di.order_item_id AS orderItemId, oi.product_name AS productName, oi.color_name AS colorName, oi.size_name AS sizeName, v.product_variant_code AS variantCode, "
                 + "di.delivery_quantity AS quantity FROM delivery_item di JOIN order_item oi ON oi.order_item_id = di.order_item_id "
                 + "JOIN product_variant v ON v.product_variant_id = di.sent_product_variant_id WHERE di.delivery_id = ? ORDER BY di.order_item_id", deliveryId));
+        // 다시 보냄으로 이어진 송장(5-18)
+        d.put("origin", jdbc.queryForList("SELECT o.delivery_id AS deliveryId, o.tracking_number AS trackingNumber FROM delivery d JOIN delivery o ON o.delivery_id = d.origin_delivery_id WHERE d.delivery_id = ?", deliveryId)
+                .stream().findFirst().orElse(null));
+        d.put("resends", jdbc.queryForList("SELECT delivery_id AS deliveryId, tracking_number AS trackingNumber, delivery_status_code AS statusCode FROM delivery "
+                + "WHERE origin_delivery_id = ? ORDER BY delivery_id", deliveryId));
         return d;
     }
 

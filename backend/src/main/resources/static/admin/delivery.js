@@ -1,26 +1,98 @@
 const id = Number(new URLSearchParams(location.search).get('id'));
-let canEdit;
+const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
+let canEdit, D, C, editing = null;
 
 async function load() {
-  const d = await api('GET', '/deliveries/' + id);
+  const d = D = await api('GET', '/deliveries/' + id);
+  const link = x => el('a', {href: 'delivery.html?id=' + x.deliveryId}, x.trackingNumber);
   $('#info').replaceChildren(facts([['송장번호', d.trackingNumber], ['택배사', d.carrierName], ['상태', d.statusName], ['구분', d.reasonName], ['주문번호', d.orderNumber],
+    ['원래 송장(다시 보냄)', d.origin ? link(d.origin) : null], ['다시 보낸 송장', d.resends.length ? el('span', {}, d.resends.map(link).flatMap((a, i) => i ? [', ', a] : [a])) : null],
     ['출력', time(d.printedAt)], ['택배사에 넘김', time(d.handedOverAt)], ['도착', time(d.completedAt)], ['수령장소', d.receivePlace], ['송장 취소', time(d.canceledAt)], ['취소 사유', d.cancelReason], ['처리한 관리자', d.workerLoginId],
     ['택배 조회', d.lookupUrl && /^https?:/.test(d.lookupUrl) ? el('a', {href: d.lookupUrl, target: '_blank', rel: 'noopener noreferrer'}, '새 창에서 보기') : null]]));
   $('#items').replaceChildren(...d.items.map(i => row([i.productName, `${i.colorName} / ${i.sizeName}`, i.variantCode, i.quantity])));
   $('#to').replaceChildren(d.recipientName ? facts(address(d)) : el('p', {className: 'note'}, '개인정보를 따로 보관했거나 지운 주문이라 받는 곳이 비어 있습니다.'));
   const button = (text, good, work) => { const b = el('button', {onclick: () => act(b, async () => { if (await work()) { await load(); say(good, true); } })}, text); return b; };
-  const first = canEdit && d.reasonCode === 'FIRST';
-  $('#todo').replaceChildren(...(first && d.statusCode === 'PRINTED' ? [
+  const send = canEdit && ['FIRST', 'RESEND'].includes(d.reasonCode);
+  $('#todo').replaceChildren(...(send && d.statusCode === 'PRINTED' ? [
     button('택배사에 넘김', '택배사에 넘겼습니다', () => handOver([id])),
     button('송장 취소', '송장을 취소했습니다. 출고 대상에서 다시 뽑을 수 있습니다', async () => {
       const reason = await ask('송장 취소', `송장 ${d.trackingNumber}번을 취소하고 재고를 되돌립니다. 취소한 번호는 다시 쓸 수 없습니다.`, '취소 사유', true);
       if (reason === null) return false;
       await api('POST', `/deliveries/${id}/cancel`, {reasonContent: reason});
       return true;
-    })] : first && d.statusCode === 'IN_TRANSIT' ? [button('배송완료', '배송완료로 바꿨습니다', () => complete([id]))] : []));
+    })] : send && d.statusCode === 'IN_TRANSIT' ? [button('배송완료', '배송완료로 바꿨습니다', () => complete([id]))] : []));
+
+  // 문제
+  const I = await api('GET', `/deliveries/${id}/issues`);
+  C = I.codes;
+  $('#issues').replaceChildren(...I.rows.map(x => row([time(x.issue_found_at), x.issue_type_name, x.responsibility_name || '확인 전', [x.handling_method_name, x.handling_content].filter(Boolean).join(' · '),
+    x.compensation_claimed_at ? `청구 ${won(x.compensation_claim_amount)}${x.compensation_completed_at ? ' → 받음 ' + won(x.compensation_received_amount) : ''}` : '',
+    x.issue_resolved_at ? time(x.issue_resolved_at) : el('td', {className: 'late'}, '처리 중'),
+    el('td', {}, canEdit && !x.issue_resolved_at && el('button', {className: 'small', onclick: () => openForm(x)}, '고치기'))])));
+  if (!I.rows.length) $('#issues').append(el('tr', {}, el('td', {colSpan: 7, className: 'center'}, '문제가 없습니다')));
+  $('#newIssue').hidden = !send || d.statusCode === 'CANCELED';
+
+  // 되돌아옴·다시 보냄
+  $('#returnArea').hidden = !(send && d.statusCode === 'IN_TRANSIT');
+  $('#returnItems').replaceChildren(...d.items.map(i => row([`${i.productName} ${i.colorName}/${i.sizeName}`, i.quantity,
+    el('td', {}, el('input', {type: 'number', min: 0, max: i.quantity, value: 0, className: 'w6', 'data-item': i.orderItemId, 'aria-label': '상한 수량'}))])));
+  const lostOpen = I.rows.some(x => x.issue_type_code === 'LOST' && !x.issue_resolved_at);
+  const resent = d.resends.some(r => r.statusCode !== 'CANCELED');
+  $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'IN_TRANSIT' && lostOpen));
 }
+
+function openForm(x) {
+  editing = x;
+  $('#issueTitle').textContent = x ? '문제 고치기' : '문제 남기기';
+  $('#issueType').replaceChildren(...options(C.issueTypes));
+  $('#responsibility').replaceChildren(...options(C.responsibilities, '확인 전'));
+  $('#handling').replaceChildren(...options(C.handlings, '정하기 전'));
+  const v = (k, f = '') => x && x[k] != null ? x[k] : f, dt = s => s ? String(s).slice(0, 16) : '';
+  $('#issueType').value = v('issue_type_code', 'DELAY');
+  $('#issueType').disabled = $('#foundAt').disabled = !!x;
+  $('#foundAt').value = x ? dt(x.issue_found_at) : minute();
+  $('#responsibility').value = v('responsibility_code');
+  $('#handling').value = v('handling_method_code');
+  $('#handlingContent').value = v('handling_content');
+  $('#carrierCheck').value = v('carrier_check_content');
+  $('#claimedAt').value = dt(v('compensation_claimed_at'));
+  $('#claimAmount').value = v('compensation_claim_amount');
+  $('#completedAt').value = dt(v('compensation_completed_at'));
+  $('#receivedAmount').value = v('compensation_received_amount');
+  $('#resolved').checked = false;
+  document.querySelectorAll('[data-edit]').forEach(e => e.hidden = !x);
+  $('#issueForm').hidden = false;
+}
+
+$('#newIssue').addEventListener('click', () => openForm(null));
+$('#closeIssue').addEventListener('click', () => { $('#issueForm').hidden = true; });
+$('#saveIssue').addEventListener('click', e => act(e.target, async () => {
+  const n = s => s === '' ? null : Number(s), t = s => s || null;
+  const body = {issueTypeCode: $('#issueType').value, issueFoundAt: t($('#foundAt').value), responsibilityCode: t($('#responsibility').value),
+    handlingMethodCode: t($('#handling').value), handlingContent: $('#handlingContent').value, carrierCheckContent: $('#carrierCheck').value,
+    compensationClaimedAt: t($('#claimedAt').value), compensationClaimAmount: n($('#claimAmount').value),
+    compensationCompletedAt: t($('#completedAt').value), compensationReceivedAmount: n($('#receivedAmount').value), resolved: $('#resolved').checked};
+  if (editing) await api('PUT', '/delivery-issues/' + editing.delivery_issue_id, body);
+  else await api('POST', `/deliveries/${id}/issues`, body);
+  $('#issueForm').hidden = true;
+  await load();
+  say('저장했습니다', true);
+}));
+$('#returned').addEventListener('click', e => act(e.target, async () => {
+  const damaged = [...document.querySelectorAll('#returnItems input')].map(i => ({orderItemId: Number(i.dataset.item), quantity: Number(i.value || 0)})).filter(x => x.quantity > 0);
+  if (await ask('되돌아옴', `송장 ${D.trackingNumber}번 물건이 창고에 도착했나요? 재고에 더합니다${damaged.length ? '(상한 것은 불량으로 묶음)' : ''}.`, null) === null) return;
+  await api('POST', `/deliveries/${id}/returned`, {damaged});
+  await load();
+  say('되돌아옴으로 바꾸고 재고에 더했습니다', true);
+}));
+$('#resend').addEventListener('click', e => act(e.target, async () => {
+  const r = await api('POST', `/deliveries/${id}/resend`, {carrierId: Number($('#resendCarrier').value), trackingNumber: $('#resendTracking').value});
+  location.href = 'delivery.html?id=' + r.deliveryId;
+}));
+
 (async () => {
   const me = await header('송장 상세', 'DELIVERY');
   canEdit = me.full || me.permissions.includes('DELIVERY:EDIT');
+  if (canEdit) $('#resendCarrier').replaceChildren(...(await api('GET', '/carriers')).filter(c => c.used).map(c => el('option', {value: c.carrierId}, c.name)));
   await load();
 })().catch(e => say(e.message));

@@ -16,6 +16,37 @@
 <div class="scroll"><table><thead><tr><th>상품</th><th>옵션</th><th>단품 품번</th><th>수량</th></tr></thead><tbody id="items"></tbody></table></div>
 <h2>받는 곳</h2>
 <div id="to" class="scroll"></div>
+
+<section class="box" id="returnArea" hidden>
+  <h2>되돌아옴(물건이 창고에 도착)</h2>
+  <p class="note">수취 거부·주소 오류 등으로 물건이 창고에 돌아왔을 때 누릅니다. 모든 수량을 창고에 더하고(반송도착), 상한 수량은 불량으로 묶습니다. 주문상품은 배송중으로 남습니다.</p>
+  <div class="scroll"><table><thead><tr><th>상품</th><th>보낸 수량</th><th>상한 수량</th></tr></thead><tbody id="returnItems"></tbody></table></div>
+  <div class="row"><button id="returned" class="main">되돌아옴으로 바꾸기</button></div>
+</section>
+
+<section class="box" id="resendArea" hidden>
+  <h2>다시 보냄</h2>
+  <p class="note">같은 상품·수량을 새 송장으로 보냅니다. 받는 곳은 지금 주문배송지에서 가져옵니다. 팔 수 있는 개수에서 뺍니다.</p>
+  <div class="row"><label for="resendCarrier">택배사</label><select id="resendCarrier"></select><label for="resendTracking">송장번호</label><input id="resendTracking" class="w8" inputmode="numeric"><button id="resend" class="main">다시 보냄 송장 만들기</button></div>
+</section>
+
+<section class="box">
+  <h2>배송 문제</h2>
+  <div class="scroll"><table><thead><tr><th>안 일시</th><th>유형</th><th>책임</th><th>처리</th><th>배상</th><th>해결</th><th></th></tr></thead><tbody id="issues"></tbody></table></div>
+  <div id="issueForm" hidden>
+    <h3 id="issueTitle">문제 남기기</h3>
+    <div class="row"><label for="issueType">유형</label><select id="issueType"></select><label for="foundAt">안 일시</label><input id="foundAt" type="datetime-local"></div>
+    <div class="row"><label for="responsibility">책임</label><select id="responsibility"></select><label for="handling">처리 방법</label><select id="handling"></select></div>
+    <div class="row"><label for="handlingContent">처리 내용</label><input id="handlingContent" maxlength="1000" size="60"></div>
+    <div class="row"><label for="carrierCheck">택배사 확인</label><input id="carrierCheck" maxlength="1000" size="60" placeholder="받은 사람·장소 등"></div>
+    <div class="row" data-edit><label for="claimedAt">배상 청구</label><input id="claimedAt" type="datetime-local"><input id="claimAmount" type="number" min="0" class="w8" placeholder="청구 금액" aria-label="청구 금액">
+      <span class="note">파손·일부 분실은 받은 날부터 14일 안</span></div>
+    <div class="row" data-edit><label for="completedAt">배상 완료</label><input id="completedAt" type="datetime-local"><input id="receivedAmount" type="number" min="0" class="w8" placeholder="받은 금액" aria-label="받은 금액"></div>
+    <div class="row" data-edit><label><input id="resolved" type="checkbox"> 해결함(해결하면 더 고칠 수 없음)</label></div>
+    <div class="row"><button id="saveIssue" class="main">저장</button><button id="closeIssue" type="button">닫기</button></div>
+  </div>
+  <div class="row"><button id="newIssue">문제 남기기</button></div>
+</section>
 </main>
 <script src="admin.js"></script>
 <script src="delivery-work.js"></script>

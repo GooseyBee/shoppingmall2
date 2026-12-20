@@ -158,6 +158,8 @@ public class DeliveryService {
         if (!"PRINTED".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("NOT_CANCELABLE", "택배사에 넘기기 전 송장만 취소할 수 있습니다. 넘긴 뒤에는 반품으로 처리합니다");
         long orderId = num(d, "order_id");
+        // 다시 보냄은 잡아 둔 개수를 쓰지 않고 창고만 뺐으므로(D298) 창고만 되돌림
+        int reservedBack = "RESEND".equals(d.get("delivery_reason_code")) ? 0 : 1;
         jdbc.update("UPDATE delivery SET delivery_status_code = 'CANCELED', delivery_canceled_at = NOW(), delivery_cancel_reason_content = ?, worker_id = ?, "
                 + "updated_at = NOW(), updated_by = ? WHERE delivery_id = ?", reason, workerId, workerId, deliveryId);
         for (var di : jdbc.queryForList("SELECT * FROM delivery_item WHERE delivery_id = ?", deliveryId)) {
@@ -165,7 +167,7 @@ public class DeliveryService {
             int q = (int) num(di, "delivery_quantity");
             jdbc.queryForList("SELECT product_variant_id FROM product_variant WHERE product_variant_id = ? FOR UPDATE", variantId);
             jdbc.update("UPDATE product_variant SET stock_quantity = stock_quantity + ?, reserved_quantity = reserved_quantity + ?, "
-                    + "updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?", q, q, workerId, variantId);
+                    + "updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?", q, q * reservedBack, workerId, variantId);
             stockChange(variantId, q, "OUT_CNCL", orderId, workerId);
         }
     }
@@ -315,7 +317,7 @@ public class DeliveryService {
     }
 
     /** 주문 → 주문상품 → 송장 순서로 잠금(조건 166) */
-    private Map<String, Object> lockDelivery(long deliveryId) {
+    Map<String, Object> lockDelivery(long deliveryId) {
         var found = jdbc.queryForList("SELECT order_id FROM delivery WHERE delivery_id = ?", deliveryId);
         if (found.isEmpty()) throw ApiException.notFound("DELIVERY_NOT_FOUND", "송장을 찾을 수 없습니다");
         long orderId = num(found.get(0), "order_id");
@@ -324,14 +326,15 @@ public class DeliveryService {
         return jdbc.queryForMap("SELECT * FROM delivery WHERE delivery_id = ? FOR UPDATE", deliveryId);
     }
 
-    private Map<String, Object> lockFirst(long deliveryId) {
+    /** 손님에게 보내는 송장(처음·다시 보냄)만. 회수·교환품·반송은 반품 영역(설계 보류) */
+    Map<String, Object> lockFirst(long deliveryId) {
         var d = lockDelivery(deliveryId);
-        if (!"FIRST".equals(d.get("delivery_reason_code")))
-            throw ApiException.conflict("NOT_FIRST_DELIVERY", "처음 보내는 송장만 처리할 수 있습니다(회수·교환품·반송·다시 보냄은 준비 중)");
+        if (!"FIRST".equals(d.get("delivery_reason_code")) && !"RESEND".equals(d.get("delivery_reason_code")))
+            throw ApiException.conflict("NOT_FIRST_DELIVERY", "처음 보냄·다시 보냄 송장만 처리할 수 있습니다(회수·교환품·반송은 반품 영역)");
         return d;
     }
 
-    private void lockOrder(long orderId) {
+    void lockOrder(long orderId) {
         if (jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId).isEmpty())
             throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
     }
@@ -349,7 +352,7 @@ public class DeliveryService {
                 + "VALUES (?,?,?,NOW(6),?,?,NOW(),?,NOW(),?)", itemId, from, to, actor, workerId, workerId, workerId);
     }
 
-    private void stockChange(long variantId, int qty, String reason, long orderId, Long workerId) {
+    void stockChange(long variantId, int qty, String reason, long orderId, Long workerId) {
         jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, "
                 + "stock_change_reason_code, stock_changed_at, order_id, worker_id, created_at, created_by, updated_at, updated_by) "
                 + "VALUES (?,?,0,?,NOW(),?,?,NOW(),?,NOW(),?)", variantId, qty, reason, orderId, workerId, workerId, workerId);
