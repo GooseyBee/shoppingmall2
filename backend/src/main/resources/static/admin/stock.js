@@ -18,7 +18,8 @@ async function load(p = 1) {
 
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
 (async () => {
-  await header('재고', 'STOCK');
+  const me = await header('재고', 'STOCK');
+  downloadButton(me, 'STOCK', '/stock');
   const v = new URLSearchParams(location.search).get('view');
   if (v) $('#view').value = v;
   await load();

@@ -37,6 +37,7 @@ async function load(p = 1) {
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
 (async () => {
   const me = await header('결제', 'PAYMENT');
+  downloadButton(me, 'PAYMENT', '/refunds');
   canEdit = me.full || me.permissions.includes('PAYMENT:EDIT');
   await load();
 })().catch(e => say(e.message));

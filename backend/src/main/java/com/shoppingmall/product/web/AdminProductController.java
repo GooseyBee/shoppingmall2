@@ -1,5 +1,7 @@
 package com.shoppingmall.product.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -48,6 +50,19 @@ public class AdminProductController {
                 ((List<?>) m.get("rows")).size());
         m.put("statuses", codes.names("SALE_STAT"));
         return m;
+    }
+
+    /** 상품 내려받기(권한 4) ◆ */
+    @GetMapping("/products/download")
+    @AdminApi(menu = Menu.PRODUCT, task = Task.DOWNLOAD)
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String keyword, @RequestParam(required = false) String status) {
+        var rows = Csv.all(p -> products.list(keyword, status, p));
+        var statusN = codes.names("SALE_STAT");
+        AdminWork.now().lookup("상품 내려받기" + (keyword == null || keyword.isBlank() ? "" : " 검색어 " + keyword) + (status == null || status.isBlank() ? "" : " 상태 " + status), rows.size());
+        return Csv.file("상품", List.of(Csv.col("번호", "productId"), Csv.col("상품코드", "productCode"), Csv.col("상품명", "productName"),
+                Csv.col("판매상태", r -> statusN.getOrDefault((String) r.get("saleStatusCode"), (String) r.get("saleStatusCode"))),
+                Csv.col("판매 시작", "saleStartAt"), Csv.col("판매 끝", "saleEndAt"), Csv.col("단품 수", "variantCount"),
+                Csv.col("팔 수 있는 개수", "sellableQuantity"), Csv.col("지금 정상가", "normalPrice")), rows);
     }
 
     /** 등록 화면의 선택지(코드 그룹) */

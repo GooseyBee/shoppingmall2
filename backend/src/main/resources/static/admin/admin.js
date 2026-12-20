@@ -8,7 +8,9 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
+const lastQuery = {};   // 목록마다 마지막으로 찾은 조건(내려받기가 같은 조건을 씀)
 async function api(method, path, body) {
+  if (method === 'GET' && path.includes('?')) lastQuery[path.split('?')[0]] = path.split('?')[1];
   const res = await fetch('/api/admin' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data;
@@ -86,6 +88,22 @@ function ask(title, text, label = '사유', required = false) {
     document.body.append(d);
     d.showModal();
   });
+}
+
+/** 내려받기 단추(권한 메뉴 × DOWNLOAD, D277). 권한이 없으면 만들지 않음. 화면에서 마지막으로 찾은 조건 그대로, 모든 쪽을 CSV로 ◆ */
+function downloadButton(me, menu, listPath, place = $('#pages')) {
+  if (!(me.full || me.permissions.includes(menu + ':DOWNLOAD'))) return;
+  const b = el('button', {type: 'button', className: 'small', onclick: () => act(b, async () => {
+    const q = new URLSearchParams(lastQuery[listPath] || '');
+    q.delete('page');
+    const res = await fetch('/api/admin' + listPath + '/download?' + q);
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.message || '내려받지 못했습니다(' + res.status + ')'); }
+    const name = decodeURIComponent((res.headers.get('Content-Disposition') || '').split("filename*=UTF-8''")[1] || 'download.csv');
+    const a = el('a', {href: URL.createObjectURL(await res.blob()), download: name});
+    a.click();
+    URL.revokeObjectURL(a.href);
+  })}, '내려받기(CSV)');
+  place.after(el('div', {className: 'tools'}, b));
 }
 
 /** 쪽 이동 단추 */

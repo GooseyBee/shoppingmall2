@@ -1,5 +1,7 @@
 package com.shoppingmall.stock.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.util.*;
 
 import org.springframework.web.bind.annotation.*;
@@ -31,6 +33,19 @@ public class AdminStockController {
     public Map<String, Object> list(@RequestParam(required = false) String view, @RequestParam(required = false) String keyword,
                                     @RequestParam(defaultValue = "1") int page) {
         return stock.list(view, keyword, page);
+    }
+
+    /** 재고 내려받기(권한 12) ◆ */
+    @GetMapping("/stock/download")
+    @AdminApi(menu = Menu.STOCK, task = Task.DOWNLOAD)
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String view, @RequestParam(required = false) String keyword) {
+        var rows = Csv.all(p -> stock.list(view, keyword, p));
+        AdminWork.now().lookup("재고 내려받기" + (view == null || view.isBlank() ? "" : " 보기 " + view) + (keyword == null || keyword.isBlank() ? "" : " 검색어 " + keyword.strip()), rows.size());
+        return Csv.file("재고", List.of(Csv.col("상품", "product_name"), Csv.col("색상", r -> Objects.requireNonNullElse(r.get("color_name"), r.get("color_code"))),
+                Csv.col("사이즈", r -> Objects.requireNonNullElse(r.get("size_name"), r.get("size_code"))), Csv.col("단품코드", "product_variant_code"),
+                Csv.col("창고", "stock_quantity"), Csv.col("잡아 둔", "reserved_quantity"), Csv.col("묶인", "held_quantity"),
+                Csv.col("팔 수 있는", "available_quantity"), Csv.col("알림 기준", "stock_alert_quantity"), Csv.col("재고대기", "backordered_quantity"),
+                Csv.yes("이력 합계와 다름", "mismatch"), Csv.yes("판매중지", "is_variant_sale_stopped")), rows);
     }
 
     @GetMapping("/product-variants/{id}/stock")

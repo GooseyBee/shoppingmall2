@@ -37,6 +37,7 @@ $('#complete').onclick = () => act($('#complete'), async () => {
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), async () => { await load(1); say(''); }); });
 (async () => {
   const me = await header('송장', 'DELIVERY');
+  downloadButton(me, 'DELIVERY', '/deliveries', $('.scroll'));
   canEdit = me.full || me.permissions.includes('DELIVERY:EDIT');
   $('#bulk').hidden = !canEdit;
   await load();

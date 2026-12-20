@@ -12,7 +12,8 @@ async function load(page = 1) {
 }
 $('#status').addEventListener('change', () => load(1).catch(e => say(e.message)));
 (async () => {
-  await header('반품', 'RETURN');
+  const me = await header('반품', 'RETURN');
+  downloadButton(me, 'RETURN', '/returns');
   const s = new URLSearchParams(location.search).get('status');
   await load();
   if (s) { $('#status').value = s; await load(); }

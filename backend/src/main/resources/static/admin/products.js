@@ -15,6 +15,7 @@ async function load(page = 1) {
 
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
 (async () => {
-  await header('상품', 'PRODUCT');
+  const me = await header('상품', 'PRODUCT');
+  downloadButton(me, 'PRODUCT', '/products');
   await load();
 })().catch(e => say(e.message));

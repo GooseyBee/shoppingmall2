@@ -1,5 +1,7 @@
 package com.shoppingmall.payment.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.util.*;
 
 import org.springframework.http.HttpStatus;
@@ -35,6 +37,21 @@ public class AdminPaymentController {
         var m = admin.refunds(view, page);
         AdminWork.now().lookup("환불 처리 목록" + (view == null || view.isBlank() ? "" : " " + view), ((List<?>) m.get("rows")).size());
         return m;
+    }
+
+    /** 결제 내려받기(권한 20): 환불 처리 목록과 같은 칸. 결제취소는 줄마다 한 칸으로 ◆ */
+    @GetMapping("/refunds/download")
+    @AdminApi(menu = Menu.PAYMENT, task = Task.DOWNLOAD)
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String view) {
+        var rows = Csv.all(p -> admin.refunds(view, p));
+        AdminWork.now().lookup("환불 내려받기" + (view == null || view.isBlank() ? "" : " " + view), rows.size());
+        return Csv.file("환불", List.of(Csv.col("환불번호", "refund_id"), Csv.col("주문번호", "order_number"), Csv.col("사유", "refund_reason_name"),
+                Csv.col("환불금액", "refund_amount"), Csv.col("상태", "refund_status_name"), Csv.yes("손님 계좌 필요", "account_needed"),
+                Csv.yes("가상계좌 환불 실패", "va_refund_failed"), Csv.col("신청", "refund_requested_at"), Csv.col("기한", "refund_due_at"),
+                Csv.yes("기한 지남", "overdue"), Csv.col("마친 때", "refund_completed_at"),
+                Csv.col("결제취소", r -> String.join(" / ", ((List<Map<String, Object>>) r.get("cancels")).stream()
+                        .map(x -> x.get("payment_method_name") + " " + x.get("cancel_amount") + "원 " + x.get("cancel_status_code")).toList()))), rows);
     }
 
     /** 실패한 결제취소 다시 시도(5-12 ★1 A). 확인 내용은 칸이 없어 접속기록에 남김 ◆ */

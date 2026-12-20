@@ -1,5 +1,7 @@
 package com.shoppingmall.order.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -53,6 +55,23 @@ public class AdminOrderController {
         if (refundAccountNeeded) c.append(" 계좌 받을 환불");
         AdminWork.now().lookup(c.toString(), ((List<?>) m.get("rows")).size());
         return m;
+    }
+
+    /** 주문 내려받기(권한 16): 목록과 같은 조건·같은 칸, 쪽 나눔 없이 ◆. 이름·연락처는 목록처럼 넣지 않음 */
+    @GetMapping("/orders/download")
+    @AdminApi(menu = Menu.ORDER, task = Task.DOWNLOAD)
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String orderNumber,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                           @RequestParam(required = false) String itemStatus, @RequestParam(required = false) String memberLoginId,
+                                           @RequestParam(defaultValue = "false") boolean refundAccountNeeded) {
+        var rows = Csv.all(p -> list(orderNumber, from, to, itemStatus, memberLoginId, refundAccountNeeded, p));
+        AdminWork.now().lookup(AdminWork.now().condition().replace("주문 목록", "주문 내려받기"), rows.size());
+        return Csv.file("주문", List.of(Csv.col("주문번호", "order_number"), Csv.col("주문일시", "ordered_at"),
+                Csv.col("회원", r -> r.get("member_id") == null ? "비회원" : Objects.toString(r.get("member_login_id"), "회원 " + r.get("member_id"))),
+                Csv.col("상품", r -> r.get("first_product") + (((Number) r.get("item_count")).intValue() > 1 ? " 외 " + (((Number) r.get("item_count")).intValue() - 1) + "건" : "")),
+                Csv.col("결제금액", "total_payment_amount"), Csv.col("결제상태", "payment_status_name"), Csv.col("상품 상태", "item_status_names"),
+                Csv.yes("계좌 받을 환불", "refund_account_needed")), rows);
     }
 
     @GetMapping("/orders/{id}")

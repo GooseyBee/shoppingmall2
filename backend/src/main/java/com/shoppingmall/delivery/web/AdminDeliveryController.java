@@ -1,5 +1,7 @@
 package com.shoppingmall.delivery.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -83,6 +85,27 @@ public class AdminDeliveryController {
         m.put("statuses", codes.names("DELIVERY_STATUS"));
         m.put("reasons", codes.names("DELIVERY_RSN"));
         return m;
+    }
+
+    /** 배송 내려받기(권한 24): 송장 목록과 같은 칸. 받는 분 이름은 목록에도 있어 넣음 ◆ */
+    @GetMapping("/deliveries/download")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.DOWNLOAD)
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String status, @RequestParam(required = false) LocalDate from,
+                                           @RequestParam(required = false) LocalDate to, @RequestParam(required = false) String trackingNumber,
+                                           @RequestParam(required = false) String orderNumber) {
+        String[] condition = {null};
+        var rows = Csv.all(p -> {
+            Found f = views.deliveries(status, from, to, trackingNumber, orderNumber, p);
+            condition[0] = f.condition();
+            return Map.of("rows", f.rows(), "total", f.total());
+        });
+        AdminWork.now().lookup("배송 내려받기: " + condition[0], rows.size());
+        var statusN = codes.names("DELIVERY_STATUS");
+        var reasonN = codes.names("DELIVERY_RSN");
+        return Csv.file("배송", List.of(Csv.col("송장번호", "trackingNumber"), Csv.col("택배사", "carrierName"), Csv.col("주문번호", "orderNumber"),
+                Csv.col("받는 분", "recipientName"), Csv.col("구분", r -> reasonN.get((String) r.get("reasonCode"))),
+                Csv.col("상태", r -> statusN.get((String) r.get("statusCode"))), Csv.col("출력", "printedAt"), Csv.col("넘김", "handedOverAt"),
+                Csv.col("도착", "completedAt")), rows);
     }
 
     @GetMapping("/deliveries/{id}")

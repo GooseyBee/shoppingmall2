@@ -50,6 +50,11 @@ public final class AdminWork {
         return this;
     }
 
+    /** 목록 API가 적은 조회조건(내려받기가 같은 조건을 다시 쓸 때) */
+    public String condition() {
+        return condition;
+    }
+
     public AdminWork reason(String reason) {
         this.reason = reason;
         return this;

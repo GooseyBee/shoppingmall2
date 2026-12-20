@@ -1,5 +1,7 @@
 package com.shoppingmall.delivery.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -47,6 +49,25 @@ public class AdminReturnController {
         var m = returns.list(status, page);
         AdminWork.now().lookup("반품·교환 목록" + (status == null || status.isBlank() ? "" : " " + status), ((List<?>) m.get("rows")).size());
         return m;
+    }
+
+    /** 반품 내려받기(권한 28): 목록과 같은 칸. 회수지는 넣지 않음 ◆ */
+    @GetMapping("/returns/download")
+    @AdminApi(menu = Menu.RETURN, task = Task.DOWNLOAD)
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String status) {
+        Map<String, Map<String, String>>[] codes = new Map[1];
+        var rows = Csv.all(p -> {
+            var m = returns.list(status, p);
+            codes[0] = (Map<String, Map<String, String>>) m.get("codes");
+            return m;
+        });
+        AdminWork.now().lookup("반품·교환 내려받기" + (status == null || status.isBlank() ? "" : " " + status), rows.size());
+        var c = codes[0];
+        return Csv.file("반품교환", List.of(Csv.col("신청일시", "return_requested_at"), Csv.col("주문번호", "order_number"),
+                Csv.col("종류", r -> c.get("type").get(r.get("return_request_type_code"))), Csv.col("사유", r -> c.get("reason").get(r.get("return_reason_code"))),
+                Csv.col("책임", r -> c.get("responsibility").get(r.get("responsibility_code"))), Csv.col("상품", "item_summary"),
+                Csv.col("상태", r -> c.get("status").get(r.get("return_request_status_code"))), Csv.col("도착", "return_arrived_at")), rows);
     }
 
     /** 상세에는 회수지(개인정보)가 있어 접속기록에 주문을 남김 */

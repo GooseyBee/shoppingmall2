@@ -1,5 +1,7 @@
 package com.shoppingmall.member.web;
 
+import org.springframework.http.ResponseEntity;
+import com.shoppingmall.common.web.Csv;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -45,6 +47,20 @@ public class AdminMemberController {
         if (from != null || to != null) c.append(" 가입일 ").append(from == null ? "" : from).append("~").append(to == null ? "" : to);
         AdminWork.now().lookup(c.toString(), ((List<?>) m.get("rows")).size());
         return m;
+    }
+
+    /** 회원 내려받기(권한 32): 목록과 같은 칸 ◆. 이름·연락처는 목록처럼 넣지 않음 */
+    @GetMapping("/members/download")
+    @AdminApi(menu = Menu.MEMBER, task = Task.DOWNLOAD)
+    public ResponseEntity<byte[]> download(@RequestParam(required = false) String loginId, @RequestParam(required = false) String mobilePhone,
+                                           @RequestParam(required = false) String status, @RequestParam(required = false) Long gradeId,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        var rows = Csv.all(p -> list(loginId, mobilePhone, status, gradeId, from, to, p));
+        AdminWork.now().lookup(AdminWork.now().condition().replace("회원 목록", "회원 내려받기"), rows.size());
+        return Csv.file("회원", List.of(Csv.col("회원번호", "member_id"), Csv.col("로그인", "logins"), Csv.col("등급", "member_grade_name"),
+                Csv.col("상태", "member_status_name"), Csv.col("가입일시", "joined_at"), Csv.col("마지막 로그인", "last_login_at"),
+                Csv.col("주문 수", "order_count")), rows);
     }
 
     @GetMapping("/members/{id}")
