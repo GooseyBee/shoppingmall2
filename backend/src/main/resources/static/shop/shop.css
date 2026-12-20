@@ -225,3 +225,38 @@ main.pdp .acc details > div { padding: 0 0 16px; font-size: 13px; }
   .card .line { flex-direction: column; gap: 2px; }
   .card .line .price { text-align: left; }
 }
+
+/* ── 첫 화면 디자인 A(2026-12-21): 첫 칸이 화면 너비를 채움, 기획전 큰 칸, 카테고리 칸도 끝까지 ── */
+main.home { max-width: none; padding: 0 0 80px; }
+main.home .wrap { max-width: 1280px; margin: 0 auto; padding: 0 40px; }
+main.home .hero { margin: 0; height: calc(100vh - 58px); min-height: 520px; max-height: none; background: #ebe8e2; }
+main.home .hero svg.mark { right: 0; left: 0; margin: 0 auto; width: auto; height: 100%; top: 0; transform: none; opacity: 1; }
+main.home .hero svg.mark rect:first-child { fill: transparent; }
+main.home .hero .copy { padding: 0 48px 52px; }
+main.home .hero h1 { font-weight: 500; }
+main.home .sec-head { margin: 72px 0 18px; }
+main.home .sec-head h2 { font-size: 12px; letter-spacing: .22em; font-weight: 600; }
+.banners { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 72px; }
+.banners.one { grid-template-columns: 1fr; }
+.banners a.banner { position: relative; display: block; height: 72vh; min-height: 420px; background: #efede9; overflow: hidden; }
+.banners a.banner:hover { opacity: 1; }
+.banners a.banner svg { position: absolute; inset: 0; margin: 0 auto; height: 100%; width: auto; transition: transform .6s ease; }
+.banners a.banner:hover svg { transform: scale(1.03); }
+.banners.one a.banner svg { left: 30%; }
+.banners .cap { position: absolute; left: 48px; bottom: 44px; display: flex; flex-direction: column; gap: 8px; }
+.banners .cap span { font-size: 11px; letter-spacing: .3em; color: var(--mute); }
+.banners .cap b { font-size: clamp(26px, 3.4vw, 44px); font-weight: 500; letter-spacing: .02em; }
+.banners .cap u { font-size: 12px; letter-spacing: .2em; text-underline-offset: 6px; }
+main.home .cat-tiles { margin: 0; gap: 0; border-top: 1px solid var(--line); }
+main.home .cat-tiles a { aspect-ratio: 1 / 1.1; border-right: 1px solid var(--line); }
+main.home .cat-tiles a:last-child { border-right: 0; }
+@media (max-width: 760px) {
+  main.home .wrap { padding: 0 16px; }
+  main.home .hero { height: 78vh; min-height: 0; }
+  main.home .hero svg.mark { height: 80%; top: 4%; opacity: .9; }
+  main.home .hero .copy { padding: 0 20px 28px; }
+  .banners, .banners.one { grid-template-columns: 1fr; margin-top: 48px; }
+  .banners a.banner { height: 60vh; min-height: 0; }
+  .banners.one a.banner svg { left: 0; }
+  .banners .cap { left: 20px; bottom: 24px; }
+}
