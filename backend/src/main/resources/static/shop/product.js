@@ -60,7 +60,7 @@ async function addToCart() {
 (async () => {
   ({me: ME} = await header());
   [P, MY] = await Promise.all([api('GET', '/products/' + id), api('GET', `/products/${id}/my`).catch(() => null)]);
-  document.title = P.productName;
+  document.title = P.productName + ' | ORAE';
   $('#crumb').replaceChildren(...['홈', ...P.path.map(p => [' › ', el('a', {href: 'list.html?g=' + p.displayGroupId}, p.displayGroupName)])].flat());
   $('#name').textContent = P.productName;
   $('#en').textContent = [P.productEnglishName, '품번 ' + P.productCode].filter(Boolean).join(' · ');

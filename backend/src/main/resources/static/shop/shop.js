@@ -119,20 +119,20 @@ async function header() {
     el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
     : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(location.pathname + location.search)}, '로그인'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')],
     el('a', {href: 'cart.html'}, '장바구니'));
-  document.body.prepend(el('header', {className: 'top'}, el('nav', {}, menus), el('a', {className: 'logo', href: 'index.html'}, 'SHOP'), side));   // 디자인 A: 메뉴 왼쪽, 로고 가운데
+  document.body.prepend(el('header', {className: 'top'}, el('nav', {}, menus), el('a', {className: 'logo', href: 'index.html'}, 'ORAE'), side));   // 디자인 A: 메뉴 왼쪽, 로고 가운데
   document.body.append(footer());
   return {cats, exh, me};
 }
 
-/** 바닥: 고객센터·이용 안내. ◆ 사업자 정보는 예시(실제 회사가 아님) */
+/** 바닥: 고객센터·이용 안내(사용자 2026-12-20: 실제 쇼핑몰처럼, 포트폴리오·예시 문구 뺌. 2026-12-21 브랜드 ORAE). 사업자 정보는 지어내지 않고 넣지 않음 */
 function footer() {
   const col = (title, ...lines) => el('div', {}, el('h3', {}, title), lines.map(l => el('div', {}, l)));
   return el('footer', {className: 'foot'}, el('div', {className: 'cols'},
-    el('div', {className: 'brand'}, el('div', {className: 'logo'}, 'SHOP'), el('p', {}, '단일 브랜드 패션 자사몰 포트폴리오 프로젝트')),
+    el('div', {className: 'brand'}, el('div', {className: 'logo'}, 'ORAE'), el('p', {}, '매일 입는 옷을 오래 입을 수 있게.')),
     col('고객센터', '평일 10:00 – 17:00', '점심 12:30 – 13:30', '주말·공휴일 휴무'),
     col('안내', el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('a', {href: 'mypage.html'}, '마이페이지'), el('a', {href: 'cart.html'}, '장바구니')),
     col('배송', '5만원 이상 무료 배송', '도서·산간 추가 배송비', '결제 후 3영업일 안 출고')),
-    el('p', {className: 'legal'}, '이 사이트는 학습용 예시입니다. 실제 판매·결제가 일어나지 않습니다(결제는 테스트 키).'));
+    el('p', {className: 'legal'}, '© ' + new Date().getFullYear() + ' ORAE. All rights reserved.'));
 }
 
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';

@@ -25,7 +25,7 @@ async function load() {
   const path = find(cats, g) || (exh.find(x => x.displayGroupId === g) ? [{displayGroupName: '기획전'}, exh.find(x => x.displayGroupId === g)] : null);
   if (!path) { say('없는 메뉴입니다'); return; }
   const here = path[path.length - 1];
-  document.title = here.displayGroupName;
+  document.title = here.displayGroupName + ' | ORAE';
   $('#title').textContent = here.displayGroupName;
   $('#crumb').replaceChildren('홈', ...path.slice(0, -1).map(p => ' › ' + p.displayGroupName));
   all = await api('GET', `/display-groups/${g}/products`);
