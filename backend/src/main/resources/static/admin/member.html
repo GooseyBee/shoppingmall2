@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>회원 상세 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="two">
+<section class="box"><h2>회원</h2><div id="summary"></div></section>
+<section class="box"><h2>개인정보</h2><div id="person"></div></section>
+</div>
+
+<section class="box" id="editArea" hidden>
+  <h2>상태·등급 바꾸기</h2>
+  <div class="row" id="suspendRow" hidden><label for="suspendReason">정지</label><input id="suspendReason" maxlength="1000" size="50" placeholder="사유(꼭 적음, 예: 부정 구매)"><button id="suspend" class="main">정지하기</button>
+    <span class="note">정지하면 로그인할 수 없고, 로그인해 있던 회원도 다음 화면에서 로그아웃됩니다. 사유에 이름·연락처를 적지 마세요.</span></div>
+  <div class="row" id="reactivateRow" hidden><label for="reactivateReason">정지 해제</label><input id="reactivateReason" maxlength="1000" size="50" placeholder="사유(없으면 비워 둠)"><button id="reactivate" class="main">해제하기</button></div>
+  <div class="row" id="gradeRow" hidden><label for="grade">등급 조정</label><select id="grade"></select><button id="changeGrade" class="main">등급 바꾸기</button>
+    <span class="note">사유는 '관리자조정'으로 남고, 바꾼 관리자도 기록됩니다.</span></div>
+</section>
+
+<section class="box"><h2>로그인 수단</h2><div class="scroll"><table><thead><tr><th>수단</th><th>아이디</th><th>연결일시</th></tr></thead><tbody id="logins"></tbody></table></div></section>
+<section class="box"><h2>상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>바뀜</th><th>사유</th><th>누가</th></tr></thead><tbody id="statusHistory"></tbody></table></div></section>
+<section class="box"><h2>등급 이력</h2><div class="scroll"><table><thead><tr><th>시작</th><th>끝</th><th>등급</th><th>사유</th><th>누가</th></tr></thead><tbody id="gradeHistory"></tbody></table></div></section>
+<section class="box"><h2>최근 주문</h2><div class="scroll"><table><thead><tr><th>주문번호</th><th>주문일시</th><th>결제예정금액</th></tr></thead><tbody id="orders"></tbody></table></div></section>
+<section class="box"><h2>로그인 기록(최근 30번, 도용 확인용)</h2><p class="note">로그인 기록은 3개월 뒤 지웁니다.</p>
+  <div class="scroll"><table><thead><tr><th>일시</th><th>수단</th><th>결과</th><th>IP</th><th>브라우저</th></tr></thead><tbody id="loginHistory"></tbody></table></div></section>
+</main>
+<script src="admin.js"></script>
+<script src="member.js"></script>
+</body>
+</html>

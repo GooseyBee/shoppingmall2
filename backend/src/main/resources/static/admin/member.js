@@ -1,0 +1,64 @@
+// 관리자 회원 상세(5-17): 보기, 정지·해제, 등급 조정, 로그인 기록
+const id = new URLSearchParams(location.search).get('id');
+const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
+const genders = {F: '여자', M: '남자'};
+let canEdit = false;
+
+const empty = (body, cols, text) => { if (!body.children.length) body.append(el('tr', {}, el('td', {colSpan: cols, className: 'center'}, text))); };
+
+async function load() {
+  const D = await api('GET', '/members/' + id);
+  document.title = '회원 ' + id + ' - 관리자';
+  $('#summary').replaceChildren(facts([['회원번호', D.memberId], ['상태', D.statusName], ['등급', D.gradeName], ['가입일시', time(D.joinedAt)],
+    ['마지막 로그인', time(D.lastLoginAt) || '없음'], ['탈퇴일시', time(D.withdrawnAt)], ['주문', D.orderCount + '건']]));
+  $('#person').replaceChildren(D.personalDataRemovedAt ? el('p', {className: 'note'}, '탈퇴해서 개인정보를 비운 회원입니다(' + time(D.personalDataRemovedAt) + ')') : '',
+    facts([['이름', D.name], ['휴대전화', D.mobilePhone], ['이메일', D.email], ['생년월일', D.birthDate], ['성별', genders[D.genderCode]]]));
+
+  const withdrawn = D.statusCode === 'WITHDRAWN';
+  $('#editArea').hidden = !canEdit || withdrawn;
+  $('#suspendRow').hidden = D.statusCode !== 'ACTIVE';
+  $('#reactivateRow').hidden = D.statusCode !== 'SUSPENDED';
+  $('#gradeRow').hidden = false;
+  $('#grade').replaceChildren(...D.grades.filter(g => g.is_used).map(g => el('option', {value: g.member_grade_id, selected: g.member_grade_id === D.gradeId},
+    `${g.member_grade_name} (최소 ${won(g.minimum_purchase_amount)}${g.calculation_month_count ? ', 최근 ' + g.calculation_month_count + '개월' : ''})`)));
+
+  $('#logins').replaceChildren(...D.logins.map(l => row([l.login_method_name, l.login_identifier || '', time(l.linked_at)])));
+  empty($('#logins'), 3, '로그인 수단이 없습니다');
+  $('#statusHistory').replaceChildren(...D.statusHistory.map(h => row([time(h.status_changed_at), `${h.previous_status_name || '(처음)'} → ${h.changed_status_name}`,
+    h.status_change_reason || '', h.changed_by_name || '회원·시스템'])));
+  empty($('#statusHistory'), 4, '이력이 없습니다');
+  $('#gradeHistory').replaceChildren(...D.gradeHistory.map(h => row([time(h.grade_start_at), time(h.grade_end_at) || '지금', h.member_grade_name,
+    h.grade_change_reason_name, h.changed_by_name || '시스템'])));
+  empty($('#gradeHistory'), 5, '이력이 없습니다');
+  $('#orders').replaceChildren(...D.orders.map(o => row([el('a', {href: 'order.html?id=' + o.order_id}, o.order_number), time(o.ordered_at), won(o.expected_payment_amount)])));
+  empty($('#orders'), 3, '주문이 없습니다');
+  $('#loginHistory').replaceChildren(...D.loginHistory.map(h => row([time(h.login_at), h.login_method_code,
+    el('td', {className: h.is_success ? '' : 'late'}, h.is_success ? '성공' : '실패'), h.ip_address, h.user_agent || ''])));
+  empty($('#loginHistory'), 5, '기록이 없습니다');
+}
+
+$('#suspend').addEventListener('click', e => act(e.target, async () => {
+  const reason = $('#suspendReason').value.trim();
+  if (!reason) { say('정지 사유를 적어 주세요'); return; }
+  await api('POST', `/members/${id}/suspend`, {reason});
+  $('#suspendReason').value = '';
+  say('정지했습니다', true);
+  await load();
+}));
+$('#reactivate').addEventListener('click', e => act(e.target, async () => {
+  await api('POST', `/members/${id}/reactivate`, {reason: $('#reactivateReason').value.trim()});
+  $('#reactivateReason').value = '';
+  say('정지를 풀었습니다', true);
+  await load();
+}));
+$('#changeGrade').addEventListener('click', e => act(e.target, async () => {
+  await api('PUT', `/members/${id}/grade`, {gradeId: Number($('#grade').value)});
+  say('등급을 바꿨습니다', true);
+  await load();
+}));
+
+(async () => {
+  const me = await header('회원 상세', 'MEMBER');
+  canEdit = me.full || me.permissions.includes('MEMBER:EDIT');
+  await load();
+})().catch(e => say(e.message));

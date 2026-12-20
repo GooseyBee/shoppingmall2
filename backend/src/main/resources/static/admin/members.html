@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>회원 목록 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="find" class="tools">
+  <label for="loginId">아이디</label><input id="loginId" autocomplete="off" class="w8">
+  <label for="mobilePhone">휴대전화</label><input id="mobilePhone" autocomplete="off" class="w8" placeholder="번호 전체">
+  <label for="status">상태</label><select id="status"></select>
+  <label for="gradeId">등급</label><select id="gradeId"></select>
+  <label for="from">가입일</label><input id="from" type="date"> ~ <input id="to" type="date" aria-label="가입일 끝">
+  <button class="main">찾기</button>
+</form>
+<p class="note">목록에는 이름·연락처를 보이지 않습니다. 회원번호를 누르면 상세에서 보입니다(접속기록에 남음).</p>
+<div class="scroll"><table><thead><tr><th>회원번호</th><th>로그인</th><th>등급</th><th>상태</th><th>가입일시</th><th>마지막 로그인</th><th>주문</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="members.js"></script>
+</body>
+</html>
