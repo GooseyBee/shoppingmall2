@@ -50,6 +50,7 @@ async function header(title, area = 'ADMIN') {
   const menus = {ORDER: '주문', PAYMENT: '결제', DELIVERY: '배송', RETURN: '반품', PRODUCT: '상품', DISPLAY: '전시', STOCK: '재고', MEMBER: '회원', INQUIRY: '상담', ADMIN: '관리자'};
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const pages = {
+    HOME: [['dashboard', '오늘 할 일', true]],
     ORDER: [['orders', '주문 목록', can('ORDER')], ['order-policy', '주문 기준', can('ORDER')]],
     PAYMENT: [['refunds', '환불 처리', can('PAYMENT')], ['payment-policy', '결제 기한', can('PAYMENT')]],
     STOCK: [['stock', '재고 목록', can('STOCK')]],
@@ -60,7 +61,7 @@ async function header(title, area = 'ADMIN') {
     ADMIN: [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]]
   };
   const out = el('button', {className: 'small', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
-  document.body.prepend(el('header', {}, el('span', {className: 'logo'}, 'ADMIN'),
+  document.body.prepend(el('header', {}, el('a', {className: 'logo', href: '/admin/dashboard.html'}, 'ADMIN'),
     el('nav', {}, Object.entries(menus).filter(([m]) => can(m)).map(([m, t]) => {
       const first = (pages[m] || []).find(p => p[2]);
       return first ? el('a', {href: `/admin/${first[0]}.html`, className: m === area ? 'on' : ''}, t) : el('span', {title: '준비 중'}, t);

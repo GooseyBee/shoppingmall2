@@ -21,7 +21,7 @@ async function show() {
   for (const l of V.lines) {
     const q = el('span', {className: 'qty'}, el('button', {type: 'button', 'aria-label': '하나 빼기', disabled: l.quantity <= 1, onclick: () => change(l, {quantity: l.quantity - 1})}, '−'),
       el('span', {}, l.quantity), el('button', {type: 'button', 'aria-label': '하나 더하기', onclick: () => change(l, {quantity: l.quantity + 1})}, '＋'));
-    rows.push(el('tr', {}, el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, pic(l.imageUrl, l.productName))),
+    rows.push(el('tr', {}, el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, pic(l.imageUrl, l.productName, {color: l.colorName}))),
       el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, l.productName), price(l.price), l.unavailableReason && el('div', {className: 'msg bad'}, reasons[l.unavailableReason] || '주문할 수 없습니다')),
       el('td', {}, `${l.colorName || ''} / ${l.sizeName || ''}`, el('div', {}, await optionSelect(l).catch(() => ''))),
       el('td', {}, q), el('td', {}, l.unavailableReason ? '주문 불가' : won(l.lineAmount)),

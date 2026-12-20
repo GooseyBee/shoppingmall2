@@ -35,3 +35,29 @@ dialog{border:1px solid #9ca3af;border-radius:8px;padding:20px;width:min(460px,9
 /* 상품 화면(5-9). 보안 머리글(CSP)이 style 속성을 막으므로 클래스로 */
 .w6{width:6em}.w7{width:7em}.w8{width:8em}
 .thumb48{width:48px;height:48px;object-fit:cover}.thumb80{width:80px;height:80px;object-fit:cover}
+/* ── 다듬기(2026-12-20) ── */
+body{background:#f5f6f8}
+header{background:#111827;border-bottom:0;padding:14px 28px;position:sticky;top:0;z-index:5}
+header .logo{border-color:#fff;color:#fff;text-decoration:none}
+header nav a{color:#cbd5e1}header nav a:hover{color:#fff}header nav a.on{color:#fff;border-bottom:2px solid #fff;padding-bottom:2px}
+header nav span{color:#4b5563}
+header .who{color:#cbd5e1}header .who button{background:transparent;color:#e5e7eb;border-color:#4b5563}
+main{padding:28px 28px 60px}
+h1{font-size:22px;letter-spacing:-.01em}
+.box,.two>div>.box{background:#fff;border-color:#e5e7eb;border-radius:10px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+table{background:#fff}th,td{border-color:#e5e7eb}th{background:#f9fafb;color:#374151;font-weight:600}
+tbody tr:hover{background:#fafbff}
+button{border-radius:6px;transition:background .15s}button:hover:not(:disabled){background:#eef0f4}
+button.main:hover:not(:disabled){background:#1f2937}
+input,select,textarea{border-color:#d1d5db;border-radius:6px}
+.sub{border-bottom-color:#e5e7eb}
+/* 오늘 할 일 */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card h2{margin:0 0 12px;font-size:14px;color:#6b7280;letter-spacing:.04em}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:8px;background:#f9fafb;color:#111827;text-decoration:none;border:1px solid transparent}
+.stat:hover{border-color:#c7d2fe;background:#eef2ff}
+.stat b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:#4b5563}
+.stat.warn b{color:#b91c1c}.stat.warn{background:#fef2f2}

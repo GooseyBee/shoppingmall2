@@ -28,13 +28,64 @@ async function act(button, work) {
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const param = k => new URLSearchParams(location.search).get(k);
 
-/** 사진. 주소가 없거나 열리지 않으면 회색 칸(◆ 예시 데이터의 사진 주소는 가짜) */
-function pic(url, alt) {
-  const box = el('div', {className: 'pic'}, '사진 없음');
-  if (url) {
-    const img = el('img', {src: url, alt: alt || '', loading: 'lazy'});
-    img.onerror = () => img.replaceWith('사진 없음');
-    box.replaceChildren(img);
+/** 색 코드·이름 → 그림 색(◆ 예시 사진 주소가 가짜라 사진 대신 그림. 실제 사진이 열리면 사진을 씀) */
+const SWATCH = {BK: '#1d1d1f', WH: '#f7f6f2', NV: '#25304a', GR: '#8d9096', PK: '#e6b7bf', IV: '#ece3d1'};
+const SWATCH_NAME = {블랙: 'BK', 화이트: 'WH', 네이비: 'NV', 그레이: 'GR', 핑크: 'PK', 아이보리: 'IV'};
+const swatch = c => SWATCH[c] || SWATCH[SWATCH_NAME[c]] || '#b9b4aa';
+
+/** 영어 상품명으로 옷 모양을 고름 */
+function garmentKind(name = '') {
+  const n = name.toUpperCase();
+  if (/PANTS|DENIM|TROUSER|SKIRT|SHORTS|팬츠|바지|데님|스커트/.test(n)) return 'pants';
+  if (/CAP|HAT|BEANIE|캡|모자|비니/.test(n)) return 'cap';
+  if (/BAG|TOTE|가방|백/.test(n)) return 'bag';
+  if (/HOOD|후드/.test(n)) return 'hoodie';
+  if (/COAT|JACKET|ANORAK|PARKA|BLOUSON|OUTER|코트|자켓|재킷|아노락|점퍼|패딩/.test(n)) return 'outer';
+  return 'top';
+}
+
+/** 옷 그림(SVG). 바탕은 연한 색, 옷은 상품 색 */
+function garment(kind, color) {
+  const NS = 'http://www.w3.org/2000/svg', fill = swatch(color);
+  const light = ['#f7f6f2', '#ece3d1', '#e6b7bf'].includes(fill);
+  const line = light ? '#cfc8bb' : 'rgba(255,255,255,.18)';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 300 400');
+  svg.setAttribute('aria-hidden', 'true');
+  const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); svg.append(e); return e; };
+  add('rect', {x: -1500, y: -1500, width: 3300, height: 3400, fill: light ? '#e9e6e0' : '#efede9'});   // 칸 모양이 달라도 바탕이 꽉 차게
+  add('ellipse', {cx: 150, cy: 352, rx: 92, ry: 9, fill: 'rgba(0,0,0,.06)'});
+  const body = {fill, stroke: light ? '#cfc8bb' : 'none', 'stroke-width': 1.5, 'stroke-linejoin': 'round'};
+  const seam = {fill: 'none', stroke: line, 'stroke-width': 2, 'stroke-linecap': 'round'};
+  if (kind === 'pants') {
+    add('path', {...body, d: 'M96 70 H204 L222 340 H166 L150 150 L134 340 H78 Z'});
+    add('path', {...seam, d: 'M96 92 H204 M150 92 V150'});
+  } else if (kind === 'cap') {
+    add('path', {...body, d: 'M80 230 C80 150 220 150 220 230 Z'});
+    add('path', {...body, d: 'M150 230 H250 C250 250 200 256 150 246 Z'});
+    add('path', {...seam, d: 'M150 158 V230 M115 168 C125 190 128 210 128 230 M185 168 C175 190 172 210 172 230'});
+  } else if (kind === 'bag') {
+    add('path', {...seam, 'stroke-width': 6, stroke: fill, d: 'M112 150 C112 90 188 90 188 150'});
+    add('rect', {...body, x: 80, y: 150, width: 140, height: 170, rx: 4});
+  } else {
+    const long = kind === 'outer';
+    const bottom = long ? 345 : 300;
+    add('path', {...body, d: `M112 70 L72 86 L40 ${long ? 250 : 210} L70 ${long ? 260 : 220} L92 150 L92 ${bottom} H208 L208 150 L230 ${long ? 260 : 220} L260 ${long ? 250 : 210} L228 86 L188 70 C180 92 120 92 112 70 Z`});
+    if (kind === 'hoodie') add('path', {...body, d: 'M112 70 C108 30 192 30 188 70 C176 96 124 96 112 70 Z'});
+    if (long) add('path', {...seam, d: `M150 88 V${bottom - 4} M106 200 H128 M172 200 H194`});
+    else add('path', {...seam, d: `M96 ${bottom - 16} H204`});
+    if (kind === 'top') add('path', {...seam, d: 'M126 76 C136 92 164 92 174 76'});
+  }
+  return svg;
+}
+
+/** 사진. 주소가 없거나 열리지 않으면 상품 색깔의 옷 그림. hint = {name: 영어 상품명, color: 색 코드나 이름} */
+function pic(url, alt, hint = {}) {
+  const box = el('div', {className: 'pic drawn'}, garment(garmentKind(hint.name || alt), hint.color));
+  if (url) {   // 그림을 먼저 보이고, 사진이 실제로 열리면 그때 바꿈(예시 주소는 열리지 않음)
+    const img = el('img', {alt: alt || ''});
+    img.onload = () => { box.classList.remove('drawn'); box.replaceChildren(img); };
+    img.src = url;
   }
   return box;
 }
@@ -48,7 +99,7 @@ function price(p) {
 
 /** 상품 카드(목록·함께 스타일링) */
 function card(c) {
-  return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, pic(c.imageUrl, c.productName),
+  return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code}),
     el('div', {className: 'nm'}, c.productName), c.productEnglishName && el('div', {className: 'en'}, c.productEnglishName), price(c.price),
     el('div', {className: 'chips'}, c.saleStatusCode === 'END' ? el('span', {className: 'tag'}, '판매종료') : c.soldOut && el('span', {className: 'tag'}, '품절'),
       (c.colors || []).map(x => el('span', {className: 'tag'}, x.name || x.code))));
@@ -67,7 +118,19 @@ async function header() {
     : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(location.pathname + location.search)}, '로그인'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')],
     el('a', {href: 'cart.html'}, '장바구니'));
   document.body.prepend(el('header', {className: 'top'}, el('a', {className: 'logo', href: 'index.html'}, 'SHOP'), el('nav', {}, menus), side));
+  document.body.append(footer());
   return {cats, exh, me};
+}
+
+/** 바닥: 고객센터·이용 안내. ◆ 사업자 정보는 예시(실제 회사가 아님) */
+function footer() {
+  const col = (title, ...lines) => el('div', {}, el('h3', {}, title), lines.map(l => el('div', {}, l)));
+  return el('footer', {className: 'foot'}, el('div', {className: 'cols'},
+    el('div', {className: 'brand'}, el('div', {className: 'logo'}, 'SHOP'), el('p', {}, '단일 브랜드 패션 자사몰 포트폴리오 프로젝트')),
+    col('고객센터', '평일 10:00 – 17:00', '점심 12:30 – 13:30', '주말·공휴일 휴무'),
+    col('안내', el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('a', {href: 'mypage.html'}, '마이페이지'), el('a', {href: 'cart.html'}, '장바구니')),
+    col('배송', '5만원 이상 무료 배송', '도서·산간 추가 배송비', '결제 후 3영업일 안 출고')),
+    el('p', {className: 'legal'}, '이 사이트는 학습용 예시입니다. 실제 판매·결제가 일어나지 않습니다(결제는 테스트 키).'));
 }
 
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';

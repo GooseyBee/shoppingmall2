@@ -11,11 +11,7 @@ async function next(step) {
   $('#setup').hidden = step !== 'SETUP_TWO_FACTOR';
   if (step === 'CHANGE_PASSWORD') return show('#change');
   if (step !== 'DONE') return show('#two');
-  const me = await api('GET', '/auth/me');
-  if (me.full) location.href = '/admin/accounts.html';
-  else if (me.permissions.includes('ADMIN:VIEW')) location.href = '/admin/roles.html';
-  else if (me.permissions.includes('DELIVERY:VIEW')) location.href = '/admin/shipping.html';
-  else { forms.forEach(f => $(f).hidden = true); say(`${me.name}(${me.roleName})님, 로그인했습니다. 맡은 메뉴의 화면은 준비 중입니다.`, true); }
+  location.href = '/admin/dashboard.html';   // 첫 화면 '오늘 할 일'(맡은 메뉴의 카드만 보임)
 }
 
 function submit(form, work) {

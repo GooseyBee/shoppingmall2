@@ -8,8 +8,9 @@ const pickable = v => v && !v.soldOut && !v.saleStopped;
 function showImages() {
   const imgs = P.images.filter(i => !color || !i.colorCode || i.colorCode === color);
   const list = imgs.length ? imgs : P.images;
-  $('#big').replaceChildren(pic(list[0] && list[0].imageUrl, P.productName));
-  $('#thumbs').replaceChildren(...list.map(i => { const t = pic(i.imageUrl, ''); t.onclick = () => $('#big').replaceChildren(pic(i.imageUrl, P.productName)); return t; }));
+  const hint = {name: P.productEnglishName, color};
+  $('#big').replaceChildren(pic(list[0] && list[0].imageUrl, P.productName, hint));
+  $('#thumbs').replaceChildren(...list.map(i => { const t = pic(i.imageUrl, '', hint); t.onclick = () => $('#big').replaceChildren(pic(i.imageUrl, P.productName, hint)); return t; }));
 }
 
 function showOptions() {
