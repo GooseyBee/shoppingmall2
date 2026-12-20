@@ -1,6 +1,6 @@
 // 상품 상세(5-14, 상품 화면 PDF '상품 상세'): 색상·사이즈 고르기(품절·판매중지), 수량(최대 구매수량), 장바구니, 고시, 함께 스타일링
 const id = param('id');
-let P, color = null, size = null, qty = 1;
+let P, color = null, size = null, qty = 1, ME = null, MY = null;
 
 const variant = () => P.variants.find(v => v.color.code === color && v.size.code === size);
 const pickable = v => v && !v.soldOut && !v.saleStopped;
@@ -20,8 +20,8 @@ function showOptions() {
   const sizes = P.variants.filter(v => v.color.code === color);
   $('#sizeOpts').replaceChildren(...(color ? sizes.map(v => {
     const why = v.saleStopped ? ' 판매중지' : v.soldOut ? ' 품절' : '';
-    return el('span', {className: 'opt' + (v.size.code === size ? ' on' : '') + (why ? ' out' : ''), role: 'button', tabIndex: 0, 'aria-disabled': String(!!why),
-      onclick: () => { if (why) return; size = v.size.code; showOptions(); }}, (v.size.name || v.size.code) + why);
+    return el('span', {className: 'opt' + (v.size.code === size ? ' on' : '') + (why ? ' out' : ''), role: 'button', tabIndex: 0, 'aria-disabled': String(v.saleStopped),
+      onclick: () => { if (v.saleStopped) return; size = v.size.code; showOptions(); }}, (v.size.name || v.size.code) + why);
   }) : [el('span', {className: 'note'}, '색상을 먼저 고릅니다')]));
   const max = P.maxPurchaseQuantity;
   if (max && qty > max) qty = max;
@@ -30,6 +30,27 @@ function showOptions() {
   $('#sum').textContent = P.price ? `${won(P.price.salePrice * qty)} (${qty}개)` : '';
   const ok = P.purchasable && pickable(variant());
   $('#toCart').disabled = $('#buyNow').disabled = !ok;
+  showMine();
+}
+
+/** 좋아요(다시 누르면 취소)·위시리스트·품절 옵션 재입고 알림(D5·D17). 회원만, 비회원은 로그인으로 */
+function showMine() {
+  if (!MY) return;
+  const login = () => { location.href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search); };
+  const set = r => { MY = r; showMine(); };
+  const like = el('button', {className: 'icon' + (MY.liked ? ' on' : ''), 'aria-pressed': String(MY.liked), onclick: () => ME ? act(like, async () => set(await api('POST', '/members/me/likes/' + id))) : login()},
+    (MY.liked ? '♥ ' : '♡ ') + '좋아요 ' + MY.likeCount);
+  const wish = el('button', {className: 'icon' + (MY.wished ? ' on' : ''), 'aria-pressed': String(MY.wished), onclick: () => ME ? act(wish, async () => {
+    set(await api(MY.wished ? 'DELETE' : 'PUT', '/members/me/wishlist/' + id)); say(MY.wished ? '위시리스트에 담았습니다' : '위시리스트에서 뺐습니다', true, $('#msg2'));
+  }) : login()}, MY.wished ? '위시리스트에 있음' : '위시리스트');
+  const v = variant(), out = v && v.soldOut && !v.saleStopped && P.saleStatusCode !== 'END';
+  let alert = null;
+  if (out) {
+    const waiting = MY.waitingVariantIds.includes(v.productVariantId);
+    alert = waiting ? el('span', {className: 'note'}, '이 옵션은 재입고 알림을 신청했습니다(마이페이지에서 취소)')
+      : el('button', {className: 'icon', onclick: () => ME ? act(alert, async () => { set(await api('POST', '/members/me/restock-alerts', {productVariantId: v.productVariantId})); say('들어오면 알려 드릴게요', true, $('#msg2')); }) : login()}, '재입고 알림 신청');
+  }
+  $('#mine').replaceChildren(like, wish, alert || '');
 }
 
 async function addToCart() {
@@ -37,8 +58,8 @@ async function addToCart() {
 }
 
 (async () => {
-  await header();
-  P = await api('GET', '/products/' + id);
+  ({me: ME} = await header());
+  [P, MY] = await Promise.all([api('GET', '/products/' + id), api('GET', `/products/${id}/my`).catch(() => null)]);
   document.title = P.productName;
   $('#crumb').replaceChildren(...['홈', ...P.path.map(p => [' › ', el('a', {href: 'list.html?g=' + p.displayGroupId}, p.displayGroupName)])].flat());
   $('#name').textContent = P.productName;

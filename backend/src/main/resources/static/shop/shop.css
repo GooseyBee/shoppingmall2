@@ -158,3 +158,6 @@ button.wide { width: 100%; padding: 16px; letter-spacing: .2em; font-size: 13px;
 .ret:first-of-type { border-top: 0; }
 details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; letter-spacing: .04em; }
 h3 { font-size: 12px; letter-spacing: .12em; margin: 18px 0 6px; }
+.mine { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+button.icon { background: #fff; border: 1px solid var(--line); padding: 8px 14px; font-size: 13px; }
+button.icon.on { border-color: #111; color: #111; font-weight: 600; }

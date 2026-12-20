@@ -61,6 +61,7 @@ public class ReturnService {
     private final OrderPolicies policies;
     private final PaymentService payments;
     private final BusinessDays businessDays;
+    private final com.shoppingmall.member.service.ActivityService activity;
 
     public record Line(Long orderItemId, Integer quantity, Long exchangeProductVariantId) {
     }
@@ -471,6 +472,7 @@ public class ReturnService {
                 long v = ((Number) i.get("product_variant_id")).longValue();
                 jdbc.update("UPDATE product_variant SET held_quantity = held_quantity - ?, updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?", pass, workerId, v);
                 stock(v, 0, -pass, "RTN_OK", orderId, workerId);
+                activity.notifyRestocked(v);
             }
         }
         move(id, "ARRIVED", "INSPECTED", workerId, null, null);

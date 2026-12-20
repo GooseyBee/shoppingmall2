@@ -29,6 +29,7 @@ public class StockService {
     private final CodeService codes;
     private final OrderService orders;
     private final PaymentService payments;
+    private final com.shoppingmall.member.service.ActivityService activity;
 
     /** 주문상품마다 이미 송장에 담은 수량(DeliveryAdminService.SENT와 같은 규칙, 배송 조건 174) */
     private static final String SENT = "(SELECT COALESCE(SUM(di.delivery_quantity), 0) FROM delivery_item di JOIN delivery d ON d.delivery_id = di.delivery_id "
@@ -235,7 +236,10 @@ public class StockService {
         jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, stock_change_reason_code, "
                 + "stock_changed_at, order_id, worker_id, created_by, updated_by) VALUES (?,?,?,?,NOW(),NULL,?,?,?)",
                 variantId, ds, dh, type, workerId, workerId, workerId);
-        if (ds > 0) releaseBackorders(variantId);
+        if (ds > 0) {
+            releaseBackorders(variantId);
+            activity.notifyRestocked(variantId);   // 재입고 알림(PRD-10): 재고대기를 먼저 채우고 남으면
+        }
         return detail(variantId, 1);
     }
 
