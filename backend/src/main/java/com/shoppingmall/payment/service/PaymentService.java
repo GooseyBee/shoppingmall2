@@ -170,8 +170,8 @@ public class PaymentService {
             fail(payId, "AMOUNT_MISMATCH", "결제 금액이 주문 금액과 다릅니다", now);
             return view(payId);
         }
-        if ("EXTRA_DELIVERY".equals(c.get("collection_reason_code"))) {
-            // 추가배송비: 수납이 대기이고 납부기한 전(결제 조건 273)
+        if ("EXTRA_DELIVERY".equals(c.get("collection_reason_code")) || "EXCHANGE_DELIVERY".equals(c.get("collection_reason_code"))) {
+            // 추가배송비·교환 왕복 배송비: 수납이 대기이고 납부기한 전(결제 조건 273, 216)
             LocalDateTime due = (LocalDateTime) c.get("collection_due_at");
             if (!"PENDING".equals(c.get("collection_status_code")) || due == null || !due.isAfter(now)) {
                 fail(payId, "NOT_PAYABLE", "납부기한이 지났거나 취소된 추가 결제입니다", now);
@@ -314,9 +314,14 @@ public class PaymentService {
             systemCancel(payId, "AMOUNT_MISMATCH", "승인금액 " + approved + "원이 요청금액과 다름");
             return;
         }
-        if ("EXTRA_DELIVERY".equals(jdbc.queryForObject("SELECT collection_reason_code FROM payment_collection WHERE payment_collection_id = ?",
-                String.class, collectionId))) {
+        String collectReason = jdbc.queryForObject("SELECT collection_reason_code FROM payment_collection WHERE payment_collection_id = ?",
+                String.class, collectionId);
+        if ("EXTRA_DELIVERY".equals(collectReason)) {
             extraDeliveryPaid(payId, collectionId, orderId, now);
+            return;
+        }
+        if ("EXCHANGE_DELIVERY".equals(collectReason)) {
+            exchangeFeePaid(payId, collectionId, now);
             return;
         }
         if (Set.of("EXPIRED", "VOIDED", "FAILED").contains(before) || !payable(orderId)) {
@@ -943,7 +948,7 @@ public class PaymentService {
     public List<RefundSummary> refunds(long orderId) {
         return jdbc.query("SELECT refund_id, refund_reason_code, refund_amount, refund_status_code, refund_due_at, refund_account_number FROM refund "
                         + "WHERE order_id = ? ORDER BY refund_id", (rs, i) -> new RefundSummary(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4),
-                        rs.getObject(5, LocalDateTime.class), "REQUESTED".equals(rs.getString(4)) && "LATE_PAYMENT".equals(rs.getString(2)) && rs.getString(6) == null),
+                        rs.getObject(5, LocalDateTime.class), "REQUESTED".equals(rs.getString(4)) && Set.of("LATE_PAYMENT", "RETURN").contains(rs.getString(2)) && rs.getString(6) == null),
                 orderId);
     }
 
@@ -954,10 +959,19 @@ public class PaymentService {
         var list = jdbc.queryForList("SELECT * FROM refund WHERE refund_id = ? AND order_id = ? FOR UPDATE", refundId, orderId);
         if (list.isEmpty()) throw ApiException.notFound("REFUND_NOT_FOUND", "환불을 찾을 수 없습니다");
         var rf = list.get(0);
-        Rules.check("REQUESTED".equals(rf.get("refund_status_code")) && "LATE_PAYMENT".equals(rf.get("refund_reason_code"))
+        Rules.check("REQUESTED".equals(rf.get("refund_status_code")) && Set.of("LATE_PAYMENT", "RETURN").contains(rf.get("refund_reason_code"))
                 && rf.get("refund_account_number") == null, "ACCOUNT_NOT_NEEDED", "계좌를 받을 환불이 아닙니다");
         RefundAccount a = checkAccount(account);
         int amount = (int) num(rf, "refund_amount");
+        if ("RETURN".equals(rf.get("refund_reason_code"))) {
+            // 반품 환불(가상계좌 결제): 주문 결제에서 돌려줌(◆ 반품을 마칠 때 계좌가 없어 요청 상태로 둔 것)
+            var pay = orderPayment(orderId);
+            LocalDateTime now = now();
+            jdbc.update("UPDATE refund SET refund_bank_code = ?, refund_account_number = ?, refund_account_holder_name = ?, refund_status_code = 'IN_PROGRESS', "
+                    + "updated_at = ? WHERE refund_id = ?", a.bankCode(), crypto.encrypt(a.accountNumber()), crypto.encrypt(a.holderName()), now, refundId);
+            requestCancel(num(pay, "payment_id"), refundId, Math.min(amount, (int) num(pay, "balance")), "RETURN", null, "CUSTOMER", a);
+            return refunds(orderId).stream().filter(x -> x.refundId() == refundId).findFirst().orElseThrow();
+        }
         // 늦게 들어온 돈 = 수납이 완료되지 않은(기한만료·취소) 주문의 완료된 가상계좌 결제
         var pays = jdbc.queryForList("SELECT p.payment_id, p.approved_payment_amount - p.canceled_total_amount AS balance FROM payment p "
                 + "JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id WHERE pc.order_id = ? "
@@ -970,6 +984,129 @@ public class PaymentService {
                 + "updated_at = ? WHERE refund_id = ?", a.bankCode(), crypto.encrypt(a.accountNumber()), crypto.encrypt(a.holderName()), now, refundId);
         requestCancel(num(pay, "payment_id"), refundId, amount, "LATE_PAYMENT", null, "SYSTEM", a);
         return refunds(orderId).stream().filter(x -> x.refundId() == refundId).findFirst().orElseThrow();
+    }
+
+    // ───────── 반품·교환(5-20) ─────────
+
+    /** 주문 결제(ORDER) 가운데 돈이 남은 것. 남은 금액 = 승인 − 취소 − 요청 중인 취소 */
+    private Map<String, Object> orderPayment(long orderId) {
+        var pay = jdbc.queryForList("SELECT p.*, p.approved_payment_amount - p.canceled_total_amount "
+                + "- (SELECT COALESCE(SUM(x.cancel_amount),0) FROM payment_cancel x WHERE x.payment_id = p.payment_id AND x.cancel_status_code = 'REQUESTED') "
+                + "AS balance FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') FOR UPDATE", orderId);
+        if (pay.isEmpty()) throw ApiException.conflict("NOT_REFUNDABLE", "돌려줄 결제를 찾지 못했습니다");
+        return pay.get(0);
+    }
+
+    /**
+     * 반품을 마칠 때 환불(환불 조건 146~153, RFD-07~10, 반품 조건 192). 줄은 반품 쪽에서 이미 나누고 RETURNED로 바꿈.
+     * 환불금액 = 상품 몫 + 배송비환불 − 반품배송비 − 처음배송비 + 지연배상금. 0보다 작으면 만들지 않음(조건 147).
+     * 카드·간편결제는 바로 결제취소, 가상계좌는 손님이 환불 계좌를 적으면 취소(◆ 요청 상태로 둠)
+     */
+    public RefundView refundForReturn(long orderId, long returnRequestId, List<Long> lineIds, int deliveryRefund, int returnFeeDeduction,
+                                      int initialDeduction, LocalDateTime due, int delay, long workerId) {
+        LocalDateTime now = now();
+        int itemTotal = 0;
+        for (long id : lineIds)
+            itemTotal += jdbc.queryForObject("SELECT order_item_payment_amount FROM order_item WHERE order_item_id = ?", Integer.class, id);
+        int amount = itemTotal + deliveryRefund - returnFeeDeduction - initialDeduction + delay;
+        if (amount < 0) {
+            log.warn("반품 환불금액이 0보다 작아 만들지 않음(관리자 확인 필요): 주문 {}, 반품 {}, {}원", orderId, returnRequestId, amount);
+            throw ApiException.conflict("REFUND_NEGATIVE", "돌려줄 금액이 0원보다 작습니다(" + amount + "원). 배송비를 손님에게 따로 받아야 합니다");
+        }
+        var pay = amount > 0 ? orderPayment(orderId) : null;
+        boolean va = pay != null && "VIRTUAL_ACCOUNT".equals(pay.get("payment_method_code"));
+        int cancel = pay == null ? 0 : Math.min(amount, (int) num(pay, "balance"));
+        if (pay != null && cancel < amount) log.warn("반품 환불 {}원이 남은 결제 {}원보다 큼(지연배상금 등은 관리자가 따로 보냄): 주문 {}", amount, cancel, orderId);
+        if (pay != null && cancel > 0 && cancel < num(pay, "balance") && Boolean.FALSE.equals(pay.get("is_partial_cancelable")))
+            throw ApiException.conflict("PARTIAL_CANCEL_NOT_ALLOWED", "이 결제는 전체 취소만 할 수 있어 일부를 돌려줄 수 없습니다");
+        jdbc.update("INSERT INTO refund (order_id, return_request_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, "
+                        + "return_delivery_fee_deduction_amount, initial_delivery_fee_deduction_amount, delay_compensation_amount, refund_amount, refund_due_at, "
+                        + "refund_status_code, refund_requested_at, worker_id, created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (?,?, 'RETURN', ?,?,?,?,?,?,?, 'REQUESTED', ?,?,?,?,?,?)",
+                orderId, returnRequestId, itemTotal, deliveryRefund, returnFeeDeduction, initialDeduction, delay, amount, due, now, workerId, now, workerId, now, workerId);
+        long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        for (long id : lineIds)
+            jdbc.update("INSERT INTO refund_item (refund_id, order_item_id, refund_quantity, refund_item_amount, created_at, created_by, updated_at, updated_by) "
+                    + "SELECT ?, order_item_id, order_quantity, order_item_payment_amount, ?, ?, ?, ? FROM order_item WHERE order_item_id = ?",
+                    refundId, now, workerId, now, workerId, id);
+        if (amount == 0) {
+            jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? WHERE refund_id = ?", now, now, refundId);
+        } else if (!va) {
+            jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ? WHERE refund_id = ?", now, refundId);
+            requestCancel(num(pay, "payment_id"), refundId, cancel, "RETURN", null, "ADMIN", null, workerId);
+        }
+        var rf = jdbc.queryForMap("SELECT refund_status_code FROM refund WHERE refund_id = ?", refundId);
+        return new RefundView(refundId, itemTotal, deliveryRefund, initialDeduction, amount, (String) rf.get("refund_status_code"), due, lineIds);
+    }
+
+    /** 교환 왕복 배송비 결제 시작(수납 조건 212·216): 대기 수납에 결제 1줄(준비). 카드·간편결제만(◆ 추가배송비와 같게) */
+    @Transactional
+    public Started startExchangeFee(long orderId, long returnRequestId, String method, String ipAddress) {
+        LocalDateTime now = now();
+        lockOrder(orderId);
+        Rules.check(method != null && EXTRA_METHODS.contains(method) && codes.exists("PAY_METHOD", method), "INVALID_PAYMENT_METHOD",
+                "교환 배송비는 카드·간편결제로 낼 수 있습니다");
+        var cs = jdbc.queryForList("SELECT * FROM payment_collection WHERE order_id = ? AND return_request_id = ? AND collection_reason_code = 'EXCHANGE_DELIVERY' "
+                + "AND collection_status_code = 'PENDING' FOR UPDATE", orderId, returnRequestId);
+        if (cs.isEmpty()) throw ApiException.conflict("NO_EXCHANGE_FEE", "낼 교환 배송비가 없습니다");
+        var c = cs.get(0);
+        LocalDateTime due = (LocalDateTime) c.get("collection_due_at");
+        if (due == null || !due.isAfter(now)) throw ApiException.conflict("COLLECTION_EXPIRED", "교환 배송비를 낼 기한이 지났습니다");
+        Integer busy = jdbc.queryForObject("SELECT COUNT(*) FROM payment WHERE payment_collection_id = ? AND payment_status_code = 'IN_PROGRESS'",
+                Integer.class, c.get("payment_collection_id"));
+        if (busy != null && busy > 0) throw ApiException.conflict("PAYMENT_IN_PROGRESS", "결제를 승인하는 중입니다. 잠시 뒤에 다시 시도해 주세요");
+        jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'RETRIED', "
+                + "payment_failure_content = '새 결제로 바뀜', updated_at = ? WHERE payment_collection_id = ? AND payment_status_code = 'READY'", now, now, c.get("payment_collection_id"));
+        int amount = (int) num(c, "collection_amount");
+        String key = UUID.randomUUID().toString().replace("-", "");
+        jdbc.update("INSERT INTO payment (payment_collection_id, payment_request_key, payment_provider_merchant_id, payment_method_code, "
+                        + "payment_status_code, requested_payment_amount, payment_requested_at, payment_ip_address, created_at, updated_at) "
+                        + "VALUES (?,?,?,?, 'READY', ?,?,?,?,?)",
+                c.get("payment_collection_id"), key, activeMerchant(now), method, amount, now, Rules.trimToNull(ipAddress), now, now);
+        return new Started(orderId, key, amount, cut("교환 왕복 배송비 - " + orderName(orderId), 100), method, ordererName(orderId), null, due);
+    }
+
+    /** 교환 왕복 배송비 결제 완료: 수납이 대기면 완료, 아니면(철회·기한만료) 그 결제를 전액 취소 */
+    private void exchangeFeePaid(long payId, long collectionId, LocalDateTime now) {
+        var c = jdbc.queryForMap("SELECT * FROM payment_collection WHERE payment_collection_id = ? FOR UPDATE", collectionId);
+        if (!"PENDING".equals(c.get("collection_status_code"))) {
+            systemCancel(payId, "LATE_PAYMENT", "교환 배송비 수납이 이미 " + c.get("collection_status_code"));
+            return;
+        }
+        jdbc.update("UPDATE payment_collection SET collection_status_code = 'PAID', collection_completed_at = ?, updated_at = ? WHERE payment_collection_id = ?",
+                now, now, collectionId);
+    }
+
+    /**
+     * 교환을 철회·거절·기한만료로 끝낼 때 교환 왕복 배송비 수납 정리(수납 조건 216, ◆): 대기면 취소(준비 결제는 실패),
+     * 이미 냈으면 환불(배송비환불 = 낸 돈) + 결제취소. 손님 탓이 아닌 거절도 같음
+     */
+    public void dropExchangeFee(long orderId, long returnRequestId, String status, Long workerId) {
+        LocalDateTime now = now();
+        for (var c : jdbc.queryForList("SELECT * FROM payment_collection WHERE order_id = ? AND return_request_id = ? AND collection_reason_code = 'EXCHANGE_DELIVERY' "
+                + "AND collection_status_code IN ('PENDING','PAID') FOR UPDATE", orderId, returnRequestId)) {
+            long cid = num(c, "payment_collection_id");
+            if ("PENDING".equals(c.get("collection_status_code"))) {
+                jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'COLLECTION_CANCELED', "
+                        + "payment_failure_content = '교환을 끝내 결제하지 않음', updated_at = ? WHERE payment_collection_id = ? AND payment_status_code = 'READY'", now, now, cid);
+                jdbc.update("UPDATE payment_collection SET collection_status_code = ?, collection_canceled_at = ?, updated_at = ? WHERE payment_collection_id = ?",
+                        status, "CANCELED".equals(status) ? now : null, now, cid);
+                continue;
+            }
+            var pays = jdbc.queryForList("SELECT p.*, p.approved_payment_amount - p.canceled_total_amount AS balance FROM payment p WHERE p.payment_collection_id = ? "
+                    + "AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') FOR UPDATE", cid);
+            for (var p : pays) {
+                int bal = (int) num(p, "balance");
+                if (bal <= 0) continue;
+                jdbc.update("INSERT INTO refund (order_id, return_request_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, refund_amount, "
+                                + "refund_due_at, refund_status_code, refund_requested_at, worker_id, created_at, created_by, updated_at, updated_by) "
+                                + "VALUES (?,?, 'RETURN', 0, ?, ?, ?, 'IN_PROGRESS', ?,?,?,?,?,?)",
+                        orderId, returnRequestId, bal, bal, businessDays.plus(now, REFUND_BUSINESS_DAYS), now, workerId, now, workerId, now, workerId);
+                long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+                requestCancel(num(p, "payment_id"), refundId, bal, "RETURN", "교환을 끝내 왕복 배송비를 돌려줌", workerId == null ? "CUSTOMER" : "ADMIN", null, workerId);
+            }
+        }
     }
 
     // ───────── 결제 뒤 배송지 변경(D289, 결제 조건 273) ─────────

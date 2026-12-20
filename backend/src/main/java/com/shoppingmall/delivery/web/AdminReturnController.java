@@ -1,0 +1,98 @@
+package com.shoppingmall.delivery.web;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+import org.springframework.web.bind.annotation.*;
+
+import com.shoppingmall.admin.AdminApi;
+import com.shoppingmall.admin.AdminWork;
+import com.shoppingmall.admin.Menu;
+import com.shoppingmall.admin.Task;
+import com.shoppingmall.delivery.service.ReturnService;
+import com.shoppingmall.delivery.service.ReturnService.Inspect;
+
+import lombok.RequiredArgsConstructor;
+
+/** 관리자 반품 메뉴(5-20): 반품·교환 목록·상세, 회수·도착·검수·마침, 거절 */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminReturnController {
+
+    private final ReturnService returns;
+
+    public record AcceptRequest(Long carrierId, String trackingNumber) {
+    }
+
+    public record RejectRequest(String reason) {
+    }
+
+    public record ArrivedRequest(LocalDateTime arrivedAt) {
+    }
+
+    public record InspectRequest(List<Inspect> items) {
+    }
+
+    public record CompleteRequest(Long carrierId, String exchangeTrackingNumber, String backTrackingNumber) {
+    }
+
+    private static long me() {
+        return AdminWork.now().admin().adminId();
+    }
+
+    @GetMapping("/returns")
+    @AdminApi(menu = Menu.RETURN, task = Task.VIEW)
+    public Map<String, Object> list(@RequestParam(required = false) String status, @RequestParam(defaultValue = "1") int page) {
+        var m = returns.list(status, page);
+        AdminWork.now().lookup("반품·교환 목록" + (status == null || status.isBlank() ? "" : " " + status), ((List<?>) m.get("rows")).size());
+        return m;
+    }
+
+    /** 상세에는 회수지(개인정보)가 있어 접속기록에 주문을 남김 */
+    @GetMapping("/returns/{id}")
+    @AdminApi(menu = Menu.RETURN, task = Task.VIEW)
+    public Map<String, Object> detail(@PathVariable long id) {
+        var m = returns.detail(id);
+        AdminWork.now().subject("ORDER", ((Number) m.get("order_id")).longValue());
+        return m;
+    }
+
+    @PostMapping("/returns/{id}/accept")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> accept(@PathVariable long id, @RequestBody AcceptRequest r) {
+        if (r.carrierId() == null) throw com.shoppingmall.common.web.ApiException.badRequest("INVALID_CARRIER", "택배사를 골라 주세요");
+        returns.accept(id, r.carrierId(), r.trackingNumber(), me());
+        return returns.detail(id);
+    }
+
+    @PostMapping("/returns/{id}/reject")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> reject(@PathVariable long id, @RequestBody RejectRequest r) {
+        returns.reject(id, r.reason(), me());
+        return returns.detail(id);
+    }
+
+    @PostMapping("/returns/{id}/arrived")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> arrived(@PathVariable long id, @RequestBody(required = false) ArrivedRequest r) {
+        returns.arrived(id, r == null ? null : r.arrivedAt(), me());
+        return returns.detail(id);
+    }
+
+    @PostMapping("/returns/{id}/inspect")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> inspect(@PathVariable long id, @RequestBody InspectRequest r) {
+        returns.inspect(id, r.items(), me());
+        return returns.detail(id);
+    }
+
+    @PostMapping("/returns/{id}/complete")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> complete(@PathVariable long id, @RequestBody CompleteRequest r) {
+        var out = returns.complete(id, r.carrierId(), r.exchangeTrackingNumber(), r.backTrackingNumber(), me());
+        var m = new LinkedHashMap<String, Object>(returns.detail(id));
+        m.put("result", out);
+        return m;
+    }
+}

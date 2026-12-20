@@ -3,7 +3,8 @@
 const ACTIVE_PAY = ['WAITING_DEPOSIT'];
 
 async function renderOrder(o, box, reload) {
-  const [refunds, shortages] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => [])]);
+  const [refunds, shortages, returns, retOpt] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
+    api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null)]);
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   const p = o.payment, va = p && p.paymentMethodCode === 'VIRTUAL_ACCOUNT';
@@ -30,7 +31,7 @@ async function renderOrder(o, box, reload) {
   // 결제
   const payRows = [['주문번호', o.orderNumber], ['주문일시', time(o.orderedAt)], ['상품 정상가', won(o.normalTotalAmount)], ['상품 할인', '−' + won(o.productDiscountTotalAmount)],
     ['배송비', won(o.deliveryFeeAmount)], ['추가배송비', won(o.extraDeliveryFeeAmount)], ['총 결제액', won(o.totalPaymentAmount)]];
-  if (p) payRows.push(['결제', `${PAY_METHODS[p.paymentMethodCode] || p.paymentMethodCode} · ${p.paymentStatusName || p.paymentStatusCode}` + (p.canceledTotalAmount ? ` · 취소 ${won(p.canceledTotalAmount)}` : '')]);
+  if (p) payRows.push(['결제', `${PAY_NAMES[p.paymentMethodCode] || p.paymentMethodCode} · ${p.paymentStatusName || p.paymentStatusCode}` + (p.canceledTotalAmount ? ` · 취소 ${won(p.canceledTotalAmount)}` : '')]);
   if (p && p.virtualAccountNumber && p.paymentStatusCode === 'WAITING_DEPOSIT') payRows.push(['입금할 계좌', `${p.virtualAccountBankName || ''} ${p.virtualAccountNumber} (기한 ${time(p.depositExpiresAt)})`]);
   else if (beforePayment && o.paymentExpiresAt) payRows.push(['결제 기한', time(o.paymentExpiresAt)]);
   const payBox = el('section', {className: 'box'}, el('h2', {}, '결제'), el('table', {}, payRows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))));
@@ -90,6 +91,9 @@ async function renderOrder(o, box, reload) {
     return el('div', {}, line, el('p', {className: 'note'}, '입금 기한이 지난 뒤 들어온 돈을 돌려드립니다. 받을 계좌를 적어 주세요.'), acc.box, b);
   }))) : null;
 
+  // 반품·교환(5-20)
+  const returnBox = (returns.length || (retOpt && retOpt.items.length)) ? returnSection(o, returns, retOpt, run) : null;
+
   // 송장
   const dl = o.deliveries || [];
   const deliveryBox = dl.length ? el('section', {className: 'box'}, el('h2', {}, '배송'), el('table', {}, dl.map(d => el('tr', {}, el('td', {}, d.carrierName), el('td', {}, d.trackingNumber),
@@ -97,5 +101,65 @@ async function renderOrder(o, box, reload) {
 
   box.replaceChildren(...[el('h1', {}, '주문 ' + o.orderNumber),
     el('section', {className: 'box'}, el('h2', {}, '주문 상품'), el('table', {}, el('tr', {}, ['', '상품', '옵션', '수량', '금액', '상태'].map(t => el('th', {}, t))), itemRows)),
-    payBox, cancelBox, refundBox, deliveryBox, addrBox].filter(Boolean));   // 없는 칸(null)은 빼고
+    payBox, cancelBox, returnBox, refundBox, deliveryBox, addrBox].filter(Boolean));   // 없는 칸(null)은 빼고
+}
+
+/** 반품·교환: 신청한 것(상태·철회·교환 배송비 결제)과 새 신청 칸. 기한·배송비는 서버 기준(반품·교환 기준) */
+function returnSection(o, returns, opt, run) {
+  const list = returns.map(r => {
+    const fee = r.typeCode === 'EXCHANGE' && r.exchangeFee > 0 && r.feeStatus === 'PENDING' && r.statusCode === 'REQUESTED';
+    const payBtn = fee && el('button', {className: 'main', onclick: () => act(payBtn, async () => {
+      const s = await api('POST', `/orders/${o.orderId}/returns/${r.returnRequestId}/fee-payment`, {paymentMethod: 'CARD'});
+      await openToss(s, 'CARD', '&kind=exchange');
+    })}, `교환 왕복 배송비 ${won(r.exchangeFee)} 내기`);
+    const revokeBtn = r.revocable && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/returns/${r.returnRequestId}/revoke`), '신청을 철회했습니다')}, '철회');
+    return el('div', {className: 'ret'}, el('div', {}, el('b', {}, (r.typeCode === 'EXCHANGE' ? '교환' : '반품') + ' · ' + (r.statusName || r.statusCode)), ` · ${r.reasonName} · ${time(r.requestedAt)}`),
+      el('div', {className: 'note'}, r.items.map(i => `${i.productName} ${i.optionName} ${i.quantity}개` + (i.exchangeOption ? ` → ${i.exchangeOption}` : '')).join(', ')),
+      r.returnFee > 0 && el('div', {className: 'note'}, `반품 배송비 ${won(r.returnFee)}은 돌려받을 금액에서 뺍니다.`),
+      fee && el('div', {className: 'note'}, `${time(r.feeDueAt)}까지 내야 회수를 시작합니다. 기한이 지나면 신청이 철회됩니다.`),
+      el('div', {className: 'tools'}, payBtn, revokeBtn));
+  });
+  let form = null;
+  if (opt && opt.items.length) {
+    const type = el('select', {}, el('option', {value: 'RETURN'}, '반품(환불)'), el('option', {value: 'EXCHANGE'}, '교환(같은 상품 다른 색상·사이즈)'));
+    const reason = el('select', {});
+    const fillReasons = () => reason.replaceChildren(...Object.entries(opt.reasons).filter(([c]) => type.value === 'RETURN' || c === 'SIZE_COLOR').map(([c, n]) => el('option', {value: c}, n)));
+    const content = el('input', {placeholder: '자세한 사유(기타는 꼭)', size: 40, maxLength: 1000});
+    const photos = el('div', {className: 'tools'}, [1, 2, 3].map(n => el('input', {placeholder: `사진 주소 ${n} (https://…)`, size: 30, className: 'photo'})));
+    const fee = el('p', {className: 'note'});
+    const rows = opt.items.map(i => {
+      const c = el('input', {type: 'checkbox', 'aria-label': i.productName + ' 고르기'}), q = el('input', {type: 'number', min: 1, max: i.quantity, value: i.quantity, className: 'w6', 'aria-label': '수량'});
+      const ex = el('select', {'aria-label': '바꿀 색상·사이즈'}, el('option', {value: ''}, '바꿀 색상·사이즈'), i.exchangeVariants.map(v => el('option', {value: v.productVariantId, disabled: v.sellable <= 0},
+        `${v.colorName || ''} / ${v.sizeName || ''}${v.sellable <= 0 ? ' (품절)' : ''}`)));
+      return {i, c, q, ex, tr: el('tr', {}, el('td', {}, c), el('td', {}, i.productName), el('td', {}, i.option), el('td', {}, q), el('td', {className: 'exCol'}, ex),
+        el('td', {className: 'note'}, i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
+    });
+    const sync = () => {
+      const exchange = type.value === 'EXCHANGE';
+      rows.forEach(r => r.ex.disabled = !exchange);
+      const customer = opt.customerReasons.includes(reason.value);
+      photos.hidden = !opt.photoReasons.includes(reason.value);
+      fee.textContent = !customer ? '우리 탓(불량·오배송·파손·광고와 다름)이라 배송비는 받지 않습니다. 불량·오배송·파손은 사진을 한 장 이상 올려 주세요.'
+        : exchange ? `교환 왕복 배송비 ${won(opt.exchangeFee)}을 따로 결제해 주세요(결제한 뒤 회수를 시작합니다).` : `반품 배송비 ${won(opt.returnFee)}을 돌려받을 금액에서 뺍니다. 무료 배송 기준에 못 미치게 되면 처음 배송비도 뺍니다.`;
+    };
+    type.onchange = () => { fillReasons(); sync(); };
+    reason.onchange = sync;
+    fillReasons(); sync();
+    const rf = recipientForm({recipientName: opt.pickup.name, mobilePhone: opt.pickup.mobilePhone, phone: opt.pickup.phone, postalCode: opt.pickup.postalCode,
+      baseAddress: opt.pickup.baseAddress, detailAddress: opt.pickup.detailAddress});
+    rf.inputs.deliveryMessage.closest('.row').hidden = true;
+    const b = el('button', {className: 'main', onclick: () => run(b, async () => {
+      const items = rows.filter(r => r.c.checked).map(r => ({orderItemId: r.i.orderItemId, quantity: Number(r.q.value), exchangeProductVariantId: type.value === 'EXCHANGE' && r.ex.value ? Number(r.ex.value) : null}));
+      if (!items.length) throw new Error('반품·교환할 상품을 골라 주세요');
+      const a = rf.get();
+      await api('POST', `/orders/${o.orderId}/returns`, {typeCode: type.value, reasonCode: reason.value, reasonContent: content.value.trim() || null, items,
+        pickup: {name: a.name, mobilePhone: a.mobilePhone, phone: a.phone, postalCode: a.postalCode, baseAddress: a.baseAddress, detailAddress: a.detailAddress},
+        imageUrls: photos.hidden ? [] : [...photos.querySelectorAll('input')].map(x => x.value.trim()).filter(Boolean)});
+    }, type.value === 'EXCHANGE' && opt.customerReasons.includes(reason.value) ? '교환을 신청했습니다. 왕복 배송비를 내 주세요' : '신청했습니다. 회수 기사님이 연락드립니다')}, '신청하기');
+    form = el('details', {}, el('summary', {}, '반품·교환 신청'),
+      el('p', {className: 'note'}, `단순 변심은 받은 날부터 ${opt.changeOfMindDays}일, 불량·오배송·광고와 다름은 3개월 안에 신청할 수 있습니다. 회수 전까지는 철회할 수 있습니다.`),
+      el('div', {className: 'tools'}, type, reason, content), el('table', {}, el('tr', {}, ['', '상품', '옵션', '수량', '교환', ''].map(t => el('th', {}, t))), rows.map(r => r.tr)),
+      fee, photos, el('h3', {}, '회수할 곳'), rf.box, el('div', {className: 'tools'}, b));
+  }
+  return el('section', {className: 'box'}, el('h2', {}, '반품·교환'), list, form);
 }

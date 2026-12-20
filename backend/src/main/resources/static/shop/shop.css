@@ -154,3 +154,7 @@ footer.foot .legal { max-width: 1280px; margin: 32px auto 0; color: var(--mute);
 .checkout .col-side .total { font-size: 18px; }
 button.wide { width: 100%; padding: 16px; letter-spacing: .2em; font-size: 13px; margin-top: 8px; }
 @media (max-width: 900px) { .checkout { grid-template-columns: 1fr; } .checkout .col-side { position: static; } }
+.ret { border-top: 1px solid var(--line); padding: 12px 0; }
+.ret:first-of-type { border-top: 0; }
+details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; letter-spacing: .04em; }
+h3 { font-size: 12px; letter-spacing: .12em; margin: 18px 0 6px; }

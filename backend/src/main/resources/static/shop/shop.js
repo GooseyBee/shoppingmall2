@@ -159,6 +159,8 @@ async function openToss(started, method, extra = '') {
 const abandonOrder = orderId => api('POST', `/orders/${orderId}/cancel`, {reasonCode: 'ETC', reasonContent: '결제창을 닫음(결제 전 자동 취소)'}).catch(() => null);
 
 const PAY_METHODS = {CARD: '카드·간편결제', TRANSFER: '계좌이체', VIRTUAL_ACCOUNT: '가상계좌(무통장)'};
+/** 결제수단 이름(보여 주기만. 간편결제는 결제창에서 고름) */
+const PAY_NAMES = {...PAY_METHODS, CARD: '카드', KAKAOPAY: '카카오페이', TOSSPAY: '토스페이', NAVERPAY: '네이버페이', PAYCO: '페이코'};
 
 /** 칸 하나(라벨 + 입력) */
 function field(label, input, note) {

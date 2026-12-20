@@ -53,6 +53,7 @@ async function header(title, area = 'ADMIN') {
     HOME: [['dashboard', '오늘 할 일', true]],
     ORDER: [['orders', '주문 목록', can('ORDER')], ['order-policy', '주문 기준', can('ORDER')]],
     PAYMENT: [['refunds', '환불 처리', can('PAYMENT')], ['payment-policy', '결제 기한', can('PAYMENT')]],
+    RETURN: [['returns', '반품·교환', can('RETURN')], ['return-policy', '반품·교환 기준', can('RETURN')]],
     STOCK: [['stock', '재고 목록', can('STOCK')]],
     MEMBER: [['members', '회원 목록', can('MEMBER')]],
     PRODUCT: [['products', '상품 목록', can('PRODUCT')], ['product', '상품 등록', me.full || me.permissions.includes('PRODUCT:EDIT')]],

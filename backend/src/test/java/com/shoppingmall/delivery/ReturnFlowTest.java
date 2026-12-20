@@ -1,0 +1,259 @@
+package com.shoppingmall.delivery;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jayway.jsonpath.JsonPath;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.delivery.service.ReturnService;
+import com.shoppingmall.delivery.service.ReturnService.Inspect;
+import com.shoppingmall.delivery.service.DeliveryService;
+import com.shoppingmall.delivery.service.DeliveryService.Line;
+import com.shoppingmall.payment.FakeGateway;
+
+/** 반품·교환 시험(5-20). 끝나면 되돌림 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class ReturnFlowTest {
+
+    @TestConfiguration
+    static class FakeConfig {
+        @Bean
+        @Primary
+        FakeGateway fakeGateway() {
+            return new FakeGateway();
+        }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired FakeGateway toss;
+    @Autowired DeliveryService delivery;
+    @Autowired ReturnService returns;
+
+    static final long CJ = 1;
+    static final long WORKER = 3L;
+    final LocalDateTime now = LocalDateTime.now().withNano(0);
+    MockHttpSession session = new MockHttpSession();
+    int seq;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        toss.reset();
+        call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
+    }
+
+    long variant(int stock) {
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
+                "ZI" + (++seq) + System.nanoTime() % 100000, "문제시험" + seq, now.minusDays(1));
+        long pid = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,30000,'NONE')", pid, now.minusDays(1));
+        jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', 'M', ?, ?)", pid, "ZIV" + pid, stock);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
+        if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
+        return mvc.perform(b.session(session));
+    }
+
+    String body(ResultActions ra) throws Exception {
+        return ra.andReturn().getResponse().getContentAsString();
+    }
+
+    /** 결제한 주문상품 번호 */
+    long paidItem(long variantId, int qty) throws Exception {
+        String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\",\"paymentMethod\":\"CARD\",\"items\":[{\"productVariantId\":"
+                + variantId + ",\"quantity\":" + qty + "}],\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}}";
+        long orderId = ((Number) JsonPath.read(body(call(post("/api/orders"), json).andExpect(status().isCreated())), "$.orderId")).longValue();
+        String started = body(call(post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"CARD\"}").andExpect(status().isCreated()));
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + JsonPath.read(started, "$.paymentRequestKey")
+                + "\",\"amount\":" + JsonPath.read(started, "$.amount") + "}").andExpect(status().isOk());
+        return jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
+    }
+
+    long sent(long itemId, int qty) {
+        long orderId = jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, itemId);
+        long d = delivery.print(orderId, CJ, tracking(), List.of(new Line(itemId, qty)), WORKER);
+        delivery.handOver(d, WORKER);
+        return d;
+    }
+
+    String tracking() {
+        return String.valueOf(800_000_000_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 99_999_999_999L));
+    }
+
+    int[] stock(long v) {
+        var m = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ?", v);
+        return new int[] {((Number) m.get("stock_quantity")).intValue(), ((Number) m.get("reserved_quantity")).intValue(), ((Number) m.get("held_quantity")).intValue()};
+    }
+
+    String dStatus(long d) {
+        return jdbc.queryForObject("SELECT delivery_status_code FROM delivery WHERE delivery_id = ?", String.class, d);
+    }
+
+    String itemStatus(long it) {
+        return jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_item_id = ?", String.class, it);
+    }
+
+    String code(Runnable r) {
+        try {
+            r.run();
+        } catch (ApiException e) {
+            return e.getCode();
+        }
+        return "OK";
+    }
+
+    /** 같은 상품의 다른 사이즈 단품 */
+    long otherSize(long v, String size, int stock) {
+        long pid = jdbc.queryForObject("SELECT product_id FROM product_variant WHERE product_variant_id = ?", Long.class, v);
+        jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', ?, ?, ?)", pid, size, "ZIV" + pid + size, stock);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    /** 배송완료까지 */
+    long delivered(long it, int qty) {
+        long d = sent(it, qty);
+        delivery.complete(d, null, null, WORKER);
+        return jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, it);
+    }
+
+    static String pickup = "{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}";
+
+    long ask(long orderId, String type, String reason, long it, int qty, Long exchange, String images) throws Exception {
+        String json = "{\"typeCode\":\"" + type + "\",\"reasonCode\":\"" + reason + "\",\"items\":[{\"orderItemId\":" + it + ",\"quantity\":" + qty
+                + (exchange == null ? "" : ",\"exchangeProductVariantId\":" + exchange) + "}],\"pickup\":" + pickup + (images == null ? "" : ",\"imageUrls\":" + images) + "}";
+        return ((Number) JsonPath.read(body(call(post("/api/orders/" + orderId + "/returns"), json).andExpect(status().isCreated())), "$.returnRequestId")).longValue();
+    }
+
+    String askCode(long orderId, String type, String reason, long it, int qty, Long exchange, String images) throws Exception {
+        String json = "{\"typeCode\":\"" + type + "\",\"reasonCode\":\"" + reason + "\",\"items\":[{\"orderItemId\":" + it + ",\"quantity\":" + qty
+                + (exchange == null ? "" : ",\"exchangeProductVariantId\":" + exchange) + "}],\"pickup\":" + pickup + (images == null ? "" : ",\"imageUrls\":" + images) + "}";
+        return JsonPath.read(body(call(post("/api/orders/" + orderId + "/returns"), json)), "$.code");
+    }
+
+    String rStatus(long id) {
+        return jdbc.queryForObject("SELECT return_request_status_code FROM return_request WHERE return_request_id = ?", String.class, id);
+    }
+
+    @Test
+    void 변심으로_일부를_반품하면_반품배송비와_처음배송비를_빼고_돌려주고_재고는_도착에_묶였다가_합격에_풀림() throws Exception {
+        long v = variant(10), it = paidItem(v, 2);   // 30,000원 × 2 = 무료 배송
+        long orderId = delivered(it, 2);
+        var opt = body(call(get("/api/orders/" + orderId + "/return-options"), null).andExpect(status().isOk()));
+        assertThat((Integer) JsonPath.read(opt, "$.items[0].quantity")).isEqualTo(2);
+        long id = ask(orderId, "RETURN", "CHANGE_OF_MIND", it, 1, null, null);
+        int fee = jdbc.queryForObject("SELECT return_delivery_fee_amount FROM return_request WHERE return_request_id = ?", Integer.class, id);
+        assertThat(fee).isGreaterThan(0);
+        assertThat(jdbc.queryForObject("SELECT responsibility_code FROM return_request WHERE return_request_id = ?", String.class, id)).isEqualTo("CUSTOMER");
+        // 진행 중에는 구매확정 안 됨(조건 191)
+        call(post("/api/orders/" + orderId + "/items/" + it + "/confirm"), null).andExpect(status().isConflict());
+
+        returns.accept(id, CJ, tracking(), WORKER);
+        assertThat(rStatus(id)).isEqualTo("PICKING_UP");
+        call(post("/api/orders/" + orderId + "/returns/" + id + "/revoke"), null).andExpect(status().isConflict());   // 회수 뒤 철회 안 됨(188)
+        int[] before = stock(v);
+        returns.arrived(id, null, WORKER);
+        assertThat(stock(v)).containsExactly(before[0] + 1, before[1], before[2] + 1);   // RTN +1/+1
+        returns.inspect(id, List.of(new Inspect(it, "PASS", null, null)), WORKER);
+        assertThat(stock(v)).containsExactly(before[0] + 1, before[1], before[2]);       // RTN_OK 0/−1
+        var out = returns.complete(id, null, null, null, WORKER);
+        assertThat(rStatus(id)).isEqualTo("COMPLETED");
+        assertThat(out).containsKey("refund");
+        var rf = jdbc.queryForMap("SELECT * FROM refund WHERE return_request_id = ?", id);
+        int base = jdbc.queryForObject("SELECT base_delivery_fee_amount FROM delivery_fee_policy WHERE policy_start_at <= NOW() ORDER BY policy_start_at DESC LIMIT 1", Integer.class);
+        assertThat(((Number) rf.get("return_delivery_fee_deduction_amount")).intValue()).isEqualTo(fee);
+        assertThat(((Number) rf.get("initial_delivery_fee_deduction_amount")).intValue()).isEqualTo(base);
+        assertThat(((Number) rf.get("refund_amount")).intValue()).isEqualTo(30000 - fee - base);
+        // 1개만 돌려받아 줄이 나뉨: RETURNED 1개, 원래 줄 DELIVERED 1개
+        assertThat(jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ? ORDER BY order_item_id", String.class, orderId))
+                .containsExactly("DELIVERED", "RETURNED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM return_request_status_history WHERE return_request_id = ?", Integer.class, id)).isEqualTo(5);
+    }
+
+    @Test
+    void 사이즈_교환은_왕복배송비를_내야_받아주고_새단품을_잡아뒀다가_교환품_송장에서_뺌() throws Exception {
+        long m = variant(10), it = paidItem(m, 1);
+        long l = otherSize(m, "L", 5);
+        long orderId = delivered(it, 1);
+        assertThat(askCode(orderId, "EXCHANGE", "CHANGE_OF_MIND", it, 1, l, null)).isEqualTo("INVALID_EXCHANGE_REASON");
+        assertThat(askCode(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, m, null)).isEqualTo("INVALID_EXCHANGE_VARIANT");   // 같은 단품은 안 됨(194)
+        long id = ask(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, l, null);
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE return_request_id = ?", String.class, id)).isEqualTo("PENDING");
+        assertThat(code(() -> returns.accept(id, CJ, tracking(), WORKER))).isEqualTo("EXCHANGE_FEE_UNPAID");
+        String started = body(call(post("/api/orders/" + orderId + "/returns/" + id + "/fee-payment"), "{\"paymentMethod\":\"CARD\"}").andExpect(status().isCreated()));
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + JsonPath.read(started, "$.paymentRequestKey")
+                + "\",\"amount\":" + JsonPath.read(started, "$.amount") + "}").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE return_request_id = ?", String.class, id)).isEqualTo("PAID");
+        int[] lb = stock(l);
+        returns.accept(id, CJ, tracking(), WORKER);
+        assertThat(stock(l)[1]).isEqualTo(lb[1] + 1);   // 잡아 둠(245)
+        returns.arrived(id, null, WORKER);
+        returns.inspect(id, List.of(new Inspect(it, "PASS", null, null)), WORKER);
+        assertThat(code(() -> returns.complete(id, null, null, null, WORKER))).isEqualTo("EXCHANGE_TRACKING_REQUIRED");
+        var out = returns.complete(id, CJ, tracking(), null, WORKER);
+        long send = ((Number) out.get("exchangeDeliveryId")).longValue();
+        assertThat(jdbc.queryForObject("SELECT delivery_reason_code FROM delivery WHERE delivery_id = ?", String.class, send)).isEqualTo("EXCHANGE");
+        assertThat(jdbc.queryForObject("SELECT sent_product_variant_id FROM delivery_item WHERE delivery_id = ?", Long.class, send)).isEqualTo(l);
+        assertThat(stock(l)).containsExactly(lb[0] - 1, lb[1], lb[2]);   // 풀고 창고에서 뺌(D255)
+        assertThat(itemStatus(it)).isEqualTo("EXCHANGED");
+    }
+
+    @Test
+    void 기한_사진_철회_거절_불합격반송() throws Exception {
+        long v = variant(10), it = paidItem(v, 2);
+        long orderId = delivered(it, 2);
+        assertThat(askCode(orderId, "RETURN", "DEFECT", it, 1, null, null)).isEqualTo("RETURN_IMAGE_REQUIRED");   // RFD-03
+        assertThat(askCode(orderId, "RETURN", "CHANGE_OF_MIND", it, 3, null, null)).isEqualTo("INVALID_QUANTITY");
+        // 철회(188)
+        long a = ask(orderId, "RETURN", "CHANGE_OF_MIND", it, 1, null, null);
+        call(post("/api/orders/" + orderId + "/returns/" + a + "/revoke"), null).andExpect(status().isOk());
+        assertThat(rStatus(a)).isEqualTo("REVOKED");
+        // 거절(189), 사유 필수
+        long b = ask(orderId, "RETURN", "CHANGE_OF_MIND", it, 1, null, null);
+        assertThat(code(() -> returns.reject(b, " ", WORKER))).isEqualTo("REASON_REQUIRED");
+        returns.reject(b, "착용 흔적이 있다고 안내함", WORKER);
+        assertThat(rStatus(b)).isEqualTo("REJECTED");
+        // 불량: 우리 책임 → 배송비 0, 검수 불합격 1개는 반송(RTN_BACK)
+        long c = ask(orderId, "RETURN", "DEFECT", it, 2, null, "[\"https://img.example.com/d1.jpg\"]");
+        assertThat(jdbc.queryForObject("SELECT return_delivery_fee_amount FROM return_request WHERE return_request_id = ?", Integer.class, c)).isZero();
+        returns.accept(c, CJ, tracking(), WORKER);
+        int[] before = stock(v);
+        returns.arrived(c, null, WORKER);
+        assertThat(code(() -> returns.inspect(c, List.of(new Inspect(it, "PARTIAL", 1, null)), WORKER))).isEqualTo("REJECT_REASON_REQUIRED");
+        returns.inspect(c, List.of(new Inspect(it, "PARTIAL", 1, "고객 부주의 파손")), WORKER);
+        assertThat(stock(v)).containsExactly(before[0] + 2, before[1], before[2] + 2);   // 불량은 합격해도 묶어 둠(◆)
+        assertThat(code(() -> returns.complete(c, null, null, null, WORKER))).isEqualTo("BACK_TRACKING_REQUIRED");
+        returns.complete(c, CJ, null, tracking(), WORKER);
+        assertThat(stock(v)).containsExactly(before[0] + 1, before[1], before[2] + 1);   // 반송 −1/−1
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM delivery WHERE return_request_id = ? AND delivery_reason_code = 'RETURN_BACK'", Integer.class, c)).isEqualTo(1);
+        // 기한(187): 배송완료가 8일 전이면 변심 신청 안 됨
+        jdbc.update("UPDATE order_item_status_history SET status_changed_at = ? WHERE changed_status_code = 'DELIVERED' AND order_item_id IN (SELECT order_item_id FROM order_item WHERE order_id = ?)",
+                now.minusDays(30), orderId);
+        long left = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ? AND order_item_status_code = 'DELIVERED' LIMIT 1", Long.class, orderId);
+        assertThat(askCode(orderId, "RETURN", "CHANGE_OF_MIND", left, 1, null, null)).isEqualTo("RETURN_PERIOD_OVER");
+    }
+}

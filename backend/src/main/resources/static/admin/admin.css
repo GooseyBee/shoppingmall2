@@ -61,3 +61,9 @@ input,select,textarea{border-color:#d1d5db;border-radius:6px}
 .stat b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat span{font-size:13px;color:#4b5563}
 .stat.warn b{color:#b91c1c}.stat.warn{background:#fef2f2}
+/* 반품 단계 */
+.steps{display:flex;gap:0;list-style:none;padding:0;margin:0 0 18px;counter-reset:s;flex-wrap:wrap}
+.steps li{counter-increment:s;padding:8px 16px 8px 12px;background:#fff;border:1px solid #e5e7eb;margin-right:-1px;color:#9ca3af;font-size:14px}
+.steps li::before{content:counter(s) ". "}
+.steps li.done{color:#374151;background:#f9fafb}.steps li.now{color:#fff;background:#111827;border-color:#111827;font-weight:600}
+.steps li.stop{background:#b91c1c;border-color:#b91c1c}

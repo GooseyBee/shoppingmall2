@@ -112,4 +112,28 @@ public class AdminPolicyController {
         policies.deleteFuture("order", id);
         return policies.order();
     }
+
+    public record ReturnPolicyRequest(LocalDateTime policyStartAt, Integer changeOfMindReturnDayCount, Integer returnDeliveryFeeAmount,
+                                      Integer exchangeRoundTripDeliveryFeeAmount) {
+    }
+
+    @GetMapping("/return")
+    @AdminApi(menu = Menu.RETURN, task = Task.VIEW)
+    public Map<String, Object> returns() {
+        return policies.returns();
+    }
+
+    @PostMapping("/return")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> addReturn(@RequestBody ReturnPolicyRequest r) {
+        policies.addReturn(r.policyStartAt(), r.changeOfMindReturnDayCount(), r.returnDeliveryFeeAmount(), r.exchangeRoundTripDeliveryFeeAmount(), by());
+        return policies.returns();
+    }
+
+    @DeleteMapping("/return/{id}")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> deleteReturn(@PathVariable long id) {
+        policies.deleteFuture("return", id);
+        return policies.returns();
+    }
 }

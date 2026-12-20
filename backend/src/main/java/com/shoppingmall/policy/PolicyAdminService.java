@@ -50,6 +50,12 @@ public class PolicyAdminService {
                 + "policy_start_at > NOW() AS future FROM order_policy ORDER BY policy_start_at DESC"));
     }
 
+    /** 반품·교환 기준(D192, 반품정책) */
+    public Map<String, Object> returns() {
+        return Map.of("policies", jdbc.queryForList("SELECT return_policy_id, policy_start_at, change_of_mind_return_day_count, return_delivery_fee_amount, "
+                + "exchange_round_trip_delivery_fee_amount, policy_start_at > NOW() AS future FROM return_policy ORDER BY policy_start_at DESC"));
+    }
+
     // ───────── 새 기준 ─────────
 
     private static LocalDateTime future(LocalDateTime start) {
@@ -92,6 +98,16 @@ public class PolicyAdminService {
                 s, autoConfirmDays, guestCartDays, unpaidKeepDays, by, by);
     }
 
+    /** 반품·교환 기준 더하기. 변심 기한은 법보다 짧을 수 없음(법 17조 1항 7일, ◆ 위는 3650일) */
+    @Transactional
+    public void addReturn(LocalDateTime start, Integer days, Integer returnFee, Integer exchangeFee, long by) {
+        LocalDateTime s = future(start);
+        Rules.check(days != null && days >= 7 && days <= 3650, "INVALID_DAYS", "변심 반품 기한은 7일 이상이어야 합니다(전자상거래법 17조)");
+        int r = amount(returnFee, 0, "반품 배송비"), e = amount(exchangeFee, 0, "교환 왕복 배송비");
+        insert("INSERT INTO return_policy (policy_start_at, change_of_mind_return_day_count, return_delivery_fee_amount, exchange_round_trip_delivery_fee_amount, created_by, updated_by) "
+                + "VALUES (?,?,?,?,?,?)", s, days, r, e, by, by);
+    }
+
     private void insert(String sql, Object... args) {
         try {
             jdbc.update(sql, args);
@@ -107,6 +123,7 @@ public class PolicyAdminService {
             case "delivery-fee" -> new String[]{"delivery_fee_policy", "delivery_fee_policy_id"};
             case "payment" -> new String[]{"payment_policy", "payment_policy_id"};
             case "order" -> new String[]{"order_policy", "order_policy_id"};
+            case "return" -> new String[]{"return_policy", "return_policy_id"};
             default -> throw ApiException.notFound("POLICY_NOT_FOUND", "기준을 찾을 수 없습니다");
         };
         int n = jdbc.update("DELETE FROM " + t[0] + " WHERE " + t[1] + " = ? AND policy_start_at > NOW()", id);

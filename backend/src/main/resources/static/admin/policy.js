@@ -1,6 +1,6 @@
 // 기준(정책) 관리(5-19): 배송비·추가배송비 지역 / 결제 기한 / 주문 기준. 새 줄로만 더함
 const kind = document.body.dataset.policy;
-const menu = {delivery: 'DELIVERY', payment: 'PAYMENT', order: 'ORDER'}[kind];
+const menu = {delivery: 'DELIVERY', payment: 'PAYMENT', order: 'ORDER', return: 'RETURN'}[kind];
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 let canEdit = false;
 
@@ -50,6 +50,14 @@ function render(D) {
         '새 결제 기한 더하기', () => api('POST', '/policies/payment', {paymentMethodCode: $('#method').value, policyStartAt: $('#payStart').value,
           paymentLimitMinuteCount: num('limit'), depositLimitMinuteCount: $('#method').value === 'VIRTUAL_ACCOUNT' ? num('deposit') : null})));
     if (canEdit) $('#deposit').disabled = $('#method').value !== 'VIRTUAL_ACCOUNT';
+  } else if (kind === 'return') {
+    box.replaceChildren(el('h2', {}, '반품·교환 기준'), el('p', {className: 'note'}, '신청한 때의 기준을 씁니다. 반품 배송비는 손님 탓(단순 변심·사이즈·색상 바꿈·기타) 반품의 환불에서 빼고, 교환 왕복 배송비는 손님이 따로 냅니다. 우리 탓(불량·오배송·파손·광고와 다름)이면 0원입니다.'),
+      table(['시작', '변심 반품 기한', '반품 배송비', '교환 왕복 배송비', '상태', ''], D.policies.map(p => row([time(p.policy_start_at), `배송완료 뒤 ${p.change_of_mind_return_day_count}일`,
+        won(p.return_delivery_fee_amount), won(p.exchange_round_trip_delivery_fee_amount), state(p), el('td', {}, !!p.future && delBtn('/policies/return/' + p.return_policy_id))])), '정책이 없습니다'),
+      form([[...field('시작', input('retStart', {type: 'datetime-local', value: tomorrow()})), ...field('변심 기한(일, 7 이상)', input('retDays', {type: 'number', min: 7, className: 'w6'})),
+        ...field('반품 배송비(원)', input('retFee', {type: 'number', min: 0, className: 'w8'})), ...field('교환 왕복(원)', input('exFee', {type: 'number', min: 0, className: 'w8'}))]],
+        '새 반품·교환 기준 더하기', () => api('POST', '/policies/return', {policyStartAt: $('#retStart').value, changeOfMindReturnDayCount: num('retDays'),
+          returnDeliveryFeeAmount: num('retFee'), exchangeRoundTripDeliveryFeeAmount: num('exFee')})));
   } else {
     box.replaceChildren(el('h2', {}, '주문 기준'), el('p', {className: 'note'}, '자동 구매확정·미결제 보관은 주문일시, 비회원 장바구니는 마지막으로 담거나 바꾼 때의 기준을 씁니다.'),
       table(['시작', '자동 구매확정', '비회원 장바구니 보관', '미결제 주문 보관', '상태', ''], D.policies.map(p => row([time(p.policy_start_at), `배송완료 뒤 ${p.auto_confirm_day_count}일`,
@@ -62,7 +70,7 @@ function render(D) {
 }
 
 (async () => {
-  const me = await header({delivery: '배송', payment: '결제', order: '주문'}[kind], menu);
+  const me = await header({delivery: '배송', payment: '결제', order: '주문', return: '반품'}[kind], menu);
   canEdit = me.full || me.permissions.includes(menu + ':EDIT');
   render(await api('GET', '/policies/' + kind));
 })().catch(e => say(e.message));

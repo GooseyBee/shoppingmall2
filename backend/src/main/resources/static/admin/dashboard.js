@@ -13,6 +13,8 @@
     ['PAYMENT', '결제', [['처리할 환불', '/refunds', 'refunds.html', true], ['기한 넘긴 환불', '/refunds?view=OVERDUE', 'refunds.html', true],
       ['실패한 환불', '/refunds?view=FAILED', 'refunds.html', true]]],
     ['DELIVERY', '배송', [['출고 대상 주문', '/shippable-orders', 'shipping.html'], ['처리 중인 배송 문제', '/delivery-issues?open=true', 'issues.html', true]]],
+    ['RETURN', '반품·교환', [['새 신청', '/returns?status=REQUESTED', 'returns.html?status=REQUESTED', true], ['검수할 것(도착)', '/returns?status=ARRIVED', 'returns.html?status=ARRIVED', true],
+      ['마칠 것(검수완료)', '/returns?status=INSPECTED', 'returns.html?status=INSPECTED', true]]],
     ['STOCK', '재고', [['주문보다 모자란 단품', '/stock?view=SHORT', 'stock.html', true], ['알림 수량 아래', '/stock?view=ALERT', 'stock.html', true],
       ['입고 기다리는 주문', '/stock?view=BACKORDERED', 'stock.html', true], ['합계가 안 맞는 단품', '/stock?view=MISMATCH', 'stock.html', true]]],
     ['MEMBER', '회원', [['회원 수', '/members', 'members.html']]]
