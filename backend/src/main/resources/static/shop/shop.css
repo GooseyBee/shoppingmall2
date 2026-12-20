@@ -104,7 +104,7 @@ h2 { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; font-wei
 .grid { gap: 44px 20px; }
 .box { border-color: var(--line); padding: 24px; }
 table th { font-size: 11px; letter-spacing: .08em; color: var(--mute); }
-table tr:first-child th { border-bottom-color: var(--ink); }
+table tr:first-child:not(:has(td)) th { border-bottom-color: var(--ink); }   /* 머리줄만(왼쪽에 이름이 있는 표는 빼고) */
 .total { border-top-color: var(--ink); }
 
 /* 첫 화면 */
@@ -147,3 +147,10 @@ footer.foot .legal { max-width: 1280px; margin: 32px auto 0; color: var(--mute);
   footer.foot { padding: 36px 20px 28px; }
   footer.foot .cols { grid-template-columns: 1fr 1fr; }
 }
+
+/* 주문서: 왼쪽 입력, 오른쪽 금액(따라옴) */
+.checkout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.checkout .col-side { position: sticky; top: 84px; }
+.checkout .col-side .total { font-size: 18px; }
+button.wide { width: 100%; padding: 16px; letter-spacing: .2em; font-size: 13px; margin-top: 8px; }
+@media (max-width: 900px) { .checkout { grid-template-columns: 1fr; } .checkout .col-side { position: static; } }

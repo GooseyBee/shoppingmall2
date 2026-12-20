@@ -12,13 +12,14 @@
 <main>
 <div id="msg" class="msg" role="status"></div>
 <h1>주문서</h1>
+<div class="checkout"><div class="col-main">
 <section class="box"><h2>주문 상품</h2><table><thead><tr><th>상품</th><th>옵션</th><th>수량</th><th>금액</th></tr></thead><tbody id="items"></tbody></table></section>
 <section class="box" id="guestBox" hidden><h2>비회원 주문</h2><p class="note">주문자는 받는 분과 같게 저장합니다. 주문 조회에 이메일·주문번호와 아래 비밀번호를 씁니다. <a href="login.html?next=/shop/order.html">회원 로그인</a></p><div id="guest"></div></section>
 <section class="box"><h2>배송지</h2><div id="addrPick" class="tools"></div><div id="recipient"></div></section>
 <section class="box"><h2>결제수단</h2><div id="methods" class="tools"></div></section>
-<section class="box"><h2>결제 금액</h2><div id="amounts"></div></section>
+</div><aside class="col-side"><section class="box"><h2>결제 금액</h2><div id="amounts"></div>
 <div id="msg2" class="msg" role="status"></div>
-<div class="tools"><button id="pay" class="main">결제하기</button></div>
+<button id="pay" class="main wide">결제하기</button></section></aside></div>
 </main>
 <script src="shop.js"></script>
 <script src="order.js"></script>
