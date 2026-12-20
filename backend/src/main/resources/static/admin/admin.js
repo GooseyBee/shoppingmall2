@@ -60,6 +60,7 @@ async function header(title, area = 'ADMIN') {
     MEMBER: [['members', '회원 목록', can('MEMBER')]],
     PRODUCT: [['products', '상품 목록', can('PRODUCT')], ['product', '상품 등록', me.full || me.permissions.includes('PRODUCT:EDIT')]],
     DISPLAY: [['display', '카테고리·기획전', can('DISPLAY')]],
+    INQUIRY: [['reviews', '후기', can('INQUIRY')]],
     DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['issues', '배송 문제', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')], ['delivery-policy', '배송비·지역', can('DELIVERY')]],
     ADMIN: [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]]
   };

@@ -3,8 +3,9 @@
 const ACTIVE_PAY = ['WAITING_DEPOSIT'];
 
 async function renderOrder(o, box, reload) {
-  const [refunds, shortages, returns, retOpt] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
-    api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null)]);
+  const [refunds, shortages, returns, retOpt, reviews] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
+    api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null),
+    api('GET', `/orders/${o.orderId}/reviews`).catch(() => null)]);   // 후기(5-23 ◆): 회원만. 비회원이면 null
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   const p = o.payment, va = p && p.paymentMethodCode === 'VIRTUAL_ACCOUNT';
@@ -25,7 +26,8 @@ async function renderOrder(o, box, reload) {
     const confirmBtn = i.statusCode === 'DELIVERED' && !i.returnInProgress && el('button', {onclick: e => run(e.target, () => api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/confirm`), '구매를 확정했습니다')}, '구매확정');
     return el('tr', {}, el('td', {}, pick || ''), el('td', {}, i.productName), el('td', {}, `${i.colorName || ''} / ${i.sizeName || ''}`), el('td', {}, i.quantity), el('td', {}, won(i.paymentAmount)),
       el('td', {}, i.statusName || i.statusCode, s && i.statusCode !== 'BACKORDERED' && el('div', {className: 'msg bad'}, `재고가 ${s.shortQuantity}개 모자랍니다. 기다리거나 품절로 취소할 수 있습니다`),
-        i.statusCode === 'BACKORDERED' && el('div', {className: 'note'}, '재고가 들어오면 먼저 보냅니다. 기다리지 않으려면 품절로 취소할 수 있습니다'), waitBtn, confirmBtn));
+        i.statusCode === 'BACKORDERED' && el('div', {className: 'note'}, '재고가 들어오면 먼저 보냅니다. 기다리지 않으려면 품절로 취소할 수 있습니다'), waitBtn, confirmBtn,
+        reviews && i.statusCode === 'CONFIRMED' && reviewForm(o, i, reviews.find(r => r.orderItemId === i.orderItemId), run)));
   });
 
   // 결제
@@ -163,4 +165,17 @@ function returnSection(o, returns, opt, run) {
       fee, photos, el('h3', {}, '회수할 곳'), rf.box, el('div', {className: 'tools'}, b));
   }
   return el('section', {className: 'box'}, el('h2', {}, '반품·교환'), list, form);
+}
+
+/** 후기 쓰기·고치기·지우기(5-23 ◆): 구매확정한 상품마다 하나, 별점 1~5, 10~2000자 */
+function reviewForm(o, i, mine, run) {
+  const rating = el('select', {'aria-label': '별점'}, [5, 4, 3, 2, 1].map(n => el('option', {value: n, selected: mine ? mine.rating === n : n === 5}, '★'.repeat(n) + ' ' + n)));
+  const text = el('textarea', {maxLength: 2000, rows: 3, placeholder: '10자 이상 써 주세요', 'aria-label': '후기 내용'});
+  text.value = mine ? mine.content : '';
+  const body = () => ({rating: Number(rating.value), content: text.value.trim()});
+  const save = el('button', {type: 'button', onclick: e => run(e.target, () => mine ? api('PUT', '/members/me/reviews/' + mine.reviewId, body())
+    : api('POST', `/orders/${o.orderId}/items/${i.orderItemId}/review`, body()), mine ? '후기를 고쳤습니다' : '후기를 남겼습니다')}, mine ? '고치기' : '남기기');
+  const del = mine && el('button', {type: 'button', onclick: e => run(e.target, () => api('DELETE', '/members/me/reviews/' + mine.reviewId), '후기를 지웠습니다')}, '지우기');
+  return el('details', {className: 'review'}, el('summary', {}, mine ? `내 후기 ${'★'.repeat(mine.rating)}` + (mine.hidden ? ' (관리자가 숨김)' : '') : '후기 쓰기'),
+    el('div', {}, rating), text, el('div', {}, save, ' ', del || ''));
 }

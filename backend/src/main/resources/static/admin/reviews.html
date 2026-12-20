@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>후기 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div class="tools"><label for="view">보기</label><select id="view"><option value="">모두</option><option value="LOW">별점 2 이하(숨기지 않은 것)</option><option value="HIDDEN">숨긴 것</option></select>
+<span class="note">손님 글은 고치지 않고 숨기기만 합니다. 숨기면 상품 화면에서 빠지고, 손님은 주문 상세에서 '관리자가 숨김'으로 봅니다.</span></div>
+<div class="scroll"><table><thead><tr><th>쓴 때</th><th>상품</th><th>주문번호</th><th>별점</th><th>내용</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="pages" class="tools"></div>
+</main>
+<script src="admin.js"></script>
+<script src="reviews.js"></script>
+</body>
+</html>

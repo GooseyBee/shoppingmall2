@@ -90,4 +90,17 @@ async function addToCart() {
     ['제조연월', ym], ['세탁 방법', n.washingMethodContent], ...n.items.map(i => [i.item.name || i.item.code, i.content]),
     ['품질보증기준', n.qualityWarrantyStandardContent], ['A/S', [n.asManagerName, n.asPhoneNumber].filter(Boolean).join(' ')]].filter(r => r[1]);
   $('#notice').replaceChildren(el('table', {}, rows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))));
+  await showReviews(P.productId);
 })().catch(e => say(e.message));
+
+/** 후기(5-23 ◆): 숨기지 않은 것만, 최근 것부터 20개씩. 쓴 사람은 아이디 앞 3자만 */
+async function showReviews(productId, page = 1) {
+  const r = await api('GET', `/products/${productId}/reviews?page=${page}`);
+  $('#reviewTitle').textContent = r.count ? `후기 ${r.count}개 · 평균 ★ ${r.average}` : '후기';
+  $('#reviews').replaceChildren(...(r.rows.length ? r.rows.map(x => el('div', {className: 'review-item'},
+    el('div', {}, el('b', {}, '★'.repeat(x.rating) + '☆'.repeat(5 - x.rating)), ` ${x.writer} · ${time(x.writtenAt).slice(0, 10)}${x.editedAt ? ' (고침)' : ''} · ${x.colorName || ''} / ${x.sizeName || ''}`),
+    el('p', {}, x.content))) : [el('p', {className: 'note'}, '아직 후기가 없습니다. 구매확정한 뒤 주문 상세에서 쓸 수 있습니다.')]));
+  const last = Math.max(1, Math.ceil(r.total / r.pageSize));
+  $('#reviewPages').replaceChildren(last > 1 ? el('div', {}, el('button', {disabled: page <= 1, onclick: () => showReviews(productId, page - 1)}, '이전'), ` ${page} / ${last} `,
+    el('button', {disabled: page >= last, onclick: () => showReviews(productId, page + 1)}, '다음')) : '');
+}
