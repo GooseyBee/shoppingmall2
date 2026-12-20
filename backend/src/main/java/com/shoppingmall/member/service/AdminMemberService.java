@@ -99,7 +99,7 @@ public class AdminMemberService {
         out.put("name", dec(m.get("member_name")));
         out.put("mobilePhone", dec(m.get("mobile_phone_number")));
         out.put("email", dec(m.get("email")));
-        out.put("birthDate", m.get("birth_date"));
+        out.put("birthDate", m.get("birth_date") == null ? null : m.get("birth_date").toString());   // DATE를 날짜 글자로(시간대가 붙지 않게)
         out.put("genderCode", m.get("gender_code"));
         out.put("joinedAt", m.get("joined_at"));
         out.put("lastLoginAt", m.get("last_login_at"));

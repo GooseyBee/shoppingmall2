@@ -24,13 +24,13 @@ function render(D) {
   if (kind === 'delivery') {
     box.replaceChildren(el('h2', {}, '배송비 정책'),
       table(['시작', '무료 배송 기준', '기본 배송비', '상태', ''], D.feePolicies.map(p => row([time(p.policy_start_at), won(p.free_delivery_standard_amount) + ' 이상', won(p.base_delivery_fee_amount), state(p),
-        el('td', {}, p.future && delBtn('/policies/delivery-fee/' + p.delivery_fee_policy_id))])), '정책이 없습니다'),
+        el('td', {}, !!p.future && delBtn('/policies/delivery-fee/' + p.delivery_fee_policy_id))])), '정책이 없습니다'),
       form([[...field('시작', input('feeStart', {type: 'datetime-local', value: tomorrow()})), ...field('무료 기준(원)', input('freeStd', {type: 'number', min: 0, className: 'w8'})),
         ...field('기본 배송비(원)', input('baseFee', {type: 'number', min: 0, className: 'w8'}))]], '새 배송비 정책 더하기',
         () => api('POST', '/policies/delivery-fee', {policyStartAt: $('#feeStart').value, freeDeliveryStandardAmount: num('freeStd'), baseDeliveryFeeAmount: num('baseFee')})),
       el('h2', {}, '추가배송비 지역(산간·도서)'), el('p', {className: 'note'}, '무료 배송이어도 받습니다. 같은 때에 우편번호 범위가 겹칠 수 없습니다. 금액을 바꾸려면 그 지역을 끝내고 새로 더합니다.'),
       table(['지역', '우편번호', '추가 배송비', '시작', '끝', ''], D.areas.map(a => row([a.area_name, `${a.start_postal_code} ~ ${a.end_postal_code}`, won(a.extra_delivery_fee_amount),
-        time(a.area_start_at), a.area_end_at ? time(a.area_end_at) : '계속', el('td', {}, canEdit && a.live && el('button', {className: 'small', onclick: e => act(e.target, async () => {
+        time(a.area_start_at), a.area_end_at ? time(a.area_end_at) : '계속', el('td', {}, canEdit && !!a.live && el('button', {className: 'small', onclick: e => act(e.target, async () => {
           if (await ask('지역 끝내기', `${a.area_name}(${a.start_postal_code}~${a.end_postal_code})의 추가 배송비를 지금 끝냅니다. 이미 받은 주문은 그대로입니다.`, null) === null) return;
           render(await api('POST', `/policies/areas/${a.extra_delivery_fee_area_id}/end`, {})); say('끝냈습니다', true);
         })}, '끝내기'))])), '지역이 없습니다'),
@@ -43,7 +43,7 @@ function render(D) {
     box.replaceChildren(el('h2', {}, '결제수단별 기한'), el('p', {className: 'note'}, '결제 기한은 주문한 일시, 입금 기한은 가상계좌를 발급한 일시의 기준으로 찾습니다.'),
       table(['결제수단', '시작', '결제 기한', '입금 기한', '상태', ''], D.policies.map(p => row([D.methods[p.payment_method_code] || p.payment_method_code, time(p.policy_start_at),
         p.payment_limit_minute_count + '분', p.deposit_limit_minute_count == null ? '' : p.deposit_limit_minute_count + '분', state(p),
-        el('td', {}, p.future && delBtn('/policies/payment/' + p.payment_policy_id))])), '정책이 없습니다'),
+        el('td', {}, !!p.future && delBtn('/policies/payment/' + p.payment_policy_id))])), '정책이 없습니다'),
       form([[...field('결제수단', el('select', {id: 'method', onchange: () => { $('#deposit').disabled = $('#method').value !== 'VIRTUAL_ACCOUNT'; }}, options(D.methods))),
         ...field('시작', input('payStart', {type: 'datetime-local', value: tomorrow()}))],
         [...field('결제 기한(분)', input('limit', {type: 'number', min: 1, className: 'w6', value: 30})), ...field('입금 기한(분, 가상계좌만)', input('deposit', {type: 'number', min: 1, className: 'w6', value: 1440, disabled: true}))]],
@@ -53,7 +53,7 @@ function render(D) {
   } else {
     box.replaceChildren(el('h2', {}, '주문 기준'), el('p', {className: 'note'}, '자동 구매확정·미결제 보관은 주문일시, 비회원 장바구니는 마지막으로 담거나 바꾼 때의 기준을 씁니다.'),
       table(['시작', '자동 구매확정', '비회원 장바구니 보관', '미결제 주문 보관', '상태', ''], D.policies.map(p => row([time(p.policy_start_at), `배송완료 뒤 ${p.auto_confirm_day_count}일`,
-        p.guest_cart_keep_day_count + '일', p.unpaid_order_keep_day_count + '일', state(p), el('td', {}, p.future && delBtn('/policies/order/' + p.order_policy_id))])), '정책이 없습니다'),
+        p.guest_cart_keep_day_count + '일', p.unpaid_order_keep_day_count + '일', state(p), el('td', {}, !!p.future && delBtn('/policies/order/' + p.order_policy_id))])), '정책이 없습니다'),
       form([[...field('시작', input('orderStart', {type: 'datetime-local', value: tomorrow()})), ...field('자동 구매확정(일)', input('confirmDays', {type: 'number', min: 1, className: 'w6'})),
         ...field('비회원 장바구니(일)', input('cartDays', {type: 'number', min: 1, className: 'w6'})), ...field('미결제 보관(일)', input('unpaidDays', {type: 'number', min: 1, className: 'w6'}))]],
         '새 주문 기준 더하기', () => api('POST', '/policies/order', {policyStartAt: $('#orderStart').value, autoConfirmDayCount: num('confirmDays'),
