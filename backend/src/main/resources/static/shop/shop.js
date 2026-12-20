@@ -97,12 +97,14 @@ function price(p) {
     p.discountRate > 0 && el('span', {className: 'rate'}, p.discountRate + '%'));
 }
 
-/** 상품 카드(목록·함께 스타일링) */
+/** 상품 카드(목록·함께 스타일링). 디자인 A(2026-12-20): 이름·가격 한 줄, 색 이름, 사이즈(품절은 줄 그음) */
 function card(c) {
+  const state = c.saleStatusCode === 'END' ? '판매종료' : c.soldOut ? '품절' : '';
   return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code}),
-    el('div', {className: 'nm'}, c.productName), c.productEnglishName && el('div', {className: 'en'}, c.productEnglishName), price(c.price),
-    el('div', {className: 'chips'}, c.saleStatusCode === 'END' ? el('span', {className: 'tag'}, '판매종료') : c.soldOut && el('span', {className: 'tag'}, '품절'),
-      (c.colors || []).map(x => el('span', {className: 'tag'}, x.name || x.code))));
+    el('div', {className: 'info'},
+      el('div', {className: 'line'}, el('span', {className: 'nm'}, c.productName), price(c.price)),
+      el('div', {className: 'line sub'}, el('span', {}, (c.colors || []).map(x => x.name || x.code).join(' · ')), state && el('span', {className: 'tag'}, state)),
+      (c.sizes || []).length > 0 && el('div', {className: 'sizes'}, c.sizes.map(z => el('span', {className: z.soldOut ? 'out' : '', title: z.soldOut ? '품절' : ''}, z.name)))));
 }
 
 /** 위쪽 메뉴: 카테고리 3단(D258)과 기획전, 로그인·장바구니 */
@@ -117,7 +119,7 @@ async function header() {
     el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
     : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(location.pathname + location.search)}, '로그인'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')],
     el('a', {href: 'cart.html'}, '장바구니'));
-  document.body.prepend(el('header', {className: 'top'}, el('a', {className: 'logo', href: 'index.html'}, 'SHOP'), el('nav', {}, menus), side));
+  document.body.prepend(el('header', {className: 'top'}, el('nav', {}, menus), el('a', {className: 'logo', href: 'index.html'}, 'SHOP'), side));   // 디자인 A: 메뉴 왼쪽, 로고 가운데
   document.body.append(footer());
   return {cats, exh, me};
 }
