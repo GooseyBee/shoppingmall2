@@ -595,3 +595,10 @@ main .review:has(#title) > label { color: var(--mute); font-size: 14px; }
 @media (max-width: 760px) { main .review:has(#title) { grid-template-columns: 1fr; } main .review:has(#title) > * { grid-column: 1 !important; } }
 /* 주문 상세: 취소 수량 칸 좁게 */
 main table input[type=number] { width: 70px; height: 38px; }
+@media (max-width: 760px) {
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > .lbl { display: none; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) { flex-wrap: nowrap; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > input.w6:not([type=checkbox]) { flex: 1 1 0; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > button { padding: 0 12px; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > .note { padding-left: 0; }
+}
