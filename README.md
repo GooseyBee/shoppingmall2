@@ -11,7 +11,7 @@
 | 자동 시험 | 143개 통과 |
 | 사용자가 자기 말로 다시 설명한 큰 결정 | 15개 중 11개 (진행 중) |
 
-기술: Java 21 · Spring Boot 4.2 · MySQL 8.4 · Flyway · JdbcTemplate · 토스페이먼츠(테스트)
+기술: Java 21 · Spring Boot 4.2 · MySQL 8.4 · Flyway · JdbcTemplate · 토스페이먼츠(테스트) — 버전 전체: [docs/구현/기술_버전.md](docs/구현/기술_버전.md)
 
 **읽는 순서**
 1. [AI와 일한 방식](docs/포트폴리오/1_진행_방식.md): 누가 무엇을 정했나, AI에게 건 규칙과 계기
