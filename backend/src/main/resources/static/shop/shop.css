@@ -379,3 +379,54 @@ header.top .logo { letter-spacing: .12em; font-size: 18px; }
 footer.foot .word { font-size: 51vw; letter-spacing: -.03em; line-height: .78; }
 .card .nm, main.pdp h1 { font-weight: 500; letter-spacing: .01em; }
 main.plp .subnav, main.pdp .buy button, main.pdp #sizeOpts .opt { font-weight: 500; letter-spacing: .04em; }
+
+/* ── 글꼴 세 번째(2026-12-21, 사용자 "샌세리프이지만 our legacy와는 다른 폰트로") ◆
+   큰 제목·로고·메뉴 = Darker Grotesque(키 크고 좁은 산세리프), 본문 영문 = Instrument Sans, 한글 = Pretendard. 모두 SIL OFL 1.1 ── */
+@font-face { font-family: 'Darker Grotesque'; src: url('fonts/darker-grotesque-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: 'Darker Grotesque'; src: url('fonts/darker-grotesque-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+:root { --display: 'Darker Grotesque', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; }
+.big, .drawer nav a, footer.foot .word, .pdp-more h2, header.top .logo { font-weight: 700; }
+.big { font-size: clamp(48px, 5.4vw, 80px); letter-spacing: -.01em; line-height: .82; }
+.big .soft { font-style: normal; font-weight: 500; }
+.drawer nav a { font-size: clamp(48px, 5vw, 76px); letter-spacing: -.005em; line-height: .9; }
+.drawer nav a:hover { font-style: normal; opacity: .45; }
+.pdp-more h2 { font-size: clamp(38px, 3.8vw, 56px); line-height: .9; }
+header.top .logo { letter-spacing: .14em; font-size: 22px; }
+footer.foot .word { font-size: 42vw; letter-spacing: -.02em; line-height: .66; }
+
+/* ── Our Legacy와 다르게(2026-12-21, 사용자 "c로하자. 너무 our legacy 똑같이 베낀 것 같은데 조금 다르게") ◆
+   글꼴 C Familjen Grotesk, 목록 사진 리듬(다섯 개마다 하나 크게), 포인트 색 올리브 하나, 바닥 큰 글자 → 흐르는 띠 ── */
+@font-face { font-family: 'Familjen Grotesk'; src: url('fonts/familjen-grotesk-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: 'Familjen Grotesk'; src: url('fonts/familjen-grotesk-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+:root { --display: 'Familjen Grotesk', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; --accent: #3f4a2b; }
+.big { font-size: clamp(40px, 4.4vw, 64px); letter-spacing: -.025em; line-height: .92; }
+.drawer nav a { font-size: clamp(40px, 4.2vw, 60px); letter-spacing: -.02em; line-height: .98; }
+.drawer nav a:hover { opacity: 1; color: var(--accent); }
+.pdp-more h2 { font-size: clamp(32px, 3.2vw, 46px); letter-spacing: -.02em; line-height: .95; }
+header.top .logo { letter-spacing: .06em; font-size: 20px; }
+main.plp .subnav, .card .nm, main.pdp h1 { font-family: var(--display); font-weight: 500; letter-spacing: .01em; }
+
+/* 목록 사진 리듬: 다섯 개마다 하나(3·8·13번째…)를 두 칸 가로로 크게(빈칸 안 생김) */
+main.plp .grid > .card:nth-child(5n+3) { grid-column: 1 / -1; }
+main.plp .grid > .card:nth-child(5n+3) .pic { aspect-ratio: 16 / 10; }
+main.plp .grid > .card:nth-child(5n+3) .pic img { object-position: 50% 22%; }
+.grid > .card .info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding-right: 20px; }
+.grid > .card .info > * { grid-column: 1; }
+.grid > .card .info > .price, .grid > .card .info > .state { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+
+/* 포인트 색 하나 */
+a:hover { text-decoration-color: var(--accent); }
+.card .price em, main.pdp .detail .price em { color: var(--accent); font-weight: 700; }
+main.pdp #sizeOpts .opt.on { color: var(--accent); text-decoration-color: var(--accent); }
+main.pdp .buy button.main:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fffffc; }
+main.plp .subnav a.on, main.plp .subnav .on { color: var(--accent); }
+
+/* 바닥: 큰 글자 대신 천천히 흐르는 띠 */
+footer.foot .band { margin: 96px calc(-1 * var(--pad)) 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); overflow: hidden; padding: 18px 0 14px; }
+footer.foot .band .track { display: flex; width: max-content; animation: band 38s linear infinite; }
+footer.foot .band span { font-family: var(--display); font-weight: 700; font-size: clamp(40px, 6vw, 96px); letter-spacing: -.02em; line-height: 1; white-space: pre; }
+footer.foot .band:hover .track { animation-play-state: paused; }
+footer.foot { padding-bottom: 40px; }
+@keyframes band { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { footer.foot .band .track { animation: none; } }
+@media (max-width: 760px) { main.plp .grid > .card:nth-child(5n+3) .pic { aspect-ratio: 4 / 3; } .grid > .card .info { grid-template-columns: 1fr; padding-right: 10px; } .grid > .card .info > .price, .grid > .card .info > .state { grid-column: 1; grid-row: auto; justify-content: flex-start; } }

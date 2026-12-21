@@ -174,7 +174,8 @@ function footer() {
     el('div', {}, el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('br'), el('a', {href: 'mypage.html'}, '마이페이지'), el('br'), el('a', {href: 'cart.html'}, '장바구니')),
     el('div', {}, '고객센터', el('div', {className: 'n'}, '평일 10:00 – 17:00 (점심 12:30 – 13:30)'), el('div', {className: 'n'}, '주말·공휴일 휴무')),
     el('div', {}, '배송', el('div', {className: 'n'}, '5만원 이상 무료 배송 · 도서·산간 추가 배송비'), el('div', {className: 'n'}, '결제 후 3영업일 안 출고'))),
-    el('div', {className: 'word', 'aria-label': 'ORAE'}, 'ORAE'));
+    el('div', {className: 'band', 'aria-label': 'ORAE'},
+      el('div', {className: 'track', 'aria-hidden': 'true'}, ...[0, 1].map(() => el('span', {}, 'ORAE — SEOUL — 2026 — ORAE — SEOUL — 2026 — ')))));
 }
 
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';
