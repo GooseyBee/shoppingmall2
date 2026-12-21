@@ -1,4 +1,4 @@
--- 내용확인 aa28a1a6cad95e1a
+-- 내용확인 1f5cc92edc25217a
 -- order_item 주문상품 (파생 · 상세)
 --   주문 1건에 담긴 단품마다 1줄.
 --   주문 당시 상품명·색상·사이즈·가격을 복사하고 할인·적립 예정 금액과 현재 상태를 담는다.
@@ -8,7 +8,7 @@
 -- MySQL 8.4 / 먼저 있어야 하는 테이블: admin, orders, product_variant
 --
 -- CHECK·중복 금지가 아닌 규칙(앱·업무 규칙, 삭제 방식):
---   [규칙] 상태 순서: 34. PENDING → PREPARING → SHIPPING → DELIVERED → CONFIRMED. 재고가 모자라 고객이 기다리기를 고르면 PREPARING → BACKORDERED, 재입고되면 BACKORDERED → PREPARING(이력 일시가 이른 줄부터, D257). 변경할 때마다 이력 추가. 교환·반품 순서는 환불 영역에서 정함
+--   [규칙] 상태 순서: 34. PENDING → PREPARING → SHIPPING → DELIVERED → CONFIRMED. 재고가 모자라 고객이 기다리기를 고르면 PREPARING → BACKORDERED, 재입고되면 BACKORDERED → PREPARING(이력 일시가 이른 줄부터, D257). 구매확정 뒤에도 광고와 다름(불량 포함)은 조건 187 기한 안이면 CONFIRMED → RETURNED·EXCHANGED(D315). 변경할 때마다 이력 추가. 교환·반품 순서는 환불 영역에서 정함
 --   [규칙] 취소: 35. PENDING·PREPARING·BACKORDERED에서만 CANCELED로 변경. 이후는 반품. 살아 있는 송장(PRINTED)이 있는 주문상품은 손님이 취소·배송지 변경을 할 수 없음("출고 준비 중, 고객센터 문의" 안내). 관리자가 송장을 취소하면(조건 243으로 잡아 둔 개수를 되돌림) 다시 됨. 송장을 자동 취소하지 않음(포장한 상품이 나갈 수 있음)(D290)
 --   [규칙] 줄 나누기: 37. 같은 주문·같은 단품만. 나누기 전후 수량과 금액 합이 같고 남는 금액은 원래 줄에 둠(D89, D100)
 --   [규칙] origin_order_item_id: 59. 나눈 줄은 다시 나누지 않음. 원주문상품은 나눈 줄이 아닌 줄만(애플리케이션, D123)

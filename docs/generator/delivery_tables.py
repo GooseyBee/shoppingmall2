@@ -229,7 +229,7 @@ CHECKS = {
         ('FK', 'order_id', '184. 주문 번호는 주문 표에 있어야 함. 지우기 금지'),
         ('CHECK', '상태와 일시', '185. ARRIVED·INSPECTED·COMPLETED이면 반품도착일시 NOT NULL, REVOKED이면 반품요청철회일시 NOT NULL, COMPLETED이면 반품완료일시 NOT NULL'),
         ('CHECK', '금액', '186. 두 금액은 0 이상. 책임이 SELLER이면 둘 다 0, 유형이 RETURN이면 교환왕복배송비금액 0'),
-        ('규칙', '신청 기한', '187. 변심(CHANGE_OF_MIND·SIZE_COLOR)은 배송완료일부터 반품정책의 일수 안, 광고와 다름은 받은 날부터 3개월·안 날부터 30일 안(애플리케이션, 법 17조, RFD-02)'),
+        ('규칙', '신청 기한', '187. 변심(CHANGE_OF_MIND·SIZE_COLOR)은 배송완료일부터 반품정책의 일수 안, 광고와 다름(불량 포함)은 받은 날부터 3개월·안 날부터 30일 안. 변심은 구매확정 전만, 광고와 다름은 구매확정 뒤에도 받음(D315)(애플리케이션, 법 17조, RFD-02)'),
         ('규칙', '철회', '188. 철회는 REQUESTED일 때만(애플리케이션, RFD-04)'),
         ('규칙', 'return_request_status_code', '189. 상태 순서: REQUESTED → PICKING_UP → ARRIVED → INSPECTED → COMPLETED, REQUESTED → REVOKED·REJECTED(애플리케이션)'),
         ('규칙', '에스크로', '190. 에스크로 결제는 구매확정 전에는 주문 전체만 반품(애플리케이션, RFD-17)'),
