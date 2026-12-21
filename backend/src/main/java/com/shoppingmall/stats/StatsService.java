@@ -75,9 +75,9 @@ public class StatsService {
         }
     }
 
-    /** 결제가 승인된 주문(주문 결제수납 기준) */
-    private static final String PAID_ORDER = "EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p ON p.payment_collection_id = pc.payment_collection_id "
-            + "WHERE pc.order_id = o.order_id AND pc.collection_reason_code = 'ORDER' AND p.payment_approved_at IS NOT NULL)";
+    /** 결제된 주문: 결제가 승인됐거나, 적립금으로 모두 내서 낼 돈이 0원인 주문(만들 때 바로 결제된 것으로 봄, D220). 나중에 취소한 주문도 둘 다 똑같이 셈 */
+    private static final String PAID_ORDER = "(o.expected_payment_amount = 0 OR EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p ON p.payment_collection_id = pc.payment_collection_id "
+            + "WHERE pc.order_id = o.order_id AND pc.collection_reason_code = 'ORDER' AND p.payment_approved_at IS NOT NULL))";
 
     private Map<String, Long> byBucket(String sql, Range r) {
         Map<String, Long> m = new HashMap<>();

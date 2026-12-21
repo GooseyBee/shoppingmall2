@@ -259,4 +259,17 @@ class DeliveryIssueFlowTest {
         assertThat(code(() -> issues.boxArrived(d, null, WORKER))).isEqualTo("BOX_ALREADY_ARRIVED");
         sameAsHistory(v);
     }
+
+    @Test
+    void 다시_보냄으로_적고_보내기_전에_그냥_드리면_그_뒤에는_다시_보낼수_없음() throws Exception {
+        long v = variant(10), it = paidItem(v, 1), d = sent(it, 1);
+        long untouched = issues.add(d, issue("LOST"), WORKER);   // 처리를 적지 않은 앞줄이 남아 있어도
+        long i = issues.add(d, issue("LOST"), WORKER);
+        issues.lost(d, WORKER);
+        issues.update(i, handled("RESEND", false), WORKER);
+        issues.giveAway(d, null, "회수비가 더 듦", WORKER);
+        assertThat(untouched).isLessThan(i);
+        assertThat(dStatus(d)).isEqualTo("DELIVERED");
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");
+    }
 }

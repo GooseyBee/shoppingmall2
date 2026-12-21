@@ -79,6 +79,19 @@ class StatsFlowTest {
     }
 
     @Test
+    void 적립금으로만_낸_주문도_결제된_주문으로_센다() throws Exception {
+        admin("stat04", 1);
+        // 결제 승인이 없는 주문 하나를 골라 낼 돈을 0원으로(적립금으로 모두 낸 주문의 모양)
+        var o = jdbc.queryForMap("SELECT o.order_id, DATE(o.ordered_at) AS d FROM orders o WHERE o.expected_payment_amount > 0 AND o.member_id IS NOT NULL AND o.delivery_fee_amount + o.extra_delivery_fee_amount = 0 AND NOT EXISTS (SELECT 1 FROM payment_collection pc "
+                + "JOIN payment p ON p.payment_collection_id = pc.payment_collection_id WHERE pc.order_id = o.order_id AND p.payment_approved_at IS NOT NULL) ORDER BY o.order_id LIMIT 1");
+        String q = "?from=" + o.get("d") + "&to=" + o.get("d");
+        int before = JsonPath.read(call(get("/api/admin/stats/orders" + q + "&unit=DAY"), null).andReturn().getResponse().getContentAsString(), "$.orders");
+        jdbc.update("UPDATE orders SET used_point_amount = used_point_amount + expected_payment_amount, expected_payment_amount = 0, payment_expires_at = NULL WHERE order_id = ?", o.get("order_id"));
+        call(get("/api/admin/stats/orders" + q + "&unit=DAY"), null).andExpect(jsonPath("$.orders").value(before + 1));
+        call(get("/api/admin/stats/returns" + q), null).andExpect(jsonPath("$.paidOrders").value(before + 1));
+    }
+
+    @Test
     void 기간이_뒤집히거나_일별로_1년을_넘으면_막는다() throws Exception {
         admin("stat02", 1);
         call(get("/api/admin/stats/orders?from=2026-12-01&to=2026-11-01"), null).andExpect(status().isBadRequest());

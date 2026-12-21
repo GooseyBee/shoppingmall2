@@ -5,6 +5,7 @@ let canEdit, D, C, editing = null;
 async function load() {
   const d = D = await api('GET', '/deliveries/' + id);
   const I = await api('GET', `/deliveries/${id}/issues`), lostRows = I.rows.filter(x => x.issue_type_code === 'LOST');
+  const lastHandling = lostRows.filter(x => x.handling_method_code).sort((a, b) => a.delivery_issue_id - b.delivery_issue_id).at(-1)?.handling_method_code;   // 가장 나중에 정한 처리
   const boxBack = d.statusCode === 'DELIVERED' && lostRows.length > 0;   // 배송완료로 둔 분실(D309)
   const link = x => el('a', {href: 'delivery.html?id=' + x.deliveryId}, x.trackingNumber);
   $('#info').replaceChildren(facts([['송장번호', d.trackingNumber], ['택배사', d.carrierName], ['상태', d.statusName + (boxBack ? ' · 분실로 적은 문제가 있음(아래 배송 문제)' : '')], ['구분', d.reasonName], ['주문번호', d.orderNumber],
@@ -54,7 +55,7 @@ async function load() {
   $('#returnItems').replaceChildren(...d.items.map(i => row([`${i.productName} ${i.colorName}/${i.sizeName}`, i.quantity,
     el('td', {}, el('input', {type: 'number', min: 0, max: i.quantity, value: 0, className: 'w6', 'data-item': i.orderItemId, 'aria-label': '상한 수량'}))])));
   const resent = d.resends.some(r => r.statusCode !== 'CANCELED');
-  $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'LOST' || boxBack && lostRows.some(x => x.handling_method_code === 'RESEND')));
+  $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'LOST' || boxBack && lastHandling === 'RESEND'));
 }
 
 function openForm(x) {

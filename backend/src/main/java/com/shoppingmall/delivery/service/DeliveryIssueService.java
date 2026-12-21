@@ -225,7 +225,9 @@ public class DeliveryIssueService {
         Rules.check(why.length() <= TEXT_MAX, "TEXT_TOO_LONG", "글은 " + TEXT_MAX + "자까지 적을 수 있습니다");
         var d = deliveries.lockFirst(deliveryId);
         if (!"LOST".equals(d.get("delivery_status_code"))) throw ApiException.conflict("INVALID_DELIVERY_STATUS", "분실한 송장만 그냥 드림으로 바꿀 수 있습니다");
-        var open = lostIssues(deliveryId).stream().filter(i -> i.get("issue_resolved_at") == null && i.get("handling_content") == null
+        // 가장 나중 분실 줄이 아직 처리 전이면 거기에, 아니면 새 줄로(가장 나중에 정한 처리가 '그냥 드림'이 되게 — resend()가 그것을 봄)
+        var all = lostIssues(deliveryId);
+        var open = all.stream().skip(Math.max(0, all.size() - 1)).filter(i -> i.get("issue_resolved_at") == null && i.get("handling_content") == null
                 && (i.get("handling_method_code") == null || "NONE".equals(i.get("handling_method_code")))).findFirst();
         if (open.isPresent())
             jdbc.update("UPDATE delivery_issue SET handling_method_code = 'NONE', handling_content = ?, issue_resolved_at = NOW(), worker_id = ?, updated_at = NOW(), "
@@ -270,7 +272,8 @@ public class DeliveryIssueService {
         var o = deliveries.lockFirst(originId);
         long orderId = ((Number) o.get("order_id")).longValue();
         String st = (String) o.get("delivery_status_code");
-        boolean deliveredLost = "DELIVERED".equals(st) && lostIssues(originId).stream().anyMatch(i -> "RESEND".equals(i.get("handling_method_code")));
+        boolean deliveredLost = "DELIVERED".equals(st) && "RESEND".equals(lostIssues(originId).stream().map(i -> i.get("handling_method_code"))
+                .filter(java.util.Objects::nonNull).reduce(null, (a, b) -> b));   // 가장 나중에 정한 처리. 그 뒤 '그냥 드림'을 했으면 못 보냄(D308)
         if (!Set.of("RETURNED", "LOST").contains(st) && !deliveredLost)
             throw ApiException.conflict("NOT_RESENDABLE", "되돌아왔거나 분실한 송장, 또는 배송완료인데 분실 문제의 처리 방법이 '다시 보냄'인 송장만 다시 보낼 수 있습니다");
         Integer again = jdbc.queryForObject("SELECT COUNT(*) FROM delivery WHERE origin_delivery_id = ? AND delivery_status_code <> 'CANCELED'", Integer.class, originId);
