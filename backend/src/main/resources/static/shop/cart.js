@@ -23,7 +23,7 @@ async function show() {
       el('span', {}, l.quantity), el('button', {type: 'button', 'aria-label': '하나 더하기', onclick: () => change(l, {quantity: l.quantity + 1})}, '＋'));
     rows.push(el('tr', {}, el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, pic(l.imageUrl, l.productName, {color: l.colorName}))),
       el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, l.productName), price(l.price), l.unavailableReason && el('div', {className: 'msg bad'}, reasons[l.unavailableReason] || '주문할 수 없습니다')),
-      el('td', {}, `${l.colorName || ''} / ${l.sizeName || ''}`, el('div', {}, await optionSelect(l).catch(() => ''))),
+      el('td', {}, (await optionSelect(l).catch(() => null)) || `${l.colorName || ''} / ${l.sizeName || ''}`),   // 고르는 칸이 있으면 글자는 한 번만(◆ 2026-12-21)
       el('td', {}, q), el('td', {}, l.unavailableReason ? '주문 불가' : won(l.lineAmount)),
       el('td', {}, el('button', {onclick: async () => { try { await api('DELETE', '/cart/items/' + l.cartItemId); V = await api('GET', '/cart'); await show(); } catch (e) { say(e.message); } }}, '빼기'))));
   }
