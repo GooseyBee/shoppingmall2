@@ -83,7 +83,6 @@ function garment(kind, color) {
 function pic(url, alt, hint = {}) {
   const box = el('div', {className: 'pic drawn'}, garment(garmentKind(hint.name || alt), hint.color));
   // 그림을 먼저 보이고, 사진이 실제로 열리면 그때 바꿈. 우리 서버 주소('/'로 시작)만 열어 봄 — 설계 예시 주소(img.example.com)는 없는 곳이라 부르지 않음
-  if (isVideo(url) && url.startsWith('/')) { box.classList.remove('drawn'); box.replaceChildren(clip(url)); return box; }
   if (url && url.startsWith('/')) {
     const img = el('img', {alt: alt || ''});
     img.onload = () => { box.classList.remove('drawn'); [...box.children].filter(x => x.tagName !== 'VIDEO').forEach(x => x.remove()); box.prepend(img); };
@@ -103,8 +102,8 @@ function reveal(nodes) {
   [...nodes].forEach(n => { n.classList.add('rise'); io.observe(n); });
 }
 
-/** 영상 주소인지(이미지 줄 가운데 .mp4로 끝나는 것 ◆ 2026-12-21, 설계에 알릴 것 #81) */
-const isVideo = url => !!url && /\.mp4$/i.test(url);
+/** 상세 화면의 동영상 칸(D311) */
+const videoPic = url => el('div', {className: 'pic'}, clip(url));
 
 /**
  * 소리 없이 되풀이되는 영상. 화면에 보이면 바로 틀고, 벗어나면 멈춤(2026-12-21 사용자 "호버안하고 바로재생으로").
@@ -143,7 +142,7 @@ function card(c) {
         : el('div', {className: 'price'}, '가격 준비 중'),
       colors.length > 1 && el('div', {className: 'sub'}, colors.join(' · ')),
       el('div', {className: 'rv'}, `후기 (${c.reviewCount || 0})`)));
-  if (isVideo(c.videoUrl) && c.videoUrl.startsWith('/')) box.append(clip(c.videoUrl, a));   // 사진 위에 겹침
+  if (c.videoUrl) box.append(clip(c.videoUrl, a));   // 사진 위에 겹침
   return a;
 }
 
@@ -192,7 +191,7 @@ async function header() {
     if (!cs.length) return;
     const pick = cs[(new Date().getDate() + 3) % cs.length];
     const P = await api('GET', '/products/' + pick.productId).catch(() => null);
-    const alt = (P && P.images || []).map(i => i.imageUrl).filter(u => u && u.startsWith('/') && !isVideo(u) && u !== pick.imageUrl);
+    const alt = (P && P.images || []).map(i => i.imageUrl).filter(u => u && u.startsWith('/') && u !== pick.imageUrl);
     const src = alt.length ? alt[Math.min(alt.length - 1, 2)] : pick.imageUrl;
     shot.replaceChildren(el('a', {href: 'product.html?id=' + pick.productId}, el('img', {src, alt: pick.productName, onerror: () => shot.replaceChildren()})));
   };

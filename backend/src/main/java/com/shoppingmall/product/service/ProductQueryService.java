@@ -80,7 +80,7 @@ public class ProductQueryService {
     }
 
     public record Detail(long productId, String productCode, String productName, String productEnglishName,
-                         String productDescription, CodeName season, String saleStatusCode, LocalDateTime saleStartAt,
+                         String productDescription, String videoUrl, CodeName season, String saleStatusCode, LocalDateTime saleStartAt,
                          LocalDateTime saleEndAt, List<PathItem> path, Price price, boolean soldOut, boolean purchasable,
                          Integer maxPurchaseQuantity, List<Image> images, List<Variant> variants,
                          List<Measurement> measurements, List<Material> materials, Notice notice, List<Card> stylingWith) {
@@ -244,8 +244,8 @@ public class ProductQueryService {
         Map<Long, String> mainImage = new HashMap<>();
         jdbc.query("SELECT product_id, image_url FROM product_image WHERE product_id IN (:ids) AND image_sequence = 1",
                 new MapSqlParameterSource("ids", ids), rs -> { mainImage.put(rs.getLong(1), rs.getString(2)); });
-        Map<Long, String> video = new HashMap<>();   // 목록 카드의 영상(◆ 2026-12-21, 설계에 알릴 것 #81): 이미지 줄 가운데 주소가 .mp4로 끝나는 것
-        jdbc.query("SELECT product_id, image_url FROM product_image WHERE product_id IN (:ids) AND image_url LIKE '%.mp4' ORDER BY image_sequence DESC",
+        Map<Long, String> video = new HashMap<>();   // 목록 카드의 영상(◆ 2026-12-21, 설계에 알릴 것 #81). 칸은 D311
+        jdbc.query("SELECT product_id, product_video_url FROM product WHERE product_id IN (:ids) AND product_video_url <> ''",
                 new MapSqlParameterSource("ids", ids), rs -> { video.put(rs.getLong(1), rs.getString(2)); });
         Map<Long, Integer> reviews = new HashMap<>();   // 목록의 '후기 (n)'(디자인 B 2026-12-21 ◆): 숨긴 후기는 세지 않음
         jdbc.query("SELECT product_id, COUNT(*) FROM product_review WHERE product_id IN (:ids) AND NOT is_review_hidden GROUP BY product_id",
@@ -320,7 +320,7 @@ public class ProductQueryService {
                 .stream().sorted(Comparator.comparingInt(m -> matOrder.indexOf(m.part().code()))).toList();
 
         return new Detail(productId, (String) p.get("product_code"), (String) p.get("product_name"),
-                (String) p.get("product_english_name"), (String) p.get("product_description"),
+                (String) p.get("product_english_name"), (String) p.get("product_description"), (String) p.get("product_video_url"),
                 cn((String) p.get("season_code"), codes.names("SEASON")), status, start, end,
                 path((Long) p.get("representative_display_group_id")), price, soldOut,
                 purchasable(status, start, end, price, now), (Integer) p.get("max_purchase_quantity"),

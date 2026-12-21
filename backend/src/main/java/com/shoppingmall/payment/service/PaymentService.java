@@ -955,6 +955,12 @@ public class PaymentService {
     /** 손님이 적은 환불 계좌를 받아 늦게 들어온 돈 전액 취소를 요청(조건 272) */
     @Transactional(noRollbackFor = ApiException.class)
     public RefundSummary submitRefundAccount(long orderId, long refundId, RefundAccount account) {
+        return submitRefundAccount(orderId, refundId, account, null);
+    }
+
+    /** workerId가 있으면 관리자가 고객에게 물어 대신 적은 것(분리보관한 주문은 고객이 로그인할 수 없음 D315 ◆) */
+    @Transactional(noRollbackFor = ApiException.class)
+    public RefundSummary submitRefundAccount(long orderId, long refundId, RefundAccount account, Long workerId) {
         lockOrder(orderId);
         var list = jdbc.queryForList("SELECT * FROM refund WHERE refund_id = ? AND order_id = ? FOR UPDATE", refundId, orderId);
         if (list.isEmpty()) throw ApiException.notFound("REFUND_NOT_FOUND", "환불을 찾을 수 없습니다");
@@ -969,7 +975,7 @@ public class PaymentService {
             LocalDateTime now = now();
             jdbc.update("UPDATE refund SET refund_bank_code = ?, refund_account_number = ?, refund_account_holder_name = ?, refund_status_code = 'IN_PROGRESS', "
                     + "updated_at = ? WHERE refund_id = ?", a.bankCode(), crypto.encrypt(a.accountNumber()), crypto.encrypt(a.holderName()), now, refundId);
-            requestCancel(num(pay, "payment_id"), refundId, Math.min(amount, (int) num(pay, "balance")), "RETURN", null, "CUSTOMER", a);
+            requestCancel(num(pay, "payment_id"), refundId, Math.min(amount, (int) num(pay, "balance")), "RETURN", null, workerId == null ? "CUSTOMER" : "ADMIN", a, workerId);
             return refunds(orderId).stream().filter(x -> x.refundId() == refundId).findFirst().orElseThrow();
         }
         // 늦게 들어온 돈 = 수납이 완료되지 않은(기한만료·취소) 주문의 완료된 가상계좌 결제

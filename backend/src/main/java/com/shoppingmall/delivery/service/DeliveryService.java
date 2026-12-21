@@ -207,6 +207,12 @@ public class DeliveryService {
         var d = lockFirst(deliveryId);
         if (!"IN_TRANSIT".equals(d.get("delivery_status_code")))
             throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송중인 송장만 배송완료로 바꿀 수 있습니다");
+        arrive(d, completedAt, place, workerId);
+    }
+
+    /** 고객이 받음: 배송완료 일시를 적고, 모든 수량이 도착한 주문상품을 DELIVERED로. 상태 검사는 부른 쪽(배송중, 또는 분실한 상자를 그냥 드림) */
+    void arrive(Map<String, Object> d, LocalDateTime completedAt, String place, Long workerId) {
+        long deliveryId = num(d, "delivery_id");
         LocalDateTime handedOver = (LocalDateTime) d.get("carrier_handover_at"), now = LocalDateTime.now().withNano(0);
         LocalDateTime at = completedAt == null ? now : completedAt.withNano(0);
         if (at.equals(handedOver.truncatedTo(ChronoUnit.MINUTES))) at = handedOver;   // 화면은 분까지만 적음(넘긴 바로 그 분)
@@ -220,7 +226,9 @@ public class DeliveryService {
             long itemId = num(it, "order_item_id");
             Integer arrived = jdbc.queryForObject("SELECT COALESCE(SUM(di.delivery_quantity),0) FROM delivery_item di "
                     + "JOIN delivery d ON d.delivery_id = di.delivery_id WHERE di.order_item_id = ? "
-                    + "AND d.delivery_reason_code IN ('FIRST','RESEND') AND d.delivery_status_code = 'DELIVERED'", Integer.class, itemId);
+                    + "AND d.delivery_reason_code IN ('FIRST','RESEND') AND d.delivery_status_code = 'DELIVERED' "
+                    // 같은 물건을 다시 보낸 것까지 도착했으면 한 번만 셈(분실한 상자가 뒤늦게 온 경우 D308·D309)
+                    + "AND NOT EXISTS (SELECT 1 FROM delivery r WHERE r.origin_delivery_id = d.delivery_id AND r.delivery_status_code = 'DELIVERED')", Integer.class, itemId);
             if ("SHIPPING".equals(it.get("order_item_status_code")) && arrived != null && arrived >= num(it, "order_quantity"))
                 setItemStatus(itemId, "SHIPPING", "DELIVERED", "ADMIN", workerId);
         }

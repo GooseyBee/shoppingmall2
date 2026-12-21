@@ -278,4 +278,62 @@ class ReturnFlowTest {
         long left = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ? AND order_item_status_code = 'DELIVERED' LIMIT 1", Long.class, orderId);
         assertThat(askCode(orderId, "RETURN", "CHANGE_OF_MIND", left, 1, null, null)).isEqualTo("RETURN_PERIOD_OVER");
     }
+
+    /** 반품을 끝까지. 환불 줄을 돌려줌 */
+    Map<String, Object> finish(long id, long it, int qty) {
+        returns.accept(id, CJ, tracking(), WORKER);
+        returns.arrived(id, null, WORKER);
+        returns.inspect(id, List.of(new Inspect(it, "PASS", null, null)), WORKER);
+        returns.complete(id, null, null, null, WORKER);
+        return jdbc.queryForMap("SELECT * FROM refund WHERE return_request_id = ?", id);
+    }
+
+    static int num(Map<String, Object> m, String k) {
+        return ((Number) m.get(k)).intValue();
+    }
+
+    @Test
+    void 나눠서_모두_반품하면_앞에서_뺀_처음배송비를_돌려줘_한꺼번에_반품한_것과_같음() throws Exception {
+        long v = variant(10);
+        // 한꺼번에
+        long whole = paidItem(v, 2), o1 = delivered(whole, 2);
+        var one = finish(ask(o1, "RETURN", "CHANGE_OF_MIND", whole, 2, null, null), whole, 2);
+        int fee = num(one, "return_delivery_fee_deduction_amount");
+        // 1개씩 두 번: 두 번째에 남은 상품이 없음
+        long part = paidItem(v, 2), o2 = delivered(part, 2);
+        var a = finish(ask(o2, "RETURN", "CHANGE_OF_MIND", part, 1, null, null), part, 1);
+        int initial = num(a, "initial_delivery_fee_deduction_amount");
+        assertThat(initial).isGreaterThan(0);
+        var b = finish(ask(o2, "RETURN", "CHANGE_OF_MIND", part, 1, null, null), part, 1);
+        assertThat(num(b, "delivery_fee_refund_amount")).isEqualTo(initial);
+        assertThat(num(b, "initial_delivery_fee_deduction_amount")).isZero();
+        // 반품 배송비(두 번 냄)를 빼면 같고, 낸 돈을 넘지 않음
+        assertThat(num(a, "refund_amount") + num(b, "refund_amount") + 2 * fee).isEqualTo(num(one, "refund_amount") + fee).isEqualTo(60000);
+        // 마지막이 가게 탓이어도 앞에서 뺀 처음 배송비를 돌려줌
+        long mix = paidItem(v, 2), o3 = delivered(mix, 2);
+        var c = finish(ask(o3, "RETURN", "CHANGE_OF_MIND", mix, 1, null, null), mix, 1);
+        var d = finish(ask(o3, "RETURN", "DEFECT", mix, 1, null, "[\"https://img.example.com/d.jpg\"]"), mix, 1);
+        assertThat(num(c, "refund_amount") + num(d, "refund_amount")).isEqualTo(60000 - fee);
+    }
+
+    @Test
+    void 구매확정_뒤에는_불량만_3개월까지_반품됨() throws Exception {
+        long v = variant(10), it = paidItem(v, 1), orderId = delivered(it, 1);
+        call(post("/api/orders/" + orderId + "/items/" + it + "/confirm"), null).andExpect(status().isOk());
+        assertThat(itemStatus(it)).isEqualTo("CONFIRMED");
+        var opt = body(call(get("/api/orders/" + orderId + "/return-options"), null));
+        assertThat((Boolean) JsonPath.read(opt, "$.items[0].confirmed")).isTrue();
+        String photo = "[\"https://img.example.com/d.jpg\"]";
+        assertThat(askCode(orderId, "RETURN", "CHANGE_OF_MIND", it, 1, null, null)).isEqualTo("CONFIRMED_ITEM");
+        assertThat(askCode(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, otherSize(v, "L", 5), null)).isEqualTo("CONFIRMED_ITEM");
+        // 배송완료가 3개월보다 앞이면 불량도 안 되고 신청 화면에도 없음
+        jdbc.update("UPDATE order_item_status_history SET status_changed_at = ? WHERE changed_status_code = 'DELIVERED' AND order_item_id = ?", now.minusMonths(3).minusDays(1), it);
+        assertThat(askCode(orderId, "RETURN", "DEFECT", it, 1, null, photo)).isEqualTo("RETURN_PERIOD_OVER");
+        assertThat((Integer) JsonPath.read(body(call(get("/api/orders/" + orderId + "/return-options"), null)), "$.items.length()")).isZero();
+        jdbc.update("UPDATE order_item_status_history SET status_changed_at = ? WHERE changed_status_code = 'DELIVERED' AND order_item_id = ?", now.minusMonths(2), it);
+        var refund = finish(ask(orderId, "RETURN", "DEFECT", it, 1, null, photo), it, 1);
+        assertThat(num(refund, "return_delivery_fee_deduction_amount")).isZero();
+        assertThat(itemStatus(it)).isEqualTo("RETURNED");
+        assertThat(jdbc.queryForObject("SELECT previous_status_code FROM order_item_status_history WHERE order_item_id = ? AND changed_status_code = 'RETURNED'", String.class, it)).isEqualTo("CONFIRMED");
+    }
 }

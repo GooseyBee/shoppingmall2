@@ -81,22 +81,27 @@ public class ReturnService {
     @Transactional(readOnly = true)
     public Map<String, Object> options(long orderId) {
         var policy = policy(LocalDateTime.now());
-        var items = jdbc.queryForList("SELECT oi.order_item_id, oi.product_variant_id, oi.product_name, oi.color_name, oi.size_name, oi.order_quantity, "
+        var items = jdbc.queryForList("SELECT oi.order_item_id, oi.product_variant_id, oi.product_name, oi.color_name, oi.size_name, oi.order_quantity, oi.order_item_status_code, "
                 + "pv.product_id, (SELECT MAX(h.status_changed_at) FROM order_item_status_history h WHERE h.order_item_id = oi.order_item_id "
                 + "AND h.changed_status_code = 'DELIVERED') AS delivered_at, " + activeQty("oi.order_item_id") + " AS in_return "
                 + "FROM order_item oi JOIN product_variant pv ON pv.product_variant_id = oi.product_variant_id "
-                + "WHERE oi.order_id = ? AND oi.order_item_status_code = 'DELIVERED' ORDER BY oi.order_item_id", orderId);
+                + "WHERE oi.order_id = ? AND oi.order_item_status_code IN ('DELIVERED','CONFIRMED') ORDER BY oi.order_item_id", orderId);
         List<Map<String, Object>> out = new ArrayList<>();
         for (var i : items) {
             int left = num(i, "order_quantity") - num(i, "in_return");
             if (left <= 0) continue;
+            // 구매확정 뒤에는 광고와 다름(불량 포함)만, 3개월 안에(조건 34·187, D315)
+            boolean confirmed = "CONFIRMED".equals(i.get("order_item_status_code"));
+            var delivered = (LocalDateTime) i.get("delivered_at");
+            if (confirmed && (delivered == null || LocalDateTime.now().isAfter(delivered.plusMonths(SELLER_FAULT_MONTHS)))) continue;
             var m = new LinkedHashMap<String, Object>();
             m.put("orderItemId", i.get("order_item_id"));
             m.put("productName", i.get("product_name"));
             m.put("option", i.get("color_name") + " / " + i.get("size_name"));
             m.put("quantity", left);
-            m.put("deliveredAt", i.get("delivered_at"));
-            m.put("changeOfMindUntil", i.get("delivered_at") == null ? null : ((LocalDateTime) i.get("delivered_at")).plusDays(num(policy, "change_of_mind_return_day_count")));
+            m.put("confirmed", confirmed);
+            m.put("deliveredAt", delivered);
+            m.put("changeOfMindUntil", confirmed || delivered == null ? null : delivered.plusDays(num(policy, "change_of_mind_return_day_count")));
             // 교환할 단품: 같은 상품의 다른 단품(조건 194), 팔 수 있는 개수
             m.put("exchangeVariants", jdbc.queryForList("SELECT pv.product_variant_id AS productVariantId, c.code_name AS colorName, s.code_name AS sizeName, "
                     + "GREATEST(pv.stock_quantity - pv.reserved_quantity - pv.held_quantity, 0) AS sellable FROM product_variant pv "
@@ -149,6 +154,7 @@ public class ReturnService {
             Rules.check(l != null && l.orderItemId() != null && !lines.containsKey(l.orderItemId()), "INVALID_RETURN_ITEM", "상품을 확인해 주세요");
             lines.put(l.orderItemId(), l);
         }
+        boolean anyUnconfirmed = false;
         for (Line l : lines.values()) {
             var found = jdbc.queryForList("SELECT oi.*, pv.product_id, (SELECT MAX(h.status_changed_at) FROM order_item_status_history h "
                     + "WHERE h.order_item_id = oi.order_item_id AND h.changed_status_code = 'DELIVERED') AS delivered_at, " + activeQty("oi.order_item_id") + " AS in_return "
@@ -157,8 +163,12 @@ public class ReturnService {
             if (found.isEmpty()) throw ApiException.badRequest("INVALID_RETURN_ITEM", "상품을 확인해 주세요");
             var i = found.get(0);
             String name = (String) i.get("product_name");
-            if (!"DELIVERED".equals(i.get("order_item_status_code")))
-                throw ApiException.conflict("NOT_RETURNABLE", name + ": 배송완료된(구매확정 전) 상품만 신청할 수 있습니다");
+            boolean confirmed = "CONFIRMED".equals(i.get("order_item_status_code"));
+            if (confirmed && CUSTOMER_REASONS.contains(r.reasonCode()))
+                throw ApiException.conflict("CONFIRMED_ITEM", name + ": 구매확정한 상품은 불량·파손·오배송·광고와 다름일 때만 신청할 수 있습니다");   // 조건 34·187, D315
+            if (!confirmed && !"DELIVERED".equals(i.get("order_item_status_code")))
+                throw ApiException.conflict("NOT_RETURNABLE", name + ": 배송완료된 상품만 신청할 수 있습니다");
+            anyUnconfirmed |= !confirmed;
             int left = num(i, "order_quantity") - num(i, "in_return");   // 조건 195
             Rules.check(l.quantity() != null && l.quantity() >= 1 && l.quantity() <= left, "INVALID_QUANTITY", name + ": 수량을 확인해 주세요(" + left + "개까지)");
             LocalDateTime delivered = (LocalDateTime) i.get("delivered_at");
@@ -179,7 +189,7 @@ public class ReturnService {
         // 에스크로 결제는 구매확정 전에는 주문 전체만 반품(조건 190)
         Integer escrow = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.is_escrow = true AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED')", Integer.class, orderId);
-        if (escrow != null && escrow > 0 && !exchange) {
+        if (escrow != null && escrow > 0 && !exchange && anyUnconfirmed) {
             var live = jdbc.queryForList("SELECT order_item_id, order_quantity FROM order_item WHERE order_id = ? AND order_item_status_code <> 'CANCELED'", orderId);
             boolean whole = live.stream().allMatch(x -> lines.containsKey(((Number) x.get("order_item_id")).longValue())
                     && lines.get(((Number) x.get("order_item_id")).longValue()).quantity() == num(x, "order_quantity"));
@@ -546,7 +556,7 @@ public class ReturnService {
                 lineId = payments.split(line, pass, now);
             }
             jdbc.update("UPDATE order_item SET order_item_status_code = ?, updated_at = ? WHERE order_item_id = ?", to, now, lineId);
-            orders.history(lineId, "DELIVERED", to, "ADMIN", null, (exchange ? "교환 " : "반품 ") + "요청 " + id, workerId);
+            orders.history(lineId, (String) line.get("order_item_status_code"), to, "ADMIN", null, (exchange ? "교환 " : "반품 ") + "요청 " + id, workerId);
             passed.add(lineId);
             passedFrom.put(lineId, i);
         }
@@ -572,11 +582,14 @@ public class ReturnService {
             var left = jdbc.queryForList("SELECT sale_unit_price, order_quantity, coupon_discount_amount FROM order_item WHERE order_id = ? "
                     + "AND order_item_status_code NOT IN ('CANCELED','RETURNED')", orderId);
             int deliveryRefund = 0, initial = 0;
+            if (left.isEmpty())
+                // 남은 상품이 없으면 앞 환불에서 뺀 처음 배송비를 돌려줌(조건 279, D312). 나눠 반품해도 한꺼번에 한 것과 같게
+                deliveryRefund = sum("SELECT COALESCE(SUM(initial_delivery_fee_deduction_amount),0) FROM refund WHERE order_id = ? AND refund_status_code <> 'FAILED'", orderId);
             if (left.isEmpty() && !customer) {
                 // 우리 탓으로 모두 돌려받으면 낸 배송비도 돌려줌(RFD-07, ◆ 이미 돌려준 배송비는 뺌)
                 Integer prior = jdbc.queryForObject("SELECT COALESCE(SUM(delivery_fee_refund_amount),0) FROM refund WHERE order_id = ? AND refund_status_code <> 'FAILED' "
                         + "AND NOT (return_request_id IS NOT NULL AND refund_item_total_amount = 0)", Integer.class, orderId);
-                deliveryRefund = Math.max(0, num(o, "delivery_fee_amount") + num(o, "extra_delivery_fee_amount") - (prior == null ? 0 : prior));
+                deliveryRefund += Math.max(0, num(o, "delivery_fee_amount") + num(o, "extra_delivery_fee_amount") - (prior == null ? 0 : prior));
             } else if (!left.isEmpty() && customer && num(o, "delivery_fee_amount") == 0) {
                 // 변심으로 일부를 돌려받아 무료 배송 기준이 깨지면 처음 배송비를 뺌(D177, RFD-07·18)
                 int remain = left.stream().mapToInt(x -> num(x, "sale_unit_price") * num(x, "order_quantity") - num(x, "coupon_discount_amount")).sum();
@@ -603,6 +616,11 @@ public class ReturnService {
     }
 
     // ───────── 도움 ─────────
+
+    private int sum(String sql, long orderId) {
+        Integer n = jdbc.queryForObject(sql, Integer.class, orderId);
+        return n == null ? 0 : n;
+    }
 
     private Map<String, Object> policy(LocalDateTime at) {
         var p = jdbc.queryForList("SELECT * FROM return_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", at);

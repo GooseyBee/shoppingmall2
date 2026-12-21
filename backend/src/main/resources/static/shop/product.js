@@ -9,9 +9,10 @@ const pickable = v => v && !v.soldOut && !v.saleStopped;
 function showImages() {
   const imgs = P.images.filter(i => !color || !i.colorCode || i.colorCode === color);
   const list = imgs.length ? imgs : P.images;
-  const real = list.filter(i => i.imageUrl && i.imageUrl.startsWith('/')).sort((a, b) => isVideo(b.imageUrl) - isVideo(a.imageUrl));   // 영상이 있으면 맨 앞(◆)
+  const real = list.filter(i => i.imageUrl && i.imageUrl.startsWith('/'));
   const hint = {name: P.productEnglishName, color};
   $('#big').replaceChildren(...(real.length ? real : list.slice(0, 1)).map((i, n) => pic(i && i.imageUrl, n ? '' : P.productName, hint)));
+  if (P.videoUrl) $('#big').prepend(videoPic(P.videoUrl));   // 동영상이 있으면 사진보다 먼저(D311)
   if (!list.length) $('#big').append(pic(null, P.productName, hint));
   // 휴대폰: 사진을 옆으로 넘김, 몇 번째인지 표시(◆ 2026-12-21, 상품 정보가 사진 15장 아래로 밀리던 것 고침)
   const big = $('#big'), n = big.children.length;

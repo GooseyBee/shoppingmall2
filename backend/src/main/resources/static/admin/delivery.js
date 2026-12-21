@@ -4,8 +4,10 @@ let canEdit, D, C, editing = null;
 
 async function load() {
   const d = D = await api('GET', '/deliveries/' + id);
+  const I = await api('GET', `/deliveries/${id}/issues`), lostRows = I.rows.filter(x => x.issue_type_code === 'LOST');
+  const boxBack = d.statusCode === 'DELIVERED' && lostRows.length > 0;   // 배송완료로 둔 분실(D309)
   const link = x => el('a', {href: 'delivery.html?id=' + x.deliveryId}, x.trackingNumber);
-  $('#info').replaceChildren(facts([['송장번호', d.trackingNumber], ['택배사', d.carrierName], ['상태', d.statusName], ['구분', d.reasonName], ['주문번호', d.orderNumber],
+  $('#info').replaceChildren(facts([['송장번호', d.trackingNumber], ['택배사', d.carrierName], ['상태', d.statusName + (boxBack ? ' · 분실로 적은 문제가 있음(아래 배송 문제)' : '')], ['구분', d.reasonName], ['주문번호', d.orderNumber],
     ['원래 송장(다시 보냄)', d.origin ? link(d.origin) : null], ['다시 보낸 송장', d.resends.length ? el('span', {}, d.resends.map(link).flatMap((a, i) => i ? [', ', a] : [a])) : null],
     ['출력', time(d.printedAt)], ['택배사에 넘김', time(d.handedOverAt)], ['도착', time(d.completedAt)], ['수령장소', d.receivePlace], ['송장 취소', time(d.canceledAt)], ['취소 사유', d.cancelReason], ['처리한 관리자', d.workerLoginId],
     ['택배 조회', d.lookupUrl && /^https?:/.test(d.lookupUrl) ? el('a', {href: d.lookupUrl, target: '_blank', rel: 'noopener noreferrer'}, '새 창에서 보기') : null]]));
@@ -20,12 +22,21 @@ async function load() {
       if (reason === null) return false;
       await api('POST', `/deliveries/${id}/cancel`, {reasonContent: reason});
       return true;
-    })] : send && d.statusCode === 'IN_TRANSIT' ? [button('배송완료', '배송완료로 바꿨습니다', () => complete([id]))] : []));
+    })] : send && d.statusCode === 'IN_TRANSIT' ? [button('배송완료', '배송완료로 바꿨습니다', () => complete([id])),
+      lostRows.length > 0 && button('분실 확정', '분실로 바꿨습니다. 아래에서 다시 보낼 수 있습니다', async () => {
+        if (await ask('분실 확정', '택배사가 못 찾는다고 확인했을 때 누릅니다. 창고 개수는 그대로입니다. 나중에 창고로 돌아오면 되돌아옴으로 바꿉니다.', null) === null) return false;
+        await api('POST', `/deliveries/${id}/lost`);
+        return true;
+      })].filter(Boolean) : send && d.statusCode === 'LOST' ? [button('고객이 뒤늦게 받음(그냥 드림)', '배송완료로 바꿨습니다', async () => {
+        const why = await ask('그냥 드림', '잃어버린 상자가 고객에게 갔고 회수하지 않을 때만 누릅니다(회수가 어렵거나 회수비가 더 들 때). 보통은 가게 부담으로 회수합니다. 지금을 도착 일시로 적고, 되돌릴 수 없습니다.', '드리는 이유', true);
+        if (why === null) return false;
+        await api('POST', `/deliveries/${id}/give-away`, {handlingContent: why});
+        return true;
+      })] : []));
 
   // 문제
-  const I = await api('GET', `/deliveries/${id}/issues`);
   C = I.codes;
-  $('#issues').replaceChildren(...I.rows.map(x => row([time(x.issue_found_at), x.issue_type_name, x.responsibility_name || '확인 전', [x.handling_method_name, x.handling_content].filter(Boolean).join(' · '),
+  $('#issues').replaceChildren(...I.rows.map(x => row([time(x.issue_found_at), x.issue_type_name, x.responsibility_name || '확인 전', [x.handling_method_name, x.handling_content, x.box_arrived_at && '상자 돌아옴 ' + time(x.box_arrived_at)].filter(Boolean).join(' · '),
     x.compensation_claimed_at ? `청구 ${won(x.compensation_claim_amount)}${x.compensation_completed_at ? ' → 받음 ' + won(x.compensation_received_amount) : ''}` : '',
     x.issue_resolved_at ? time(x.issue_resolved_at) : el('td', {className: 'late'}, '처리 중'),
     el('td', {}, canEdit && !x.issue_resolved_at && el('button', {className: 'small', onclick: () => openForm(x)}, '고치기'))])));
@@ -33,12 +44,17 @@ async function load() {
   $('#newIssue').hidden = !send || d.statusCode === 'CANCELED';
 
   // 되돌아옴·다시 보냄
-  $('#returnArea').hidden = !(send && d.statusCode === 'IN_TRANSIT');
+  const canBox = boxBack && !lostRows.some(x => x.box_arrived_at);
+  $('#returnArea').hidden = !(send && (['IN_TRANSIT', 'LOST'].includes(d.statusCode) || canBox));
+  if (canBox) {
+    $('#returnTitle').textContent = '분실한 상자가 창고로 돌아옴';
+    $('#returnNote').textContent = '배송완료로 두고 분실로 적은 상자가 창고에 돌아왔을 때 누릅니다. 배송상태는 그대로 두고 모든 수량을 창고에 한 번 더하며, 상한 수량은 불량으로 묶습니다.';
+  }
+  $('#returned').textContent = canBox ? '창고에 더하기' : '되돌아옴으로 바꾸기';
   $('#returnItems').replaceChildren(...d.items.map(i => row([`${i.productName} ${i.colorName}/${i.sizeName}`, i.quantity,
     el('td', {}, el('input', {type: 'number', min: 0, max: i.quantity, value: 0, className: 'w6', 'data-item': i.orderItemId, 'aria-label': '상한 수량'}))])));
-  const lostOpen = I.rows.some(x => x.issue_type_code === 'LOST' && !x.issue_resolved_at);
   const resent = d.resends.some(r => r.statusCode !== 'CANCELED');
-  $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'IN_TRANSIT' && lostOpen));
+  $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'LOST' || boxBack && lostRows.some(x => x.handling_method_code === 'RESEND')));
 }
 
 function openForm(x) {
@@ -80,10 +96,11 @@ $('#saveIssue').addEventListener('click', e => act(e.target, async () => {
 }));
 $('#returned').addEventListener('click', e => act(e.target, async () => {
   const damaged = [...document.querySelectorAll('#returnItems input')].map(i => ({orderItemId: Number(i.dataset.item), quantity: Number(i.value || 0)})).filter(x => x.quantity > 0);
-  if (await ask('되돌아옴', `송장 ${D.trackingNumber}번 물건이 창고에 도착했나요? 재고에 더합니다${damaged.length ? '(상한 것은 불량으로 묶음)' : ''}.`, null) === null) return;
-  await api('POST', `/deliveries/${id}/returned`, {damaged});
+  const box = D.statusCode === 'DELIVERED';
+  if (await ask(box ? '상자 돌아옴' : '되돌아옴', `송장 ${D.trackingNumber}번 물건이 창고에 도착했나요? 재고에 더합니다${damaged.length ? '(상한 것은 불량으로 묶음)' : ''}.`, null) === null) return;
+  await api('POST', `/deliveries/${id}/${box ? 'box-arrived' : 'returned'}`, {damaged});
   await load();
-  say('되돌아옴으로 바꾸고 재고에 더했습니다', true);
+  say(box ? '창고에 더했습니다' : '되돌아옴으로 바꾸고 재고에 더했습니다', true);
 }));
 $('#resend').addEventListener('click', e => act(e.target, async () => {
   const r = await api('POST', `/deliveries/${id}/resend`, {carrierId: Number($('#resendCarrier').value), trackingNumber: $('#resendTracking').value});

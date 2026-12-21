@@ -122,9 +122,13 @@ public class DeliveryAdminService {
         long total = jdbc.queryForObject("SELECT COUNT(*)" + where, Long.class, args.toArray());
         var rows = jdbc.queryForList("SELECT d.delivery_id AS deliveryId, o.order_number AS orderNumber, c.carrier_name AS carrierName, d.tracking_number AS trackingNumber, "
                 + "d.delivery_reason_code AS reasonCode, d.delivery_status_code AS statusCode, d.recipient_name AS recipientName, d.tracking_printed_at AS printedAt, "
-                + "d.carrier_handover_at AS handedOverAt, d.delivery_completed_at AS completedAt" + where
+                + "d.carrier_handover_at AS handedOverAt, d.delivery_completed_at AS completedAt, "
+                + "EXISTS (SELECT 1 FROM delivery_issue i WHERE i.delivery_id = d.delivery_id AND i.issue_type_code = 'LOST') AS lostIssue" + where
                 + " ORDER BY d.tracking_printed_at DESC, d.delivery_id DESC LIMIT " + PAGE_SIZE + " OFFSET " + (page - 1L) * PAGE_SIZE, args.toArray());
-        for (var r : rows) r.put("recipientName", mask(crypto.decrypt((String) r.get("recipientName"))));
+        for (var r : rows) {
+            r.put("recipientName", mask(crypto.decrypt((String) r.get("recipientName"))));
+            r.put("lostIssue", yes(r.get("lostIssue")));   // 배송완료인데 분실로 적은 송장이 받은 것처럼 보이지 않게(D309)
+        }
         return new Found("송장" + (text.isEmpty() ? " 전체" : " " + String.join(", ", text)) + (page > 1 ? ", " + page + "쪽" : ""), total, page, rows);
     }
 

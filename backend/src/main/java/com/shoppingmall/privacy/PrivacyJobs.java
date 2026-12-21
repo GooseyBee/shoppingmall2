@@ -31,8 +31,11 @@ public class PrivacyJobs {
                 + "ON a.order_id = o.order_id JOIN terms t ON t.terms_id = a.terms_id WHERE t.terms_type_code = 'GUEST_PRIVACY' "
                 + "AND a.revoked_at IS NOT NULL AND o.member_id IS NULL AND o.personal_data_removed_at IS NULL", Long.class),
                 id -> privacy.archive(id, OrderPrivacyService.CONSENT_REVOKED));
-        if (m + g > 0) log.info("분리보관: 탈퇴 회원 {}명, 동의 철회 주문 {}건", m, g);
-        return m + g;
+        // 옮긴 뒤 불량 반품을 받은 주문이 다시 끝남(조건 280). 끝났으면 회수지가 비므로 다시 고르지 않음
+        int r = each("옮긴 뒤 반품한 주문", jdbc.queryForList("SELECT DISTINCT o.order_id FROM orders o JOIN return_request rr ON rr.order_id = o.order_id "
+                + "WHERE o.personal_data_removed_at IS NOT NULL AND rr.pickup_base_address IS NOT NULL", Long.class), privacy::closeAgain);
+        if (m + g + r > 0) log.info("분리보관: 탈퇴 회원 {}명, 동의 철회 주문 {}건, 옮긴 뒤 반품 {}건", m, g, r);
+        return m + g + r;
     }
 
     /** 미결제 취소 주문 30일, 끝난 주문 5년 뒤 비움(조건 53·54). 보관 기한이 지난 줄 삭제. 매일 새벽 4시 10분 */

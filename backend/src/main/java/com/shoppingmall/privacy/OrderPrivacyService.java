@@ -120,10 +120,35 @@ public class OrderPrivacyService {
         jdbc.update("INSERT INTO payment_archive (payment_id, archive_reason_code, retention_until_date, virtual_account_number, depositor_name) "
                 + "SELECT payment_id, ?, ?, virtual_account_number, depositor_name FROM payment_virtual_account "
                 + "WHERE virtual_account_number IS NOT NULL AND payment_id IN " + PAYMENTS, reason, until, orderId);
+        archiveDeliveries(orderId, reason, until);
+    }
+
+    private void archiveDeliveries(long orderId, String reason, LocalDate until) {
         jdbc.update("INSERT INTO delivery_archive (delivery_id, archive_reason_code, retention_until_date, recipient_name, "
                 + "recipient_mobile_phone_number, recipient_phone_number, postal_code, base_address, detail_address) "
                 + "SELECT delivery_id, ?, ?, recipient_name, recipient_mobile_phone_number, recipient_phone_number, postal_code, "
                 + "base_address, detail_address FROM delivery WHERE order_id = ? AND recipient_name IS NOT NULL", reason, until, orderId);
+    }
+
+    /**
+     * 옮긴 주문에서 불량 반품을 받았다가 끝나면(조건 280, D315): 새 송장의 받는 곳을 보관 표로 옮기고, 새로 적은 회수지·글을 다시 비우고,
+     * 보관 표 3개의 보존기한일자를 다시 끝난 날 + 5년으로 늘림. 거절·철회로 끝나도 같음(◆).
+     *
+     * @return 끝나서 처리했으면 true
+     */
+    @Transactional
+    public boolean closeAgain(long orderId) {
+        if (!removedAfterLock(orderId)) return false;
+        LocalDateTime ended = endedAt(orderId);
+        if (ended == null) return false;
+        LocalDate until = ended.toLocalDate().plusYears(RETENTION_YEARS);
+        for (String reason : jdbc.queryForList("SELECT archive_reason_code FROM order_archive WHERE order_id = ?", String.class, orderId)) {
+            archiveDeliveries(orderId, reason, until);
+            for (var w : Map.of("order_archive", "order_id = ?", "payment_archive", "payment_id IN " + PAYMENTS, "delivery_archive", "delivery_id IN " + DELIVERIES).entrySet())
+                jdbc.update("UPDATE " + w.getKey() + " SET retention_until_date = GREATEST(retention_until_date, ?), updated_at = NOW() WHERE " + w.getValue(), until, orderId);
+        }
+        erase(orderId);
+        return true;
     }
 
     // ───────── 기한 뒤 파기(조건 53·54) ─────────

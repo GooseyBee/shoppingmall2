@@ -11,7 +11,7 @@ async function load(page = now) {
     const box = el('input', {type: 'checkbox', disabled: !can, value: d.deliveryId, onchange: count, 'aria-label': d.trackingNumber + ' 고르기'});
     box.dataset.status = d.statusCode;
     return row([el('td', {className: 'center'}, box), el('td', {}, el('a', {href: 'delivery.html?id=' + d.deliveryId}, d.trackingNumber)), d.carrierName, d.orderNumber, d.recipientName,
-      r.reasons[d.reasonCode], r.statuses[d.statusCode], time(d.printedAt), time(d.handedOverAt), time(d.completedAt)]);
+      r.reasons[d.reasonCode], el('td', {className: d.statusCode === 'DELIVERED' && d.lostIssue ? 'late' : ''}, r.statuses[d.statusCode] + (d.statusCode === 'DELIVERED' && d.lostIssue ? ' · 분실로 적음' : '')), time(d.printedAt), time(d.handedOverAt), time(d.completedAt)]);
   }));
   $('#all').checked = false;
   count();

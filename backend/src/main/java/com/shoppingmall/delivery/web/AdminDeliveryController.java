@@ -104,7 +104,7 @@ public class AdminDeliveryController {
         var reasonN = codes.names("DELIVERY_RSN");
         return Csv.file("배송", List.of(Csv.col("송장번호", "trackingNumber"), Csv.col("택배사", "carrierName"), Csv.col("주문번호", "orderNumber"),
                 Csv.col("받는 분", "recipientName"), Csv.col("구분", r -> reasonN.get((String) r.get("reasonCode"))),
-                Csv.col("상태", r -> statusN.get((String) r.get("statusCode"))), Csv.col("출력", "printedAt"), Csv.col("넘김", "handedOverAt"),
+                Csv.col("상태", r -> statusN.get((String) r.get("statusCode"))), Csv.yes("분실 문제", "lostIssue"), Csv.col("출력", "printedAt"), Csv.col("넘김", "handedOverAt"),
                 Csv.col("도착", "completedAt")), rows);
     }
 

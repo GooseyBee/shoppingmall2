@@ -32,7 +32,7 @@ public class AdminPaymentService {
     private static final Map<String, String> VIEWS = Map.of(
             "FAILED", "r.refund_status_code = 'FAILED'",
             "IN_PROGRESS", "r.refund_status_code = 'IN_PROGRESS'",
-            "ACCOUNT_NEEDED", "r.refund_status_code = 'REQUESTED' AND r.refund_reason_code = 'LATE_PAYMENT' AND r.refund_account_number IS NULL",
+            "ACCOUNT_NEEDED", "r.refund_status_code = 'REQUESTED' AND r.refund_reason_code IN ('LATE_PAYMENT','RETURN') AND r.refund_account_number IS NULL",
             "OVERDUE", "r.refund_status_code <> 'DONE' AND r.refund_due_at < NOW()",
             "DONE", "r.refund_status_code = 'DONE'");
 
@@ -45,7 +45,7 @@ public class AdminPaymentService {
         var rows = jdbc.queryForList("SELECT r.refund_id, r.order_id, o.order_number, r.refund_reason_code, r.refund_amount, r.refund_status_code, "
                 + "r.refund_requested_at, r.refund_due_at, r.refund_completed_at, "
                 + "(r.refund_status_code <> 'DONE' AND r.refund_due_at < NOW()) AS overdue, "
-                + "(r.refund_status_code = 'REQUESTED' AND r.refund_reason_code = 'LATE_PAYMENT' AND r.refund_account_number IS NULL) AS account_needed, "
+                + "(r.refund_status_code = 'REQUESTED' AND r.refund_reason_code IN ('LATE_PAYMENT','RETURN') AND r.refund_account_number IS NULL) AS account_needed, "
                 + "EXISTS (SELECT 1 FROM payment_cancel c WHERE c.refund_id = r.refund_id AND c.virtual_account_refund_status_code IN ('FAILED','PARTIAL_FAILED')) "
                 + "AS va_refund_failed FROM refund r JOIN orders o ON o.order_id = r.order_id WHERE " + where
                 + " ORDER BY r.refund_due_at, r.refund_id LIMIT ? OFFSET ?", PAGE_SIZE, (p - 1) * PAGE_SIZE);

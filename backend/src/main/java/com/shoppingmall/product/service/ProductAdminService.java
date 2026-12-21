@@ -45,7 +45,8 @@ public class ProductAdminService {
                                String seasonCode, LocalDateTime saleEndAt, Integer maxPurchaseQuantity, String noticeTypeCode,
                                String manufactureCompanyName, String importerName, String manufactureCountryCode,
                                String manufactureYearMonth, String washingMethodContent,
-                               Boolean heeledWomenShoes, Boolean functionalProduct, Boolean kcCertificationTarget) {
+                               Boolean heeledWomenShoes, Boolean functionalProduct, Boolean kcCertificationTarget,
+                               String productVideoUrl) {
     }
 
     /** 상품 해당여부 칸 → 꼭 있어야 하는(아니면 없어야 하는) 고시 항목(조건 275, D294) */
@@ -141,11 +142,11 @@ public class ProductAdminService {
             jdbc.update("INSERT INTO product (product_code, product_name, product_english_name, product_description, season_code, "
                             + "sale_status_code, sale_end_at, max_purchase_quantity, notice_type_code, manufacture_company_name, importer_name, "
                             + "manufacture_country_code, manufacture_year_month, washing_method_content, is_heeled_women_shoes, is_functional_product, "
-                            + "is_kc_certification_target, created_by, updated_by) VALUES (?,?,?,?,?, 'READY', ?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + "is_kc_certification_target, product_video_url, created_by, updated_by) VALUES (?,?,?,?,?, 'READY', ?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     code, p.productName(), p.productEnglishName(), p.productDescription(), p.seasonCode(), p.saleEndAt(),
                     p.maxPurchaseQuantity(), p.noticeTypeCode(), p.manufactureCompanyName(), p.importerName(), p.manufactureCountryCode(),
                     p.manufactureYearMonth(), p.washingMethodContent(), p.heeledWomenShoes(), p.functionalProduct(), p.kcCertificationTarget(),
-                    workerId, workerId);
+                    p.productVideoUrl(), workerId, workerId);
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("DUPLICATE_PRODUCT_CODE", "이미 있는 상품코드입니다");
         }
@@ -162,10 +163,10 @@ public class ProductAdminService {
         jdbc.update("UPDATE product SET product_name = ?, product_english_name = ?, product_description = ?, season_code = ?, sale_end_at = ?, "
                         + "max_purchase_quantity = ?, notice_type_code = ?, manufacture_company_name = ?, importer_name = ?, manufacture_country_code = ?, "
                         + "manufacture_year_month = ?, washing_method_content = ?, is_heeled_women_shoes = ?, is_functional_product = ?, "
-                        + "is_kc_certification_target = ?, updated_at = NOW(), updated_by = ? WHERE product_id = ?",
+                        + "is_kc_certification_target = ?, product_video_url = ?, updated_at = NOW(), updated_by = ? WHERE product_id = ?",
                 p.productName(), p.productEnglishName(), p.productDescription(), p.seasonCode(), p.saleEndAt(), p.maxPurchaseQuantity(),
                 p.noticeTypeCode(), p.manufactureCompanyName(), p.importerName(), p.manufactureCountryCode(), p.manufactureYearMonth(),
-                p.washingMethodContent(), p.heeledWomenShoes(), p.functionalProduct(), p.kcCertificationTarget(), workerId, productId);
+                p.washingMethodContent(), p.heeledWomenShoes(), p.functionalProduct(), p.kcCertificationTarget(), p.productVideoUrl(), workerId, productId);
         if (!"READY".equals(status) || cur.get("sale_start_at") != null) {
             // 판매 중이거나 예약된 상품은 고시가 늘 갖춰져 있어야 함(D64). 소재 표 쪽 고시 항목이 바뀐 경우도 여기서 막힘
             List<String> miss = missing(productId, saleCheckTime(cur));
@@ -485,6 +486,8 @@ public class ProductAdminService {
         Rules.check(name != null && name.length() <= 100, "INVALID_PRODUCT_NAME", "상품명을 100자 안으로 적어 주세요");
         String eng = Rules.trimToNull(in.productEnglishName());
         Rules.check(eng == null || eng.length() <= 100, "INVALID_ENGLISH_NAME", "영문명을 100자 안으로 적어 주세요");
+        String video = Rules.trimToNull(in.productVideoUrl());   // 많아야 1개, 비우면 없음(D311). 우리 서버 주소나 https만 ◆
+        Rules.check(video == null || video.length() <= 500 && video.matches("^(/(?!/)|https://)\\S+$"), "INVALID_VIDEO_URL", "동영상 주소는 /로 시작하는 서버 주소나 https:// 주소로 500자 안에서 적어 주세요");
         String season = Rules.trimToNull(in.seasonCode());
         if (season != null) codes.require("SEASON", season, "시즌");
         String type = Rules.trimToNull(in.noticeTypeCode());
@@ -517,7 +520,7 @@ public class ProductAdminService {
         }
         return new ProductInput(null, name, eng, Rules.trimToNull(in.productDescription()), season, end, in.maxPurchaseQuantity(), type, maker,
                 importer, country, ym, Rules.trimToNull(in.washingMethodContent()), Boolean.TRUE.equals(in.heeledWomenShoes()),
-                Boolean.TRUE.equals(in.functionalProduct()), Boolean.TRUE.equals(in.kcCertificationTarget()));
+                Boolean.TRUE.equals(in.functionalProduct()), Boolean.TRUE.equals(in.kcCertificationTarget()), video);
     }
 
     /** 판매 중이거나 예약된 상품의 고시·가격이 바뀐 뒤 다시 검사 */

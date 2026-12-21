@@ -37,7 +37,8 @@ public class AuthService {
         LocalDateTime now = LocalDateTime.now().withNano(0);
         MemberLogin login = loginId == null ? null
                 : logins.findByLoginMethodCodeAndLoginIdentifier(MemberLogin.ID, loginId).orElse(null);
-        MemberPassword pw = login == null ? null : passwords.findById(login.getMemberId()).orElse(null);
+        // 잠그고 읽음: 같은 회원의 로그인이 겹치면 서로 기다리다 멈추거나(500), 틀린 횟수를 하나만 셀 수 있던 것 고침(2026-12-21)
+        MemberPassword pw = login == null ? null : passwords.findWithLockByMemberId(login.getMemberId()).orElse(null);
         Long memberId = login == null ? null : login.getMemberId();
         if (pw == null) {
             if (dummyHash == null) dummyHash = encoder.encode("dummy-password");
@@ -57,7 +58,7 @@ public class AuthService {
                     "비밀번호를 5번 틀려 " + Rules.LOGIN_LOCK_MINUTES + "분 동안 로그인할 수 없습니다");
             throw wrong();
         }
-        Member m = members.findById(memberId).orElseThrow();
+        Member m = members.findWithLockByMemberId(memberId).orElseThrow();
         if (!m.isActive()) {   // 정지 회원(탈퇴 회원은 로그인 수단이 지워져 여기까지 오지 않음)
             fail(memberId, now, ip, userAgent);
             throw new ApiException(HttpStatus.FORBIDDEN, "MEMBER_SUSPENDED", "이용이 정지된 계정입니다. 고객센터에 문의해 주세요");

@@ -100,6 +100,14 @@ public class AdminOrderController {
         return Map.of("canceled", true, "refund", payments.adminCancelPaid(id, r.items(), r.reasonCode(), r.reasonContent(), r.refundAccount(), worker));
     }
 
+    /** 고객에게 물은 환불 계좌를 대신 적음(가상계좌 반품·늦은 입금) */
+    @PostMapping("/orders/{id}/refunds/{refundId}/account")
+    @AdminApi(menu = Menu.ORDER, task = Task.EDIT)
+    public Map<String, Object> refundAccount(@PathVariable long id, @PathVariable long refundId, @RequestBody RefundAccount account) {
+        AdminWork.now().subject("ORDER", id);
+        return Map.of("refund", payments.submitRefundAccount(id, refundId, account, AdminWork.now().admin().adminId()));
+    }
+
     @PostMapping("/orders/{id}/memos")
     @ResponseStatus(HttpStatus.CREATED)
     @AdminApi(menu = Menu.ORDER, task = Task.EDIT)

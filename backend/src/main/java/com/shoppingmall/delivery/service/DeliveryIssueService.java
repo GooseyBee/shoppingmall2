@@ -19,6 +19,8 @@ import lombok.RequiredArgsConstructor;
  * 배송 문제·되돌아옴·다시 보냄(5-18, DLV-08·09·16~18, D298). 규칙은 docs/구현/설계_구현_대조_5-18_배송문제.md.
  * - 문제(delivery_issue): 유형·책임·처리방법·택배사 확인·배상 청구/수령·해결
  * - 되돌아옴: 물건이 창고에 도착할 때 배송 RETURNED + 재고 DLV_BACK(창고 +) 한 트랜잭션, 상한 것은 DFCT(묶인 +)
+ * - 분실(D306~D310): 택배사 확인 뒤 LOST, 창고로 돌아오면 RETURNED, 뒤늦게 고객에게 가서 그냥 드리면 DELIVERED.
+ *   배송완료로 둔 분실 상자가 창고로 오면 배송상태는 그대로 두고 상자도착일시만 적음
  * - 다시 보냄(RESEND): 되돌아왔거나 분실된 송장의 같은 상품·수량, 팔 수 있는 개수 확인 뒤 OUT(창고 −, 잡아 둔 개수는 그대로)
  */
 @Service
@@ -50,7 +52,7 @@ public class DeliveryIssueService {
         String where = open ? " WHERE i.issue_resolved_at IS NULL" : "";
         Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM delivery_issue i" + where, Integer.class);
         var rows = jdbc.queryForList("SELECT i.delivery_issue_id, i.delivery_id, i.issue_type_code, i.issue_found_at, i.responsibility_code, i.handling_method_code, "
-                + "i.compensation_claimed_at, i.issue_resolved_at, d.tracking_number, d.delivery_status_code, c.carrier_name, o.order_id, o.order_number "
+                + "i.compensation_claimed_at, i.issue_resolved_at, i.box_arrived_at, d.tracking_number, d.delivery_status_code, c.carrier_name, o.order_id, o.order_number "
                 + "FROM delivery_issue i JOIN delivery d ON d.delivery_id = i.delivery_id JOIN carrier c ON c.carrier_id = d.carrier_id "
                 + "JOIN orders o ON o.order_id = d.order_id" + where
                 + " ORDER BY i.issue_found_at" + (open ? "" : " DESC") + ", i.delivery_issue_id LIMIT ? OFFSET ?", PAGE_SIZE, (p - 1) * PAGE_SIZE);
@@ -134,6 +136,9 @@ public class DeliveryIssueService {
         Rules.check(r.compensationReceivedAmount() == null || done != null, "COMPLETE_FIRST", "받은 금액은 배상 완료 일시와 함께 적습니다");
         boolean resolve = Boolean.TRUE.equals(r.resolved());
         if (resolve) Rules.check(Rules.trimToNull(r.handlingMethodCode()) != null, "HANDLING_REQUIRED", "해결하려면 처리 방법을 골라 주세요");
+        // 못 받음은 택배사에 확인한 내용이 있어야 해결(조건 181)
+        if (resolve) Rules.check(!"NOT_RECEIVED".equals(i.get("issue_type_code")) || Rules.trimToNull(r.carrierCheckContent()) != null,
+                "CARRIER_CHECK_REQUIRED", "못 받음 문제는 택배사에 확인한 내용을 적어야 해결할 수 있습니다");
         jdbc.update("UPDATE delivery_issue SET responsibility_code = ?, handling_method_code = ?, handling_content = ?, carrier_check_content = ?, "
                 + "compensation_claimed_at = ?, compensation_claim_amount = ?, compensation_received_amount = ?, compensation_completed_at = ?, "
                 + "issue_resolved_at = IF(?, NOW(), NULL), worker_id = ?, updated_at = NOW(), updated_by = ? WHERE delivery_issue_id = ?",
@@ -155,14 +160,22 @@ public class DeliveryIssueService {
     // ───────── 되돌아옴 ─────────
 
     /**
-     * 되돌아온 물건이 창고에 도착(IN_TRANSIT → RETURNED, 조건 164·243, D298). 송장의 모든 수량을 DLV_BACK(창고 +),
+     * 되돌아온 물건이 창고에 도착(IN_TRANSIT·LOST → RETURNED, 조건 164·243, D298·D307). 송장의 모든 수량을 DLV_BACK(창고 +),
      * 상한 수량은 DFCT(묶인 +). 주문상품 상태는 그대로(배송중) — 다시 보내거나 환불할 때 바뀜.
      */
     @Transactional
     public void returned(long deliveryId, List<DamagedLine> damaged, long workerId) {
         var d = deliveries.lockFirst(deliveryId);
-        if (!"IN_TRANSIT".equals(d.get("delivery_status_code")))
-            throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송중인 송장만 되돌아옴으로 바꿀 수 있습니다");
+        if (!Set.of("IN_TRANSIT", "LOST").contains(d.get("delivery_status_code")))
+            throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송중이거나 분실한 송장만 되돌아옴으로 바꿀 수 있습니다");
+        jdbc.update("UPDATE delivery SET delivery_status_code = 'RETURNED', worker_id = ?, updated_at = NOW(), updated_by = ? WHERE delivery_id = ?",
+                workerId, workerId, deliveryId);
+        backToWarehouse(d, damaged, workerId);
+    }
+
+    /** 송장의 모든 수량을 창고에 더함(DLV_BACK), 상한 수량은 묶음(DFCT) */
+    private void backToWarehouse(Map<String, Object> d, List<DamagedLine> damaged, long workerId) {
+        long deliveryId = ((Number) d.get("delivery_id")).longValue();
         long orderId = ((Number) d.get("order_id")).longValue();
         var items = jdbc.queryForList("SELECT * FROM delivery_item WHERE delivery_id = ? ORDER BY order_item_id", deliveryId);
         Map<Long, Integer> bad = new HashMap<>();
@@ -173,8 +186,6 @@ public class DeliveryIssueService {
             Rules.check(l.quantity() >= 1 && l.quantity() <= ((Number) it.get("delivery_quantity")).intValue() && bad.put(l.orderItemId(), l.quantity()) == null,
                     "INVALID_QUANTITY", "상한 수량을 확인해 주세요");
         }
-        jdbc.update("UPDATE delivery SET delivery_status_code = 'RETURNED', worker_id = ?, updated_at = NOW(), updated_by = ? WHERE delivery_id = ?",
-                workerId, workerId, deliveryId);
         for (var it : items) {
             long variantId = ((Number) it.get("sent_product_variant_id")).longValue();
             int q = ((Number) it.get("delivery_quantity")).intValue();
@@ -190,10 +201,67 @@ public class DeliveryIssueService {
         // ◆ 입고와 달리 재고대기 줄을 되돌리지 않음(D257은 입고 때). 되돌아온 물건을 이 주문에 다시 보낼 수 있게
     }
 
+    // ───────── 분실(D306~D310) ─────────
+
+    /** 분실 확정(IN_TRANSIT → LOST, 조건 164, D306): 택배사가 못 찾는다고 확인한 뒤. 유형이 분실인 문제가 있어야 함 */
+    @Transactional
+    public void lost(long deliveryId, long workerId) {
+        var d = deliveries.lockFirst(deliveryId);
+        if (!"IN_TRANSIT".equals(d.get("delivery_status_code")))
+            throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송중인 송장만 분실로 바꿀 수 있습니다");
+        if (lostIssues(deliveryId).isEmpty()) throw ApiException.conflict("LOST_ISSUE_REQUIRED", "먼저 분실 문제를 남겨 주세요");
+        jdbc.update("UPDATE delivery SET delivery_status_code = 'LOST', worker_id = ?, updated_at = NOW(), updated_by = ? WHERE delivery_id = ?",
+                workerId, workerId, deliveryId);
+    }
+
+    /**
+     * 그냥 드림(LOST → DELIVERED, D308): 잃어버린 상자가 뒤늦게 고객에게 갔고 회수하지 않기로 함. 창고 개수는 그대로.
+     * 분실 문제에 처리방법 NONE과 처리내용을 적고 해결함. 이미 다른 처리(다시 보냄 등)를 적은 문제면 새 줄로 남김(◆)
+     */
+    @Transactional
+    public void giveAway(long deliveryId, LocalDateTime arrivedAt, String content, long workerId) {
+        String why = Rules.trimToNull(content);
+        Rules.check(why != null, "HANDLING_CONTENT_REQUIRED", "회수하지 않고 드리는 이유를 적어 주세요");
+        Rules.check(why.length() <= TEXT_MAX, "TEXT_TOO_LONG", "글은 " + TEXT_MAX + "자까지 적을 수 있습니다");
+        var d = deliveries.lockFirst(deliveryId);
+        if (!"LOST".equals(d.get("delivery_status_code"))) throw ApiException.conflict("INVALID_DELIVERY_STATUS", "분실한 송장만 그냥 드림으로 바꿀 수 있습니다");
+        var open = lostIssues(deliveryId).stream().filter(i -> i.get("issue_resolved_at") == null && i.get("handling_content") == null
+                && (i.get("handling_method_code") == null || "NONE".equals(i.get("handling_method_code")))).findFirst();
+        if (open.isPresent())
+            jdbc.update("UPDATE delivery_issue SET handling_method_code = 'NONE', handling_content = ?, issue_resolved_at = NOW(), worker_id = ?, updated_at = NOW(), "
+                    + "updated_by = ? WHERE delivery_issue_id = ?", why, workerId, workerId, open.get().get("delivery_issue_id"));
+        else
+            jdbc.update("INSERT INTO delivery_issue (delivery_id, issue_type_code, issue_found_at, handling_method_code, handling_content, issue_resolved_at, "
+                    + "worker_id, created_by, updated_by) VALUES (?, 'LOST', NOW(), 'NONE', ?, NOW(), ?, ?, ?)", deliveryId, why, workerId, workerId, workerId);
+        deliveries.arrive(d, arrivedAt, null, workerId);
+    }
+
+    /**
+     * 상자 돌아옴(D310, 조건 278): 배송완료로 둔 채 분실로 적은 상자가 창고에 도착. 배송상태는 그대로, 상자도착일시를 적으면서 창고에 더함.
+     * 한 상자에 한 번만. 해결한 문제여도 됨. 분실 문제가 여러 줄이면 먼저 적은 줄에(◆)
+     */
+    @Transactional
+    public void boxArrived(long deliveryId, List<DamagedLine> damaged, long workerId) {
+        var d = deliveries.lockFirst(deliveryId);
+        if ("LOST".equals(d.get("delivery_status_code"))) throw ApiException.conflict("USE_RETURNED", "분실한 송장은 '되돌아옴'으로 바꿔 주세요");
+        if (!"DELIVERED".equals(d.get("delivery_status_code"))) throw ApiException.conflict("INVALID_DELIVERY_STATUS", "배송완료로 둔 분실 상자만 적을 수 있습니다");
+        var issues = lostIssues(deliveryId);
+        if (issues.isEmpty()) throw ApiException.conflict("LOST_ISSUE_REQUIRED", "분실 문제가 없는 송장입니다");
+        if (issues.stream().anyMatch(i -> i.get("box_arrived_at") != null)) throw ApiException.conflict("BOX_ALREADY_ARRIVED", "이미 창고에 더한 상자입니다");
+        jdbc.update("UPDATE delivery_issue SET box_arrived_at = NOW(), worker_id = ?, updated_at = NOW(), updated_by = ? WHERE delivery_issue_id = ?",
+                workerId, workerId, issues.get(0).get("delivery_issue_id"));
+        backToWarehouse(d, damaged, workerId);
+    }
+
+    /** 유형이 분실인 문제(먼저 적은 것부터) */
+    private List<Map<String, Object>> lostIssues(long deliveryId) {
+        return jdbc.queryForList("SELECT * FROM delivery_issue WHERE delivery_id = ? AND issue_type_code = 'LOST' ORDER BY delivery_issue_id", deliveryId);
+    }
+
     // ───────── 다시 보냄 ─────────
 
     /**
-     * 다시 보냄(RESEND). 원래 송장이 되돌아왔거나(RETURNED), 배송중인데 해결 안 된 분실(LOST) 문제가 있을 때(◆).
+     * 다시 보냄(RESEND, 조건 164). 원래 송장이 되돌아왔거나(RETURNED) 분실(LOST), 또는 배송완료인데 분실 + 처리방법 '다시 보냄'인 문제가 있을 때(D309). 한 번만.
      * 같은 상품·수량, 받는 곳은 지금 주문배송지에서 복사(조건 167). 팔 수 있는 개수(창고 − 잡아 둔 − 묶인) 확인 뒤 OUT(창고 −, D298).
      */
     @Transactional
@@ -202,10 +270,9 @@ public class DeliveryIssueService {
         var o = deliveries.lockFirst(originId);
         long orderId = ((Number) o.get("order_id")).longValue();
         String st = (String) o.get("delivery_status_code");
-        Integer lost = jdbc.queryForObject("SELECT COUNT(*) FROM delivery_issue WHERE delivery_id = ? AND issue_type_code = 'LOST' AND issue_resolved_at IS NULL",
-                Integer.class, originId);
-        if (!"RETURNED".equals(st) && !("IN_TRANSIT".equals(st) && lost != null && lost > 0))
-            throw ApiException.conflict("NOT_RESENDABLE", "되돌아온 송장이나, 분실 문제를 남긴 배송중 송장만 다시 보낼 수 있습니다");
+        boolean deliveredLost = "DELIVERED".equals(st) && lostIssues(originId).stream().anyMatch(i -> "RESEND".equals(i.get("handling_method_code")));
+        if (!Set.of("RETURNED", "LOST").contains(st) && !deliveredLost)
+            throw ApiException.conflict("NOT_RESENDABLE", "되돌아왔거나 분실한 송장, 또는 배송완료인데 분실 문제의 처리 방법이 '다시 보냄'인 송장만 다시 보낼 수 있습니다");
         Integer again = jdbc.queryForObject("SELECT COUNT(*) FROM delivery WHERE origin_delivery_id = ? AND delivery_status_code <> 'CANCELED'", Integer.class, originId);
         if (again != null && again > 0) throw ApiException.conflict("ALREADY_RESENT", "이미 다시 보낸 송장입니다");
         var carrier = jdbc.queryForList("SELECT is_used FROM carrier WHERE carrier_id = ?", carrierId);
@@ -216,7 +283,8 @@ public class DeliveryIssueService {
         var lines = jdbc.queryForList("SELECT di.*, oi.order_item_status_code, oi.product_name, oi.color_name, oi.size_name FROM delivery_item di "
                 + "JOIN order_item oi ON oi.order_item_id = di.order_item_id WHERE di.delivery_id = ? ORDER BY di.order_item_id", originId);
         for (var l : lines)
-            if (!"SHIPPING".equals(l.get("order_item_status_code")))
+            // 배송완료로 둔 분실이면 주문상품도 배송완료·구매확정일 수 있음(◆). 상태는 그대로 둠
+            if (!"SHIPPING".equals(l.get("order_item_status_code")) && !(deliveredLost && Set.of("DELIVERED", "CONFIRMED").contains(l.get("order_item_status_code"))))
                 throw ApiException.conflict("NOT_SHIPPABLE", l.get("product_name") + ": 배송중인 상품만 다시 보낼 수 있습니다(취소·완료된 상품이 있음)");
         var a = jdbc.queryForList("SELECT * FROM order_address WHERE order_id = ?", orderId);
         if (a.isEmpty()) throw ApiException.conflict("NO_ADDRESS", "주문배송지가 없습니다");

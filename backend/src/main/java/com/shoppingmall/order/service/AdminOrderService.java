@@ -61,7 +61,7 @@ public class AdminOrderService {
         }
         if (q.refundAccountNeeded())
             where.append(" AND EXISTS (SELECT 1 FROM refund r WHERE r.order_id = o.order_id AND r.refund_status_code = 'REQUESTED' "
-                    + "AND r.refund_reason_code = 'LATE_PAYMENT' AND r.refund_account_number IS NULL)");
+                    + "AND r.refund_reason_code IN ('LATE_PAYMENT','RETURN') AND r.refund_account_number IS NULL)");
         int p = Math.max(1, page);
         Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM orders o" + where, Integer.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
@@ -76,7 +76,7 @@ public class AdminOrderService {
                 + "(SELECT p.payment_status_code FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "  WHERE pc.order_id = o.order_id AND pc.collection_reason_code = 'ORDER' ORDER BY p.payment_id DESC LIMIT 1) AS payment_status, "
                 + "EXISTS (SELECT 1 FROM refund r WHERE r.order_id = o.order_id AND r.refund_status_code = 'REQUESTED' "
-                + "  AND r.refund_reason_code = 'LATE_PAYMENT' AND r.refund_account_number IS NULL) AS refund_account_needed "
+                + "  AND r.refund_reason_code IN ('LATE_PAYMENT','RETURN') AND r.refund_account_number IS NULL) AS refund_account_needed "
                 + "FROM orders o" + where + " ORDER BY o.ordered_at DESC, o.order_id DESC LIMIT ? OFFSET ?", pageArgs.toArray());
         for (var r : rows) {
             r.put("payment_status_name", payN.get((String) r.get("payment_status")));
@@ -117,7 +117,7 @@ public class AdminOrderService {
         m.put("statusHistory", history);
         m.put("refunds", jdbc.queryForList("SELECT refund_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, "
                 + "initial_delivery_fee_deduction_amount, refund_amount, refund_status_code, refund_due_at, refund_requested_at, refund_completed_at, "
-                + "refund_bank_code, refund_status_code = 'REQUESTED' AND refund_reason_code = 'LATE_PAYMENT' AND refund_account_number IS NULL AS account_needed "
+                + "refund_bank_code, refund_status_code = 'REQUESTED' AND refund_reason_code IN ('LATE_PAYMENT','RETURN') AND refund_account_number IS NULL AS account_needed "
                 + "FROM refund WHERE order_id = ? ORDER BY refund_id", orderId));
         m.put("memos", memos(orderId));
         m.put("holds", payments.holds(orderId));   // 결제보류(5-12)

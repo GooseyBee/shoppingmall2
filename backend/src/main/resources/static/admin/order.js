@@ -1,7 +1,7 @@
 // 관리자 주문 상세(5-11): 보기, 출고 전 취소, 주문메모
 const id = new URLSearchParams(location.search).get('id');
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
-let D, canEdit = false, canPay = false;
+let D, canEdit = false, canPay = false, canReturn = false, full = false, R = null;
 const actors = {CUSTOMER: '고객', ADMIN: '관리자', SYSTEM: '시스템'};
 const refundReasons = {CUSTOMER: '고객취소', OUT_OF_STOCK: '품절', LATE_PAYMENT: '늦은 입금', RETURN: '반품', ETC: '기타'};
 const refundStates = {REQUESTED: '요청', IN_PROGRESS: '처리중', DONE: '완료', FAILED: '실패'};
@@ -16,8 +16,10 @@ async function load() {
   $('#people').replaceChildren(D.personalDataRemoved ? el('p', {className: 'note'}, '개인정보를 파기한 주문입니다') : '',
     o.orderer ? facts([['주문자', o.orderer.name], ['휴대전화', o.orderer.mobilePhone], ['이메일', o.orderer.email]]) : '',
     o.address ? facts(address(o.address)) : '');
+  // 분리보관한 주문 열기(조건 80): 전체 관리만, 사유를 적으면 접속기록에 남음
+  $('#archive').replaceChildren(D.personalDataRemoved && full ? el('button', {className: 'small', onclick: e => openArchive(e.target)}, '분리보관한 정보 열기') : '');
+  $('#returnBox').hidden = !canReturn || !o.items.some(i => ['DELIVERED', 'CONFIRMED'].includes(i.statusCode));
 
-  const before = new Set(['PENDING', 'PREPARING', 'BACKORDERED']);
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   $('#items').replaceChildren(...o.items.map(i => {
@@ -44,7 +46,8 @@ async function load() {
     ['가상계좌', p.virtualAccountNumber ? `${p.virtualAccountBankName || ''} ${p.virtualAccountNumber} (입금기한 ${time(p.depositExpiresAt)})` : '']]) : el('p', {className: 'note'}, '결제가 없습니다'));
   $('#refunds').replaceChildren(...D.refunds.map(r => row([r.refund_id, refundReasons[r.refund_reason_code] || r.refund_reason_code, won(r.refund_item_total_amount),
     won(r.delivery_fee_refund_amount), won(r.initial_delivery_fee_deduction_amount), won(r.refund_amount),
-    (refundStates[r.refund_status_code] || r.refund_status_code) + (r.account_needed ? ' · 손님 계좌 받아야 함(연락 필요)' : ''), time(r.refund_due_at)])));
+    (refundStates[r.refund_status_code] || r.refund_status_code) + (r.account_needed ? ' · 손님 계좌 받아야 함(연락 필요)' : ''),
+    el('td', {}, time(r.refund_due_at), !!r.account_needed && canEdit && el('button', {className: 'small', onclick: () => refundAccount(r)}, '계좌 적기'))])));
   if (!D.refunds.length) $('#refunds').append(el('tr', {}, el('td', {colSpan: 8, className: 'center'}, '환불이 없습니다')));
 
   $('#deliveries').replaceChildren(...(o.deliveries || []).map(d => row([d.trackingNumber || '', d.carrierName || '', d.statusName || d.statusCode || '', time(d.handedOverAt), time(d.completedAt)])));
@@ -84,6 +87,57 @@ $('#cancel').onclick = () => act($('#cancel'), async () => {
   $('#reasonContent').value = '';
   await load();
 });
+async function openArchive(b) {
+  const reason = await ask('분리보관한 정보 열기', '누가 언제 왜 열었는지 접속기록에 남습니다.', '열람 사유', true);
+  if (reason === null) return;
+  await act(b, async () => {
+    const a = await api('POST', '/archived-orders/open', {orderNumber: D.order.orderNumber, reason});
+    $('#archive').replaceChildren(facts([['주문자', a.ordererName], ['휴대전화', a.ordererMobilePhone], ['이메일', a.ordererEmail], ['받는 분', a.recipientName], ['받는 분 휴대전화', a.recipientMobilePhone],
+      ['주소', `(${a.postalCode || ''}) ${a.baseAddress || ''} ${a.detailAddress || ''}`], ['보존기한', a.retentionUntilDate]]));
+  });
+}
+
+/** 고객에게 물은 환불 계좌를 대신 적음(가상계좌로 낸 주문) */
+function refundAccount(r) {
+  const bank = el('select', {'aria-label': '은행'}, ...options(D.banks, '은행')), no = el('input', {placeholder: '계좌번호(숫자만)', inputMode: 'numeric', 'aria-label': '계좌번호'}), name = el('input', {placeholder: '예금주', 'aria-label': '예금주'}), warn = el('div', {className: 'msg bad'});
+  const ok = el('button', {className: 'main', onclick: async () => {
+    ok.disabled = true;
+    try { await api('POST', `/orders/${id}/refunds/${r.refund_id}/account`, {bankCode: bank.value, accountNumber: no.value.trim(), holderName: name.value.trim()}); d.close(); say('계좌로 환불을 요청했습니다', true); await load(); }
+    catch (e) { warn.textContent = e.message; ok.disabled = false; }
+  }}, '환불 요청');
+  const d = el('dialog', {}, el('h2', {}, '환불 계좌'), el('p', {}, `${won(r.refund_amount)}을 보낼 계좌를 고객에게 물어 적습니다.`), el('div', {className: 'row'}, bank, no, name), warn,
+    el('div', {className: 'row'}, ok, el('button', {onclick: () => d.close()}, '취소')));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
+function returnReasons() {
+  const customer = R.customerReasons.includes($('#returnReason').value);
+  document.querySelectorAll('#returnItems input[type=checkbox]').forEach(c => { c.disabled = customer && c.dataset.confirmed === 'true'; if (c.disabled) c.checked = false; });
+}
+$('#openReturn').onclick = () => act($('#openReturn'), async () => {
+  R = await api('GET', `/orders/${id}/return-options`);
+  if (!R.items.length) { $('#returnForm').hidden = true; say('지금 반품을 신청할 수 있는 상품이 없습니다'); return; }
+  $('#returnItems').replaceChildren(...R.items.map(i => row([el('input', {type: 'checkbox', 'data-item': i.orderItemId, 'data-confirmed': String(i.confirmed), 'aria-label': i.productName + ' 고르기'}),
+    i.productName + (i.confirmed ? ' (구매확정)' : ''), i.option, el('input', {type: 'number', min: 1, max: i.quantity, value: i.quantity, className: 'w6', 'aria-label': '수량'}), time(i.deliveredAt)])));
+  const only = R.items.every(i => i.confirmed);
+  $('#returnReason').replaceChildren(...options(Object.fromEntries(Object.entries(R.reasons).filter(([c]) => !only || !R.customerReasons.includes(c)))));
+  for (const [s, k] of [['#pName', 'name'], ['#pMobile', 'mobilePhone'], ['#pPostal', 'postalCode'], ['#pBase', 'baseAddress'], ['#pDetail', 'detailAddress']]) $(s).value = R.pickup[k] || '';
+  $('#pickupNote').hidden = !D.personalDataRemoved;
+  $('#returnForm').hidden = false;
+  returnReasons();
+});
+$('#returnReason').onchange = returnReasons;
+$('#saveReturn').onclick = () => act($('#saveReturn'), async () => {
+  const items = [...$('#returnItems').rows].filter(t => t.querySelector('input[type=checkbox]').checked)
+    .map(t => ({orderItemId: Number(t.querySelector('input[type=checkbox]').dataset.item), quantity: Number(t.querySelector('input[type=number]').value)}));
+  if (!items.length) throw new Error('반품할 상품을 골라 주세요');
+  const v = s => $(s).value.trim() || null;
+  const r = await api('POST', `/orders/${id}/returns`, {typeCode: 'RETURN', reasonCode: $('#returnReason').value, reasonContent: v('#returnContent'), items,
+    imageUrls: v('#returnPhoto') ? [v('#returnPhoto')] : [], pickup: {name: v('#pName'), mobilePhone: v('#pMobile'), postalCode: v('#pPostal'), baseAddress: v('#pBase'), detailAddress: v('#pDetail')}});
+  location.href = 'return.html?id=' + r.returnRequestId;
+});
 $('#hold').onclick = () => act($('#hold'), async () => {
   await api('POST', `/orders/${id}/holds`, {reasonContent: $('#holdReason').value});
   $('#holdReason').value = '';
@@ -100,6 +154,8 @@ $('#addMemo').onclick = () => act($('#addMemo'), async () => {
 (async () => {
   const me = await header('주문 상세', 'ORDER');
   canEdit = me.full || me.permissions.includes('ORDER:EDIT');
+  canReturn = me.full || me.permissions.includes('RETURN:EDIT');
+  full = me.full;
   canPay = me.full || me.permissions.includes('PAYMENT:EDIT');
   $('#addMemo').disabled = $('#memo').disabled = !canEdit;
   await load();

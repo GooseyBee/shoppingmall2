@@ -12,7 +12,7 @@
 <div id="msg" class="msg" role="status"></div>
 <div class="two">
 <section class="box"><h2>주문</h2><div id="summary"></div></section>
-<section class="box"><h2>주문자·받는 곳</h2><div id="people"></div></section>
+<section class="box"><h2>주문자·받는 곳</h2><div id="people"></div><div id="archive"></div></section>
 </div>
 
 <section class="box">
@@ -39,6 +39,21 @@
 </section>
 
 <section class="box"><h2>배송</h2><div class="scroll"><table><thead><tr><th>송장</th><th>택배사</th><th>상태</th><th>출고</th><th>배송완료</th></tr></thead><tbody id="deliveries"></tbody></table></div></section>
+
+<section class="box" id="returnBox" hidden><h2>반품 대신 접수</h2>
+  <p class="note">고객센터로 온 반품을 대신 적습니다. 구매확정한 상품은 받은 지 3개월 안의 불량·파손·오배송·광고와 다름만 됩니다. 교환은 배송비를 고객이 내야 해서 고객 화면에서 신청합니다.</p>
+  <div class="row"><button id="openReturn">신청할 수 있는 상품 보기</button></div>
+  <div id="returnForm" hidden>
+    <div class="scroll"><table><thead><tr><th></th><th>상품</th><th>옵션</th><th>수량</th><th>배송완료</th></tr></thead><tbody id="returnItems"></tbody></table></div>
+    <div class="row"><label for="returnReason">사유</label><select id="returnReason"></select><input id="returnContent" maxlength="1000" size="40" placeholder="자세한 사유(기타는 꼭)" aria-label="자세한 사유"></div>
+    <div class="row"><label for="returnPhoto">사진 주소</label><input id="returnPhoto" maxlength="500" size="50" placeholder="https://… (불량·오배송·파손은 꼭)"></div>
+    <h3>회수할 곳</h3>
+    <p class="note" id="pickupNote" hidden>개인정보를 따로 보관한 주문입니다. 회수할 곳은 고객에게 새로 물어 적습니다. 반품이 끝나면 다시 비웁니다.</p>
+    <div class="row"><label for="pName">받는 분</label><input id="pName" maxlength="50" class="w8"><label for="pMobile">휴대전화</label><input id="pMobile" class="w8" inputmode="tel"></div>
+    <div class="row"><label for="pPostal">우편번호</label><input id="pPostal" maxlength="5" class="w6" inputmode="numeric"><input id="pBase" size="40" placeholder="기본주소" aria-label="기본주소"><input id="pDetail" size="24" placeholder="나머지 주소" aria-label="나머지 주소"></div>
+    <div class="row"><button id="saveReturn" class="main">반품 접수</button></div>
+  </div>
+</section>
 
 <section class="box"><h2>상태 이력</h2><div class="scroll"><table><thead><tr><th>일시</th><th>상품</th><th>바뀜</th><th>누가</th><th>사유</th></tr></thead><tbody id="history"></tbody></table></div></section>
 

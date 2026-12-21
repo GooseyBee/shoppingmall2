@@ -61,6 +61,7 @@ class PrivacyFlowTest {
     @Autowired DeliveryService delivery;
     @Autowired OrderPrivacyService privacy;
     @Autowired PrivacyJobs jobs;
+    @Autowired com.shoppingmall.delivery.service.ReturnService returns;
     @Autowired jakarta.persistence.EntityManager em;   // 시험 전체가 한 트랜잭션이라, 회원 표를 SQL로 확인하기 전에 flush
 
     MockHttpSession session = new MockHttpSession();
@@ -248,6 +249,43 @@ class PrivacyFlowTest {
         jdbc.update("UPDATE member SET member_name = NULL WHERE member_id = ?", MEMBER);
         privacy.archive(id, "WITHDRAWN");
         assertThat(crypto.decrypt((String) row("SELECT orderer_name n FROM order_archive WHERE order_id = ?", id).get("n"))).isEqualTo("받는분");
+    }
+
+    // ───────── 옮긴 뒤 불량 반품(조건 280, D315) ─────────
+
+    @Test
+    void 옮긴_주문의_불량_반품은_관리자가_받고_끝나면_다시_비우고_기한을_늘림() throws Exception {
+        login();
+        long id = paid("CARD", false);
+        deliver(id);
+        confirm(id);
+        withdraw();
+        assertThat(removed(id)).isTrue();
+        // 한 달 전에 끝나 옮긴 것으로
+        jdbc.update("UPDATE order_archive SET archived_at = archived_at - INTERVAL 1 MONTH, retention_until_date = retention_until_date - INTERVAL 1 MONTH WHERE order_id = ?", id);
+        jdbc.update("UPDATE delivery_archive SET archived_at = archived_at - INTERVAL 1 MONTH, retention_until_date = retention_until_date - INTERVAL 1 MONTH "
+                + "WHERE delivery_id IN (SELECT delivery_id FROM delivery WHERE order_id = ?)", id);
+        assertThat((Map<?, ?>) returns.options(id).get("pickup")).isEmpty();   // 회수지는 새로 물음
+
+        long rid = returns.request(id, new com.shoppingmall.delivery.service.ReturnService.Request("RETURN", "DEFECT", "김손님: 솔기가 터짐",
+                List.of(new com.shoppingmall.delivery.service.ReturnService.Line(item(id), 1, null)),
+                new com.shoppingmall.delivery.service.ReturnService.Pickup("새이름", "01099998888", null, "04524", "서울 중구 새주소 2", null),
+                List.of("https://img.example.com/d.jpg")), "ADMIN", 3L);
+        returns.accept(rid, 1, "900000000001", 3L);
+        jobs.archiveFinished();   // 진행 중에는 비우지 않음
+        assertThat(row("SELECT pickup_base_address a FROM return_request WHERE return_request_id = ?", rid).get("a")).isNotNull();
+        returns.arrived(rid, null, 3L);
+        returns.inspect(rid, List.of(new com.shoppingmall.delivery.service.ReturnService.Inspect(item(id), "PASS", null, null)), 3L);
+        returns.complete(rid, null, null, null, 3L);
+        assertThat(privacy.endedAt(id)).isNotNull();
+        jobs.archiveFinished();
+
+        assertErased(id);
+        String until = LocalDate.now().plusYears(5).toString();
+        assertThat(row("SELECT retention_until_date d FROM order_archive WHERE order_id = ?", id).get("d").toString()).isEqualTo(until);
+        var da = jdbc.queryForList("SELECT a.* FROM delivery_archive a JOIN delivery d USING (delivery_id) WHERE d.order_id = ? ORDER BY a.delivery_id", id);
+        assertThat(da).hasSize(2).allSatisfy(x -> assertThat(x.get("retention_until_date").toString()).isEqualTo(until));
+        assertThat(crypto.decrypt((String) da.get(1).get("base_address"))).isEqualTo("서울 중구 새주소 2");   // 회수 송장의 주소도 보관으로
     }
 
     // ───────── 주문이 끝난 날(조건 227, ★1) ─────────

@@ -79,6 +79,22 @@ public class AdminReturnController {
         return m;
     }
 
+    /** 고객센터에서 대신 접수할 때 고를 상품과 기준(D315 ◆). 주문배송지가 들어 있어 접속기록에 주문을 남김 */
+    @GetMapping("/orders/{orderId}/return-options")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> options(@PathVariable long orderId) {
+        AdminWork.now().subject("ORDER", orderId);
+        return returns.options(orderId);
+    }
+
+    /** 대신 접수. 분리보관한 주문은 회수지를 고객에게 새로 물어 적음(조건 280) */
+    @PostMapping("/orders/{orderId}/returns")
+    @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
+    public Map<String, Object> request(@PathVariable long orderId, @RequestBody ReturnService.Request r) {
+        AdminWork.now().subject("ORDER", orderId);
+        return Map.of("returnRequestId", returns.request(orderId, r, "ADMIN", me()));
+    }
+
     @PostMapping("/returns/{id}/accept")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> accept(@PathVariable long id, @RequestBody AcceptRequest r) {

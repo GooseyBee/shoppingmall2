@@ -659,3 +659,10 @@ main.home .big .soft.line { color: transparent; -webkit-text-stroke: 1.5px var(-
 main.home a:hover .big .soft.line, main.home a:focus-visible .big .soft.line { color: var(--ink); }
 @media (max-width: 760px) { main.home .big .soft.line { -webkit-text-stroke-width: 1px; } }
 @supports not (-webkit-text-stroke: 1px black) { main.home .big .soft.line { color: var(--ink); } }
+
+/* ── 휴대폰 점검(2026-12-21) ◆: 주문 표의 '수량'·'취소'가 두 줄로 꺾이지 않게, 비회원 조회 칸은 화면 가득 ── */
+@media (max-width: 760px) {
+  main .box table th, main .box table td { word-break: keep-all; }
+  main form.tools:has(#num) { display: grid; grid-template-columns: 1fr; }
+  main form.tools:has(#num) > * { width: 100%; box-sizing: border-box; margin: 0; }
+}

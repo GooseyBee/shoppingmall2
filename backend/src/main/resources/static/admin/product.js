@@ -28,13 +28,13 @@ function baseBody() {
     maxPurchaseQuantity: num('#maxPurchaseQuantity'), noticeTypeCode: val('#noticeTypeCode'), manufactureCompanyName: val('#manufactureCompanyName'),
     importerName: val('#importerName'), manufactureCountryCode: val('#manufactureCountryCode'), manufactureYearMonth: val('#manufactureYearMonth'),
     washingMethodContent: val('#washingMethodContent'), heeledWomenShoes: $('#heeledWomenShoes').checked,
-    functionalProduct: $('#functionalProduct').checked, kcCertificationTarget: $('#kcCertificationTarget').checked};
+    functionalProduct: $('#functionalProduct').checked, kcCertificationTarget: $('#kcCertificationTarget').checked, productVideoUrl: val('#productVideoUrl')};
 }
 
 async function load() {
   P = await api('GET', '/products/' + id);
   document.title = P.product_name + ' - 관리자';
-  for (const k of ['productName', 'productEnglishName', 'productDescription', 'seasonCode', 'maxPurchaseQuantity', 'noticeTypeCode',
+  for (const k of ['productName', 'productEnglishName', 'productDescription', 'productVideoUrl', 'seasonCode', 'maxPurchaseQuantity', 'noticeTypeCode',
     'manufactureCompanyName', 'manufactureCountryCode', 'importerName', 'manufactureYearMonth', 'washingMethodContent'])
     $('#' + k).value = P[k.replace(/[A-Z]/g, c => '_' + c.toLowerCase())] ?? '';
   $('#productCode').value = P.product_code; $('#productCode').readOnly = true;
@@ -42,6 +42,8 @@ async function load() {
   $('#kcCertificationTarget').checked = !!P.is_kc_certification_target;
   $('#saleEndAt').value = local(P.sale_end_at);
   $('#rest').hidden = false;
+  $('#videoBox').hidden = !P.product_video_url;
+  if (P.product_video_url) $('#videoPreview').src = P.product_video_url; else $('#videoPreview').removeAttribute('src');
   $('#missing').hidden = !P.missingForSale.length;
   $('#missing').textContent = '판매하려면 채울 것: ' + P.missingForSale.join(', ');
 

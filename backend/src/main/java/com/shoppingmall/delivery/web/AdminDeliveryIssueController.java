@@ -63,6 +63,33 @@ public class AdminDeliveryIssueController {
         return Map.of("deliveryStatusCode", "RETURNED");
     }
 
+    public record GiveAwayRequest(java.time.LocalDateTime arrivedAt, String handlingContent) {
+    }
+
+    /** 분실 확정(D306) */
+    @PostMapping("/deliveries/{id}/lost")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> lost(@PathVariable long id) {
+        issues.lost(id, AdminWork.now().admin().adminId());
+        return Map.of("deliveryStatusCode", "LOST");
+    }
+
+    /** 뒤늦게 고객에게 간 분실 상자를 그냥 드림(D308) */
+    @PostMapping("/deliveries/{id}/give-away")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> giveAway(@PathVariable long id, @RequestBody GiveAwayRequest r) {
+        issues.giveAway(id, r.arrivedAt(), r.handlingContent(), AdminWork.now().admin().adminId());
+        return Map.of("deliveryStatusCode", "DELIVERED");
+    }
+
+    /** 배송완료로 둔 분실 상자가 창고에 도착(D310) */
+    @PostMapping("/deliveries/{id}/box-arrived")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> boxArrived(@PathVariable long id, @RequestBody(required = false) ReturnedRequest r) {
+        issues.boxArrived(id, r == null ? null : r.damaged(), AdminWork.now().admin().adminId());
+        return Map.of("deliveryStatusCode", "DELIVERED");
+    }
+
     @PostMapping("/deliveries/{id}/resend")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {

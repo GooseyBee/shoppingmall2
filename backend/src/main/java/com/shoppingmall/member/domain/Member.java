@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 
 /** 회원(member). 이름·휴대전화·이메일은 암호화해 저장하고, 찾을 때는 해시 칸을 쓴다 */
 @Entity
+@org.hibernate.annotations.DynamicUpdate   // 바뀐 칸만 저장: 다른 처리가 같은 때 바꾼 칸(적립금 잔액 등)을 옛 값으로 덮지 않게
 @Table(name = "member")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

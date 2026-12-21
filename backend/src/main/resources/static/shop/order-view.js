@@ -124,9 +124,10 @@ function returnSection(o, returns, opt, run) {
   });
   let form = null;
   if (opt && opt.items.length) {
-    const type = el('select', {}, el('option', {value: 'RETURN'}, '반품(환불)'), el('option', {value: 'EXCHANGE'}, '교환(같은 상품 다른 색상·사이즈)'));
+    const onlyConfirmed = opt.items.every(i => i.confirmed);   // 구매확정 뒤에는 불량·오배송 등만(D315)
+    const type = el('select', {}, el('option', {value: 'RETURN'}, '반품(환불)'), !onlyConfirmed && el('option', {value: 'EXCHANGE'}, '교환(같은 상품 다른 색상·사이즈)'));
     const reason = el('select', {});
-    const fillReasons = () => reason.replaceChildren(...Object.entries(opt.reasons).filter(([c]) => type.value === 'RETURN' || c === 'SIZE_COLOR').map(([c, n]) => el('option', {value: c}, n)));
+    const fillReasons = () => reason.replaceChildren(...Object.entries(opt.reasons).filter(([c]) => onlyConfirmed ? !opt.customerReasons.includes(c) : type.value === 'RETURN' || c === 'SIZE_COLOR').map(([c, n]) => el('option', {value: c}, n)));
     const content = el('input', {placeholder: '자세한 사유(기타는 꼭)', size: 40, maxLength: 1000});
     const photos = el('div', {className: 'tools'}, [1, 2, 3].map(n => el('input', {placeholder: `사진 주소 ${n} (https://…)`, size: 30, className: 'photo'})));
     const fee = el('p', {className: 'note'});
@@ -135,12 +136,13 @@ function returnSection(o, returns, opt, run) {
       const ex = el('select', {'aria-label': '바꿀 색상·사이즈'}, el('option', {value: ''}, '바꿀 색상·사이즈'), i.exchangeVariants.map(v => el('option', {value: v.productVariantId, disabled: v.sellable <= 0},
         `${v.colorName || ''} / ${v.sizeName || ''}${v.sellable <= 0 ? ' (품절)' : ''}`)));
       return {i, c, q, ex, tr: el('tr', {}, el('td', {}, c), el('td', {}, i.productName), el('td', {}, i.option), el('td', {}, q), el('td', {className: 'exCol'}, ex),
-        el('td', {className: 'note'}, i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
+        el('td', {className: 'note'}, i.confirmed ? '구매확정: 불량·오배송 등만' : i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
     });
     const sync = () => {
       const exchange = type.value === 'EXCHANGE';
       rows.forEach(r => r.ex.disabled = !exchange);
       const customer = opt.customerReasons.includes(reason.value);
+      rows.forEach(r => { r.c.disabled = r.i.confirmed && customer; if (r.c.disabled) r.c.checked = false; });
       photos.hidden = !opt.photoReasons.includes(reason.value);
       fee.textContent = !customer ? '우리 탓(불량·오배송·파손·광고와 다름)이라 배송비는 받지 않습니다. 불량·오배송·파손은 사진을 한 장 이상 올려 주세요.'
         : exchange ? `교환 왕복 배송비 ${won(opt.exchangeFee)}을 따로 결제해 주세요(결제한 뒤 회수를 시작합니다).` : `반품 배송비 ${won(opt.returnFee)}을 돌려받을 금액에서 뺍니다. 무료 배송 기준에 못 미치게 되면 처음 배송비도 뺍니다.`;

@@ -19,6 +19,8 @@
   <div class="row"><label for="productName">상품명</label><input id="productName" maxlength="100" size="40" required><span class="note">색상명은 넣지 않습니다</span></div>
   <div class="row"><label for="productEnglishName">영문명</label><input id="productEnglishName" maxlength="100" size="40"></div>
   <div class="row"><label for="productDescription">상품 설명</label><textarea id="productDescription" rows="4" cols="60"></textarea></div>
+  <div class="row"><label for="productVideoUrl">동영상 주소</label><input id="productVideoUrl" maxlength="500" size="60"><span class="note">1개. 비우면 사진만 보입니다. 상세 화면 맨 앞에 나옵니다</span></div>
+  <div class="row" id="videoBox" hidden><span class="label"></span><video id="videoPreview" controls muted playsinline preload="metadata" style="height:200px"></video></div>
   <div class="row"><label for="seasonCode">시즌</label><select id="seasonCode"></select>
     <label for="maxPurchaseQuantity">최대구매수량</label><input id="maxPurchaseQuantity" type="number" min="1" class="w6"><span class="note">비우면 제한 없음</span></div>
   <div class="row"><label for="saleEndAt">판매종료일시</label><input id="saleEndAt" type="datetime-local"><span class="note">이 시각이 되면 자동으로 판매종료. 판매 예약이나 판매를 시작한 뒤 적습니다</span></div>

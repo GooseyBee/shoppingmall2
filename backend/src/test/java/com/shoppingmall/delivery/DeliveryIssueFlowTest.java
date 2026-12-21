@@ -165,7 +165,12 @@ class DeliveryIssueFlowTest {
         long v = variant(10), it = paidItem(v, 1);
         long d = sent(it, 1);
         assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");
+        assertThat(code(() -> issues.lost(d, WORKER))).isEqualTo("LOST_ISSUE_REQUIRED");
         issues.add(d, issue("LOST"), WORKER);
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");   // 분실로 확정한 뒤에만(D306)
+        issues.lost(d, WORKER);
+        assertThat(dStatus(d)).isEqualTo("LOST");
+        assertThat(code(() -> delivery.complete(d, null, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
         long r = issues.resend(d, CJ, tracking(), WORKER);
         assertThat(stock(v)).containsExactly(8, 0, 0);
         delivery.cancel(r, "송장번호를 잘못 적음", WORKER);
@@ -186,5 +191,72 @@ class DeliveryIssueFlowTest {
         assertThat(row.get("issue_resolved_at")).isNotNull();
         assertThat(row.get("compensation_received_amount")).isEqualTo(30000);
         assertThat(code(() -> issues.update(i, issue("DAMAGED"), WORKER))).isEqualTo("ISSUE_RESOLVED");
+    }
+
+    static IssueRequest handled(String how, boolean resolved) {
+        return new IssueRequest(null, null, "CARRIER", how, "처리함", "못 찾는다고 함", null, null, null, null, resolved);
+    }
+
+    /** 이 시험에서 만든 단품의 창고 개수 = 처음 10개 + 이력 합 */
+    void sameAsHistory(long v) {
+        assertThat(stock(v)[0]).isEqualTo(10 + jdbc.queryForObject("SELECT COALESCE(SUM(stock_change_quantity),0) FROM stock_change_history WHERE product_variant_id = ?", Integer.class, v));
+    }
+
+    @Test
+    void 분실한_상자가_다시보낸_뒤_창고로_돌아오면_되돌아옴이_되고_또_보낼수는_없음() throws Exception {
+        long v = variant(10), it = paidItem(v, 2), d = sent(it, 2);
+        issues.add(d, issue("LOST"), WORKER);
+        issues.lost(d, WORKER);
+        long r = issues.resend(d, CJ, tracking(), WORKER);
+        assertThat(stock(v)).containsExactly(6, 0, 0);
+        issues.returned(d, List.of(new DamagedLine(it, 1)), WORKER);
+        assertThat(dStatus(d)).isEqualTo("RETURNED");
+        assertThat(stock(v)).containsExactly(8, 0, 1);
+        sameAsHistory(v);
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("ALREADY_RESENT");
+        assertThat(code(() -> issues.returned(d, null, WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
+        assertThat(dStatus(r)).isEqualTo("PRINTED");
+    }
+
+    @Test
+    void 분실한_상자가_뒤늦게_고객에게_가서_그냥_드리면_배송완료_창고는_그대로() throws Exception {
+        long v = variant(10), it = paidItem(v, 2), d = sent(it, 1);   // 2개 가운데 1개만 보냄
+        assertThat(code(() -> issues.giveAway(d, null, "이유", WORKER))).isEqualTo("INVALID_DELIVERY_STATUS");
+        long i = issues.add(d, issue("LOST"), WORKER);
+        issues.lost(d, WORKER);
+        long r = issues.resend(d, CJ, tracking(), WORKER);
+        issues.update(i, handled("RESEND", true), WORKER);
+        int[] before = stock(v);
+        assertThat(code(() -> issues.giveAway(d, null, " ", WORKER))).isEqualTo("HANDLING_CONTENT_REQUIRED");
+        issues.giveAway(d, null, "회수비가 더 듦", WORKER);
+        assertThat(dStatus(d)).isEqualTo("DELIVERED");
+        assertThat(stock(v)).containsExactly(before);
+        // 앞 처리(다시 보냄)는 그대로 두고 새 줄로
+        assertThat(jdbc.queryForList("SELECT handling_method_code FROM delivery_issue WHERE delivery_id = ? ORDER BY delivery_issue_id", String.class, d)).containsExactly("RESEND", "NONE");
+        delivery.handOver(r, WORKER);
+        delivery.complete(r, null, null, WORKER);
+        assertThat(itemStatus(it)).isEqualTo("SHIPPING");   // 같은 1개를 두 번 받은 것이라 나머지 1개는 아직
+    }
+
+    @Test
+    void 배송완료인데_못받아_분실로_적으면_상태는_그대로_다시보내고_상자가_돌아오면_한번만_더함() throws Exception {
+        long v = variant(10), it = paidItem(v, 1), d = sent(it, 1);
+        delivery.complete(d, null, null, WORKER);
+        long n = issues.add(d, issue("NOT_RECEIVED"), WORKER);
+        assertThat(code(() -> issues.update(n, new IssueRequest(null, null, null, "NONE", null, null, null, null, null, null, true), WORKER))).isEqualTo("CARRIER_CHECK_REQUIRED");   // 조건 181
+        assertThat(code(() -> issues.boxArrived(d, null, WORKER))).isEqualTo("LOST_ISSUE_REQUIRED");
+        long i = issues.add(d, issue("LOST"), WORKER);
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");
+        issues.update(i, handled("RESEND", true), WORKER);
+        issues.resend(d, CJ, tracking(), WORKER);
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("ALREADY_RESENT");
+        assertThat(dStatus(d)).isEqualTo("DELIVERED");
+        assertThat(stock(v)).containsExactly(8, 0, 0);
+        issues.boxArrived(d, null, WORKER);   // 해결한 문제여도 됨
+        assertThat(stock(v)).containsExactly(9, 0, 0);
+        assertThat(dStatus(d)).isEqualTo("DELIVERED");
+        issues.add(d, issue("LOST"), WORKER);   // 분실 줄을 또 만들어도 두 번 더하지 못함
+        assertThat(code(() -> issues.boxArrived(d, null, WORKER))).isEqualTo("BOX_ALREADY_ARRIVED");
+        sameAsHistory(v);
     }
 }

@@ -101,6 +101,25 @@ class ProductAdminFlowTest {
 
     // ───────── 상품 ─────────
 
+    /** 상품 동영상(D311): 상품마다 1개, 비우면 없음. 상세와 목록에 따로 나오고 이미지 줄에는 섞이지 않음 */
+    @Test
+    void 동영상_주소는_상품_칸에_저장되고_상세에_나옴() throws Exception {
+        admin("tvideo", 2);
+        long id = ready();
+        changeStatus(id, "ON_SALE", null).andExpect(status().isOk());
+        String base = "{\"productName\":\"관리자시험 자켓\"" + CLOTHING;
+        call(put("/api/admin/products/" + id), base + ",\"productVideoUrl\":\" /images/product/a.mp4 \"}").andExpect(status().isOk());
+        call(get("/api/admin/products/" + id), null).andExpect(jsonPath("$.product_video_url").value("/images/product/a.mp4"));
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.videoUrl").value("/images/product/a.mp4"))
+                .andExpect(jsonPath("$.images.length()").value(1));
+        for (String bad : new String[]{"javascript:alert(1)", "//evil.example/a.mp4", "http://a.example/a.mp4", "/a b.mp4", "/" + "a".repeat(500)})
+            call(put("/api/admin/products/" + id), base + ",\"productVideoUrl\":\"" + bad + "\"}").andExpect(jsonPath("$.code").value("INVALID_VIDEO_URL"));
+        call(put("/api/admin/products/" + id), base + "}").andExpect(status().isOk());
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.videoUrl").value(org.hamcrest.Matchers.nullValue()));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product_image WHERE image_url LIKE '%.mp4'", Integer.class)).isZero();
+    }
+
+
     @Test
     void 등록하면_준비중이고_이력이_남으며_상품코드는_대문자숫자_중복불가() throws Exception {
         admin("tpa1", 2);
