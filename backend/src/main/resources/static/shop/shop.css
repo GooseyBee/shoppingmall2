@@ -603,16 +603,27 @@ main table input[type=number] { width: 70px; height: 38px; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > .note { padding-left: 0; }
 }
 
-/* ── 상세 PC: 사진 한 장 = 화면 한 칸(2026-12-21, 사용자 "잘리지않고 꽉차게 … ㅇ", "감각있는 디자인으로 enhance") ◆ ── */
-@media (min-width: 901px) {
-  html:has(main.pdp) { scroll-snap-type: y proximity; scroll-padding-top: 60px; }
-  main.pdp .gallery { padding-top: 0; gap: 0; align-items: center; background: var(--soft); }
-  main.pdp .gallery .pic { height: calc(100vh - 60px); width: auto; max-width: 100%; aspect-ratio: 2 / 3; scroll-snap-align: start; background: none; }
-  main.pdp .gallery .pic img { object-fit: contain; animation: picin .6s ease both; }
-  main.pdp .panel { top: 60px; }
-  /* 몇 번째 사진인지: 사진 칸 왼쪽 아래에 작게 */
-  .gcount { display: block; position: fixed; left: calc(50% + 20px); bottom: 22px; z-index: 4; font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; color: var(--ink); mix-blend-mode: multiply; transition: opacity .3s; }
-  .gcount.off, .gcount[hidden] { opacity: 0; pointer-events: none; }
-}
 @keyframes picin { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { main.pdp .gallery .pic img { animation: none; } html:has(main.pdp) { scroll-snap-type: none; } }
+
+/* ── 첫 화면·목록 다듬기(2026-12-21, 사용자 "감각있는 디자인으로 enhance … 위에줄실행") ◆ ── */
+/* 사진 위 제목: 밝은 사진에서도 읽히게 사진과 반대색으로 */
+.wide3 .over { color: #fff; mix-blend-mode: difference; text-shadow: none; }
+/* 사진에 올리면 천천히 조금 커짐 */
+.feature .img, .wide3 { overflow: hidden; }
+.feature .img img, .wide3 img { transition: transform 1.4s cubic-bezier(.2, .7, .2, 1); }
+.feature .img:hover img, .wide3 img:hover { transform: scale(1.035); }
+/* 제목에 올리면 화살표 */
+.feature .txt a .soft::after, .wide3 .over .soft::after { content: ' →'; opacity: 0; display: inline-block; transform: translateX(-8px); transition: opacity .3s, transform .3s; }
+.feature .txt a:hover .soft::after, .wide3:hover .over .soft::after { opacity: 1; transform: none; }
+.feature a:hover .soft, .wide3:hover .soft { text-decoration: none; }
+/* 목록 카드: 올리면 사진이 살짝 밝아지고 이름에 밑줄 */
+main.plp .card .pic img { transition: transform 1.2s cubic-bezier(.2, .7, .2, 1), filter .4s; }
+main.plp .card:hover .pic img { transform: scale(1.025); }
+main.plp .card .pic { overflow: hidden; }
+main.plp .card:hover .nm { text-decoration: underline; text-underline-offset: 3px; }
+main.plp .card .rv { color: var(--mute); }
+/* 화면에 들어올 때 살짝 올라오며 나타남 */
+.rise { opacity: 0; transform: translateY(28px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .7, .2, 1); }
+.rise.in { opacity: 1; transform: none; }
+.pic img { animation: picin .5s ease both; }
+@media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; transition: none; } .feature .img img, .wide3 img, main.plp .card .pic img { transition: none; } .pic img { animation: none; } }

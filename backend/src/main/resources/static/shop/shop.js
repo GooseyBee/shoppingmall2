@@ -86,9 +86,20 @@ function pic(url, alt, hint = {}) {
   if (url && url.startsWith('/')) {
     const img = el('img', {alt: alt || ''});
     img.onload = () => { box.classList.remove('drawn'); box.replaceChildren(img); };
-    img.src = url;
+    // 화면 가까이 왔을 때만 사진을 부름(목록에 수백 장이라 한꺼번에 부르지 않게 ◆ 2026-12-21)
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); img.src = url; } }, {rootMargin: '800px'});
+      io.observe(box);
+    } else img.src = url;
   }
   return box;
+}
+
+/** 화면에 들어올 때 살짝 올라오며 나타남(첫 화면 칸·목록 카드 ◆). 움직임 줄이기 설정이면 CSS가 끔 */
+function reveal(nodes) {
+  if (!('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), {rootMargin: '0px 0px -8% 0px'});
+  [...nodes].forEach(n => { n.classList.add('rise'); io.observe(n); });
 }
 
 /** 정상가에 줄, 판매가, 할인율(상품 화면 PDF) */

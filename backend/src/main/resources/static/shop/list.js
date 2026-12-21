@@ -16,6 +16,7 @@ async function load() {
   document.querySelectorAll('#colors input:checked').forEach(c => q.append('color', c.value));
   const cards = await api('GET', `/display-groups/${g}/products?` + q);
   $('#rows').replaceChildren(...cards.map(card));
+  reveal($('#rows').children);
   if (!cards.length) $('#rows').append(el('p', {className: 'note'}, '상품이 없습니다'));
   $('#count').textContent = `상품 ${cards.length}개`;
 }
