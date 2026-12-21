@@ -639,3 +639,9 @@ main.plp .card .rv { color: var(--mute); }
 .drawer nav a.home:hover, .drawer nav a.home:focus-visible { color: var(--ink); }
 @media (max-width: 760px) { .drawer nav a.home { -webkit-text-stroke-width: 1px; } }
 @supports not (-webkit-text-stroke: 1px black) { .drawer nav a.home { color: var(--ink); } }
+
+/* ── 첫 화면 사진 세 장 칸: 제목을 사진 위에 겹치지 않고 사진 위쪽 줄에 따로(2026-12-21, 사용자 "사진이랑 글이 안겹치게") ── */
+.wide3 { grid-template-rows: auto min(44vw, 640px); grid-auto-rows: min(44vw, 640px); margin-top: 72px; overflow: visible; }
+.wide3 .over { position: static; order: -1; grid-column: 1 / -1; padding: 0 var(--pad) 28px; color: var(--ink); mix-blend-mode: normal; text-shadow: none; }
+.wide3 img { overflow: hidden; }
+@media (max-width: 760px) { .wide3 { grid-template-rows: auto 66vw; grid-auto-rows: 66vw; margin-top: 48px; } .wide3 .over { padding-bottom: 20px; } }
