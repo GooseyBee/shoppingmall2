@@ -337,3 +337,25 @@ main.pdp .acc details > div p { margin: 0; }
 main.pdp .acc details > div p + p { margin-top: 10px; }
 main.pdp .mine { margin-top: 26px; font-size: 13.5px; }
 main.pdp .mine button.icon { font-size: 13.5px; font-weight: 700; }
+
+/* ── 글꼴 바꿈(2026-12-21, 사용자 "our legacy 따라한 것 같지 않게 폰트를 힙한 걸로") ◆
+   큰 제목·로고·메뉴 = Syne(넓고 굵은 영문), 본문 영문 = Space Grotesk, 한글 = Pretendard. 모두 SIL OFL 1.1, 파일은 fonts/ 에 둠 ── */
+@font-face { font-family: 'Syne'; src: url('fonts/syne-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Syne'; src: url('fonts/syne-latin-800-normal.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-500-normal.woff2') format('woff2'); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-700-normal.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
+@font-face { font-family: 'Pretendard'; src: url('fonts/PretendardVariable.woff2') format('woff2-variations'); font-weight: 45 920; font-display: swap; }
+:root { --font: 'Space Grotesk', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; --display: 'Syne', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; }
+body, button, input, select, textarea { font-family: var(--font); }
+body { letter-spacing: -.005em; }
+.big, .drawer nav a, footer.foot .word, .pdp-more h2, header.top .logo { font-family: var(--display); font-weight: 800; }
+.big { letter-spacing: -.035em; line-height: 1; }
+.drawer nav a { letter-spacing: -.03em; }
+footer.foot .word { letter-spacing: -.06em; }
+.card .nm, main.pdp h1, main.plp .subnav, main.pdp .buy button, main.pdp #sizeOpts .opt { font-weight: 500; letter-spacing: .02em; }
+.card .nm, main.pdp h1 { font-weight: 600; }
+.big { font-size: clamp(24px, 2.7vw, 40px); }
+main.plp .plp-side { min-width: 0; overflow-wrap: anywhere; }
+.drawer nav a { font-size: clamp(28px, 3.2vw, 46px); }
+footer.foot .word { font-size: 19.5vw; line-height: .8; margin-left: 0; }
