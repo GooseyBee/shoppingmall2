@@ -100,13 +100,13 @@ class DisplayAdminFlowTest {
         call(put("/api/admin/display-groups/" + e), "{\"displayGroupName\":\"시험기획\",\"displayTypeCode\":\"CAT\"}")
                 .andExpect(jsonPath("$.code").value("TYPE_NOT_CHANGEABLE"));
 
-        // 옮기기: B(아래 C 있음)를 OUTER(1) 아래 JACKET(2) 밑으로 → 4단계라 거절. 자기 아래로도 거절. OUTER 아래로는 됨
-        call(put("/api/admin/display-groups/" + b), "{\"displayGroupName\":\"시험B\",\"parentDisplayGroupId\":2}")
+        // 옮기기: B(아래 C 있음)를 OUTERWEAR(2) 아래 DOWN JACKET(15) 밑으로 → 4단계라 거절. 자기 아래로도 거절. OUTERWEAR 아래로는 됨(예시 분류 V37)
+        call(put("/api/admin/display-groups/" + b), "{\"displayGroupName\":\"시험B\",\"parentDisplayGroupId\":15}")
                 .andExpect(jsonPath("$.code").value("TOO_DEEP"));
         call(put("/api/admin/display-groups/" + a), "{\"displayGroupName\":\"시험A\",\"parentDisplayGroupId\":" + c + "}")
                 .andExpect(jsonPath("$.code").value("CYCLE"));
-        call(put("/api/admin/display-groups/" + b), "{\"displayGroupName\":\"시험B2\",\"parentDisplayGroupId\":1}").andExpect(status().isOk());
-        assertThat(row(b)).containsEntry("parent_display_group_id", 1L).containsEntry("display_group_name", "시험B2").containsEntry("updated_by", adminId);
+        call(put("/api/admin/display-groups/" + b), "{\"displayGroupName\":\"시험B2\",\"parentDisplayGroupId\":2}").andExpect(status().isOk());
+        assertThat(row(b)).containsEntry("parent_display_group_id", 2L).containsEntry("display_group_name", "시험B2").containsEntry("updated_by", adminId);
 
         // 순서: 맨 위 카테고리 중 A를 한 칸 위로
         var tops = jdbc.queryForList("SELECT display_group_id FROM display_group WHERE parent_display_group_id IS NULL AND display_type_code = 'CAT' "
@@ -126,10 +126,10 @@ class DisplayAdminFlowTest {
     void 상품을_여러곳에_진열하고_순서를_바꾸고_대표카테고리인_진열은_못뺌() throws Exception {
         admin("disp02", 2);
         long p1 = product(), p2 = product(), p3 = product();
-        long cat = group("{\"displayGroupName\":\"진열시험\",\"displayTypeCode\":\"CAT\",\"parentDisplayGroupId\":10}");
+        long cat = group("{\"displayGroupName\":\"진열시험\",\"displayTypeCode\":\"CAT\",\"parentDisplayGroupId\":20}");
         for (long p : new long[] {p1, p2, p3}) call(post("/api/admin/display-groups/" + cat + "/products"), "{\"productId\":" + p + "}").andExpect(status().isOk());
         call(post("/api/admin/display-groups/" + cat + "/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 두 번 넣어도 1줄
-        call(post("/api/admin/display-groups/10/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 1단계 UNISEX에도(★5, 예시 분류 V32)
+        call(post("/api/admin/display-groups/20/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 1단계 BOTTOMS에도(★5, 예시 분류 V37)
         call(post("/api/admin/display-groups/13/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 기획전에도(D8)
         call(get("/api/admin/display-groups/" + cat + "/products"), null)
                 .andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$[0].product_id").value(p1)).andExpect(jsonPath("$[2].display_sequence").value(3));
@@ -149,12 +149,12 @@ class DisplayAdminFlowTest {
         call(get("/api/admin/products/" + p1 + "/display"), null)
                 .andExpect(jsonPath("$.representativeDisplayGroupId").value(cat)).andExpect(jsonPath("$.groups.length()").value(3));
 
-        // 손님 상세 경로: 홈 > UNISEX > 진열시험(대표 카테고리, 예시 분류 V32)
+        // 손님 상세 경로: 홈 > BOTTOMS > 진열시험(대표 카테고리, 예시 분류 V37)
         jdbc.update("UPDATE product SET sale_status_code = 'ON_SALE', sale_start_at = NOW() - INTERVAL 1 DAY WHERE product_id = ?", p1);
         jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?, NOW() - INTERVAL 1 DAY, 30000, 'NONE')", p1);
         jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', 'M', ?, 3)", p1, "ZDV" + p1);
         String detail = body(mvc.perform(get("/api/products/" + p1)));
-        assertThat((java.util.List<String>) JsonPath.read(detail, "$.path[*].displayGroupName")).containsExactly("UNISEX", "진열시험");
+        assertThat((java.util.List<String>) JsonPath.read(detail, "$.path[*].displayGroupName")).containsExactly("BOTTOMS", "진열시험");
 
         // 대표 카테고리인 진열은 못 뺌(★2), 다른 곳은 빠지고 순서가 다시 매겨짐
         call(delete("/api/admin/display-groups/" + cat + "/products/" + p1), null)
