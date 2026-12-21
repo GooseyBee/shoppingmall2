@@ -9,7 +9,7 @@ const pickable = v => v && !v.soldOut && !v.saleStopped;
 function showImages() {
   const imgs = P.images.filter(i => !color || !i.colorCode || i.colorCode === color);
   const list = imgs.length ? imgs : P.images;
-  const real = list.filter(i => i.imageUrl && i.imageUrl.startsWith('/'));
+  const real = list.filter(i => i.imageUrl && i.imageUrl.startsWith('/')).sort((a, b) => isVideo(b.imageUrl) - isVideo(a.imageUrl));   // 영상이 있으면 맨 앞(◆)
   const hint = {name: P.productEnglishName, color};
   $('#big').replaceChildren(...(real.length ? real : list.slice(0, 1)).map((i, n) => pic(i && i.imageUrl, n ? '' : P.productName, hint)));
   if (!list.length) $('#big').append(pic(null, P.productName, hint));

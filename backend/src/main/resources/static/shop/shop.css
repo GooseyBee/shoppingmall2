@@ -627,3 +627,9 @@ main.plp .card .rv { color: var(--mute); }
 .rise.in { opacity: 1; transform: none; }
 .pic img { animation: picin .5s ease both; }
 @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; transition: none; } .feature .img img, .wide3 img, main.plp .card .pic img { transition: none; } .pic img { animation: none; } }
+
+/* ── 영상(2026-12-21, 사용자 "동영상이 재생되게 … ㅇㅇ") ◆: 사진 칸을 꽉 채움. 목록 카드는 사진 위에 겹쳐 놓고, 틀어지면 나타남 ── */
+.pic video.clip { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--soft); }
+.card .pic { position: relative; }
+.card .pic > video.clip { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; }
+.card .pic > video.clip.on { opacity: 1; }

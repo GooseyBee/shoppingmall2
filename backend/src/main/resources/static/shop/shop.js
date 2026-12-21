@@ -83,9 +83,10 @@ function garment(kind, color) {
 function pic(url, alt, hint = {}) {
   const box = el('div', {className: 'pic drawn'}, garment(garmentKind(hint.name || alt), hint.color));
   // 그림을 먼저 보이고, 사진이 실제로 열리면 그때 바꿈. 우리 서버 주소('/'로 시작)만 열어 봄 — 설계 예시 주소(img.example.com)는 없는 곳이라 부르지 않음
+  if (isVideo(url) && url.startsWith('/')) { box.classList.remove('drawn'); box.replaceChildren(clip(url)); return box; }
   if (url && url.startsWith('/')) {
     const img = el('img', {alt: alt || ''});
-    img.onload = () => { box.classList.remove('drawn'); box.replaceChildren(img); };
+    img.onload = () => { box.classList.remove('drawn'); [...box.children].filter(x => x.tagName !== 'VIDEO').forEach(x => x.remove()); box.prepend(img); };
     // 화면 가까이 왔을 때만 사진을 부름(목록에 수백 장이라 한꺼번에 부르지 않게 ◆ 2026-12-21)
     if ('IntersectionObserver' in window) {
       const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); img.src = url; } }, {rootMargin: '800px'});
@@ -102,6 +103,21 @@ function reveal(nodes) {
   [...nodes].forEach(n => { n.classList.add('rise'); io.observe(n); });
 }
 
+/** 영상 주소인지(이미지 줄 가운데 .mp4로 끝나는 것 ◆ 2026-12-21, 설계에 알릴 것 #81) */
+const isVideo = url => !!url && /\.mp4$/i.test(url);
+
+/** 소리 없이 되풀이되는 영상. 화면에 보일 때만 틀고, 벗어나면 멈춤. 움직임 줄이기 설정이면 틀지 않고 조작 단추를 보임 */
+function clip(url) {
+  const v = el('video', {className: 'clip', muted: true, loop: true, playsInline: true, preload: 'none'});
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  v.addEventListener('playing', () => v.classList.add('on'), {once: true});
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) { v.controls = true; v.preload = 'metadata'; v.src = url; v.classList.add('on'); return v; }
+  new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { if (!v.src) v.src = url; v.play().catch(() => {}); } else v.pause();
+  }), {threshold: 0.35}).observe(v);
+  return v;
+}
+
 /** 정상가에 줄, 판매가, 할인율(상품 화면 PDF) */
 function price(p) {
   if (!p) return el('div', {className: 'price'}, '가격 준비 중');
@@ -114,7 +130,9 @@ function card(c) {
   const colors = (c.colors || []).map(x => x.name || x.code);
   const state = c.saleStatusCode === 'END' ? '판매종료' : c.soldOut ? '품절' : '';
   const p = c.price;
-  return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code}),
+  const box = pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code});
+  if (isVideo(c.videoUrl) && c.videoUrl.startsWith('/')) box.append(clip(c.videoUrl));   // 사진 위에 영상이 겹쳐 나옴
+  return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, box,
     el('div', {className: 'info'},
       el('div', {className: 'nm'}, c.productName + (colors.length === 1 ? ` (${colors[0]})` : '')),
       state ? el('div', {className: 'state'}, state)
@@ -169,7 +187,7 @@ async function header() {
     if (!cs.length) return;
     const pick = cs[(new Date().getDate() + 3) % cs.length];
     const P = await api('GET', '/products/' + pick.productId).catch(() => null);
-    const alt = (P && P.images || []).map(i => i.imageUrl).filter(u => u && u.startsWith('/') && u !== pick.imageUrl);
+    const alt = (P && P.images || []).map(i => i.imageUrl).filter(u => u && u.startsWith('/') && !isVideo(u) && u !== pick.imageUrl);
     const src = alt.length ? alt[Math.min(alt.length - 1, 2)] : pick.imageUrl;
     shot.replaceChildren(el('a', {href: 'product.html?id=' + pick.productId}, el('img', {src, alt: pick.productName, onerror: () => shot.replaceChildren()})));
   };
