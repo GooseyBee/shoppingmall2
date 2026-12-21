@@ -3,8 +3,13 @@
 (async () => {
   const {cats, exh} = await header();
   const go = g => 'list.html?g=' + g.displayGroupId;
-  const photosOf = async g => (await api('GET', `/display-groups/${g.displayGroupId}/products`))
-    .filter(c => c.imageUrl && c.imageUrl.startsWith('/'));
+  // 실제로 열리는 사진만(파일이 없으면 뺌)
+  const opens = url => new Promise(ok => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = url; });
+  const photosOf = async g => {
+    const cs = (await api('GET', `/display-groups/${g.displayGroupId}/products`)).filter(c => c.imageUrl && c.imageUrl.startsWith('/'));
+    const ok = await Promise.all(cs.map(c => opens(c.imageUrl)));
+    return cs.filter((c, i) => ok[i]);
+  };
   const order = [];
   const e = [...exh], c = [...cats];
   if (e.length) order.push(e.shift());

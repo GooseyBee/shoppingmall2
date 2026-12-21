@@ -153,7 +153,7 @@ async function header() {
     shotLoaded = true;
     const cs = await api('GET', `/display-groups/${exh[0].displayGroupId}/products`).catch(() => []);
     const c = cs.find(x => x.imageUrl && x.imageUrl.startsWith('/'));
-    if (c) shot.replaceChildren(el('a', {href: 'product.html?id=' + c.productId}, el('img', {src: c.imageUrl, alt: c.productName})));
+    if (c) shot.replaceChildren(el('a', {href: 'product.html?id=' + c.productId}, el('img', {src: c.imageUrl, alt: c.productName, onerror: () => shot.replaceChildren()})));
   };
   const bar = el('header', {className: 'top'},
     el('button', {type: 'button', className: 'burger', 'aria-label': '메뉴 열기', onclick: open}, icon('menu')),
