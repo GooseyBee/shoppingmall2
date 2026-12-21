@@ -107,8 +107,9 @@ class AdminFlowTest {
     }
 
     long admin(String id, long role, boolean mustChange) {
-        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, "
-                + "is_password_change_required) VALUES (?, '시험관리자', ?, NOW(), ?, ?)", id, encoder.encode(PW), role, mustChange);
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, "
+                + "is_password_change_required) VALUES (?, '시험관리자', ?, NOW(), ?)", id, encoder.encode(PW), mustChange);
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id) VALUES (LAST_INSERT_ID(), ?)", role);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
@@ -220,12 +221,12 @@ class AdminFlowTest {
     @Test
     void 계정_발급부터_중지까지_바로_적용되고_이력이_남음() throws Exception {
         Browser boss = full("tboss");
-        boss.post_("/accounts", "{\"loginId\":\"AB\",\"name\":\"새사람\",\"roleId\":4}").andExpect(jsonPath("$.code").value("INVALID_LOGIN_ID"));
-        String body = boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleId\":4}").andExpect(status().isOk())
+        boss.post_("/accounts", "{\"loginId\":\"AB\",\"name\":\"새사람\",\"roleIds\":[4]}").andExpect(jsonPath("$.code").value("INVALID_LOGIN_ID"));
+        String body = boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleIds\":[4]}").andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String temp = JsonPath.read(body, "$.temporaryPassword");
         long id = ((Number) JsonPath.read(body, "$.adminId")).longValue();
-        boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"또\",\"roleId\":4}").andExpect(jsonPath("$.code").value("DUPLICATE_LOGIN_ID"));
+        boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"또\",\"roleIds\":[4]}").andExpect(jsonPath("$.code").value("DUPLICATE_LOGIN_ID"));
 
         Browser b = new Browser();
         b.password("tnew", temp).andExpect(status().isOk());
@@ -235,8 +236,8 @@ class AdminFlowTest {
         b.get_("/auth/me").andExpect(jsonPath("$.permissions", hasItem("DELIVERY:EDIT")));
 
         // 출고 → 상품: 로그인한 채로 바로 바뀜
-        boss.put_("/accounts/" + id + "/role", "{\"roleId\":2,\"reason\":\"업무 변경\"}").andExpect(status().isOk());
-        boss.put_("/accounts/" + id + "/role", "{\"roleId\":2}").andExpect(jsonPath("$.code").value("SAME_ROLE"));
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[2],\"reason\":\"업무 변경\"}").andExpect(jsonPath("$.changed").value(2));
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[2]}").andExpect(jsonPath("$.code").value("SAME_ROLE"));
         b.get_("/auth/me").andExpect(jsonPath("$.permissions", hasItem("PRODUCT:EDIT"))).andExpect(jsonPath("$.permissions", not(hasItem("DELIVERY:EDIT"))));
         b.get_("/accounts").andExpect(status().isForbidden());
 
@@ -246,26 +247,71 @@ class AdminFlowTest {
         assertThat(jdbc.queryForObject(at, Boolean.class, id)).isTrue();
         boss.post_("/accounts/" + id + "/reactivate", "{\"reason\":\" \"}").andExpect(status().isOk());
         assertThat(jdbc.queryForObject(at, Boolean.class, id)).isFalse();
-        assertThat(history(id)).extracting(h -> h.get("permission_change_type_code")).containsExactly("ACCOUNT_CREATE", "ROLE_CHANGE", "SUSPEND", "REACTIVATE");
-        assertThat(history(id).get(1)).containsEntry("previous_admin_role_id", SHIPPING).containsEntry("changed_admin_role_id", PRODUCT)
-                .containsEntry("permission_change_reason", "업무 변경");
-        assertThat(history(id).get(3).get("permission_change_reason")).isNull();
+        assertThat(history(id)).extracting(h -> h.get("permission_change_type_code")).containsExactly("ACCOUNT_CREATE", "ROLE_ADD", "ROLE_REMOVE", "SUSPEND", "REACTIVATE");
+        assertThat(history(id)).extracting(h -> h.get("target_admin_role_id")).containsExactly(SHIPPING, PRODUCT, SHIPPING, null, null);
+        assertThat(history(id).get(1)).containsEntry("permission_change_reason", "업무 변경");
+        assertThat(history(id).get(4).get("permission_change_reason")).isNull();
+    }
+
+    @Test
+    void 역할을_여러_개_맡으면_권한을_모두_쓰고_빼면_바로_못_씀() throws Exception {
+        Browser boss = full("tboss");
+        long id = admin("tcs1", CS, false);
+        Browser b = new Browser().login("tcs1");
+        b.get_("/auth/me").andExpect(jsonPath("$.permissions", not(hasItem("DELIVERY:EDIT"))));
+
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[4,3],\"reason\":\"연말\"}").andExpect(jsonPath("$.changed").value(1));
+        b.get_("/auth/me").andExpect(jsonPath("$.roleName").value("상담, 출고")).andExpect(jsonPath("$.full").value(false))
+                .andExpect(jsonPath("$.permissions", hasItem("DELIVERY:EDIT"))).andExpect(jsonPath("$.permissions", hasItem("PAYMENT:VIEW")));
+        boss.get_("/accounts").andExpect(jsonPath("$[?(@.loginId == 'tcs1')].roles[*].name", org.hamcrest.Matchers.contains("상담", "출고")));
+
+        // 다른 역할과 함께 맡은 사람이 있어도 역할을 끌 수 없음
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_id <> ? "
+                + "AND admin_id IN (SELECT admin_id FROM admin_role_assignment WHERE admin_role_id = 4)", id);
+        boss.put_("/roles/4/used", "{\"used\":false}").andExpect(jsonPath("$.code").value("ROLE_IN_USE"));
+
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[3]}").andExpect(jsonPath("$.changed").value(1));
+        b.get_("/auth/me").andExpect(jsonPath("$.permissions", not(hasItem("DELIVERY:EDIT")))).andExpect(jsonPath("$.permissions", hasItem("PAYMENT:VIEW")));
+        for (String none : List.of("[]", "null", "[null]"))   // 마지막 역할은 못 뺌(조건 281)
+            boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":" + none + "}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[3,99]}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
+        boss.put_("/roles/4/used", "{\"used\":false}").andExpect(status().isOk());
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[3,4]}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));   // 꺼진 역할
+        assertThat(history(id)).extracting(h -> h.get("permission_change_type_code")).containsExactly("ROLE_ADD", "ROLE_REMOVE");
+
+        // FULL을 다른 역할과 함께 맡으면 전체 관리
+        boss.put_("/accounts/" + id + "/roles", "{\"roleIds\":[1,3]}").andExpect(status().isOk());
+        b.get_("/auth/me").andExpect(jsonPath("$.full").value(true));
+        b.get_("/accounts").andExpect(status().isOk());
+    }
+
+    @Test
+    void 발급할_때_역할을_여러_개_주면_첫_역할은_발급_줄에_나머지는_더함_줄에() throws Exception {
+        Browser boss = full("tboss");
+        boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleIds\":[]}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
+        String body = boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleIds\":[4,2]}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(body, "$.adminId")).longValue();
+        assertThat(history(id)).extracting(h -> h.get("permission_change_type_code") + ":" + h.get("target_admin_role_id"))
+                .containsExactly("ACCOUNT_CREATE:2", "ROLE_ADD:4");
     }
 
     @Test
     void 자기_계정과_마지막_전체관리는_못_바꿈() throws Exception {
         long me = admin("tlast1", FULL, false), other = admin("tlast2", FULL, false);
         Browser b = new Browser().login("tlast1");
+        b.put_("/accounts/" + me + "/roles", "{\"roleIds\":[1,3]}").andExpect(jsonPath("$.code").value("SELF"));
         for (String what : List.of("suspend", "reset-password", "reset-two-factor"))
             b.post_("/accounts/" + me + "/" + what, "{}").andExpect(jsonPath("$.code").value("SELF"));
-        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_role_id = 1 AND admin_id NOT IN (?, ?)", me, other);
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_id IN (SELECT admin_id FROM admin_role_assignment WHERE admin_role_id = 1) AND admin_id NOT IN (?, ?)", me, other);
         b.post_("/accounts/" + other + "/suspend", "{}").andExpect(status().isOk());   // 한 명 남음(나)
 
         // 다른 사람이 나를 중지하려 해도 마지막 한 명이면 거절. 화면에서는 생기지 않는 상황이라 서비스를 바로 부름
-        var by = new com.shoppingmall.admin.AdminPrincipal(other, "tlast2", "시험", FULL, "FULL", "전체 관리", false, java.util.Set.of());
+        var by = new com.shoppingmall.admin.AdminPrincipal(other, "tlast2", "시험", true, "전체 관리", false, java.util.Set.of());
         var service = new AdminAccountService(jdbc, encoder, new PermissionHistory(jdbc));
         assertThatThrownBy(() -> service.suspend(me, null, by)).hasMessageContaining("적어도 1명");
-        assertThatThrownBy(() -> service.changeRole(me, CS, null, by)).hasMessageContaining("적어도 1명");
+        assertThatThrownBy(() -> service.changeRoles(me, List.of(CS), null, by)).hasMessageContaining("적어도 1명");
+        assertThat(service.changeRoles(me, List.of(FULL, CS), null, by)).isEqualTo(1);   // FULL을 그대로 두고 더하는 것은 됨
     }
 
     @Test
@@ -314,9 +360,9 @@ class AdminFlowTest {
         boss.put_("/roles/3/permissions", "{\"permissionIds\":" + ids + "}").andExpect(jsonPath("$.code").value("FULL_ONLY_PERMISSION"));
         boss.put_("/roles/1/permissions", "{\"permissionIds\":[]}").andExpect(jsonPath("$.code").value("FULL_ROLE"));
         boss.put_("/roles/3/used", "{\"used\":false}").andExpect(jsonPath("$.code").value("ROLE_IN_USE"));
-        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_role_id = 3");
+        jdbc.update("UPDATE admin SET admin_status_code = 'SUSPENDED', admin_suspended_at = NOW() WHERE admin_id IN (SELECT admin_id FROM admin_role_assignment WHERE admin_role_id = 3)");
         boss.put_("/roles/3/used", "{\"used\":false}").andExpect(status().isOk());
-        boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleId\":3}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
+        boss.post_("/accounts", "{\"loginId\":\"tnew\",\"name\":\"새사람\",\"roleIds\":[3]}").andExpect(jsonPath("$.code").value("INVALID_ROLE"));
     }
 
     @Test
@@ -341,8 +387,9 @@ class AdminFlowTest {
         boss.get_("/access-logs?" + period + "&task=HACK").andExpect(jsonPath("$.code").value("INVALID_CODE"));
         boss.get_("/access-logs?from=2026-12-02&to=2026-12-01").andExpect(jsonPath("$.code").value("INVALID_PERIOD"));
         boss.get_("/access-logs?from=2026-12-16&to=2026-12-16&subjectType=ARCHIVE&subjectId=8").andExpect(jsonPath("$.rows[0].adminLoginId").value("manager03"));
-        boss.get_("/permission-history?from=2024-03-01&to=2024-03-31&targetLoginId=product06").andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.rows[0].previousRoleName").value("출고")).andExpect(jsonPath("$.rows[0].changedRoleName").value("상품"));
+        boss.get_("/permission-history?from=2024-03-01&to=2024-03-31&targetLoginId=product06").andExpect(jsonPath("$.total").value(2))   // 옛 역할 변경 1줄을 V40이 더함·뺌 2줄로
+                .andExpect(jsonPath("$.rows[*].typeCode", org.hamcrest.Matchers.containsInAnyOrder("ROLE_ADD", "ROLE_REMOVE")))
+                .andExpect(jsonPath("$.rows[*].targetRoleName", org.hamcrest.Matchers.containsInAnyOrder("상품", "출고")));
     }
 
     @Test
@@ -391,8 +438,8 @@ class AdminFlowTest {
             con.setAutoCommit(false);
             JdbcTemplate db = new JdbcTemplate(new SingleConnectionDataSource(con, true));
             for (String id : List.of("told", "trecent", "tback"))
-                db.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, admin_status_code, "
-                        + "two_factor_secret, two_factor_created_at, two_factor_last_used_step) VALUES (?, '김시험', 'x', NOW(), 3, ?, 'v1:x', NOW(), 1)", id, "ACTIVE");
+                db.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_status_code, "
+                        + "two_factor_secret, two_factor_created_at, two_factor_last_used_step) VALUES (?, '김시험', 'x', NOW(), ?, 'v1:x', NOW(), 1)", id, "ACTIVE");
             Map<String, Long> ids = new java.util.HashMap<>();
             db.query("SELECT admin_login_identifier, admin_id FROM admin WHERE admin_login_identifier IN ('told','trecent','tback')", rs -> { ids.put(rs.getString(1), rs.getLong(2)); });
             for (var e : Map.of("told", "3 YEAR - INTERVAL 1 DAY", "trecent", "3 YEAR + INTERVAL 1 DAY", "tback", "4 YEAR").entrySet())

@@ -9,7 +9,7 @@ cp .env.example .env          # 비밀번호 바꾸기(이미 있으면 건너�
 docker compose up -d          # 구현용 MySQL 8.4, 127.0.0.1:3307
 ./db/setup_users.sh           # DB 계정 3개(평소·표 만들기·기록 삭제). 처음 한 번, DB를 새로 만들었을 때도
 ./gradlew bootRun             # http://localhost:8081
-curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":76}
+curl localhost:8081/api/health   # {"status":"UP","mysql":"8.4.x","tables":81}
 ```
 
 ## 설계가 바뀌었을 때(개발 중)

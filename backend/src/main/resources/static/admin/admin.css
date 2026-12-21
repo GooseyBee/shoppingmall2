@@ -11,7 +11,7 @@ h1{font-size:24px;margin:0 0 16px}h2{font-size:17px;margin:28px 0 10px}
 .sub{display:flex;gap:18px;margin-bottom:20px;border-bottom:1px solid #e5e7eb}
 .sub a{padding:8px 0;color:#4b5563;text-decoration:none}.sub a.on{color:#111827;font-weight:700;border-bottom:2px solid #111827}
 .box{border:1px solid #d1d5db;border-radius:6px;padding:18px}
-.row{display:flex;gap:12px;align-items:center;margin:10px 0;flex-wrap:wrap}.row>label:first-child{width:110px;color:#374151}
+.row{display:flex;gap:12px;align-items:center;margin:10px 0;flex-wrap:wrap}.row>label:first-child,.row>.label{width:110px;color:#374151}
 input,select,textarea{font:inherit;padding:7px 10px;border:1px solid #9ca3af;border-radius:4px;background:#fff;color:inherit}
 textarea{width:100%;min-height:70px}
 button{font:inherit;padding:7px 14px;border:1px solid #9ca3af;border-radius:4px;background:#f9fafb;color:#111827;cursor:pointer}
@@ -214,3 +214,4 @@ main.statpage{--s1:#5b5bd6;--s2:#f47230;--wash:rgba(91,91,214,.10);--gridc:#eef0
 .legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
 .chart .empty{color:var(--ink2);font-size:13.5px;padding:22px 0;text-align:center;background:#fafafa;border-radius:8px}
 @media (max-width:1000px){.stat-grid{grid-template-columns:1fr}}
+.check{margin-right:16px}

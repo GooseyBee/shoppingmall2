@@ -62,12 +62,13 @@ public class AdminRoleService {
         return changed;
     }
 
-    /** 새 관리자에게 줄 수 있는 역할인지. 사용 중인 관리자가 있으면 끌 수 없음(조건 255) */
+    /** 새 관리자에게 줄 수 있는 역할인지. 맡은 사용 중인 관리자가 있으면 끌 수 없음(조건 255) */
     public void setUsed(long roleId, boolean used, AdminPrincipal by) {
         lockEditable(roleId);
-        if (!used && !jdbc.queryForList("SELECT admin_id FROM admin WHERE admin_role_id = ? AND admin_status_code = 'ACTIVE' FOR UPDATE",
+        if (!used && !jdbc.queryForList("SELECT a.admin_id FROM admin_role_assignment ra JOIN admin a USING (admin_id) "
+                + "WHERE ra.admin_role_id = ? AND a.admin_status_code = 'ACTIVE' FOR UPDATE",
                 Long.class, roleId).isEmpty())
-            throw ApiException.conflict("ROLE_IN_USE", "이 역할을 쓰는 관리자가 있어 끌 수 없습니다");
+            throw ApiException.conflict("ROLE_IN_USE", "이 역할을 맡은 관리자가 있어 끌 수 없습니다");
         jdbc.update("UPDATE admin_role SET is_used = ?, updated_at = NOW(), updated_by = ? WHERE admin_role_id = ?", used, by.adminId(), roleId);
     }
 

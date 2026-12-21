@@ -49,11 +49,11 @@ public class AdminRecordService {
         String id = Rules.trimToNull(targetLoginId);
         if (id != null) w.add("t.admin_login_identifier = ?", "대상 관리자", id, id);
         return find(w, page, "h.permission_changed_at AS changedAt, h.permission_change_type_code AS typeCode, t.admin_login_identifier AS targetLoginId, "
-                + "tr.admin_role_name AS targetRoleName, pr.admin_role_name AS previousRoleName, cr.admin_role_name AS changedRoleName, "
+                + "tr.admin_role_name AS targetRoleName, "
                 + "p.admin_permission_name AS permissionName, h.permission_change_reason AS reason, k.admin_login_identifier AS workerLoginId",
                 "admin_permission_change_history h JOIN admin k ON k.admin_id = h.worker_id LEFT JOIN admin t ON t.admin_id = h.target_admin_id "
-                + "LEFT JOIN admin_role tr ON tr.admin_role_id = h.target_admin_role_id LEFT JOIN admin_role pr ON pr.admin_role_id = h.previous_admin_role_id "
-                + "LEFT JOIN admin_role cr ON cr.admin_role_id = h.changed_admin_role_id LEFT JOIN admin_permission p USING (admin_permission_id)",
+                + "LEFT JOIN admin_role tr ON tr.admin_role_id = h.target_admin_role_id "
+                + "LEFT JOIN admin_permission p USING (admin_permission_id)",
                 "h.permission_changed_at DESC, h.admin_permission_change_history_id DESC");
     }
 

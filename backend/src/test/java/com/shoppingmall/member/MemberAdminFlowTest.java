@@ -51,8 +51,9 @@ class MemberAdminFlowTest {
     }
 
     void admin(String id, long role) throws Exception {
-        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, is_password_change_required) "
-                + "VALUES (?, '회원시험관리자', ?, NOW(), ?, FALSE)", id, encoder.encode("Admin12345!"), role);
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
+                + "VALUES (?, '회원시험관리자', ?, NOW(), FALSE)", id, encoder.encode("Admin12345!"));
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id) VALUES (LAST_INSERT_ID(), ?)", role);
         admin = new MockHttpSession();
         adm(post("/api/admin/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Admin12345!\"}").andExpect(status().isOk());
         String secret = JsonPath.read(body(adm(get("/api/admin/auth/two-factor/setup"), null)), "$.secret");

@@ -1,8 +1,15 @@
 package com.shoppingmall.admin.service;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,7 +23,7 @@ import com.shoppingmall.member.service.Rules;
 
 import lombok.RequiredArgsConstructor;
 
-/** 관리자 계정 발급·역할 변경·중지·다시 사용·초기화(화면 2). 발급부터 다시 사용까지는 같은 처리 안에서 권한변경이력 1줄(조건 257) */
+/** 관리자 계정 발급·역할 더하기·빼기·중지·다시 사용·초기화(화면 2). 발급부터 다시 사용까지는 같은 처리 안에서 권한변경이력을 남김(조건 257) */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -34,40 +41,66 @@ public class AdminAccountService {
     public record Issued(long adminId, String loginId, String temporaryPassword) {
     }
 
-    private record Target(long id, String loginId, long roleId, String roleCode, String status, boolean removed) {
+    /** roles: 맡은 역할번호 → 역할코드 */
+    private record Target(long id, String loginId, SortedMap<Long, String> roles, String status, boolean removed) {
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
-        return jdbc.queryForList("SELECT a.admin_id AS adminId, a.admin_login_identifier AS loginId, a.admin_name AS name, a.admin_role_id AS roleId, "
-                + "r.admin_role_name AS roleName, a.admin_status_code AS statusCode, a.last_login_at AS lastLoginAt, "
+        var roles = new HashMap<Long, List<Map<String, Object>>>();
+        for (var r : jdbc.queryForList("SELECT ra.admin_id AS adminId, r.admin_role_id AS roleId, r.admin_role_name AS name FROM admin_role_assignment ra "
+                + "JOIN admin_role r USING (admin_role_id) ORDER BY r.admin_role_id"))
+            roles.computeIfAbsent((Long) r.remove("adminId"), k -> new ArrayList<>()).add(r);
+        var list = jdbc.queryForList("SELECT a.admin_id AS adminId, a.admin_login_identifier AS loginId, a.admin_name AS name, "
+                + "a.admin_status_code AS statusCode, a.last_login_at AS lastLoginAt, "
                 + "COALESCE(a.locked_until_at > NOW(), FALSE) = 1 AS locked, a.two_factor_secret IS NOT NULL AS twoFactorRegistered, "
-                + "a.personal_data_removed_at IS NOT NULL AS removed FROM admin a JOIN admin_role r USING (admin_role_id) "
-                + "ORDER BY a.admin_status_code, a.admin_id");
+                + "a.personal_data_removed_at IS NOT NULL AS removed FROM admin a ORDER BY a.admin_status_code, a.admin_id");
+        for (var a : list) a.put("roles", roles.getOrDefault((Long) a.get("adminId"), List.of()));
+        return list;
     }
 
-    public Issued issue(String loginId, String name, Long roleId, AdminPrincipal by) {
+    /** 역할 1개 이상(조건 281). 첫 역할은 ACCOUNT_CREATE 줄에, 함께 준 다른 역할은 ROLE_ADD 줄에 적음(조건 257) */
+    public Issued issue(String loginId, String name, List<Long> roleIds, AdminPrincipal by) {
         Rules.check(loginId != null && LOGIN_ID.matcher(loginId).matches(), "INVALID_LOGIN_ID", "아이디는 영문 소문자와 숫자 4~16자입니다");
         String n = Rules.trimToNull(name);
         Rules.check(n != null && n.length() <= 100, "INVALID_NAME", "이름을 입력해 주세요");
-        usableRole(roleId);
+        var wanted = wantedRoles(roleIds);
+        wanted.forEach(this::usableRole);
         if (jdbc.queryForObject("SELECT COUNT(*) FROM admin WHERE admin_login_identifier = ?", Integer.class, loginId) > 0)
             throw ApiException.conflict("DUPLICATE_LOGIN_ID", "이미 쓰는 아이디입니다");
         String pw = temporaryPassword();
-        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, "
-                + "created_by, updated_by) VALUES (?,?,?,NOW(),?,?,?)", loginId, n, encoder.encode(pw), roleId, by.adminId(), by.adminId());
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, "
+                + "created_by, updated_by) VALUES (?,?,?,NOW(),?,?)", loginId, n, encoder.encode(pw), by.adminId(), by.adminId());
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        history.account("ACCOUNT_CREATE", id, null, roleId, null, by.adminId());
+        String type = "ACCOUNT_CREATE";
+        for (long role : wanted) {
+            assign(id, role, by);
+            history.account(type, id, role, null, by.adminId());
+            type = "ROLE_ADD";
+        }
         return new Issued(id, loginId, pw);
     }
 
-    public void changeRole(long adminId, Long roleId, String reason, AdminPrincipal by) {
+    /** 맡을 역할 모두를 받아 달라진 것만 더하고 빼며, 하나마다 이력 1줄(조건 257). 로그인해 있어도 바로 적용 */
+    public int changeRoles(long adminId, List<Long> roleIds, String reason, AdminPrincipal by) {
         Target t = other(adminId, by);
-        usableRole(roleId);
-        if (t.roleId() == roleId) throw ApiException.conflict("SAME_ROLE", "이미 그 역할입니다");
-        keepOneFull(t);
-        jdbc.update("UPDATE admin SET admin_role_id = ?, updated_at = NOW(), updated_by = ? WHERE admin_id = ?", roleId, by.adminId(), adminId);
-        history.account("ROLE_CHANGE", adminId, t.roleId(), roleId, reason, by.adminId());
+        var after = wantedRoles(roleIds);
+        var before = t.roles().keySet();
+        if (after.equals(before)) throw ApiException.conflict("SAME_ROLE", "바뀐 역할이 없습니다");
+        if (after.stream().noneMatch(r -> AdminPrincipal.FULL.equals(t.roles().get(r)))) keepOneFull(t);
+        int changed = 0;
+        for (long role : after) if (!before.contains(role)) {
+            usableRole(role);
+            assign(adminId, role, by);
+            history.account("ROLE_ADD", adminId, role, reason, by.adminId());
+            changed++;
+        }
+        for (long role : before) if (!after.contains(role)) {
+            jdbc.update("DELETE FROM admin_role_assignment WHERE admin_id = ? AND admin_role_id = ?", adminId, role);
+            history.account("ROLE_REMOVE", adminId, role, reason, by.adminId());
+            changed++;
+        }
+        return changed;
     }
 
     public void suspend(long adminId, String reason, AdminPrincipal by) {
@@ -75,16 +108,16 @@ public class AdminAccountService {
         if (!t.status().equals("ACTIVE")) throw ApiException.conflict("ALREADY_SUSPENDED", "이미 중지된 계정입니다");
         keepOneFull(t);
         status(adminId, "SUSPENDED", by);
-        history.account("SUSPEND", adminId, null, null, reason, by.adminId());
+        history.account("SUSPEND", adminId, null, reason, by.adminId());
     }
 
     public void reactivate(long adminId, String reason, AdminPrincipal by) {
         Target t = other(adminId, by);
         if (t.status().equals("ACTIVE")) throw ApiException.conflict("ALREADY_ACTIVE", "이미 사용 중인 계정입니다");
         if (t.removed()) throw ApiException.conflict("NAME_REMOVED", "중지한 지 3년이 지나 이름을 지운 계정입니다. 새 계정을 발급해 주세요");
-        usableRole(t.roleId());
+        wantedRoles(t.roles().keySet()).forEach(this::usableRole);
         status(adminId, "ACTIVE", by);
-        history.account("REACTIVATE", adminId, null, null, reason, by.adminId());
+        history.account("REACTIVATE", adminId, null, reason, by.adminId());
     }
 
     /** 비밀번호를 잊었을 때(D278). 다음 로그인 때 바꿔야 하고, 잠금도 풀린다(조건 268) */
@@ -111,9 +144,11 @@ public class AdminAccountService {
         // FULL 역할 줄을 먼저 잠가서, 관리자 둘이 동시에 서로를 중지해도 한 명씩 차례로 처리한다
         jdbc.queryForList("SELECT admin_role_id FROM admin_role WHERE admin_role_code = 'FULL' FOR UPDATE");
         if (adminId == by.adminId()) throw ApiException.conflict("SELF", "자기 계정은 다른 전체 관리 관리자가 바꿔야 합니다");
-        return jdbc.query("SELECT a.admin_login_identifier, a.admin_role_id, r.admin_role_code, a.admin_status_code, a.personal_data_removed_at "
-                        + "FROM admin a JOIN admin_role r USING (admin_role_id) WHERE a.admin_id = ? FOR UPDATE OF a",
-                (r, i) -> new Target(adminId, r.getString(1), r.getLong(2), r.getString(3), r.getString(4), r.getObject(5) != null), adminId)
+        var roles = new TreeMap<Long, String>();
+        jdbc.query("SELECT r.admin_role_id, r.admin_role_code FROM admin_role_assignment ra JOIN admin_role r USING (admin_role_id) WHERE ra.admin_id = ? FOR UPDATE OF ra",
+                rs -> { roles.put(rs.getLong(1), rs.getString(2)); }, adminId);
+        return jdbc.query("SELECT admin_login_identifier, admin_status_code, personal_data_removed_at FROM admin WHERE admin_id = ? FOR UPDATE",
+                (r, i) -> new Target(adminId, r.getString(1), roles, r.getString(2), r.getObject(3) != null), adminId)
                 .stream().findFirst().orElseThrow(() -> ApiException.notFound("ADMIN_NOT_FOUND", "관리자를 찾을 수 없습니다"));
     }
 
@@ -125,16 +160,26 @@ public class AdminAccountService {
 
     /** 사용 중인 전체 관리 관리자가 늘 1명 이상(조건 255). 다른 처리가 방금 바꾼 것도 보이게 잠그고 읽는다 */
     private void keepOneFull(Target t) {
-        if (!t.roleCode().equals(AdminPrincipal.FULL) || !t.status().equals("ACTIVE")) return;
-        if (jdbc.queryForList("SELECT admin_id FROM admin WHERE admin_role_id = ? AND admin_status_code = 'ACTIVE' AND admin_id <> ? FOR UPDATE",
-                Long.class, t.roleId(), t.id()).isEmpty())
+        if (!t.roles().containsValue(AdminPrincipal.FULL) || !t.status().equals("ACTIVE")) return;
+        if (jdbc.queryForList("SELECT a.admin_id FROM admin a JOIN admin_role_assignment ra USING (admin_id) JOIN admin_role r USING (admin_role_id) "
+                + "WHERE r.admin_role_code = ? AND a.admin_status_code = 'ACTIVE' AND a.admin_id <> ? FOR UPDATE",
+                Long.class, AdminPrincipal.FULL, t.id()).isEmpty())
             throw ApiException.conflict("LAST_FULL_ADMIN", "전체 관리 관리자가 적어도 1명은 있어야 합니다");
     }
 
-    private void usableRole(Long roleId) {
-        var used = roleId == null ? List.<Boolean>of()
-                : jdbc.queryForList("SELECT is_used FROM admin_role WHERE admin_role_id = ? FOR UPDATE", Boolean.class, roleId);
-        Rules.check(!used.isEmpty() && used.get(0), "INVALID_ROLE", "역할을 골라 주세요");
+    /** 번호 순서로(둘이 동시에 바꿔도 같은 순서로 잠그게). 사용 중인 관리자는 역할이 1개 이상(조건 281) */
+    private static TreeSet<Long> wantedRoles(Collection<Long> roleIds) {
+        Rules.check(roleIds != null && !roleIds.isEmpty() && roleIds.stream().noneMatch(Objects::isNull), "INVALID_ROLE", "역할을 1개 이상 골라 주세요");
+        return new TreeSet<>(roleIds);
+    }
+
+    private void assign(long adminId, long roleId, AdminPrincipal by) {
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id, created_by, updated_by) VALUES (?,?,?,?)", adminId, roleId, by.adminId(), by.adminId());
+    }
+
+    private void usableRole(long roleId) {
+        var used = jdbc.queryForList("SELECT is_used FROM admin_role WHERE admin_role_id = ? FOR UPDATE", Boolean.class, roleId);
+        Rules.check(!used.isEmpty() && used.get(0), "INVALID_ROLE", "없거나 꺼진 역할은 맡길 수 없습니다");
     }
 
     private void status(long adminId, String status, AdminPrincipal by) {

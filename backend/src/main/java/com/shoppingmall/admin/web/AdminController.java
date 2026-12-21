@@ -28,10 +28,10 @@ public class AdminController {
     private final ArchiveViewService archives;
     private final CodeService codes;
 
-    public record IssueRequest(String loginId, String name, Long roleId) {
+    public record IssueRequest(String loginId, String name, List<Long> roleIds) {
     }
 
-    public record RoleRequest(Long roleId, String reason) {
+    public record RolesRequest(List<Long> roleIds, String reason) {
     }
 
     public record ReasonRequest(String reason) {
@@ -59,14 +59,13 @@ public class AdminController {
     @PostMapping("/accounts")
     @AdminApi(menu = Menu.ADMIN, task = Task.EDIT, fullOnly = true)
     public AdminAccountService.Issued issue(@RequestBody IssueRequest r) {
-        return accounts.issue(r.loginId(), r.name(), r.roleId(), AdminWork.now().admin());
+        return accounts.issue(r.loginId(), r.name(), r.roleIds(), AdminWork.now().admin());
     }
 
-    @PutMapping("/accounts/{id}/role")
+    @PutMapping("/accounts/{id}/roles")
     @AdminApi(menu = Menu.ADMIN, task = Task.EDIT, fullOnly = true)
-    public Map<String, Object> changeRole(@PathVariable long id, @RequestBody RoleRequest r) {
-        accounts.changeRole(id, r.roleId(), r.reason(), AdminWork.now().admin());
-        return Map.of("changed", true);
+    public Map<String, Object> changeRoles(@PathVariable long id, @RequestBody RolesRequest r) {
+        return Map.of("changed", accounts.changeRoles(id, r.roleIds(), r.reason(), AdminWork.now().admin()));
     }
 
     @PostMapping("/accounts/{id}/suspend")

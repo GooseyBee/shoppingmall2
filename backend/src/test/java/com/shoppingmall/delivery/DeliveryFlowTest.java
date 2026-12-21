@@ -375,8 +375,9 @@ class DeliveryFlowTest {
 
     /** 시험용 관리자로 로그인. role: 1 전체 관리, 2 상품, 3 상담, 4 출고 */
     void admin(String id, long role) throws Exception {
-        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, is_password_change_required) "
-                + "VALUES (?, '시험관리자', ?, NOW(), ?, FALSE)", id, encoder.encode("Admin12345!"), role);
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
+                + "VALUES (?, '시험관리자', ?, NOW(), FALSE)", id, encoder.encode("Admin12345!"));
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id) VALUES (LAST_INSERT_ID(), ?)", role);
         adminId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         admin = new MockHttpSession();
         asAdmin(post("/api/admin/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Admin12345!\"}").andExpect(status().isOk());

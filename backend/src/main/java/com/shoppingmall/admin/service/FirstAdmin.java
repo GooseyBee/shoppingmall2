@@ -40,10 +40,11 @@ public class FirstAdmin implements ApplicationRunner {
         Rules.check(Rules.LOGIN_ID.matcher(loginId).matches(), "INVALID_LOGIN_ID", "ADMIN_INIT_LOGIN_ID는 영문 소문자와 숫자 4~16자입니다");
         Rules.password(password);
         long role = jdbc.queryForObject("SELECT admin_role_id FROM admin_role WHERE admin_role_code = ?", Long.class, AdminPrincipal.FULL);
-        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id) "
-                + "VALUES (?,?,?,NOW(),?)", loginId, name, encoder.encode(password), role);
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at) "
+                + "VALUES (?,?,?,NOW())", loginId, name, encoder.encode(password));
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        history.account("ACCOUNT_CREATE", id, null, role, "첫 관리자", id);
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id) VALUES (?,?)", id, role);
+        history.account("ACCOUNT_CREATE", id, role, "첫 관리자", id);
         log.info("첫 전체 관리 관리자 {}를 만들었습니다. 로그인해서 2단계 인증을 등록하고 비밀번호를 바꾸세요", loginId);
     }
 }

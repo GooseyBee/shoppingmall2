@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -43,7 +44,7 @@ public class AdminAuthService {
     }
 
     record Row(long id, String loginId, String name, String hash, boolean mustChange, String status, int failures,
-               LocalDateTime lockedUntil, String secret, Long usedStep, long roleId, String roleCode, String roleName) {
+               LocalDateTime lockedUntil, String secret, Long usedStep) {
     }
 
     public enum Next { SETUP_TWO_FACTOR, TWO_FACTOR, CHANGE_PASSWORD, DONE }
@@ -176,20 +177,22 @@ public class AdminAuthService {
             throw loginRequired();
         }
         Set<String> can = new HashSet<>(jdbc.queryForList("SELECT CONCAT(p.admin_menu_code, ':', p.admin_task_code) FROM admin_role_permission rp "
-                + "JOIN admin_permission p USING (admin_permission_id) WHERE rp.admin_role_id = ?", String.class, a.roleId()));
-        return new AdminPrincipal(a.id(), a.loginId(), a.name(), a.roleId(), a.roleCode(), a.roleName(), a.mustChange(), can);
+                + "JOIN admin_permission p USING (admin_permission_id) JOIN admin_role_assignment ra USING (admin_role_id) WHERE ra.admin_id = ?", String.class, a.id()));
+        var roles = jdbc.queryForList("SELECT r.admin_role_code AS code, r.admin_role_name AS name FROM admin_role_assignment ra "
+                + "JOIN admin_role r USING (admin_role_id) WHERE ra.admin_id = ? ORDER BY r.admin_role_id", a.id());
+        return new AdminPrincipal(a.id(), a.loginId(), a.name(), roles.stream().anyMatch(r -> AdminPrincipal.FULL.equals(r.get("code"))),
+                roles.stream().map(r -> (String) r.get("name")).collect(Collectors.joining(", ")), a.mustChange(), can);
     }
 
     // ───────── 도우미 ─────────
 
     private Row find(String where, Object arg, boolean lock) {
-        var rows = jdbc.query("SELECT a.*, r.admin_role_code, r.admin_role_name FROM admin a JOIN admin_role r USING (admin_role_id) WHERE " + where
-                        + (lock ? " FOR UPDATE OF a" : ""),
+        var rows = jdbc.query("SELECT a.* FROM admin a WHERE " + where
+                        + (lock ? " FOR UPDATE" : ""),
                 (r, i) -> new Row(r.getLong("admin_id"), r.getString("admin_login_identifier"), r.getString("admin_name"),
                         r.getString("admin_password_hash"), r.getBoolean("is_password_change_required"), r.getString("admin_status_code"),
                         r.getInt("login_failure_count"), r.getObject("locked_until_at", LocalDateTime.class), r.getString("two_factor_secret"),
-                        r.getObject("two_factor_last_used_step", Long.class),
-                        r.getLong("admin_role_id"), r.getString("admin_role_code"), r.getString("admin_role_name")), arg);
+                        r.getObject("two_factor_last_used_step", Long.class)), arg);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
