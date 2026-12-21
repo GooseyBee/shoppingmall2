@@ -518,25 +518,25 @@ main.ordpage h1 { font-size: 22px; margin: 32px 0 12px; }
 @media (max-width: 760px) { .ordpage #recipient .row { grid-template-columns: 96px 1fr auto; } .ordpage .olist li { grid-template-columns: 84px 1fr; } .ordpage .olist .thumb { width: 84px; } }
 
 /* ── 손님 일반 화면(장바구니·마이페이지·로그인 등) 넓고 크게, 칸 줄 맞춤(2026-12-21, 사용자 "너가 알아서 … 계속 보면서 수정") ◆ ── */
-main:not(.plp):not(.pdp):not(.ordpage) { max-width: 1080px; font-size: 15px; line-height: 1.55; }
-main:not(.plp):not(.pdp):not(.ordpage) > h1 { font-size: 24px; letter-spacing: 0; margin: 24px 0 20px; }
-main:not(.plp):not(.pdp):not(.ordpage) h2 { font-size: 17px; letter-spacing: 0; text-transform: none; margin: 8px 0 18px; }
-main:not(.plp):not(.pdp):not(.ordpage) .box { padding: 28px 32px; }
-main:not(.plp):not(.pdp):not(.ordpage) .note { font-size: 13px; }
-main:not(.plp):not(.pdp):not(.ordpage) table { font-size: 15px; }
-main:not(.plp):not(.pdp):not(.ordpage) table th { font-size: 12px; }
-main:not(.plp):not(.pdp):not(.ordpage) th, main:not(.plp):not(.pdp):not(.ordpage) td { padding: 14px 8px; vertical-align: middle; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) { max-width: 1080px; font-size: 15px; line-height: 1.55; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) > h1:not(.big) { font-size: 24px; letter-spacing: 0; margin: 24px 0 20px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) h2:not(.big) { font-size: 17px; letter-spacing: 0; text-transform: none; margin: 8px 0 18px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box { padding: 28px 32px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .note { font-size: 13px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) table { font-size: 15px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) table th { font-size: 12px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) th, main:not(.plp):not(.pdp):not(.ordpage):not(.home) td { padding: 14px 8px; vertical-align: middle; }
 /* 칸 줄: 이름 130px · 입력 460px까지 · 버튼. 이름 없는 줄(인증번호 받기 등)도 같은 자리에서 시작 */
-main:not(.plp):not(.pdp):not(.ordpage) .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
-main:not(.plp):not(.pdp):not(.ordpage) .row > label:first-child, main:not(.plp):not(.pdp):not(.ordpage) .row > .lbl:first-child { width: 130px; flex: none; font-size: 14px; color: var(--mute); }
-main:not(.plp):not(.pdp):not(.ordpage) .row > input:not([type=checkbox]):not([type=radio]), main:not(.plp):not(.pdp):not(.ordpage) .row > select { flex: 0 1 460px; min-width: 0; height: 46px; box-sizing: border-box; font-size: 15px; }
-main:not(.plp):not(.pdp):not(.ordpage) .row > input.w6 { flex: 0 1 180px; }
-main:not(.plp):not(.pdp):not(.ordpage) .row > button { height: 46px; padding: 0 20px; white-space: nowrap; }
-main:not(.plp):not(.pdp):not(.ordpage) .row > .note { flex: 0 1 260px; }
-main:not(.plp):not(.pdp):not(.ordpage) button { font-size: 14px; }
-main:not(.plp):not(.pdp):not(.ordpage) .box > button, main:not(.plp):not(.pdp):not(.ordpage) .tools > button { min-height: 46px; padding: 0 24px; }
-main:not(.plp):not(.pdp):not(.ordpage) input[type=checkbox], main:not(.plp):not(.pdp):not(.ordpage) input[type=radio] { width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; }
-main:not(.plp):not(.pdp):not(.ordpage) .box label:has(> input[type=checkbox]) { margin-right: 18px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > label:first-child, main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > .lbl:first-child { width: 130px; flex: none; font-size: 14px; color: var(--mute); }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > input:not([type=checkbox]):not([type=radio]), main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > select { flex: 0 1 460px; min-width: 0; height: 46px; box-sizing: border-box; font-size: 15px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > input.w6 { flex: 0 1 180px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > button { height: 46px; padding: 0 20px; white-space: nowrap; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > .note { flex: 0 1 260px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) button { font-size: 14px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box > button, main:not(.plp):not(.pdp):not(.ordpage):not(.home) .tools > button { min-height: 46px; padding: 0 24px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) input[type=checkbox], main:not(.plp):not(.pdp):not(.ordpage):not(.home) input[type=radio] { width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box label:has(> input[type=checkbox]) { margin-right: 18px; }
 /* 위시리스트: 한 줄 4개 */
 main #wish.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 16px; }
 main #wish.grid .card button { margin-top: 8px; }
@@ -549,17 +549,17 @@ main:has(table.cart) > .total #sum { font-size: 24px; }
 main:has(table.cart) > .tools { justify-content: flex-end; }
 main:has(table.cart) > .tools #order { min-width: 320px; height: 60px; font-size: 17px; }
 @media (max-width: 760px) {
-  main:not(.plp):not(.pdp):not(.ordpage) .box { padding: 20px 16px; }
-  main:not(.plp):not(.pdp):not(.ordpage) .row > label:first-child, main:not(.plp):not(.pdp):not(.ordpage) .row > .lbl:first-child { width: 88px; }
-  main:not(.plp):not(.pdp):not(.ordpage) .row > input:not([type=checkbox]):not([type=radio]), main:not(.plp):not(.pdp):not(.ordpage) .row > select { flex: 1 1 0; }
-  main:not(.plp):not(.pdp):not(.ordpage) .row .note { flex-basis: 100%; padding-left: 98px; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box { padding: 20px 16px; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > label:first-child, main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > .lbl:first-child { width: 88px; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > input:not([type=checkbox]):not([type=radio]), main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > select { flex: 1 1 0; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row .note { flex-basis: 100%; padding-left: 98px; }
   main #wish.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   main:has(table.cart) > .tools #order { width: 100%; min-width: 0; }
 }
-main:not(.plp):not(.pdp):not(.ordpage) .row > input.w6:not([type=checkbox]):not([type=radio]) { flex: 0 1 180px; }
-main:not(.plp):not(.pdp):not(.ordpage) #wish + h2, main:not(.plp):not(.pdp):not(.ordpage) .grid + h2 { margin-top: 56px; }
-main:not(.plp):not(.pdp):not(.ordpage) .box label:has(> input[type=checkbox]) + button, main:not(.plp):not(.pdp):not(.ordpage) .box div:has(> label > input[type=checkbox]) + button { margin-top: 14px; }
-main:not(.plp):not(.pdp):not(.ordpage) .box > label ~ .tools { margin-top: 16px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row > input.w6:not([type=checkbox]):not([type=radio]) { flex: 0 1 180px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) #wish + h2, main:not(.plp):not(.pdp):not(.ordpage):not(.home) .grid + h2 { margin-top: 56px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box label:has(> input[type=checkbox]) + button, main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box div:has(> label > input[type=checkbox]) + button { margin-top: 14px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box > label ~ .tools { margin-top: 16px; }
 /* 장바구니 휴대폰: 표 대신 상품마다 카드(사진 왼쪽, 이름·옵션·수량·금액 오른쪽) ◆ */
 @media (max-width: 760px) {
   main table.cart thead { display: none; }
