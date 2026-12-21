@@ -8,10 +8,12 @@
   const firstCards = first ? await cardsOf(first) : [];
   const lead = firstCards[0];
 
-  // 첫 칸: 첫 기획전의 첫 상품 그림을 크게
-  const mark = garment(lead ? garmentKind(lead.productEnglishName) : 'outer', lead && lead.colors[0] ? lead.colors[0].code : '#b9b4aa');
-  mark.classList.add('mark');
-  $('#hero').replaceChildren(mark, el('div', {className: 'copy'},
+  // 첫 칸: 첫 기획전 상품 사진 3장을 나란히(사진이 없으면 첫 상품 그림을 크게) ◆
+  const photos = firstCards.filter(c => c.imageUrl && c.imageUrl.startsWith('/')).slice(0, 3);
+  const art = photos.length === 3 ? el('div', {className: 'tri'}, photos.map(c => el('img', {src: c.imageUrl, alt: ''})))
+    : (() => { const m = garment(lead ? garmentKind(lead.productEnglishName) : 'outer', lead && lead.colors[0] ? lead.colors[0].code : '#b9b4aa'); m.classList.add('mark'); return m; })();
+  $('#hero').classList.toggle('photo', photos.length === 3);
+  $('#hero').replaceChildren(art, el('div', {className: 'copy'},
     el('div', {className: 'eyebrow'}, '26 FALL / WINTER'), el('h1', {}, first ? first.displayGroupName : 'NEW IN'),
     el('p', {}, '매일 입는 옷을 오래 입을 수 있게.'), first && el('a', {className: 'cta', href: go(first)}, 'SHOP NOW')));
 
@@ -21,8 +23,10 @@
   // 다른 기획전: 큰 칸(그림 + 이름)
   const rest = exh.slice(1);
   const banners = await Promise.all(rest.map(async g => {
-    const c = (await cardsOf(g))[0];
-    const art = garment(c ? garmentKind(c.productEnglishName) : 'top', c && c.colors[0] ? c.colors[0].code : '#b9b4aa');
+    const cs = await cardsOf(g), c = cs[0];
+    const shots = cs.filter(x => x.imageUrl && x.imageUrl.startsWith('/')).slice(0, 2);
+    const art = shots.length === 2 ? el('div', {className: 'duo'}, shots.map(x => el('img', {src: x.imageUrl, alt: ''})))
+      : garment(c ? garmentKind(c.productEnglishName) : 'top', c && c.colors[0] ? c.colors[0].code : '#b9b4aa');
     return el('a', {className: 'banner', href: go(g)}, art, el('div', {className: 'cap'}, el('span', {}, 'EXHIBITION'), el('b', {}, g.displayGroupName), el('u', {}, 'VIEW')));
   }));
   $('#banners').replaceChildren(...banners);

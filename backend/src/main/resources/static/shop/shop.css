@@ -377,3 +377,20 @@ main.plp .grid { margin-top: 14px; gap: 56px 24px; }
   main.plp .grid { gap: 36px 10px; }
   .card .nm, .card .price { font-size: 12px; } .card .rv { font-size: 11px; }
 }
+
+/* 첫 화면 사진(2026-12-21): 큰 칸은 사진 3장 나란히, 기획전 칸은 2장. 글은 흰색으로 사진 위 */
+main.home .hero.photo { background: #111; }
+.hero .tri, .banners .duo { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+.banners .duo { grid-template-columns: 1fr 1fr; }
+.hero .tri img, .banners .duo img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block; }
+main.home .hero.photo .copy { color: #fff; text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+main.home .hero.photo .eyebrow, main.home .hero.photo p { color: #f3f3f3; }
+main.home .hero.photo a.cta { border-color: #fff; color: #fff; }
+main.home .hero.photo a.cta:hover { background: #fff; color: #111; }
+.banners a.banner:has(.duo) .cap { color: #fff; text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+.banners a.banner:has(.duo) .cap span { color: #eee; }
+.banners a.banner:has(.duo):hover .duo img { transform: none; }
+@media (max-width: 760px) { .hero .tri { grid-template-columns: 1fr 1fr; } .hero .tri img:nth-child(3) { display: none; } }
+/* 글이 밝은 사진 위에서도 읽히게 아래쪽만 살짝 어둡게 */
+.hero .tri::after, .banners .duo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.45), rgba(0,0,0,0) 45%); pointer-events: none; }
+.hero .copy, .banners .cap { z-index: 1; }
