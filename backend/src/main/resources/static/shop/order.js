@@ -45,8 +45,12 @@ async function quote() {
   }
   if (me) {   // 적립금(5-22 ◆): 회원만, 상품 금액까지
     pointInput = el('input', {type: 'number', min: 0, step: 1, value: 0, inputMode: 'numeric', 'aria-label': '쓸 적립금', onchange: quote});
-    $('#amounts').before(el('div', {className: 'point-use'}, el('label', {}, '적립금 사용 ', pointInput, '원 '),
-      el('button', {type: 'button', onclick: () => { if (last) { pointInput.value = Math.min(last.pointBalance || 0, last.productAmount); quote(); } }}, '모두 쓰기'), el('span', {id: 'pointInfo', className: 'note'})));
+    // 줄 맞춤(사용자 "적립금 모두쓰기 버튼 align이 이상해" ◆): 제목 / [입력 원][모두 쓰기] 한 줄 같은 높이 / 안내
+    pointInput.id = 'pointInput';
+    $('#amounts').before(el('div', {className: 'point-use'}, el('label', {htmlFor: 'pointInput'}, '적립금 사용'),
+      el('div', {className: 'row'}, el('span', {className: 'amt'}, pointInput, el('span', {}, '원')),
+        el('button', {type: 'button', onclick: () => { if (last) { pointInput.value = Math.min(last.pointBalance || 0, last.productAmount); quote(); } }}, '모두 쓰기')),
+      el('p', {id: 'pointInfo', className: 'note'})));
   }
   rf = recipientForm(start);
   $('#recipient').replaceChildren(rf.box);

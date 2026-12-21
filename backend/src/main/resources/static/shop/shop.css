@@ -429,3 +429,12 @@ header.top .brand:hover { text-decoration: none; opacity: .6; }
 body.drawer-open header.top .brand { visibility: hidden; }
 header.top { height: 60px; }
 @media (max-width: 760px) { header.top .brand { font-size: 24px; } header.top { height: 52px; } }
+
+/* 주문서 적립금 줄(2026-12-21 ◆): 제목 / 입력+원+모두 쓰기 한 줄 같은 높이 / 안내 */
+.point-use { margin-bottom: 18px; }
+.point-use > label { display: block; font-size: 13px; margin-bottom: 8px; }
+.point-use .row { display: flex; gap: 8px; align-items: stretch; height: 40px; }
+.point-use .amt { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.point-use .amt input { flex: 1; min-width: 0; height: 100%; box-sizing: border-box; text-align: right; }
+.point-use .row button { height: 100%; box-sizing: border-box; padding: 0 16px; white-space: nowrap; }
+.point-use .note { margin: 8px 0 0; line-height: 1.5; }
