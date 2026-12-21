@@ -63,7 +63,7 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  * area는 예전 위쪽 메뉴 코드(상세 화면이 어느 메뉴에 속하는지 찾을 때만 씀)
  */
 const NAV = [
-  ['home', '홈', [['dashboard', '오늘 할 일', null]]],
+  ['home', '홈', [['dashboard', '오늘 할 일', null], ['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]],
   ['truck', '주문·배송', [['orders', '주문 목록', 'ORDER'], ['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'],
     ['issues', '배송 문제', 'DELIVERY'], ['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]],
   ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
@@ -77,6 +77,7 @@ const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns',
 /** 화면마다 '여기서 하는 일' 한 줄 */
 const HELP = {
   dashboard: '처리할 일이 있는 숫자는 빨갛게 보입니다. 숫자나 줄을 누르면 그 목록으로 갑니다.',
+  stats: '기간을 고르면 매출·주문·많이 팔린 상품·반품·회원을 그림으로 봅니다. 막대나 점에 마우스를 올리면 숫자가 나옵니다.',
   orders: '주문을 찾고, 주문번호를 눌러 상세에서 취소·메모·결제 보류를 합니다.',
   order: '주문 한 건의 상품·결제·배송·이력을 봅니다. 출고 전이면 아래에서 바로 취소할 수 있습니다.',
   shipping: '보낼 주문을 고르고 송장을 만듭니다. 결제 보류 중인 주문은 나오지 않습니다.',
@@ -99,7 +100,7 @@ const HELP = {
 
 /** 메뉴 찾기에서 함께 맞춰 볼 비슷한 말 */
 const ALIAS = {
-  dashboard: '홈 첫화면 대시보드 요약', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
+  dashboard: '홈 첫화면 대시보드 요약', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
   issues: '분실 파손 오배송 주소오류 배송사고', returns: '반품 교환 회수 검수', refunds: '환불 돈 돌려주기 계좌', products: '상품조회 상품수정 가격',
   product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
   members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점',
@@ -125,7 +126,7 @@ function icon(name) {
 
 async function header(title, area = 'ADMIN') {
   const me = await api('GET', '/auth/me');
-  const can = need => need === null || me.full || (need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
+  const can = need => need === null || me.full || (Array.isArray(need) ? need.some(m => me.permissions.includes(m + ':VIEW')) : need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
   const page = location.pathname.split('/').pop().replace('.html', '');
   const editing = page === 'product' && new URLSearchParams(location.search).has('id');
   const here = editing ? 'products' : PARENT_PAGE[page] || page;

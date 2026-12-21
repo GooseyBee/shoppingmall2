@@ -1,0 +1,94 @@
+package com.shoppingmall.stats;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.time.Instant;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jayway.jsonpath.JsonPath;
+import com.shoppingmall.admin.service.Totp;
+
+/** 관리자 통계(◆): 숫자가 맞게 묶이는지, 기간 검사, 메뉴 보기 권한. @Transactional이라 끝나면 되돌린다 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class StatsFlowTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder encoder;
+
+    MockHttpSession admin;
+
+    /** role: 1 전체 관리, 2 상품(상품·전시·재고) */
+    void admin(String id, long role) throws Exception {
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, admin_role_id, is_password_change_required) "
+                + "VALUES (?, '시험관리자', ?, NOW(), ?, FALSE)", id, encoder.encode("Admin12345!"), role);
+        admin = new MockHttpSession();
+        call(post("/api/admin/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Admin12345!\"}").andExpect(status().isOk());
+        String secret = JsonPath.read(call(get("/api/admin/auth/two-factor/setup"), null).andReturn().getResponse().getContentAsString(), "$.secret");
+        call(post("/api/admin/auth/two-factor"), "{\"code\":\"" + Totp.code(secret, Totp.step(Instant.now().getEpochSecond())) + "\"}")
+                .andExpect(jsonPath("$.next").value("DONE"));
+    }
+
+    ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
+        if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
+        var r = mvc.perform(b.session(admin));
+        if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
+        return r;
+    }
+
+    long count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Long.class, args);
+    }
+
+    @Test
+    void 매출은_승인금액에서_돌려준금액을_빼고_기간칸을_빈칸없이_채운다() throws Exception {
+        admin("stat01", 1);
+        String from = "2026-11-01", to = "2026-11-30";
+        long paid = count("SELECT COALESCE(SUM(approved_payment_amount), 0) FROM payment WHERE payment_approved_at >= ? AND payment_approved_at < ?", from, "2026-12-01");
+        long refunded = count("SELECT COALESCE(SUM(cancel_amount), 0) FROM payment_cancel WHERE cancel_status_code = 'DONE' AND cancel_completed_at >= ? AND cancel_completed_at < ?", from, "2026-12-01");
+        call(get("/api/admin/stats/sales?from=" + from + "&to=" + to + "&unit=DAY"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paid").value(paid))
+                .andExpect(jsonPath("$.refunded").value(refunded))
+                .andExpect(jsonPath("$.net").value(paid - refunded))
+                .andExpect(jsonPath("$.series.length()").value(30))
+                .andExpect(jsonPath("$.series[0].period").value("2026-11-01"));
+        call(get("/api/admin/stats/sales?from=2026-01-01&to=2026-12-31&unit=MONTH"), null)
+                .andExpect(jsonPath("$.series.length()").value(12)).andExpect(jsonPath("$.series[10].period").value("2026-11"));
+        // 주 묶음은 월요일 시작(2026-11-01은 일요일 → 10-26 주)
+        call(get("/api/admin/stats/members?from=" + from + "&to=" + to + "&unit=WEEK"), null)
+                .andExpect(jsonPath("$.series[0].period").value("2026-10-26"));
+        call(get("/api/admin/stats/products?from=2020-01-01&to=2026-12-31"), null).andExpect(status().isOk());
+        call(get("/api/admin/stats/returns?from=2020-01-01&to=2026-12-31"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests").value(count("SELECT COUNT(*) FROM return_request WHERE return_request_status_code <> 'REVOKED'")));
+    }
+
+    @Test
+    void 기간이_뒤집히거나_일별로_1년을_넘으면_막는다() throws Exception {
+        admin("stat02", 1);
+        call(get("/api/admin/stats/orders?from=2026-12-01&to=2026-11-01"), null).andExpect(status().isBadRequest());
+        call(get("/api/admin/stats/orders?from=2024-01-01&to=2026-12-01&unit=DAY"), null).andExpect(status().isBadRequest());
+        call(get("/api/admin/stats/orders?from=2026-01-01&to=2026-02-01&unit=YEAR"), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 그_메뉴의_보기_권한이_없으면_못_본다() throws Exception {
+        admin("stat03", 2);
+        call(get("/api/admin/stats/sales?from=2026-11-01&to=2026-11-30"), null).andExpect(status().isForbidden());
+        call(get("/api/admin/stats/members?from=2026-11-01&to=2026-11-30"), null).andExpect(status().isForbidden());
+    }
+}
