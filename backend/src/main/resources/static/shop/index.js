@@ -1,40 +1,28 @@
-// 손님 첫 화면(5-14, 디자인 A 2026-12-21): 화면을 채우는 첫 칸 → 첫 기획전 상품 → 다른 기획전 큰 칸 → 카테고리 칸
-// ◆ 문구·순서는 Claude가 정함(설계에 없음). 카테고리별 상품 줄은 목록과 겹쳐 뺌. 사진 대신 옷 그림
+// 손님 첫 화면(5-14, 디자인 C 2026-12-21, Our Legacy 배치): 왼쪽 큰 제목 + 오른쪽 사진 한 장, 사진 세 장이 화면 너비인 칸을 번갈아.
+// 순서 ◆: 첫 기획전 → 카테고리 → … (기획전·카테고리를 섞어 차례로). 영어 작은 제목('New Arrivals' 등)은 Claude가 정함(설계에 없음)
 (async () => {
   const {cats, exh} = await header();
-  const first = exh[0] || cats[0];
   const go = g => 'list.html?g=' + g.displayGroupId;
-  const cardsOf = g => api('GET', `/display-groups/${g.displayGroupId}/products`);
-  const firstCards = first ? await cardsOf(first) : [];
-  const lead = firstCards[0];
-
-  // 첫 칸: 첫 기획전 상품 사진 3장을 나란히(사진이 없으면 첫 상품 그림을 크게) ◆
-  const photos = firstCards.filter(c => c.imageUrl && c.imageUrl.startsWith('/')).slice(0, 3);
-  const art = photos.length === 3 ? el('div', {className: 'tri'}, photos.map(c => el('img', {src: c.imageUrl, alt: ''})))
-    : (() => { const m = garment(lead ? garmentKind(lead.productEnglishName) : 'outer', lead && lead.colors[0] ? lead.colors[0].code : '#b9b4aa'); m.classList.add('mark'); return m; })();
-  $('#hero').classList.toggle('photo', photos.length === 3);
-  $('#hero').replaceChildren(art, el('div', {className: 'copy'},
-    el('div', {className: 'eyebrow'}, '26 FALL / WINTER'), el('h1', {}, first ? first.displayGroupName : 'NEW IN'),
-    el('p', {}, '매일 입는 옷을 오래 입을 수 있게.'), first && el('a', {className: 'cta', href: go(first)}, 'SHOP NOW')));
-
-  if (firstCards.length) $('#exh').replaceChildren(el('div', {className: 'sec-head'}, el('h2', {}, first.displayGroupName), el('a', {href: go(first)}, 'VIEW ALL')),
-    el('div', {className: 'grid'}, firstCards.slice(0, 8).map(card)));
-
-  // 다른 기획전: 큰 칸(그림 + 이름)
-  const rest = exh.slice(1);
-  const banners = await Promise.all(rest.map(async g => {
-    const cs = await cardsOf(g), c = cs[0];
-    const shots = cs.filter(x => x.imageUrl && x.imageUrl.startsWith('/')).slice(0, 2);
-    const art = shots.length === 2 ? el('div', {className: 'duo'}, shots.map(x => el('img', {src: x.imageUrl, alt: ''})))
-      : garment(c ? garmentKind(c.productEnglishName) : 'top', c && c.colors[0] ? c.colors[0].code : '#b9b4aa');
-    return el('a', {className: 'banner', href: go(g)}, art, el('div', {className: 'cap'}, el('span', {}, 'EXHIBITION'), el('b', {}, g.displayGroupName), el('u', {}, 'VIEW')));
-  }));
-  $('#banners').replaceChildren(...banners);
-  $('#banners').classList.toggle('one', banners.length === 1);
-
-  const kinds = {OUTER: 'outer', TOP: 'top', BOTTOM: 'pants', ACC: 'cap'};
-  const tones = ['#2b2b2b', '#8d9096', '#25304a', '#b9a88f'];
-  $('#tiles-head').replaceChildren(el('h2', {}, 'CATEGORY'));
-  $('#tiles').replaceChildren(...cats.map((g, i) => el('a', {href: go(g)},
-    garment(kinds[g.displayGroupName] || 'top', tones[i % tones.length]), el('span', {}, g.displayGroupName))));
+  const photosOf = async g => (await api('GET', `/display-groups/${g.displayGroupId}/products`))
+    .filter(c => c.imageUrl && c.imageUrl.startsWith('/'));
+  const order = [];
+  const e = [...exh], c = [...cats];
+  if (e.length) order.push(e.shift());
+  while (e.length || c.length) { if (c.length) order.push(c.shift()); if (c.length) order.push(c.shift()); if (e.length) order.push(e.shift()); }
+  const groups = await Promise.all(order.map(async g => ({g, photos: await photosOf(g).catch(() => [])})));
+  const sub = g => exh.includes(g) ? (g === exh[0] ? '26 Fall Winter' : 'Exhibition') : 'New Arrivals';
+  const title = g => el('h2', {className: 'big'}, g.displayGroupName, el('span', {className: 'soft'}, sub(g)));
+  let n = 0;
+  const used = new Set();   // 같은 사진이 두 번 나오지 않게(상품이 여러 칸에 진열될 수 있음)
+  const parts = groups.map(x => ({...x, photos: x.photos.filter(p => !used.has(p.imageUrl))})).filter(x => x.photos.length).map(({g, photos}) => {
+    photos = photos.filter(p => !used.has(p.imageUrl));
+    if (!photos.length) return null;
+    const wide = n++ % 2 === 1 && photos.length >= 3;
+    (wide ? photos.slice(0, 3) : photos.slice(0, 1)).forEach(p => used.add(p.imageUrl));
+    if (wide) return el('a', {className: 'wide3', href: go(g)}, photos.slice(0, 3).map(p => el('img', {src: p.imageUrl, alt: ''})), el('div', {className: 'over'}, title(g)));
+    return el('section', {className: 'feature'},
+      el('div', {className: 'txt'}, n === 1 && el('h2', {className: 'big'}, 'ORAE'), el('a', {href: go(g)}, title(g))),
+      el('a', {className: 'img', href: go(g)}, el('img', {src: photos[0].imageUrl, alt: photos[0].productName})));
+  });
+  $('#sections').replaceChildren(...parts.filter(Boolean));
 })().catch(e => say(e.message));

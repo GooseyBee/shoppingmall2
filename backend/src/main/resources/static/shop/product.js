@@ -5,31 +5,38 @@ let P, color = null, size = null, qty = 1, ME = null, MY = null;
 const variant = () => P.variants.find(v => v.color.code === color && v.size.code === size);
 const pickable = v => v && !v.soldOut && !v.saleStopped;
 
+/** 사진(디자인 C): 오른쪽 절반에 세로로 모두. 열리는 사진(/로 시작)이 있으면 그것만, 없으면 첫 장(그림) 하나 */
 function showImages() {
   const imgs = P.images.filter(i => !color || !i.colorCode || i.colorCode === color);
   const list = imgs.length ? imgs : P.images;
+  const real = list.filter(i => i.imageUrl && i.imageUrl.startsWith('/'));
   const hint = {name: P.productEnglishName, color};
-  $('#big').replaceChildren(pic(list[0] && list[0].imageUrl, P.productName, hint));
-  $('#thumbs').replaceChildren(...list.map(i => { const t = pic(i.imageUrl, '', hint); t.onclick = () => $('#big').replaceChildren(pic(i.imageUrl, P.productName, hint)); return t; }));
+  $('#big').replaceChildren(...(real.length ? real : list.slice(0, 1)).map((i, n) => pic(i && i.imageUrl, n ? '' : P.productName, hint)));
+  if (!list.length) $('#big').append(pic(null, P.productName, hint));
 }
 
 function showOptions() {
   const colors = [...new Map(P.variants.map(v => [v.color.code, v.color])).values()];
-  $('#colorOpts').replaceChildren(...colors.map(c => el('span', {className: 'opt' + (c.code === color ? ' on' : ''), role: 'button', tabIndex: 0,
-    onclick: () => { color = c.code; if (!pickable(variant())) size = null; showOptions(); showImages(); }}, c.name || c.code)));
+  // 색: 네모 색 + 이름(The Row 배치), 사이즈: 글자만, 품절은 줄(디자인 C) ◆
+  $('#colorOpts').replaceChildren(...colors.map(c => el('span', {className: 'opt' + (c.code === color ? ' on' : ''), role: 'button', tabIndex: 0, 'aria-pressed': String(c.code === color),
+    onclick: () => { color = c.code; if (!pickable(variant())) size = null; showOptions(); showImages(); }}, el('i', {style: 'background:' + swatch(c.code)}), c.name || c.code)));
+  const cur = colors.find(c => c.code === color);
+  $('#en').textContent = cur ? (cur.name || cur.code) : '';
   const sizes = P.variants.filter(v => v.color.code === color);
   $('#sizeOpts').replaceChildren(...(color ? sizes.map(v => {
     const why = v.saleStopped ? ' 판매중지' : v.soldOut ? ' 품절' : '';
     return el('span', {className: 'opt' + (v.size.code === size ? ' on' : '') + (why ? ' out' : ''), role: 'button', tabIndex: 0, 'aria-disabled': String(v.saleStopped),
-      onclick: () => { if (v.saleStopped) return; size = v.size.code; showOptions(); }}, (v.size.name || v.size.code) + why);
+      'aria-label': (v.size.name || v.size.code) + why, title: why.trim(),
+      onclick: () => { if (v.saleStopped) return; size = v.size.code; showOptions(); }}, v.size.name || v.size.code);
   }) : [el('span', {className: 'note'}, '색상을 먼저 고릅니다')]));
   const max = P.maxPurchaseQuantity;
   if (max && qty > max) qty = max;
   $('#qty').textContent = qty;
   $('#maxNote').textContent = max ? `한 번에 ${max}개까지` : '';
-  $('#sum').textContent = P.price ? `${won(P.price.salePrice * qty)} (${qty}개)` : '';
+  $('#sum').textContent = P.price && qty > 1 ? `합계 ${won(P.price.salePrice * qty)}` : '';
   const ok = P.purchasable && pickable(variant());
   $('#toCart').disabled = $('#buyNow').disabled = !ok;
+  $('#toCart').textContent = P.purchasable && color && !size ? '사이즈를 고르세요' : '장바구니 담기';
   showMine();
 }
 
@@ -63,7 +70,6 @@ async function addToCart() {
   document.title = P.productName + ' | ORAE';
   $('#crumb').replaceChildren(...['홈', ...P.path.map(p => [' › ', el('a', {href: 'list.html?g=' + p.displayGroupId}, p.displayGroupName)])].flat());
   $('#name').textContent = P.productName;
-  $('#en').textContent = [P.productEnglishName, '품번 ' + P.productCode].filter(Boolean).join(' · ');
   $('#price').replaceChildren(price(P.price));
   $('#state').replaceChildren(P.saleStatusCode === 'END' ? el('p', {className: 'msg bad'}, '판매가 끝난 상품입니다') : P.soldOut ? el('p', {className: 'msg bad'}, '품절된 상품입니다') : '');
   const first = P.variants.find(pickable) || P.variants[0];
@@ -75,14 +81,15 @@ async function addToCart() {
   $('#toCart').onclick = () => act($('#toCart'), async () => { await addToCart(); say('장바구니에 담았습니다', true, $('#msg2')); });
   // 바로구매(DIRECT): 장바구니에 담지 않고 주문서로(장바구니 조건 10, D260)
   $('#buyNow').onclick = () => { location.href = `order.html?p=${P.productId}&v=${variant().productVariantId}&q=${qty}`; };
-  $('#desc').replaceChildren(el('p', {}, P.productDescription || ''));
+  $('#desc').replaceChildren(el('p', {}, P.productDescription || ''), el('p', {className: 'note'}, [P.productEnglishName, P.productCode].filter(Boolean).join(' · ')));
+  $('#sizeGuide').onclick = () => { $('#measureBox').open = true; };
   $('#materials').replaceChildren(...P.materials.map(m => el('div', {}, `${m.part.name || m.part.code} ${m.fiber.name || m.fiber.code} ${m.rate}%`)));
   const parts = [...new Map(P.measurements.map(m => [m.part.code, m.part])).values()];
   const sizes = [...new Map(P.measurements.map(m => [m.size.code, m.size])).values()];
   $('#measure').replaceChildren(sizes.length ? el('table', {}, el('tr', {}, el('th', {}, ''), parts.map(p => el('th', {}, p.name || p.code))),
     sizes.map(s => el('tr', {}, el('td', {}, s.name || s.code), parts.map(p => { const m = P.measurements.find(x => x.size.code === s.code && x.part.code === p.code); return el('td', {}, m ? m.lengthCm : ''); }))))
     : el('p', {className: 'note'}, '실측 정보가 없습니다'));
-  $('#stylingTitle').hidden = !P.stylingWith.length;
+  $('#stylingBox').hidden = !P.stylingWith.length;
   $('#styling').replaceChildren(...P.stylingWith.map(card));
   const n = P.notice;
   const ym = n.manufactureYearMonth && /^\d{6}$/.test(n.manufactureYearMonth) ? `${n.manufactureYearMonth.slice(0, 4)}년 ${Number(n.manufactureYearMonth.slice(4))}월` : n.manufactureYearMonth;
@@ -98,7 +105,7 @@ async function addToCart() {
 /** 후기(5-23 ◆): 숨기지 않은 것만, 최근 것부터 20개씩. 쓴 사람은 아이디 앞 3자만 */
 async function showReviews(productId, page = 1) {
   const r = await api('GET', `/products/${productId}/reviews?page=${page}`);
-  $('#reviewTitle').textContent = r.count ? `후기 ${r.count}개 · 평균 ★ ${r.average}` : '후기';
+  $('#reviewTitle').replaceChildren('후기', r.count ? el('small', {}, `${r.count}개 · 평균 ★ ${r.average}`) : '');
   $('#reviews').replaceChildren(...(r.rows.length ? r.rows.map(x => el('div', {className: 'review-item'},
     el('div', {}, el('b', {}, '★'.repeat(x.rating) + '☆'.repeat(5 - x.rating)), ` ${x.writer} · ${time(x.writtenAt).slice(0, 10)}${x.editedAt ? ' (고침)' : ''} · ${x.colorName || ''} / ${x.sizeName || ''}`),
     el('p', {}, x.content))) : [el('p', {className: 'note'}, '아직 후기가 없습니다. 구매확정한 뒤 주문 상세에서 쓸 수 있습니다.')]));
@@ -121,7 +128,7 @@ function qnaForm(productId) {
 
 async function showQna(productId, page = 1) {
   const r = await api('GET', `/products/${productId}/inquiries?page=${page}`);
-  $('#qnaTitle').textContent = r.total ? `상품 문의 ${r.total}개` : '상품 문의';
+  $('#qnaTitle').replaceChildren('상품 문의', r.total ? el('small', {}, `${r.total}개`) : '');
   $('#qna').replaceChildren(...(r.rows.length ? r.rows.map(q => {
     const hiddenText = q.secret && q.content === null;
     const tools = q.mine && !q.answeredAt ? el('div', {},

@@ -17,7 +17,7 @@ async function load() {
   const cards = await api('GET', `/display-groups/${g}/products?` + q);
   $('#rows').replaceChildren(...cards.map(card));
   if (!cards.length) $('#rows').append(el('p', {className: 'note'}, '상품이 없습니다'));
-  $('#count').textContent = `${cards.length}개`;
+  $('#count').textContent = `상품 ${cards.length}개`;
 }
 
 (async () => {
@@ -27,7 +27,11 @@ async function load() {
   const here = path[path.length - 1];
   document.title = here.displayGroupName + ' | ORAE';
   $('#title').textContent = here.displayGroupName;
-  $('#crumb').replaceChildren('홈', ...path.slice(0, -1).map(p => ' › ' + p.displayGroupName));
+  // 왼쪽 하위 메뉴(디자인 C, Our Legacy 배치): 같은 맨 위 카테고리 아래 전부(맨 위는 'ALL'), 기획전이면 기획전들 ◆
+  const top = path[0];
+  const flat = n => [n, ...(n.children || []).flatMap(flat)];
+  const items = top.displayGroupId ? flat(top).map((n, i) => [n, i === 0 ? 'ALL ' + n.displayGroupName : n.displayGroupName]) : exh.map(n => [n, n.displayGroupName]);
+  $('#subnav').replaceChildren(...items.map(([n, label]) => el('a', {href: 'list.html?g=' + n.displayGroupId, className: n.displayGroupId === g ? 'on' : ''}, label)));
   all = await api('GET', `/display-groups/${g}/products`);
   const colors = new Map();
   all.forEach(c => (c.colors || []).forEach(x => colors.set(x.code, x.name || x.code)));
@@ -36,5 +40,5 @@ async function load() {
   await load();
 })().catch(e => say(e.message));
 
-// 필터·정렬은 단추를 눌렀을 때만 펼침(디자인 B 2026-12-21: 상품이 위쪽 메뉴 바로 아래부터 보이게) ◆
+// 필터·정렬은 단추를 눌렀을 때만 펼침(왼쪽 칸 안에서) ◆
 $('#filterBtn').addEventListener('click', e => { const f = $('#find'); f.hidden = !f.hidden; e.currentTarget.setAttribute('aria-expanded', String(!f.hidden)); });

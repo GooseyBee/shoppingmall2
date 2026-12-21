@@ -8,15 +8,18 @@
 </head>
 <body>
 <main class="plp">
-<div id="msg" class="msg" role="status"></div>
-<div class="crumb" id="crumb"></div>
-<div class="plp-bar"><h1 id="title">상품</h1><button type="button" id="filterBtn" class="link" aria-expanded="false" aria-controls="find">필터·정렬</button></div>
-<form id="find" class="tools" hidden>
-  <label for="sort">정렬</label><select id="sort"><option value="display">기본</option><option value="new">신상품</option><option value="price_asc">낮은 가격</option><option value="price_desc">높은 가격</option><option value="popular">많이 팔린</option></select>
-  <span id="colors"></span>
-  <label><input type="checkbox" id="excludeSoldOut"> 품절 빼기</label>
-  <span id="count" class="note"></span>
-</form>
+<div class="plp-side">
+  <div id="msg" class="msg" role="status"></div>
+  <h1 class="big"><span>ORAE</span><br><span id="title">상품</span></h1>
+  <nav class="subnav" id="subnav" aria-label="하위 메뉴"></nav>
+  <button type="button" id="filterBtn" class="link" aria-expanded="false" aria-controls="find">필터·정렬</button>
+  <form id="find" class="tools" hidden>
+    <label>정렬 <select id="sort"><option value="display">기본</option><option value="new">신상품</option><option value="price_asc">낮은 가격</option><option value="price_desc">높은 가격</option><option value="popular">많이 팔린</option></select></label>
+    <span id="colors"></span>
+    <label><input type="checkbox" id="excludeSoldOut"> 품절 빼기</label>
+  </form>
+  <div class="count" id="count"></div>
+</div>
 <div class="grid" id="rows"></div>
 </main>
 <script src="shop.js"></script>

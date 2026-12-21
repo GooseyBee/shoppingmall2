@@ -126,44 +126,54 @@ function icon(name) {
   return box;
 }
 
-/** 위쪽: 왼쪽 ☰ 메뉴·로고, 오른쪽 계정·장바구니 아이콘(디자인 B 2026-12-21). ☰를 누르면 왼쪽에서 카테고리 3단(D258)·기획전·계정 메뉴가 열림 */
+/** 위쪽(디자인 C 2026-12-21, Our Legacy 배치): ☰ 왼쪽, 계정·장바구니 오른쪽. 로고는 위쪽에 두지 않고 화면 제목·바닥에 크게.
+ *  ☰를 누르면 화면 전체 메뉴: 큰 글자 ORAE·카테고리 1단·기획전, 작은 계정·안내 링크, 오른쪽 사진(첫 기획전 첫 상품) ◆ */
 async function header() {
   const [cats, exh, me] = await Promise.all([api('GET', '/categories'), api('GET', '/exhibitions'), api('GET', '/members/me').catch(() => null)]);
-  const link = (g, cls) => el('a', {href: 'list.html?g=' + g.displayGroupId, className: cls || ''}, g.displayGroupName);
   const here = location.pathname + location.search;
+  const loginUrl = next => '/shop/login.html?next=' + encodeURIComponent(next || here);
   const close = () => document.body.classList.remove('drawer-open');
+  const shot = el('div', {className: 'shot'});
   const drawer = el('aside', {className: 'drawer', 'aria-label': '메뉴'},
     el('button', {type: 'button', className: 'x', 'aria-label': '메뉴 닫기', onclick: close}, icon('close')),
-    el('nav', {}, cats.map(top => el('div', {className: 'grp'}, link(top, 'l1'),
-      (top.children || []).map(c => [link(c, 'l2'), (c.children || []).map(g => link(g, 'l3'))]))),
-      exh.length > 0 && el('div', {className: 'grp'}, el('span', {className: 'l1'}, '기획전'), exh.map(g => link(g, 'l2')))),
-    el('div', {className: 'acct'}, me ? [el('a', {href: 'mypage.html'}, (me.name || me.loginId || '회원') + '님 · 마이페이지'),
-      el('a', {href: 'my-orders.html'}, '주문 내역'),
-      el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
-      : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(here)}, '로그인'), el('a', {href: 'join.html'}, '회원가입'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')]));
-  const dim = el('div', {className: 'dim', onclick: close});
+    el('div', {className: 'left'},
+      el('nav', {}, el('a', {href: 'index.html', className: 'home'}, 'ORAE'),
+        cats.map(g => el('a', {href: 'list.html?g=' + g.displayGroupId}, g.displayGroupName)),
+        exh.map(g => el('a', {href: 'list.html?g=' + g.displayGroupId}, g.displayGroupName))),
+      el('div', {className: 'links'},
+        el('div', {}, me ? [el('a', {href: 'mypage.html'}, '마이페이지'), el('a', {href: 'my-orders.html'}, '주문 내역'), el('a', {href: 'my-wish.html'}, '위시리스트'),
+          el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
+          : [el('a', {href: loginUrl()}, '로그인'), el('a', {href: 'join.html'}, '회원가입'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')]),
+        el('div', {}, el('a', {href: 'cart.html'}, '장바구니'), el('a', {href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html')}, '1:1 문의')))),
+    shot);
+  let shotLoaded = false;
+  const open = async () => {
+    document.body.classList.add('drawer-open');
+    if (shotLoaded || !exh[0]) return;
+    shotLoaded = true;
+    const cs = await api('GET', `/display-groups/${exh[0].displayGroupId}/products`).catch(() => []);
+    const c = cs.find(x => x.imageUrl && x.imageUrl.startsWith('/'));
+    if (c) shot.replaceChildren(el('a', {href: 'product.html?id=' + c.productId}, el('img', {src: c.imageUrl, alt: c.productName})));
+  };
   const bar = el('header', {className: 'top'},
-    el('button', {type: 'button', className: 'burger', 'aria-label': '메뉴 열기', onclick: () => document.body.classList.add('drawer-open')}, icon('menu')),
-    el('a', {className: 'logo', href: 'index.html'}, 'ORAE'),
+    el('button', {type: 'button', className: 'burger', 'aria-label': '메뉴 열기', onclick: open}, icon('menu')),
     el('div', {className: 'side'},
-      el('a', {href: me ? 'mypage.html' : '/shop/login.html?next=' + encodeURIComponent(here), 'aria-label': me ? '마이페이지' : '로그인', title: me ? '마이페이지' : '로그인'}, icon('user')),
+      el('a', {href: me ? 'mypage.html' : loginUrl(), 'aria-label': me ? '마이페이지' : '로그인', title: me ? '마이페이지' : '로그인'}, icon('user')),
       el('a', {href: 'cart.html', 'aria-label': '장바구니', title: '장바구니'}, icon('bag'))));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  document.body.prepend(bar, drawer, dim);
+  document.body.prepend(bar, drawer);
   // 오른쪽 아래 상담 단추: 1:1 문의(회원) ◆
-  document.body.append(footer(), el('a', {className: 'talk', href: me ? 'my-inquiries.html' : '/shop/login.html?next=' + encodeURIComponent('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat')));
+  document.body.append(footer(), el('a', {className: 'talk', href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat')));
   return {cats, exh, me};
 }
 
-/** 바닥: 고객센터·이용 안내(사용자 2026-12-20: 실제 쇼핑몰처럼, 포트폴리오·예시 문구 뺌. 2026-12-21 브랜드 ORAE). 사업자 정보는 지어내지 않고 넣지 않음 */
+/** 바닥(디자인 C): 안내 세 칸 + 화면 너비의 브랜드 이름. 사업자 정보는 지어내지 않고 넣지 않음 */
 function footer() {
-  const col = (title, ...lines) => el('div', {}, el('h3', {}, title), lines.map(l => el('div', {}, l)));
   return el('footer', {className: 'foot'}, el('div', {className: 'cols'},
-    el('div', {className: 'brand'}, el('div', {className: 'logo'}, 'ORAE'), el('p', {}, '매일 입는 옷을 오래 입을 수 있게.')),
-    col('고객센터', '평일 10:00 – 17:00', '점심 12:30 – 13:30', '주말·공휴일 휴무'),
-    col('안내', el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('a', {href: 'mypage.html'}, '마이페이지'), el('a', {href: 'cart.html'}, '장바구니')),
-    col('배송', '5만원 이상 무료 배송', '도서·산간 추가 배송비', '결제 후 3영업일 안 출고')),
-    el('p', {className: 'legal'}, '© ' + new Date().getFullYear() + ' ORAE. All rights reserved.'));
+    el('div', {}, el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('br'), el('a', {href: 'mypage.html'}, '마이페이지'), el('br'), el('a', {href: 'cart.html'}, '장바구니')),
+    el('div', {}, '고객센터', el('div', {className: 'n'}, '평일 10:00 – 17:00 (점심 12:30 – 13:30)'), el('div', {className: 'n'}, '주말·공휴일 휴무')),
+    el('div', {}, '배송', el('div', {className: 'n'}, '5만원 이상 무료 배송 · 도서·산간 추가 배송비'), el('div', {className: 'n'}, '결제 후 3영업일 안 출고'))),
+    el('div', {className: 'word', 'aria-label': 'ORAE'}, 'ORAE'));
 }
 
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';

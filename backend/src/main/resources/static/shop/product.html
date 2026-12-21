@@ -9,33 +9,33 @@
 <body>
 <main class="pdp">
 <div class="detail">
-  <div class="gallery"><div id="big"></div><div class="thumbs" id="thumbs"></div></div>
+  <div class="gallery" id="big"></div>
   <div class="panel"><div class="panel-in">
     <div id="msg" class="msg" role="status"></div>
     <div class="crumb" id="crumb"></div>
-    <h1 id="name"></h1>
-    <div class="note" id="en"></div>
-    <div id="price"></div>
+    <div class="head"><h1 id="name"></h1><div id="price"></div></div>
+    <div id="en"></div>
     <div id="state"></div>
-    <div class="opt-block"><div class="lbl">색상</div><div id="colorOpts"></div></div>
-    <div class="opt-block"><div class="lbl">사이즈</div><div id="sizeOpts" class="joined"></div></div>
-    <div class="opt-block"><div class="lbl">수량</div><span class="qty"><button type="button" id="minus" aria-label="하나 빼기">−</button><span id="qty">1</span><button type="button" id="plus" aria-label="하나 더하기">＋</button></span> <span class="note" id="maxNote"></span></div>
-    <div class="total"><span>총 상품금액</span><span id="sum"></span></div>
+    <div class="opt-block"><div class="lbl">색상</div><div id="colorOpts" role="group" aria-label="색상"></div></div>
+    <div class="opt-block"><div class="lbl">사이즈</div><div id="sizeOpts" role="group" aria-label="사이즈"></div></div>
+    <div class="qtyline"><span>수량</span><span class="qty"><button type="button" id="minus" aria-label="하나 빼기">−</button><span id="qty">1</span><button type="button" id="plus" aria-label="하나 더하기">＋</button></span> <span class="note" id="maxNote"></span><span class="note" id="sum"></span></div>
     <div class="buy"><button id="toCart">장바구니 담기</button><button id="buyNow" class="main">바로 구매</button></div>
-    <div class="mine" id="mine"></div>
     <div id="msg2" class="msg" role="status"></div>
+    <div class="helps"><a href="#measure" id="sizeGuide">사이즈 가이드</a><a href="#qnaTitle">문의하기</a></div>
     <div class="acc">
       <details open><summary>상품 설명</summary><div id="desc"></div></details>
       <details><summary>소재</summary><div id="materials"></div></details>
-      <details><summary>실측 사이즈 (cm)</summary><div id="measure"></div></details>
+      <details id="measureBox"><summary>실측 사이즈 (cm)</summary><div id="measure"></div></details>
       <details><summary>상품정보 제공고시</summary><div id="notice"></div></details>
+      <details><summary>배송</summary><div>5만원 이상 무료 배송, 도서·산간은 추가 배송비가 있습니다. 결제 후 3영업일 안에 출고합니다.</div></details>
     </div>
+    <div class="mine" id="mine"></div>
   </div></div>
 </div>
 <div class="pdp-more">
-<h2 id="stylingTitle" hidden>함께 스타일링</h2><div class="grid" id="styling"></div>
-<h2 id="reviewTitle">후기</h2><div id="reviews"></div><div id="reviewPages"></div>
-<h2 id="qnaTitle">상품 문의</h2><div id="qnaForm"></div><div id="qna"></div><div id="qnaPages"></div>
+<section id="stylingBox" hidden><h2 id="stylingTitle">함께 스타일링</h2><div class="body"><div class="grid" id="styling"></div></div></section>
+<section class="text"><h2 id="reviewTitle">후기</h2><div class="body"><div id="reviews"></div><div id="reviewPages"></div></div></section>
+<section class="text"><h2 id="qnaTitle">상품 문의</h2><div class="body"><div id="qnaForm"></div><div id="qna"></div><div id="qnaPages"></div></div></section>
 </div>
 </main>
 <script src="shop.js"></script>
