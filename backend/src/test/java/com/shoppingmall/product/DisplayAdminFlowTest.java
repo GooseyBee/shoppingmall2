@@ -130,7 +130,7 @@ class DisplayAdminFlowTest {
         for (long p : new long[] {p1, p2, p3}) call(post("/api/admin/display-groups/" + cat + "/products"), "{\"productId\":" + p + "}").andExpect(status().isOk());
         call(post("/api/admin/display-groups/" + cat + "/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 두 번 넣어도 1줄
         call(post("/api/admin/display-groups/20/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 1단계 BOTTOMS에도(★5, 예시 분류 V37)
-        call(post("/api/admin/display-groups/13/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 기획전에도(D8)
+        call(post("/api/admin/display-groups/49/products"), "{\"productId\":" + p1 + "}").andExpect(status().isOk());   // 기획전에도(D8, 예시 49 NEW ARRIVALS, V39)
         call(get("/api/admin/display-groups/" + cat + "/products"), null)
                 .andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$[0].product_id").value(p1)).andExpect(jsonPath("$[2].display_sequence").value(3));
 
@@ -141,7 +141,7 @@ class DisplayAdminFlowTest {
                 .containsExactly(p3, p1, p2);
 
         // 대표 카테고리: 진열된 카테고리만(기획전·진열 안 된 곳은 거절)
-        call(put("/api/admin/products/" + p1 + "/representative-category"), "{\"displayGroupId\":13}")
+        call(put("/api/admin/products/" + p1 + "/representative-category"), "{\"displayGroupId\":49}")
                 .andExpect(jsonPath("$.code").value("NOT_DISPLAYED_CATEGORY"));
         call(put("/api/admin/products/" + p1 + "/representative-category"), "{\"displayGroupId\":2}")
                 .andExpect(jsonPath("$.code").value("NOT_DISPLAYED_CATEGORY"));
