@@ -97,30 +97,60 @@ function price(p) {
     p.discountRate > 0 && el('span', {className: 'rate'}, p.discountRate + '%'));
 }
 
-/** 상품 카드(목록·함께 스타일링). 디자인 A(2026-12-20): 이름·가격 한 줄, 색 이름, 사이즈(품절은 줄 그음) */
+/** 상품 카드(목록·함께 스타일링). 디자인 B(2026-12-21): 사진 아래 가운데 정렬로 이름(색), 정상가 줄·판매가·할인율, 품절 */
 function card(c) {
+  const colors = (c.colors || []).map(x => x.name || x.code);
   const state = c.saleStatusCode === 'END' ? '판매종료' : c.soldOut ? '품절' : '';
+  const p = c.price;
   return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code}),
     el('div', {className: 'info'},
-      el('div', {className: 'line'}, el('span', {className: 'nm'}, c.productName), price(c.price)),
-      el('div', {className: 'line sub'}, el('span', {}, (c.colors || []).map(x => x.name || x.code).join(' · ')), state && el('span', {className: 'tag'}, state)),
-      (c.sizes || []).length > 0 && el('div', {className: 'sizes'}, c.sizes.map(z => el('span', {className: z.soldOut ? 'out' : '', title: z.soldOut ? '품절' : ''}, z.name)))));
+      el('div', {className: 'nm'}, c.productName + (colors.length === 1 ? ` (${colors[0]})` : '')),
+      state ? el('div', {className: 'state'}, state)
+        : p ? el('div', {className: 'price'}, p.salePrice < p.normalPrice && el('s', {}, won(p.normalPrice)), el('span', {}, won(p.salePrice)), p.discountRate > 0 && el('em', {}, p.discountRate + '%'))
+        : el('div', {className: 'price'}, '가격 준비 중'),
+      colors.length > 1 && el('div', {className: 'sub'}, colors.join(' · '))));
 }
 
-/** 위쪽 메뉴: 카테고리 3단(D258)과 기획전, 로그인·장바구니 */
+/** 선 아이콘(SVG). 메뉴·검색·계정·가방·상담 */
+function icon(name) {
+  const d = {
+    menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    user: '<circle cx="12" cy="8" r="4.2"/><path d="M4 21c1-4.6 4.2-6.8 8-6.8s7 2.2 8 6.8"/>',
+    bag: '<path d="M5 8h14l-1.1 13H6.1z"/><path d="M8.6 8V6.6a3.4 3.4 0 016.8 0V8"/>',
+    chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
+    close: '<path d="M5 5l14 14M19 5L5 19"/>'
+  }[name];
+  const box = el('span', {className: 'ico'});
+  box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  return box;
+}
+
+/** 위쪽: 왼쪽 ☰ 메뉴·로고, 오른쪽 계정·장바구니 아이콘(디자인 B 2026-12-21). ☰를 누르면 왼쪽에서 카테고리 3단(D258)·기획전·계정 메뉴가 열림 */
 async function header() {
   const [cats, exh, me] = await Promise.all([api('GET', '/categories'), api('GET', '/exhibitions'), api('GET', '/members/me').catch(() => null)]);
-  const link = g => el('a', {href: 'list.html?g=' + g.displayGroupId}, g.displayGroupName);
-  const menus = cats.map(top => el('div', {className: 'menu'}, link(top), (top.children || []).length > 0 && el('div', {className: 'drop'},
-    top.children.map(c => [link(c), (c.children || []).map(g => el('div', {className: 'sub'}, link(g)))]))));
-  if (exh.length) menus.push(el('div', {className: 'menu'}, el('a', {href: 'list.html?g=' + exh[0].displayGroupId}, '기획전'),
-    el('div', {className: 'drop'}, exh.map(link))));
-  const side = el('div', {className: 'side'}, me ? [el('a', {href: 'mypage.html'}, (me.name || me.loginId || '회원') + '님'),
-    el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
-    : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(location.pathname + location.search)}, '로그인'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')],
-    el('a', {href: 'cart.html'}, '장바구니'));
-  document.body.prepend(el('header', {className: 'top'}, el('nav', {}, menus), el('a', {className: 'logo', href: 'index.html'}, 'ORAE'), side));   // 디자인 A: 메뉴 왼쪽, 로고 가운데
-  document.body.append(footer());
+  const link = (g, cls) => el('a', {href: 'list.html?g=' + g.displayGroupId, className: cls || ''}, g.displayGroupName);
+  const here = location.pathname + location.search;
+  const close = () => document.body.classList.remove('drawer-open');
+  const drawer = el('aside', {className: 'drawer', 'aria-label': '메뉴'},
+    el('button', {type: 'button', className: 'x', 'aria-label': '메뉴 닫기', onclick: close}, icon('close')),
+    el('nav', {}, cats.map(top => el('div', {className: 'grp'}, link(top, 'l1'),
+      (top.children || []).map(c => [link(c, 'l2'), (c.children || []).map(g => link(g, 'l3'))]))),
+      exh.length > 0 && el('div', {className: 'grp'}, el('span', {className: 'l1'}, '기획전'), exh.map(g => link(g, 'l2')))),
+    el('div', {className: 'acct'}, me ? [el('a', {href: 'mypage.html'}, (me.name || me.loginId || '회원') + '님 · 마이페이지'),
+      el('a', {href: 'my-orders.html'}, '주문 내역'),
+      el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
+      : [el('a', {href: '/shop/login.html?next=' + encodeURIComponent(here)}, '로그인'), el('a', {href: 'join.html'}, '회원가입'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')]));
+  const dim = el('div', {className: 'dim', onclick: close});
+  const bar = el('header', {className: 'top'},
+    el('button', {type: 'button', className: 'burger', 'aria-label': '메뉴 열기', onclick: () => document.body.classList.add('drawer-open')}, icon('menu')),
+    el('a', {className: 'logo', href: 'index.html'}, 'ORAE'),
+    el('div', {className: 'side'},
+      el('a', {href: me ? 'mypage.html' : '/shop/login.html?next=' + encodeURIComponent(here), 'aria-label': me ? '마이페이지' : '로그인', title: me ? '마이페이지' : '로그인'}, icon('user')),
+      el('a', {href: 'cart.html', 'aria-label': '장바구니', title: '장바구니'}, icon('bag'))));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.body.prepend(bar, drawer, dim);
+  // 오른쪽 아래 상담 단추: 1:1 문의(회원) ◆
+  document.body.append(footer(), el('a', {className: 'talk', href: me ? 'my-inquiries.html' : '/shop/login.html?next=' + encodeURIComponent('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat')));
   return {cats, exh, me};
 }
 
