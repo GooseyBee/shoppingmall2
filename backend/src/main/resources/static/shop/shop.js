@@ -106,15 +106,23 @@ function reveal(nodes) {
 /** 영상 주소인지(이미지 줄 가운데 .mp4로 끝나는 것 ◆ 2026-12-21, 설계에 알릴 것 #81) */
 const isVideo = url => !!url && /\.mp4$/i.test(url);
 
-/** 소리 없이 되풀이되는 영상. 화면에 보일 때만 틀고, 벗어나면 멈춤. 움직임 줄이기 설정이면 틀지 않고 조작 단추를 보임 */
-function clip(url) {
-  const v = el('video', {className: 'clip', muted: true, loop: true, playsInline: true, preload: 'none'});
+/**
+ * 소리 없이 되풀이되는 영상. 마우스를 올렸을 때만 틀고, 내리면 멈춤(2026-12-21 사용자 "mouse hover 했을때만 재생").
+ * 목록 카드는 사진 위에 겹쳐 두었다가 올리면 나타남(내리면 다시 사진). 상세는 첫 장면을 보이고 있다가 올리면 틀어짐.
+ * 마우스가 없는 기기(휴대폰)는 올릴 수 없어 화면에 보일 때 틂 ◆. 움직임 줄이기 설정이면 틀지 않고 조작 단추를 보임
+ */
+function clip(url, over) {
+  const v = el('video', {className: 'clip', muted: true, loop: true, playsInline: true, preload: over ? 'none' : 'metadata'});
   v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-  v.addEventListener('playing', () => v.classList.add('on'), {once: true});
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) { v.controls = true; v.preload = 'metadata'; v.src = url; v.classList.add('on'); return v; }
-  new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting) { if (!v.src) v.src = url; v.play().catch(() => {}); } else v.pause();
-  }), {threshold: 0.35}).observe(v);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.controls = true; v.preload = 'metadata'; v.src = url; v.classList.add('on'); return v; }
+  if (!over) v.src = url;
+  const play = () => { if (!v.src) v.src = url; v.play().then(() => v.classList.add('on')).catch(() => {}); };
+  const stop = () => { v.pause(); if (over) v.classList.remove('on'); };
+  if (matchMedia('(hover: hover)').matches || !('IntersectionObserver' in window)) {
+    const host = over || v;
+    host.addEventListener('mouseenter', play); host.addEventListener('mouseleave', stop);
+    host.addEventListener('focusin', play); host.addEventListener('focusout', stop);
+  } else new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? play() : stop()), {threshold: 0.35}).observe(v);
   return v;
 }
 
@@ -131,8 +139,7 @@ function card(c) {
   const state = c.saleStatusCode === 'END' ? '판매종료' : c.soldOut ? '품절' : '';
   const p = c.price;
   const box = pic(c.imageUrl, c.productName, {name: c.productEnglishName, color: (c.colors || [])[0] && c.colors[0].code});
-  if (isVideo(c.videoUrl) && c.videoUrl.startsWith('/')) box.append(clip(c.videoUrl));   // 사진 위에 영상이 겹쳐 나옴
-  return el('a', {className: 'card', href: 'product.html?id=' + c.productId}, box,
+  const a = el('a', {className: 'card', href: 'product.html?id=' + c.productId}, box,
     el('div', {className: 'info'},
       el('div', {className: 'nm'}, c.productName + (colors.length === 1 ? ` (${colors[0]})` : '')),
       state ? el('div', {className: 'state'}, state)
@@ -140,6 +147,8 @@ function card(c) {
         : el('div', {className: 'price'}, '가격 준비 중'),
       colors.length > 1 && el('div', {className: 'sub'}, colors.join(' · ')),
       el('div', {className: 'rv'}, `후기 (${c.reviewCount || 0})`)));
+  if (isVideo(c.videoUrl) && c.videoUrl.startsWith('/')) box.append(clip(c.videoUrl, a));   // 사진 위에 겹침. 카드에 올리면 틀어짐
+  return a;
 }
 
 /** 선 아이콘(SVG). 메뉴·검색·계정·가방·상담 */
