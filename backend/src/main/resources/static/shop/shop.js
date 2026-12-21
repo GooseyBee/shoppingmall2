@@ -82,7 +82,8 @@ function garment(kind, color) {
 /** 사진. 주소가 없거나 열리지 않으면 상품 색깔의 옷 그림. hint = {name: 영어 상품명, color: 색 코드나 이름} */
 function pic(url, alt, hint = {}) {
   const box = el('div', {className: 'pic drawn'}, garment(garmentKind(hint.name || alt), hint.color));
-  if (url) {   // 그림을 먼저 보이고, 사진이 실제로 열리면 그때 바꿈(예시 주소는 열리지 않음)
+  // 그림을 먼저 보이고, 사진이 실제로 열리면 그때 바꿈. 우리 서버 주소('/'로 시작)만 열어 봄 — 설계 예시 주소(img.example.com)는 없는 곳이라 부르지 않음
+  if (url && url.startsWith('/')) {
     const img = el('img', {alt: alt || ''});
     img.onload = () => { box.classList.remove('drawn'); box.replaceChildren(img); };
     img.src = url;
