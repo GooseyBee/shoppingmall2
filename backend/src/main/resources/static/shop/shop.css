@@ -602,3 +602,17 @@ main table input[type=number] { width: 70px; height: 38px; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > button { padding: 0 12px; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> .lbl:first-child) > .note { padding-left: 0; }
 }
+
+/* ── 상세 PC: 사진 한 장 = 화면 한 칸(2026-12-21, 사용자 "잘리지않고 꽉차게 … ㅇ", "감각있는 디자인으로 enhance") ◆ ── */
+@media (min-width: 901px) {
+  html:has(main.pdp) { scroll-snap-type: y proximity; scroll-padding-top: 60px; }
+  main.pdp .gallery { padding-top: 0; gap: 0; align-items: center; background: var(--soft); }
+  main.pdp .gallery .pic { height: calc(100vh - 60px); width: auto; max-width: 100%; aspect-ratio: 2 / 3; scroll-snap-align: start; background: none; }
+  main.pdp .gallery .pic img { object-fit: contain; animation: picin .6s ease both; }
+  main.pdp .panel { top: 60px; }
+  /* 몇 번째 사진인지: 사진 칸 왼쪽 아래에 작게 */
+  .gcount { display: block; position: fixed; left: calc(50% + 20px); bottom: 22px; z-index: 4; font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; color: var(--ink); mix-blend-mode: multiply; transition: opacity .3s; }
+  .gcount.off, .gcount[hidden] { opacity: 0; pointer-events: none; }
+}
+@keyframes picin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { main.pdp .gallery .pic img { animation: none; } html:has(main.pdp) { scroll-snap-type: none; } }

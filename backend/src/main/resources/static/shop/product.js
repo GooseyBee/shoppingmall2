@@ -18,6 +18,20 @@ function showImages() {
   let cnt = document.querySelector('.gcount');
   if (!cnt) { cnt = el('span', {className: 'gcount', 'aria-hidden': 'true'}); big.after(cnt); big.addEventListener('scroll', () => { cnt.textContent = `${Math.round(big.scrollLeft / big.clientWidth) + 1} / ${big.children.length}`; }, {passive: true}); }
   big.scrollLeft = 0; cnt.textContent = `1 / ${n}`; cnt.hidden = n < 2;
+  // PC: 사진 한 장 = 화면 한 칸. 지금 몇 번째 사진인지 사진 칸 아래에 표시하고, 사진이 끝나면 숨김(◆ 2026-12-21)
+  if (!showImages.bound) {
+    showImages.bound = true;
+    const two = k => String(k).padStart(2, '0');
+    const sync = () => {
+      if (!matchMedia('(min-width: 901px)').matches) return;
+      const pics = [...big.children], mid = innerHeight / 2;
+      const k = pics.findIndex(p => { const r = p.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; });
+      cnt.classList.toggle('off', k < 0);
+      if (k >= 0) cnt.textContent = `${two(k + 1)} / ${two(pics.length)}`;
+    };
+    addEventListener('scroll', sync, {passive: true}); addEventListener('resize', sync); showImages.sync = sync;
+  }
+  showImages.sync();
 }
 
 function showOptions() {
