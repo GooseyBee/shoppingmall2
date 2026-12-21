@@ -24,6 +24,17 @@ async function api(method, path, body) {
 function say(text, good = false, box = $('#msg')) {
   box.className = 'msg ' + (good ? 'good' : 'bad');
   box.textContent = text;
+  if (text) toast(text, good);
+}
+
+/** 오른쪽 아래에 잠깐 뜨는 알림(화면 위쪽 글은 그대로 남음) */
+function toast(text, good = true) {
+  let wrap = $('#toasts');
+  if (!wrap) document.body.append(wrap = el('div', {id: 'toasts', role: 'status', 'aria-live': 'polite'}));
+  const t = el('div', {className: 'toast ' + (good ? 'good' : 'bad')}, good ? '✓ ' : '! ', text);
+  wrap.append(t);
+  setTimeout(() => t.classList.add('bye'), good ? 2600 : 5000);
+  setTimeout(() => t.remove(), good ? 3000 : 5400);
 }
 
 /** 단추를 누르는 동안 두 번 눌리지 않게 하고, 오류는 화면에 보여 줌 */
@@ -46,35 +57,155 @@ const facts = list => el('table', {className: 'facts'}, el('tbody', {}, list.fil
 const row = cells => el('tr', {}, cells.map(c => c instanceof HTMLTableCellElement ? c : el('td', {}, c ?? '')));
 const options = (map, first) => [first && el('option', {value: ''}, first), ...Object.entries(map).map(([v, t]) => el('option', {value: v}, t))];
 
-/** 위쪽 메뉴. 화면이 있는 메뉴만 누를 수 있다. area는 지금 화면의 메뉴 */
+/**
+ * 왼쪽 메뉴 + 위 줄(지금 위치·로그인한 사람) + 화면 제목·한 줄 설명(2026-12-21 사용자 "관리자페이지 좀 더 user-friendly로 … 누구나 편하게" ◆).
+ * 메뉴는 일 묶음(주문·배송 / 상품·재고 / 고객 / 운영 기준 / 관리자)으로 모든 화면을 한 번에 보여 줌. 보기 권한이 있는 화면만 나옴(권한 규칙은 그대로).
+ * area는 예전 위쪽 메뉴 코드(상세 화면이 어느 메뉴에 속하는지 찾을 때만 씀)
+ */
+const NAV = [
+  ['home', '홈', [['dashboard', '오늘 할 일', null]]],
+  ['truck', '주문·배송', [['orders', '주문 목록', 'ORDER'], ['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'],
+    ['issues', '배송 문제', 'DELIVERY'], ['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]],
+  ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
+  ['people', '고객', [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY'], ['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY']]],
+  ['gear', '운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
+    ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER']]],
+  ['shield', '관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]
+];
+/** 상세 화면 → 메뉴에서 밝힐 목록 화면 */
+const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns', member: 'members', 'stock-item': 'stock'};
+/** 화면마다 '여기서 하는 일' 한 줄 */
+const HELP = {
+  dashboard: '처리할 일이 있는 숫자는 빨갛게 보입니다. 숫자나 줄을 누르면 그 목록으로 갑니다.',
+  orders: '주문을 찾고, 주문번호를 눌러 상세에서 취소·메모·결제 보류를 합니다.',
+  order: '주문 한 건의 상품·결제·배송·이력을 봅니다. 출고 전이면 아래에서 바로 취소할 수 있습니다.',
+  shipping: '보낼 주문을 고르고 송장을 만듭니다. 결제 보류 중인 주문은 나오지 않습니다.',
+  deliveries: '만든 송장을 찾고 출고·배송 상태를 봅니다.', delivery: '송장 한 건의 상품과 진행 상태를 봅니다.',
+  issues: '분실·파손·주소 오류 같은 배송 문제를 적고 처리합니다.',
+  returns: '손님이 낸 반품·교환 신청을 단계별로 처리합니다(신청 → 도착 → 검수 → 완료).', return: '반품·교환 한 건을 다음 단계로 넘깁니다.',
+  refunds: '돌려줄 돈을 처리합니다. 기한이 지났거나 실패한 환불부터 보세요.',
+  products: '상품을 찾고, 이름을 눌러 수정합니다. 새 상품은 왼쪽 메뉴의 \u2018상품 등록\u2019에서.',
+  product: '기본 정보 → 단품(색·사이즈) → 가격 → 사진 → 판매 시작 순서로 채웁니다. 빠진 것은 판매 시작 전에 알려 줍니다.',
+  display: '쇼핑몰 메뉴(카테고리)와 기획전을 만들고, 그 안에 상품을 넣고 순서를 바꿉니다.',
+  stock: '단품별 재고를 봅니다. 모자라거나 알림 수량 아래인 것만 골라 볼 수 있습니다.', 'stock-item': '단품 한 개의 재고를 넣거나 빼고 이력을 봅니다.',
+  members: '회원을 찾고 상세에서 등급·상태를 봅니다.', member: '회원 한 명의 정보와 주문·적립금·등급 이력을 봅니다.',
+  consultations: '전화·1:1 문의를 적고 답합니다.', inquiries: '상품 화면에 올라온 질문에 답합니다.', reviews: '후기를 보고 필요하면 숨깁니다.',
+  'order-policy': '주문 관련 기준값을 바꿉니다. 바꾼 뒤에 들어오는 주문부터 적용됩니다.', 'payment-policy': '입금 기한 같은 결제 기준을 바꿉니다.',
+  'return-policy': '반품·교환을 받을 수 있는 기간과 비용 기준을 바꿉니다.', 'delivery-policy': '배송비와 추가 배송비 지역을 관리합니다.',
+  carriers: '쓰는 택배사를 관리합니다.', grades: '회원 등급과 등급별 기준을 봅니다.',
+  accounts: '관리자 계정을 만들고 잠금을 풉니다.', roles: '역할마다 어떤 메뉴에서 무엇을 할 수 있는지 정합니다.',
+  'permission-history': '누가 언제 권한을 바꿨는지 봅니다.', 'access-log': '관리자가 무엇을 보고 바꿨는지 기록을 봅니다.'
+};
+
+/** 메뉴 찾기에서 함께 맞춰 볼 비슷한 말 */
+const ALIAS = {
+  dashboard: '홈 첫화면 대시보드 요약', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
+  issues: '분실 파손 오배송 주소오류 배송사고', returns: '반품 교환 회수 검수', refunds: '환불 돈 돌려주기 계좌', products: '상품조회 상품수정 가격',
+  product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
+  members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점',
+  'order-policy': '주문설정', 'payment-policy': '입금기한 결제설정 가상계좌', 'return-policy': '반품기간 교환비용', 'delivery-policy': '배송비 도서산간 제주 추가배송비',
+  carriers: '택배사 운송사', grades: '등급 vip 멤버십', accounts: '계정 직원 비밀번호 잠금', roles: '권한 역할', 'permission-history': '권한기록', 'access-log': '로그 기록 감사'
+};
+
+function icon(name) {
+  const paths = {
+    home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01',
+    box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+    people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5',
+    gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-2V4h-4v2L9 8 7 7 5 11l2 1v2l-2 1 2 4 2-1 2 2v2h4v-2l2-2 2 1 2-4-2-1z',
+    shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
+    menu: 'M4 6h16M4 12h16M4 18h16'
+  };
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
+  path.setAttribute('d', paths[name]); svg.append(path);
+  return svg;
+}
+
 async function header(title, area = 'ADMIN') {
   const me = await api('GET', '/auth/me');
-  const menus = {ORDER: '주문', PAYMENT: '결제', DELIVERY: '배송', RETURN: '반품', PRODUCT: '상품', DISPLAY: '전시', STOCK: '재고', MEMBER: '회원', INQUIRY: '상담', ADMIN: '관리자'};
-  const can = m => me.full || me.permissions.includes(m + ':VIEW');
-  const pages = {
-    HOME: [['dashboard', '오늘 할 일', true]],
-    ORDER: [['orders', '주문 목록', can('ORDER')], ['order-policy', '주문 기준', can('ORDER')]],
-    PAYMENT: [['refunds', '환불 처리', can('PAYMENT')], ['payment-policy', '결제 기한', can('PAYMENT')]],
-    RETURN: [['returns', '반품·교환', can('RETURN')], ['return-policy', '반품·교환 기준', can('RETURN')]],
-    STOCK: [['stock', '재고 목록', can('STOCK')]],
-    MEMBER: [['members', '회원 목록', can('MEMBER')], ['grades', '등급 기준', can('MEMBER')]],
-    PRODUCT: [['products', '상품 목록', can('PRODUCT')], ['product', '상품 등록', me.full || me.permissions.includes('PRODUCT:EDIT')]],
-    DISPLAY: [['display', '카테고리·기획전', can('DISPLAY')]],
-    INQUIRY: [['consultations', '상담·1:1 문의', can('INQUIRY')], ['inquiries', '상품 문의', can('INQUIRY')], ['reviews', '후기', can('INQUIRY')]],
-    DELIVERY: [['shipping', '출고 대상', can('DELIVERY')], ['deliveries', '송장', can('DELIVERY')], ['issues', '배송 문제', can('DELIVERY')], ['carriers', '택배사', can('DELIVERY')], ['delivery-policy', '배송비·지역', can('DELIVERY')]],
-    ADMIN: [['accounts', '관리자 계정', me.full], ['roles', '역할과 권한', can('ADMIN')], ['permission-history', '권한변경이력', can('ADMIN')], ['access-log', '접속기록', can('ADMIN')]]
+  const can = need => need === null || me.full || (need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
+  const page = location.pathname.split('/').pop().replace('.html', '');
+  const editing = page === 'product' && new URLSearchParams(location.search).has('id');
+  const here = editing ? 'products' : PARENT_PAGE[page] || page;
+  let group = null, label = null;
+  for (const [, g, items] of NAV) for (const [p, t] of items) if (p === here) { group = g; label = t; }
+
+  const nav = el('nav', {className: 'menu', 'aria-label': '관리자 메뉴'}, NAV.map(([ico, g, items]) => {
+    const mine = items.filter(([, , need]) => can(need));
+    if (!mine.length) return null;
+    return el('div', {className: 'grp'}, el('div', {className: 'gt'}, icon(ico), g),
+      mine.map(([p, t]) => el('a', {href: `/admin/${p}.html`, className: p === here ? 'on' : '', 'aria-current': p === here ? 'page' : 'false'}, t)));
+  }));
+  // 메뉴 찾기(사용자 "관리자페이지에 메뉴를 검색하는기능도 추가" ◆): 화면 이름·묶음·설명·비슷한 말로 걸러 냄. Enter = 첫 결과로, ⌘K·Ctrl+K = 찾기 칸으로
+  const find = el('input', {type: 'search', className: 'menufind', placeholder: '메뉴 찾기 (⌘K)', 'aria-label': '메뉴 찾기', autocomplete: 'off'});
+  const none = el('p', {className: 'menunone', hidden: true}, '맞는 메뉴가 없습니다');
+  const norm = t => t.toLowerCase().replace(/[\s·:/()]/g, '');
+  const filter = () => {
+    const q = norm(find.value);
+    let shown = 0;
+    nav.querySelectorAll('.grp').forEach(g => {
+      const gt = g.querySelector('.gt').textContent;
+      let any = false;
+      g.querySelectorAll('a').forEach(a => {
+        const p = a.getAttribute('href').split('/').pop().replace('.html', '');
+        const hit = !q || norm(gt + a.textContent + (HELP[p] || '') + (ALIAS[p] || '')).includes(q);
+        a.hidden = !hit; a.classList.toggle('hit', !!q && hit);
+        if (hit) { any = true; shown++; }
+      });
+      g.hidden = !any;
+    });
+    none.hidden = shown > 0;
   };
-  const out = el('button', {className: 'small', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
-  document.body.prepend(el('header', {}, el('a', {className: 'logo', href: '/admin/dashboard.html'}, 'ADMIN'),
-    el('nav', {}, Object.entries(menus).filter(([m]) => can(m)).map(([m, t]) => {
-      const first = (pages[m] || []).find(p => p[2]);
-      return first ? el('a', {href: `/admin/${first[0]}.html`, className: m === area ? 'on' : ''}, t) : el('span', {title: '준비 중'}, t);
-    })),
-    el('span', {className: 'who'}, `${me.name}(${me.roleName})`, out)));
-  $('main').prepend(el('h1', {}, title), el('div', {className: 'sub'}, pages[area].filter(p => p[2]).map(([p, t]) =>
-    el('a', {href: `/admin/${p}.html`, className: location.pathname.endsWith(`/${p}.html`) ? 'on' : ''}, t))));
+  find.addEventListener('input', filter);
+  find.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const a = nav.querySelector('a:not([hidden])'); if (a) location.href = a.href; }
+    if (e.key === 'Escape') { find.value = ''; filter(); find.blur(); }
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.body.classList.add('menu-open'); find.focus(); find.select(); }
+  });
+  const side = el('aside', {className: 'side'}, el('a', {className: 'brand', href: '/admin/dashboard.html'}, el('b', {}, 'ORAE'), el('span', {}, '관리자')), find, none, nav);
+  const out = el('button', {className: 'small ghost', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
+  const burger = el('button', {className: 'burger', 'aria-label': '메뉴 열기', onclick: () => document.body.classList.toggle('menu-open')}, icon('menu'));
+  const crumbs = el('div', {className: 'crumbs'}, burger, group && el('span', {}, group), label && el('span', {}, label),
+    (!label || title !== label) && PARENT_PAGE[page] || editing ? el('span', {className: 'now'}, title) : null);
+  const top = el('div', {className: 'topbar'}, crumbs, el('div', {className: 'who'}, el('span', {className: 'avatar', 'aria-hidden': 'true'}, (me.name || '?').slice(0, 1)),
+    el('span', {}, el('b', {}, me.name), el('small', {}, me.roleName)), out));
+  document.body.classList.add('has-side');
+  document.body.prepend(side, top);
+  const shown = PARENT_PAGE[page] || editing || !label ? title : label;
+  document.title = `${shown} - ORAE 관리자`;
+  // 칸이 많은 화면(4묶음 이상)은 위에 '바로 가기' 줄: 누르면 그 묶음으로 내려감
+  const heads = [...document.querySelectorAll('main section.box > h2, main .box > h2')].filter(h => !h.closest('[hidden]'));
+  heads.forEach((h, i) => { if (!h.id) h.id = 'part' + i; });
+  const jump = heads.length >= 4 ? el('nav', {className: 'jump', 'aria-label': '이 화면 안 바로 가기'}, heads.map(h => el('a', {href: '#' + h.id}, h.textContent))) : null;
+  $('main').prepend(el('div', {className: 'pagehead'}, el('h1', {}, shown), HELP[page] && el('p', {className: 'help'}, HELP[page]), jump));
+  // 목록 화면: '/'를 누르면 첫 찾기 칸으로
+  document.addEventListener('keydown', e => {
+    if (e.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    const f = document.querySelector('main form input:not([type=hidden]), main .tools input');
+    if (f) { e.preventDefault(); f.focus(); }
+  });
   return me;
 }
+
+/** 상태 칸(머리글에 '상태'가 든 칸)의 글자를 색 있는 표시로. 뜻은 글자 그대로라 새 규칙 없음 ◆ */
+const TONES = [['bad', /취소|실패|거절|반려|품절|중지|보류|잠김|정지|탈퇴|넘김|분실|파손|불가/], ['wait', /대기|준비|신청|접수|요청|처리 ?중|검수|도착|입금 ?전|예약/],
+  ['go', /배송중|출고|진행|발송/], ['ok', /완료|판매중|확정|정상|사용|활성|답변/], ['off', /종료|만료|끝|숨김|미사용/]];
+function badgeCells(root) {
+  root.querySelectorAll('td:not([data-b])').forEach(td => {
+    td.dataset.b = '1';
+    const t = td.textContent.trim();
+    if (!t || t.length > 14 || td.children.length) return;
+    const th = td.closest('table')?.querySelector(`thead th:nth-child(${td.cellIndex + 1})`);
+    if (!th || !/상태|^결제$/.test(th.textContent.trim())) return;
+    const tone = (TONES.find(([, re]) => re.test(t)) || ['plain'])[0];
+    td.replaceChildren(el('span', {className: 'badge ' + tone}, t));
+  });
+}
+new MutationObserver(() => badgeCells(document)).observe(document.documentElement, {childList: true, subtree: true});
 
 /** 사유를 묻는 창. 취소하면 null */
 function ask(title, text, label = '사유', required = false) {
