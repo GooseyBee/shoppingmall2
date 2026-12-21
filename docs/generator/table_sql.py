@@ -176,7 +176,7 @@ CHECKS = {
  # 배송
  "delivery": [("158", "origin", "(delivery_reason_code <> 'RESEND' OR origin_delivery_id IS NOT NULL) AND (delivery_reason_code <> 'FIRST' OR origin_delivery_id IS NULL)"),
   ("159", "return_request", "(delivery_reason_code NOT IN ('EXCHANGE','RETURN_BACK','PICKUP') OR return_request_id IS NOT NULL) AND (delivery_reason_code NOT IN ('FIRST','RESEND') OR return_request_id IS NULL)"),
-  ("160", "status_dates", "(delivery_status_code NOT IN ('IN_TRANSIT','DELIVERED','RETURNED') OR carrier_handover_at IS NOT NULL)"
+  ("160", "status_dates", "(delivery_status_code NOT IN ('IN_TRANSIT','DELIVERED','RETURNED','LOST') OR carrier_handover_at IS NOT NULL)"
    " AND (delivery_status_code <> 'DELIVERED' OR (" + notnull("delivery_completed_at", "delivery_completed_actor_code") + "))"
    " AND (delivery_status_code <> 'CANCELED' OR (delivery_canceled_at IS NOT NULL AND carrier_handover_at IS NULL))"
    " AND (delivery_status_code = 'CANCELED') = (delivery_cancel_reason_content IS NOT NULL) AND " + text("delivery_cancel_reason_content")),
