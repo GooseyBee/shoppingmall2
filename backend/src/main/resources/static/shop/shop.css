@@ -438,3 +438,55 @@ header.top { height: 60px; }
 .point-use .amt input { flex: 1; min-width: 0; height: 100%; box-sizing: border-box; text-align: right; }
 .point-use .row button { height: 100%; box-sizing: border-box; padding: 0 16px; white-space: nowrap; }
 .point-use .note { margin: 8px 0 0; line-height: 1.5; }
+
+/* ── 주문/결제 한 줄 배치(2026-12-21, 사용자가 보낸 화면 배치 참고) ◆ ── */
+main.ordpage { max-width: 640px; margin: 0 auto; padding-bottom: 40px; }
+main.ordpage h1 { text-align: center; font-size: 18px; margin: 24px 0 8px; }
+.ordpage .sec { border-bottom: 8px solid #f2f2ef; padding: 0 0 20px; }
+.ordpage .sec > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 22px 0 14px; cursor: pointer; }
+.ordpage .sec > summary::-webkit-details-marker { display: none; }
+.ordpage .sec > summary h2 { margin: 0; font-size: 16px; letter-spacing: 0; }
+.ordpage .sec > summary::after { content: ''; width: 9px; height: 9px; border-left: 1.5px solid #999; border-top: 1.5px solid #999; transform: rotate(45deg); margin: 4px 4px 0 auto; }
+.ordpage .sec:not([open]) > summary::after { transform: rotate(225deg); margin-top: -4px; }
+.ordpage .sec > summary b { margin-left: auto; margin-right: 14px; font-size: 14px; }
+.ordpage .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 18px; border: 1px solid #ddd; }
+.ordpage .tabs button { border: 0; border-right: 1px solid #ddd; background: #f6f6f4; color: #888; padding: 12px 6px; }
+.ordpage .tabs button:last-child { border-right: 0; }
+.ordpage .tabs button.on { background: #fff; color: var(--ink); font-weight: 700; }
+.ordpage .tabs button:hover:not(.on) { background: #eee; color: var(--ink); }
+.ordpage #recipient .row { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.ordpage #recipient .row input { width: 100%; box-sizing: border-box; height: 40px; }
+.ordpage #recipient .row > :nth-child(3) { height: 40px; white-space: nowrap; padding: 0 14px; }
+.ordpage .olist { list-style: none; margin: 0; padding: 0; }
+.ordpage .olist li { display: grid; grid-template-columns: 76px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid #eee; }
+.ordpage .olist .thumb { display: block; width: 76px; aspect-ratio: 3/4; background: #f2f2ef; overflow: hidden; }
+.ordpage .olist .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ordpage .olist p { margin: 0 0 4px; } .ordpage .olist .nm { font-size: 13px; } .ordpage .olist .pr { margin-top: 10px; font-weight: 700; }
+.ordpage .line { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 14px; }
+.ordpage .line b { font-weight: 700; } .ordpage .line.minus b { color: #c0392b; }
+.ordpage .line.strong { border-top: 1px solid #eee; margin-top: 10px; padding-top: 16px; font-weight: 700; font-size: 15px; }
+.ordpage .sub { background: #f6f6f4; padding: 2px 12px; margin: 4px 0 8px; } .ordpage .sub .line { font-size: 12px; color: #666; padding: 6px 0; }
+.ordpage .total { display: flex; justify-content: space-between; align-items: center; background: #f2f2ef; margin: 12px 0 0; padding: 16px 12px; font-weight: 700; font-size: 15px; }
+.ordpage .total span:last-child { font-size: 20px; }
+.ordpage .point-use { margin: 10px 0 0; }
+.ordpage .point-use .row { display: grid; grid-template-columns: 64px 1fr auto; gap: 0; align-items: stretch; height: 42px; }
+.ordpage .point-use .row label { align-self: center; font-size: 14px; margin: 0; }
+.ordpage .point-use .amt { display: flex; align-items: center; gap: 6px; }
+.ordpage .point-use .amt input { flex: 1; height: 100%; box-sizing: border-box; text-align: right; border-right: 0; }
+.ordpage .point-use .amt span { display: none; }
+.ordpage .point-use .row button { height: 100%; padding: 0 14px; border-color: #d6d6d6; }
+.ordpage .point-use .bal { text-align: right; font-size: 12px; margin: 6px 0; }
+.ordpage .point-use .hint { background: #f6f6f4; font-size: 12px; color: #555; padding: 12px 14px; margin: 6px 0 0; }
+.ordpage .paylist { display: grid; gap: 0; }
+.ordpage .paylist .note { margin: 0 0 10px; color: var(--ink); font-size: 14px; }
+.ordpage .paylist label { display: block; position: relative; border: 1px solid #e3e3e3; margin-top: -1px; cursor: pointer; }
+.ordpage .paylist input { position: absolute; opacity: 0; pointer-events: none; }
+.ordpage .paylist label span { display: block; padding: 16px 18px; font-size: 14px; }
+.ordpage .paylist label:has(input:checked) { border: 1.5px solid var(--ink); z-index: 1; }
+.ordpage .paylist label:has(input:checked) span { font-weight: 700; }
+.ordpage .paylist label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.ordpage .paybar { position: sticky; bottom: 0; z-index: 5; width: 100%; height: 56px; margin-top: 20px; font-size: 15px; letter-spacing: .02em; }
+.ordpage #recipient .row > input:last-child { grid-column: 2 / -1; }
+.ordpage .tabs button { margin: 0; }
+.ordpage .sec > summary:has(b)::after { margin-left: 0; }
+.ordpage .tabs { gap: 0; }

@@ -6,20 +6,29 @@ let items = [], me = null, rf, guest = null, terms = [], pointInput = null, last
 async function loadItems() {
   if (fromCart) {
     const c = await api('GET', '/cart');
-    return c.lines.filter(l => !l.unavailableReason).map(l => ({productVariantId: l.productVariantId, quantity: l.quantity, name: l.productName, option: `${l.colorName || ''} / ${l.sizeName || ''}`, price: l.price}));
+    return c.lines.filter(l => !l.unavailableReason).map(l => ({productVariantId: l.productVariantId, quantity: l.quantity, name: l.productName, option: `${l.colorName || ''} / ${l.sizeName || ''}`, price: l.price, image: l.imageUrl, productId: l.productId}));
   }
   const v = Number(param('v')), q = Number(param('q') || 1), p = await api('GET', '/products/' + param('p'));
   const x = p.variants.find(y => y.productVariantId === v);
-  return x ? [{productVariantId: v, quantity: q, name: p.productName, option: `${x.color.name || x.color.code} / ${x.size.name || x.size.code}`, price: p.price}] : [];
+  return x ? [{productVariantId: v, quantity: q, name: p.productName, option: `${x.color.name || x.color.code} / ${x.size.name || x.size.code}`, price: p.price, image: (p.images || [])[0]?.imageUrl, productId: p.productId}] : [];
 }
 
 async function quote() {
   try {
     const r = last = await api('POST', '/orders/quote', {items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), postalCode: rf.inputs.postalCode.value.trim() || null,
       usedPointAmount: pointInput ? Math.max(0, Math.floor(Number(pointInput.value) || 0)) : 0});
-    if (pointInput) $('#pointInfo').textContent = ` 보유 ${won(r.pointBalance)} · 상품 금액까지 쓸 수 있음(배송비 제외) · 구매확정 때 ${won(r.expectedPointAmount)} 적립 예정`;
-    $('#amounts').replaceChildren(el('table', {}, [['상품 정상가 합계', won(r.normalTotalAmount)], ['상품 할인', '−' + won(r.productDiscountTotalAmount)], ...(me ? [['적립금 사용', '−' + won(r.usedPointAmount)]] : []), ['배송비', won(r.deliveryFeeAmount)],
-      ['추가배송비(도서·산간)', won(r.extraDeliveryFeeAmount)]].map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))), el('div', {className: 'total'}, el('span', {}, '결제할 금액'), el('span', {}, won(r.expectedPaymentAmount))));
+    if (pointInput) $('#pointBal').textContent = `보유 ${won(r.pointBalance)}`;
+    const fee = r.deliveryFeeAmount + r.extraDeliveryFeeAmount, off = r.productDiscountTotalAmount + (r.usedPointAmount || 0);
+    $('#feeLine').textContent = fee ? won(fee) : '0원 (무료)';
+    $('#discLine').textContent = won(r.productDiscountTotalAmount);
+    $('#appliedLine').textContent = '−' + won(off);
+    const line = (a, b, cls) => el('div', {className: 'line' + (cls ? ' ' + cls : '')}, el('span', {}, a), el('b', {}, b));
+    $('#amounts').replaceChildren(line('주문상품', won(r.normalTotalAmount)), line('배송비', '+' + won(r.deliveryFeeAmount)),
+      ...(r.extraDeliveryFeeAmount ? [line('추가배송비(도서·산간)', '+' + won(r.extraDeliveryFeeAmount))] : []), line('할인/부가결제', '−' + won(off), 'minus'),
+      el('div', {className: 'sub'}, line('상품 할인', '−' + won(r.productDiscountTotalAmount)), ...(me ? [line('적립금 사용', '−' + won(r.usedPointAmount || 0))] : [])),
+      el('div', {className: 'total'}, el('span', {}, '최종 결제 금액'), el('span', {}, won(r.expectedPaymentAmount))));
+    $('#pay').textContent = `${won(r.expectedPaymentAmount)} 결제하기`;
+    if (me) { $('#benefit').hidden = false; $('#benefitAmt').textContent = won(r.expectedPointAmount); }
     say('', true, $('#msg2'));
   } catch (e) { say(e.message, false, $('#msg2')); }
 }
@@ -28,13 +37,18 @@ async function quote() {
   ({me} = await header());
   items = await loadItems();
   if (!items.length) { say('주문할 상품이 없습니다'); $('#pay').disabled = true; return; }
-  $('#items').replaceChildren(...items.map(i => el('tr', {}, el('td', {}, i.name), el('td', {}, i.option), el('td', {}, i.quantity), el('td', {}, i.price ? won(i.price.salePrice * i.quantity) : ''))));
+  $('#items').replaceChildren(...items.map(i => el('li', {}, el('a', {className: 'thumb', href: 'product.html?id=' + i.productId}, i.image ? el('img', {src: i.image, alt: '', onerror: e => e.target.remove()}) : ''),
+    el('div', {}, el('p', {className: 'nm'}, i.name), el('p', {className: 'note'}, `[옵션: ${i.option}]`), el('p', {className: 'note'}, `수량: ${i.quantity}개`), el('p', {className: 'pr'}, i.price ? won(i.price.salePrice * i.quantity) : '')))));
   let start = {};
   if (me) {
     const addrs = await api('GET', '/members/me/addresses');
     const fill = a => { for (const [k, v] of Object.entries({name: a.recipientName, mobilePhone: a.recipientMobilePhone, phone: a.recipientPhone, postalCode: a.postalCode, baseAddress: a.baseAddress, detailAddress: a.detailAddress})) rf.inputs[k].value = v || ''; quote(); };
     start = addrs.find(a => a.isDefault) || addrs[0] || {name: me.name, mobilePhone: me.mobilePhone};
-    $('#addrPick').replaceChildren(...addrs.map(a => el('button', {type: 'button', onclick: () => fill(a)}, (a.addressName || a.recipientName) + (a.isDefault ? ' (기본)' : ''))));
+    // 탭: 저장한 배송지마다 하나 + 직접 입력(칸을 비움) ◆
+    const tabs = [...addrs.map(a => [(a.addressName || a.recipientName) + (a.isDefault ? ' (기본)' : ''), () => fill(a)]),
+      ['직접 입력', () => { for (const k of ['name', 'mobilePhone', 'phone', 'postalCode', 'baseAddress', 'detailAddress', 'deliveryMessage']) rf.inputs[k].value = ''; quote(); }]];
+    const btns = tabs.map(([t, go], k) => el('button', {type: 'button', className: k === 0 ? 'on' : '', onclick: () => { btns.forEach(b => b.classList.remove('on')); btns[k].classList.add('on'); go(); }}, t));
+    $('#addrPick').replaceChildren(...btns);
   } else {
     $('#guestBox').hidden = false;
     terms = await api('GET', '/terms/guest-order');
@@ -45,17 +59,17 @@ async function quote() {
   }
   if (me) {   // 적립금(5-22 ◆): 회원만, 상품 금액까지
     pointInput = el('input', {type: 'number', min: 0, step: 1, value: 0, inputMode: 'numeric', 'aria-label': '쓸 적립금', onchange: quote});
-    // 줄 맞춤(사용자 "적립금 모두쓰기 버튼 align이 이상해" ◆): 제목 / [입력 원][모두 쓰기] 한 줄 같은 높이 / 안내
+    // 적립금 줄: [적립금 | 입력 | 모두 쓰기] 한 줄, 아래 오른쪽 보유 금액, 회색 안내 ◆
     pointInput.id = 'pointInput';
-    $('#amounts').before(el('div', {className: 'point-use'}, el('label', {htmlFor: 'pointInput'}, '적립금 사용'),
-      el('div', {className: 'row'}, el('span', {className: 'amt'}, pointInput, el('span', {}, '원')),
+    $('#pointBox').replaceChildren(el('div', {className: 'point-use'},
+      el('div', {className: 'row'}, el('label', {htmlFor: 'pointInput'}, '적립금'), el('span', {className: 'amt'}, pointInput, el('span', {}, '원')),
         el('button', {type: 'button', onclick: () => { if (last) { pointInput.value = Math.min(last.pointBalance || 0, last.productAmount); quote(); } }}, '모두 쓰기')),
-      el('p', {id: 'pointInfo', className: 'note'})));
+      el('p', {id: 'pointBal', className: 'bal'}), el('p', {className: 'hint'}, '상품 금액까지 쓸 수 있습니다(배송비 제외).')));
   }
   rf = recipientForm(start);
   $('#recipient').replaceChildren(rf.box);
   rf.inputs.postalCode.addEventListener('change', quote);
-  $('#methods').replaceChildren(...Object.entries(PAY_METHODS).map(([c, n], k) => el('label', {}, el('input', {type: 'radio', name: 'method', value: c, checked: k === 0}), ' ' + n)));
+  $('#methods').replaceChildren(el('p', {className: 'note'}, '결제수단 선택'), ...Object.entries(PAY_METHODS).map(([c, n], k) => el('label', {}, el('input', {type: 'radio', name: 'method', value: c, checked: k === 0}), el('span', {}, n))));
   await quote();
   $('#pay').onclick = () => act($('#pay'), async () => {
     const method = document.querySelector('input[name=method]:checked').value;
