@@ -50,7 +50,13 @@ public class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public Placed place(@RequestBody PlaceRequest r, HttpServletRequest req) {
         Long memberId = LoginSession.memberIdOrNull(req);
-        Placed p = orders.place(memberId, r);
+        Placed p;
+        try {
+            p = orders.place(memberId, r);
+        } catch (RuntimeException e) {
+            // 겹쳐 누르면 뒤 요청은 재고 부족·중복 키로 실패함. 앞 요청이 주문을 만들었으면 그 주문을 돌려줌(2026-12-21)
+            p = orders.placedByKey(memberId, r.orderRequestKey()).orElseThrow(() -> e);
+        }
         if (memberId == null) OrderAccess.allowGuest(req, p.orderId());
         return p;
     }

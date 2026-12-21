@@ -6,6 +6,7 @@ import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.shoppingmall.common.crypto.CryptoService;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
  * - 같은 단품은 한 줄, 다시 담으면 수량을 더함(조건 4), 옵션을 바꿔 겹치면 합침(조건 6)
  * - 담을 때 재고·최대 구매 수량 검사, 같은 상품 줄을 더해서(조건 7)
  * - 살 수 없게 된 상품도 줄은 남김(조건 8)
+ * - 바꾸는 일은 장바구니 줄을 먼저 잠가 차례로 함(겹쳐 담으면 500이 나던 것, 2026-12-21). 잠근 뒤 새 값을 읽도록 READ COMMITTED
  * - 비회원 장바구니 만료 = 마지막으로 담거나 바꾼 때 + 주문정책 보관 일수(조건 83)
  */
 @Service
@@ -88,7 +90,7 @@ public class CartService {
 
     // ───────── 담기·바꾸기·빼기 ─────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void add(Owner owner, long variantId, int quantity) {
         checkQuantity(quantity);
         long cartId = cartForWrite(owner);
@@ -104,7 +106,7 @@ public class CartService {
         touch(owner, cartId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeQuantity(Owner owner, long cartItemId, int quantity) {
         checkQuantity(quantity);
         long cartId = cartForWrite(owner);
@@ -115,7 +117,7 @@ public class CartService {
     }
 
     /** 옵션(색상·사이즈) 변경: 다른 단품으로 바꾼다. 이미 담긴 단품이면 한 줄로 합친다(조건 6) */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeOption(Owner owner, long cartItemId, long newVariantId) {
         long cartId = cartForWrite(owner);
         long oldVariant = itemVariant(cartId, cartItemId);
@@ -139,7 +141,7 @@ public class CartService {
         touch(owner, cartId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void remove(Owner owner, long cartItemId) {
         long cartId = cartForWrite(owner);
         itemVariant(cartId, cartItemId);
@@ -153,7 +155,7 @@ public class CartService {
      * 비회원 장바구니를 회원 장바구니에 합치고 비회원 것은 지운다. 한 트랜잭션.
      * 합친 수량이 재고나 최대 구매 수량을 넘어도 수량은 그대로 두고 주문할 때 막는다(D118).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void mergeOnLogin(long memberId, String guestToken) {
         if (guestToken == null) return;
         Long guestCart = jdbc.query("SELECT cart_id FROM cart WHERE guest_token_hash = ? FOR UPDATE",
@@ -199,10 +201,14 @@ public class CartService {
     }
 
     private Long findCart(Owner owner) {
+        return findCart(owner, "");
+    }
+
+    private Long findCart(Owner owner, String lock) {
         return owner.guest()
                 ? (owner.guestToken() == null ? null : jdbc.query("SELECT cart_id FROM cart WHERE guest_token_hash = ? "
-                        + "AND expires_at > NOW()", (rs, i) -> rs.getLong(1), guestTokenHash(owner.guestToken())).stream().findFirst().orElse(null))
-                : jdbc.query("SELECT cart_id FROM cart WHERE member_id = ?", (rs, i) -> rs.getLong(1), owner.memberId())
+                        + "AND expires_at > NOW()" + lock, (rs, i) -> rs.getLong(1), guestTokenHash(owner.guestToken())).stream().findFirst().orElse(null))
+                : jdbc.query("SELECT cart_id FROM cart WHERE member_id = ?" + lock, (rs, i) -> rs.getLong(1), owner.memberId())
                         .stream().findFirst().orElse(null);
     }
 
@@ -211,18 +217,24 @@ public class CartService {
         // 만료됐지만 아직 정리 작업이 지우지 않은 비회원 장바구니는 지우고 새로 만든다(조건 11)
         if (owner.guest()) {
             String h = guestTokenHash(owner.guestToken());
-            jdbc.update("DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.guest_token_hash = ? AND c.expires_at <= NOW()", h);
-            jdbc.update("DELETE FROM cart WHERE guest_token_hash = ? AND expires_at <= NOW()", h);
+            // 줄부터 잠금: 지우는 문장이 먼저 읽기 잠금을 잡으면 겹친 요청끼리 서로 막힘
+            boolean expired = jdbc.query("SELECT expires_at <= NOW() FROM cart WHERE guest_token_hash = ? FOR UPDATE", (rs, i) -> rs.getBoolean(1), h)
+                    .stream().findFirst().orElse(false);
+            if (expired) {
+                jdbc.update("DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.guest_token_hash = ?", h);
+                jdbc.update("DELETE FROM cart WHERE guest_token_hash = ?", h);
+            }
         }
-        Long id = findCart(owner);
+        Long id = findCart(owner, " FOR UPDATE");
         if (id != null) return id;
+        // 처음 담기가 겹쳐도 하나만 생김(고유 제약에 걸리면 이미 있는 것을 씀)
         LocalDateTime now = LocalDateTime.now().withNano(0);
         if (owner.guest())
-            jdbc.update("INSERT INTO cart (guest_token_hash, expires_at, created_at, updated_at) VALUES (?,?,?,?)",
+            jdbc.update("INSERT INTO cart (guest_token_hash, expires_at, created_at, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)",
                     guestTokenHash(owner.guestToken()), now.plusDays(policies.guestCartKeepDays(now)), now, now);
         else
-            jdbc.update("INSERT INTO cart (member_id, created_at, updated_at) VALUES (?,?,?)", owner.memberId(), now, now);
-        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            jdbc.update("INSERT INTO cart (member_id, created_at, updated_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)", owner.memberId(), now, now);
+        return findCart(owner, " FOR UPDATE");
     }
 
     /** 담거나 바꿀 때마다 비회원 장바구니의 만료일시를 다시 계산(cart.expires_at) */

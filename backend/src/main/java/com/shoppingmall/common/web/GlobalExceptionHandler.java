@@ -3,6 +3,7 @@ package com.shoppingmall.common.web;
 import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -39,6 +40,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> integrity(DataIntegrityViolationException e) {
         log.warn("DB 제약 위반: {}", e.getMostSpecificCause().getMessage());
         return body(HttpStatus.CONFLICT, "CONFLICT", "이미 처리되었거나 중복된 요청입니다. 다시 시도해 주세요");
+    }
+
+    /** 같은 줄을 서로 기다리다 DB가 한쪽을 멈춘 경우. 바뀐 것은 모두 되돌아갔으므로 다시 하면 됨 ◆ */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> locked(PessimisticLockingFailureException e) {
+        log.warn("DB 잠금 실패: {}", e.getMostSpecificCause().getMessage(), e);
+        return body(HttpStatus.CONFLICT, "TRY_AGAIN", "요청이 겹쳤습니다. 다시 시도해 주세요");
     }
 
     private static ResponseEntity<Map<String, String>> body(HttpStatus s, String code, String msg) {

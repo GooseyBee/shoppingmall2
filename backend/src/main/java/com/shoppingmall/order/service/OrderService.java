@@ -114,6 +114,14 @@ public class OrderService {
 
     // ───────── 주문하기 ─────────
 
+    /** 같은 요청키로 이미 만들어진 이 사람의 주문. 겹쳐 누른 요청이 실패했을 때 앞 주문을 돌려주려고 씀(ORD-13) */
+    @Transactional(readOnly = true)
+    public Optional<Placed> placedByKey(Long memberId, String key) {
+        return jdbc.query("SELECT order_id, order_number, expected_payment_amount, payment_expires_at FROM orders WHERE order_request_key = ? AND member_id <=> ?",
+                (rs, i) -> new Placed(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getObject(4, LocalDateTime.class)),
+                Rules.trimToNull(key), memberId).stream().findFirst();
+    }
+
     /**
      * 회원·비회원 주문. memberId가 null이면 비회원.
      * 순서: 같은 요청키면 앞 주문을 돌려줌(ORD-13) → 입력 검사 → 단품마다 살 수 있는지·최대 구매 수량(조건 32, D60)
