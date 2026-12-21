@@ -31,4 +31,12 @@
   });
   $('#sections').replaceChildren(...parts.filter(Boolean));
   reveal($('#sections').children);
+  // 위쪽 줄은 바탕 없이 글자만(첫 화면). 로고 밑에 사진이 지나가면 로고를 흐리게(2026-12-21 사용자 "사진이있으면 opacity 줄여서") ◆
+  const brand = document.querySelector('header.top .brand');
+  const dim = () => {
+    const r = brand.getBoundingClientRect(), y = r.top + r.height / 2;
+    const over = [r.left + 4, r.left + r.width / 2, r.right - 4].some(x => document.elementsFromPoint(x, y).some(n => n.tagName === 'IMG' || n.tagName === 'VIDEO'));
+    brand.classList.toggle('onphoto', over);
+  };
+  addEventListener('scroll', dim, {passive: true}); addEventListener('resize', dim); dim();
 })().catch(e => say(e.message));

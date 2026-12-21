@@ -645,3 +645,12 @@ main.plp .card .rv { color: var(--mute); }
 .wide3 .over { position: static; order: -1; grid-column: 1 / -1; padding: 0 var(--pad) 28px; color: var(--ink); mix-blend-mode: normal; text-shadow: none; }
 .wide3 img { overflow: hidden; }
 @media (max-width: 760px) { .wide3 { grid-template-rows: auto 66vw; grid-auto-rows: 66vw; margin-top: 48px; } .wide3 .over { padding-bottom: 20px; } }
+
+/* ── 첫 화면(2026-12-21, 사용자 "사진이 좀 더 위로 … 메인로고는 바탕이 흰색이아니라 글씨만 … 사진이있으면 opacity 줄여서") ◆ ── */
+body:has(main.home) header.top { background: transparent; backdrop-filter: none; }
+header.top .brand { transition: opacity .3s; }
+header.top .brand.onphoto { opacity: .35; }
+header.top .brand.onphoto:hover { opacity: .8; }
+main.home .feature:first-child { padding-top: 0; margin-top: -60px; }                 /* 첫 사진은 화면 맨 위부터(위쪽 줄 밑으로) */
+main.home .feature:first-child .txt { padding-top: 84px; }                            /* 왼쪽 제목도 같이 위로(전 124px → 84px 자리) */
+@media (max-width: 760px) { main.home .feature:first-child { margin-top: 0; padding-top: 12px; } main.home .feature:first-child .txt { padding-top: 0; } }
