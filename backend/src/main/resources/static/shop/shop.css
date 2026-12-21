@@ -348,3 +348,12 @@ footer.foot { margin-top: 0; }
   main.home #exh .sec-head { padding: 0 16px; }
   a.talk { right: 16px; bottom: 16px; width: 48px; height: 48px; }
 }
+
+/* 목록 위쪽 줄임(2026-12-21, 사용자 "카테고리 하나를 누르면 상품이 꽉 채워져 있어야"): 경로 숨김, 제목·정렬·색·품절을 한 줄로 작게, 상품은 바로 아래부터 */
+main.plp { padding-top: 0; }
+main.plp > .crumb { display: none; }
+main.plp > h1 { display: inline-block; margin: 6px 18px 0 36px; font-size: 13px; vertical-align: middle; }
+main.plp > form.tools { display: inline-flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 12px; vertical-align: middle; flex-wrap: wrap; }
+main.plp > form.tools select { padding: 4px 8px; font-size: 12px; border-color: var(--line); }
+main.plp .grid { margin-top: 14px; }
+@media (max-width: 760px) { main.plp > h1 { margin-left: 16px; } main.plp > form.tools { margin: 6px 16px 0; } }
