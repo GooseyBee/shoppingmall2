@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- ORAE 관리자 파비콘(2026-12-21 ◆): 쇼핑몰 고리 + 오른쪽 아래 남색 점(관리자 탭을 쇼핑몰 탭과 구별) -->
+  <rect width="64" height="64" rx="14" fill="#121110"/>
+  <circle cx="30" cy="30" r="15" fill="none" stroke="#fffffc" stroke-width="6.5"/>
+  <circle cx="49" cy="49" r="9" fill="#6366f1" stroke="#121110" stroke-width="3"/>
+</svg>
