@@ -49,7 +49,8 @@ public class ProductQueryService {
     }
 
     public record Card(long productId, String productName, String productEnglishName, String saleStatusCode,
-                       Price price, String imageUrl, List<CodeName> colors, boolean soldOut, boolean purchasable, List<SizeState> sizes) {
+                       Price price, String imageUrl, List<CodeName> colors, boolean soldOut, boolean purchasable, List<SizeState> sizes,
+                       int reviewCount) {
     }
 
     /** 목록 카드의 사이즈(화면 디자인 ◆, 2026-12-20): 그 사이즈에 팔 수 있는 단품이 하나도 없으면 품절(줄 그음) */
@@ -243,6 +244,9 @@ public class ProductQueryService {
         Map<Long, String> mainImage = new HashMap<>();
         jdbc.query("SELECT product_id, image_url FROM product_image WHERE product_id IN (:ids) AND image_sequence = 1",
                 new MapSqlParameterSource("ids", ids), rs -> { mainImage.put(rs.getLong(1), rs.getString(2)); });
+        Map<Long, Integer> reviews = new HashMap<>();   // 목록의 '후기 (n)'(디자인 B 2026-12-21 ◆): 숨긴 후기는 세지 않음
+        jdbc.query("SELECT product_id, COUNT(*) FROM product_review WHERE product_id IN (:ids) AND NOT is_review_hidden GROUP BY product_id",
+                new MapSqlParameterSource("ids", ids), rs -> { reviews.put(rs.getLong(1), rs.getInt(2)); });
         Map<String, String> colorNames = codes.names("COLR"), sizeNames = codes.names("SIZE");
         return rows.stream().map(r -> {
             List<VariantStock> vs = stocks.getOrDefault(r.productId(), List.of());
@@ -253,7 +257,8 @@ public class ProductQueryService {
                     .map(z -> new SizeState(z, sizeNames.getOrDefault(z, z),
                             vs.stream().noneMatch(v -> z.equals(v.size()) && v.sellable() > 0 && !v.saleStopped()))).toList();
             return new Card(r.productId(), r.name(), r.englishName(), r.status(), r.price(), mainImage.get(r.productId()),
-                    colors, soldOut, purchasable(r.status(), r.startAt(), r.endAt(), r.price(), now), sizes);
+                    colors, soldOut, purchasable(r.status(), r.startAt(), r.endAt(), r.price(), now), sizes,
+                    reviews.getOrDefault(r.productId(), 0));
         }).toList();
     }
 

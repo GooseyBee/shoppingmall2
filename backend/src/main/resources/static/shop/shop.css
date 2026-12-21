@@ -357,3 +357,23 @@ main.plp > form.tools { display: inline-flex; align-items: center; gap: 10px; ma
 main.plp > form.tools select { padding: 4px 8px; font-size: 12px; border-color: var(--line); }
 main.plp .grid { margin-top: 14px; }
 @media (max-width: 760px) { main.plp > h1 { margin-left: 16px; } main.plp > form.tools { margin: 6px 16px 0; } }
+
+/* 목록 다듬기 2(2026-12-21, 사용자 캡처 "이렇게 만들어줘. 단 헤더가 겹치지 않게 분리"): 위쪽 메뉴는 따로, 그 아래 얇은 줄 하나, 상품은 바로 아래부터 */
+main.plp > .msg:empty { display: none; }
+main.plp .plp-bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 36px 0; }
+main.plp .plp-bar h1 { margin: 0; font-size: 12px; letter-spacing: .16em; font-weight: 600; display: block; }
+main.plp .plp-bar button.link { border: 0; background: none; padding: 4px 0; font-size: 12px; letter-spacing: .06em; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+main.plp .plp-bar button.link:hover { background: none; color: var(--ink); opacity: .6; }
+main.plp > form.tools { display: flex; margin: 10px 36px 0; }
+main.plp > form.tools[hidden] { display: none; }
+main.plp .grid { margin-top: 14px; gap: 56px 24px; }
+.card .info { padding: 22px 10px 0; line-height: 1.55; }
+.card .nm { font-size: 14px; letter-spacing: .04em; }
+.card .price { font-size: 14px; margin-top: 2px; }
+.card .rv { margin-top: 2px; font-size: 13px; color: var(--mute); letter-spacing: .04em; }
+@media (max-width: 760px) {
+  main.plp .plp-bar { padding: 4px 16px 0; }
+  main.plp > form.tools { margin: 10px 16px 0; }
+  main.plp .grid { gap: 36px 10px; }
+  .card .nm, .card .price { font-size: 12px; } .card .rv { font-size: 11px; }
+}

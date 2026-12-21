@@ -108,7 +108,8 @@ function card(c) {
       state ? el('div', {className: 'state'}, state)
         : p ? el('div', {className: 'price'}, p.salePrice < p.normalPrice && el('s', {}, won(p.normalPrice)), el('span', {}, won(p.salePrice)), p.discountRate > 0 && el('em', {}, p.discountRate + '%'))
         : el('div', {className: 'price'}, '가격 준비 중'),
-      colors.length > 1 && el('div', {className: 'sub'}, colors.join(' · '))));
+      colors.length > 1 && el('div', {className: 'sub'}, colors.join(' · ')),
+      el('div', {className: 'rv'}, `후기 (${c.reviewCount || 0})`)));
 }
 
 /** 선 아이콘(SVG). 메뉴·검색·계정·가방·상담 */

@@ -35,3 +35,6 @@ async function load() {
   $('#find').addEventListener('change', () => load().catch(e => say(e.message)));
   await load();
 })().catch(e => say(e.message));
+
+// 필터·정렬은 단추를 눌렀을 때만 펼침(디자인 B 2026-12-21: 상품이 위쪽 메뉴 바로 아래부터 보이게) ◆
+$('#filterBtn').addEventListener('click', e => { const f = $('#find'); f.hidden = !f.hidden; e.currentTarget.setAttribute('aria-expanded', String(!f.hidden)); });
