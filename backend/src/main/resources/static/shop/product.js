@@ -18,8 +18,9 @@ function showImages() {
 function showOptions() {
   const colors = [...new Map(P.variants.map(v => [v.color.code, v.color])).values()];
   // 색: 네모 색 + 이름(The Row 배치), 사이즈: 글자만, 품절은 줄(디자인 C) ◆
+  $('#colorOpts').hidden = colors.length < 2;   // 색이 하나면 이름 아래 색 이름만
   $('#colorOpts').replaceChildren(...colors.map(c => el('span', {className: 'opt' + (c.code === color ? ' on' : ''), role: 'button', tabIndex: 0, 'aria-pressed': String(c.code === color),
-    onclick: () => { color = c.code; if (!pickable(variant())) size = null; showOptions(); showImages(); }}, el('i', {style: 'background:' + swatch(c.code)}), c.name || c.code)));
+    onclick: () => { color = c.code; if (!pickable(variant())) size = null; showOptions(); showImages(); }}, c.name || c.code)));
   const cur = colors.find(c => c.code === color);
   $('#en').textContent = cur ? (cur.name || cur.code) : '';
   const sizes = P.variants.filter(v => v.color.code === color);
@@ -29,14 +30,10 @@ function showOptions() {
       'aria-label': (v.size.name || v.size.code) + why, title: why.trim(),
       onclick: () => { if (v.saleStopped) return; size = v.size.code; showOptions(); }}, v.size.name || v.size.code);
   }) : [el('span', {className: 'note'}, '색상을 먼저 고릅니다')]));
-  const max = P.maxPurchaseQuantity;
-  if (max && qty > max) qty = max;
-  $('#qty').textContent = qty;
-  $('#maxNote').textContent = max ? `한 번에 ${max}개까지` : '';
-  $('#sum').textContent = P.price && qty > 1 ? `합계 ${won(P.price.salePrice * qty)}` : '';
+  // 수량 칸은 두지 않음(Our Legacy 배치): 1개씩 담고, 장바구니에서 수량을 바꿈 ◆
   const ok = P.purchasable && pickable(variant());
   $('#toCart').disabled = $('#buyNow').disabled = !ok;
-  $('#toCart').textContent = P.purchasable && color && !size ? '사이즈를 고르세요' : '장바구니 담기';
+  $('#toCart').textContent = P.purchasable && !size ? '사이즈 선택' : '장바구니 담기';
   showMine();
 }
 
@@ -76,14 +73,16 @@ async function addToCart() {
   color = first ? first.color.code : null;
   showImages();
   showOptions();
-  $('#minus').onclick = () => { qty = Math.max(1, qty - 1); showOptions(); };
-  $('#plus').onclick = () => { qty += 1; showOptions(); };
+  // 정보 칸은 하나만 열림: 하나를 열면 다른 칸은 닫힘(Our Legacy와 같게). name 속성을 모르는 브라우저를 위해 직접도 닫음
+  document.querySelectorAll('.acc details').forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) document.querySelectorAll('.acc details').forEach(o => { if (o !== d) o.open = false; });
+  }));
   $('#toCart').onclick = () => act($('#toCart'), async () => { await addToCart(); say('장바구니에 담았습니다', true, $('#msg2')); });
   // 바로구매(DIRECT): 장바구니에 담지 않고 주문서로(장바구니 조건 10, D260)
   $('#buyNow').onclick = () => { location.href = `order.html?p=${P.productId}&v=${variant().productVariantId}&q=${qty}`; };
   $('#desc').replaceChildren(el('p', {}, P.productDescription || ''), el('p', {className: 'note'}, [P.productEnglishName, P.productCode].filter(Boolean).join(' · ')));
-  $('#sizeGuide').onclick = () => { $('#measureBox').open = true; };
-  $('#materials').replaceChildren(...P.materials.map(m => el('div', {}, `${m.part.name || m.part.code} ${m.fiber.name || m.fiber.code} ${m.rate}%`)));
+  $('#sizeGuide').onclick = e => { e.preventDefault(); $('#measureBox').open = true; $('#measureBox').scrollIntoView({block: 'nearest'}); };
+  $('#materials').replaceChildren(...P.materials.map(m => el('div', {}, `· ${m.part.name || m.part.code} ${m.fiber.name || m.fiber.code} ${m.rate}%`)));
   const parts = [...new Map(P.measurements.map(m => [m.part.code, m.part])).values()];
   const sizes = [...new Map(P.measurements.map(m => [m.size.code, m.size])).values()];
   $('#measure').replaceChildren(sizes.length ? el('table', {}, el('tr', {}, el('th', {}, ''), parts.map(p => el('th', {}, p.name || p.code))),
