@@ -633,3 +633,9 @@ main.plp .card .rv { color: var(--mute); }
 .card .pic { position: relative; }
 .card .pic > video.clip { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; }
 .card .pic > video.clip.on { opacity: 1; }
+
+/* ── 메뉴의 ORAE(첫 화면으로): 외곽선만, 올리면 채워짐(2026-12-21, 사용자 "ORAE만 아웃라인있고 색안채워진거") ◆ ── */
+.drawer nav a.home { color: transparent; -webkit-text-stroke: 1.5px var(--ink); letter-spacing: .04em; margin-bottom: .18em; transition: color .25s; }
+.drawer nav a.home:hover, .drawer nav a.home:focus-visible { color: var(--ink); }
+@media (max-width: 760px) { .drawer nav a.home { -webkit-text-stroke-width: 1px; } }
+@supports not (-webkit-text-stroke: 1px black) { .drawer nav a.home { color: var(--ink); } }

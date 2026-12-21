@@ -26,7 +26,7 @@
     (wide ? photos.slice(0, 3) : photos.slice(0, 1)).forEach(p => used.add(p.imageUrl));
     if (wide) return el('a', {className: 'wide3', href: go(g)}, photos.slice(0, 3).map(p => el('img', {src: p.imageUrl, alt: ''})), el('div', {className: 'over'}, title(g)));
     return el('section', {className: 'feature'},
-      el('div', {className: 'txt'}, n === 1 && el('h2', {className: 'big'}, 'ORAE'), el('a', {href: go(g)}, title(g))),
+      el('div', {className: 'txt'}, el('a', {href: go(g)}, title(g))),
       el('a', {className: 'img', href: go(g)}, el('img', {src: photos[0].imageUrl, alt: photos[0].productName})));
   });
   $('#sections').replaceChildren(...parts.filter(Boolean));
