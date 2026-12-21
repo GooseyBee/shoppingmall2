@@ -166,7 +166,7 @@ IS = [dict(d=ID["F17"], rr=N, type="ABSENT", found="2025-12-04 13:00", resp=N, h
 for i, x in enumerate(sorted(IS, key=lambda x: x["found"]), 1):
     put("delivery_issue", delivery_issue_id=i, delivery_id=x["d"], return_request_id=x["rr"], issue_type_code=x["type"], issue_found_at=x["found"], responsibility_code=x["resp"],
         handling_method_code=x["how"], handling_content=x["txt"], carrier_check_content=x["chk"], compensation_claimed_at=x["claim"][0], compensation_claim_amount=x["claim"][1],
-        compensation_received_amount=x["claim"][2], compensation_completed_at=x["claim"][3], issue_resolved_at=x["end"], worker_id=3, at=x["found"], by=3, up=x["end"], uby=3)
+        compensation_received_amount=x["claim"][2], compensation_completed_at=x["claim"][3], issue_resolved_at=x["end"], box_arrived_at=N, worker_id=3, at=x["found"], by=3, up=x["end"], uby=3)
 
 # 정책(예시 값). 무료 배송은 5만 원 이상(사용자 지시 2026-11-27, D214). 기본 배송비만 해마다 바뀐 것으로 둠
 FPOL = [("2020-01-01 00:00", 2500, "2019-12-20 10:00"), ("2021-01-01 00:00", 2500, "2020-12-20 10:00"), ("2022-01-01 00:00", 2800, "2021-12-20 10:00"),

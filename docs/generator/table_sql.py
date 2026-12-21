@@ -187,7 +187,8 @@ CHECKS = {
  "escrow_delivery": [("177", "request", "(escrow_delivery_request_status_code <> 'DONE' OR (" + notnull("provider_delivery_key", "escrow_delivery_request_completed_at") + "))"
    " AND (escrow_delivery_request_status_code <> 'FAILED' OR request_failure_code IS NOT NULL) AND request_attempt_count >= 1")],
  "delivery_issue": [("179", "amount_dates", "(compensation_claim_amount IS NULL OR compensation_claim_amount >= 0) AND (compensation_received_amount IS NULL OR compensation_received_amount >= 0)"
-   " AND (compensation_received_amount IS NULL OR compensation_claimed_at IS NOT NULL) AND " + after("issue_resolved_at", "issue_found_at"))],
+   " AND (compensation_received_amount IS NULL OR compensation_claimed_at IS NOT NULL) AND " + after("issue_resolved_at", "issue_found_at")
+   + " AND " + after("box_arrived_at", "issue_found_at") + " AND (box_arrived_at IS NULL OR issue_type_code = 'LOST')")],
  "delivery_archive": [("163", "postal_code", POST("postal_code"))],
  "return_request": [("185", "status_dates", "(return_request_status_code NOT IN ('ARRIVED','INSPECTED','COMPLETED') OR return_arrived_at IS NOT NULL)"
    " AND (return_request_status_code <> 'REVOKED' OR return_request_revoked_at IS NOT NULL) AND (return_request_status_code <> 'COMPLETED' OR return_completed_at IS NOT NULL)"),
