@@ -39,11 +39,9 @@ CHECKS = {
  "admin_permission": [("256", "task", "admin_task_code IN ('VIEW','EDIT','DELETE','DOWNLOAD')")],
  "admin_permission_change_history": [
   ("258", "type_fields",
-   "(permission_change_type_code NOT IN ('ACCOUNT_CREATE','ROLE_CHANGE','SUSPEND','REACTIVATE') OR (target_admin_id IS NOT NULL AND " + null("target_admin_role_id", "admin_permission_id") + "))"
-   " AND (permission_change_type_code <> 'ACCOUNT_CREATE' OR changed_admin_role_id IS NOT NULL)"
-   " AND (permission_change_type_code = 'ROLE_CHANGE') = (previous_admin_role_id IS NOT NULL)"
-   " AND (permission_change_type_code <> 'ROLE_CHANGE' OR (changed_admin_role_id IS NOT NULL AND previous_admin_role_id <> changed_admin_role_id))"
-   " AND (permission_change_type_code NOT IN ('PERMISSION_ADD','PERMISSION_REMOVE') OR (" + notnull("target_admin_role_id", "admin_permission_id") + " AND " + null("target_admin_id", "changed_admin_role_id") + "))"),
+   "(permission_change_type_code NOT IN ('ACCOUNT_CREATE','ROLE_ADD','ROLE_REMOVE') OR (" + notnull("target_admin_id", "target_admin_role_id") + " AND admin_permission_id IS NULL))"
+   " AND (permission_change_type_code NOT IN ('SUSPEND','REACTIVATE') OR (target_admin_id IS NOT NULL AND " + null("target_admin_role_id", "admin_permission_id") + "))"
+   " AND (permission_change_type_code NOT IN ('PERMISSION_ADD','PERMISSION_REMOVE') OR (" + notnull("target_admin_role_id", "admin_permission_id") + " AND target_admin_id IS NULL))"),
   ("258", "reason_text", text("permission_change_reason"))],
  "admin_access_log": [
   ("260", "fail_only", "admin_id IS NOT NULL OR admin_task_code = 'LOGIN_FAIL'"),

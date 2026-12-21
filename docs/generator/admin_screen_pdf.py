@@ -15,7 +15,6 @@ admin_name|S|조신입|등록 화면의 이름 칸
 admin_password_hash|C|ph11|임시 비밀번호·새 비밀번호를 해시. 원문은 저장 안 함
 admin_password_changed_at|C|2026-12-17 09:00|발급하거나 새 비밀번호로 바꾼 일시
 is_password_change_required|S|true|발급·초기화하면 true. 첫 로그인에 변경 화면이 나오고 바꾸면 false
-admin_role_id|S|2|등록 화면의 역할 고르기
 admin_status_code|S|ACTIVE|목록의 상태, 중지 버튼
 admin_suspended_at|C|NULL|중지 버튼을 누른 일시. 다시 사용하면 비움
 login_failure_count|C|0|틀리면 1씩 늘어남, 성공하면 0
@@ -41,15 +40,16 @@ admin_role_id|C|2|왼쪽에서 고른 역할
 admin_permission_id|S|1|체크한 칸의 권한. 체크를 풀면 줄을 지움
 #admin_permission_change_history|이력 3번|2024-03-04 10:00|1
 admin_permission_change_history_id|N|3|DB가 자동으로 붙임
-permission_change_type_code|S|ROLE_CHANGE|유형 칸
+permission_change_type_code|S|ROLE_ADD|유형 칸
 target_admin_id|S|6|대상 관리자 칸
-target_admin_role_id|S|NULL|역할의 권한을 바꿨을 때 대상 역할 칸
-previous_admin_role_id|S|4|이전 역할 칸
-changed_admin_role_id|S|2|이후 역할 칸
+target_admin_role_id|S|2|대상 역할 칸. 발급할 때 준 역할, 더하거나 뺀 역할, 권한을 바꾼 역할
 admin_permission_id|S|NULL|더하거나 뺀 권한 칸
 permission_change_reason|S|출고에서 상품 등록으로 업무 변경|사유 칸. 바꿀 때 입력
 permission_changed_at|S|2024-03-04 10:00|일시 칸
 worker_id|S|1|바꾼 사람 칸
+#admin_role_assignment|관리자 11 × 역할 2|2026-12-15 14:00|3
+admin_id|C|11|발급한 계정, 또는 목록에서 고른 관리자
+admin_role_id|S|2|역할 체크 칸. 체크를 풀면 줄을 지움(마지막 하나는 못 품)
 #admin_access_log|기록 8번|2026-12-16 09:31|NULL
 admin_access_log_id|N|8|DB가 자동으로 붙임
 admin_id|S|3|관리자 칸. 없는 아이디로 실패하면 비어 있음
@@ -89,12 +89,12 @@ def account(p):
     lg += fr("새 비밀번호", i(p, "", A + "admin_password_changed_at", w=50, ph="10~16자, 2종류 이상")) + '</div>'
     rows = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td><td>{e}</td><td><span class='sb'>{f}</span></td></tr>" for a, b, c, d, e, f in (
         ("owner", "한대표", "전체 관리", "사용", "2026-12-16 09:00", "초기화 · 인증 초기화"), ("manager03", "서운영", "전체 관리", "사용", "2026-12-16 09:30", "초기화"),
-        ("cs09", "황퇴사", "상담", "중지", "2025-12-30 18:00", "다시 사용")))
+        ("cs05", "배상담", "상담, 출고", "사용", "2026-12-16 10:10", "역할 · 중지"), ("cs09", "황퇴사", "상담", "중지", "2025-12-30 18:00", "다시 사용")))
     first = (f"<tr><td>{h(p, 'product11', A + 'admin_login_identifier')}</td><td>조신입</td><td>상품</td><td>{h(p, '사용', A + 'admin_status_code', A + 'admin_suspended_at')}</td>"
              f"<td>{h(p, '2026-12-17 09:02', A + 'last_login_at')}</td><td><span class='sb'>중지</span></td></tr>")
     lst = f'<table><tr><th>아이디</th><th>이름</th><th>역할</th><th>상태</th><th>최근 로그인</th><th></th></tr>{first}{rows}</table>'
-    reg = fr("아이디", i(p, "product11", w=46)) + fr("이름", i(p, "조신입", A + "admin_name", w=46)) + fr("역할", h(p, '<span class="sel" style="width:46mm">상품 ▾</span>', A + "admin_role_id"))
-    reg += fr("임시 비밀번호", i(p, "", w=46, ph="자동 생성")) + '<div class="go blk2">계정 발급</div><div class="note">발급·역할 변경·중지·다시 사용은 권한변경이력에 1줄(조건 257). 전체 관리 역할만 보임.</div>'
+    reg = fr("아이디", i(p, "product11", w=46)) + fr("이름", i(p, "조신입", A + "admin_name", w=46)) + fr("역할", h(p, '☐ 전체 관리 &nbsp; ☑ 상품 &nbsp; ☐ 상담 &nbsp; ☐ 출고', "admin_role_assignment.admin_role_id", "admin_role_assignment.admin_id"))
+    reg += fr("임시 비밀번호", i(p, "", w=46, ph="자동 생성")) + '<div class="go blk2">계정 발급</div><div class="note">역할은 여러 개 고를 수 있고 1개 이상(조건 281). 발급·역할 더함·역할 뺌·중지·다시 사용은 권한변경이력에 1줄(조건 257). 전체 관리 역할만 보임.</div>'
     right = adm("관리자 계정", "admin/accounts", f'<div class="pad">{sec("관리자 목록", lst, "11명")}{sec("계정 발급", reg)}</div>')
     return f'<div class="two eq"><div>{adm("로그인", "login", f"<div class=pad>{lg}</div>", on="")}</div><div>{right}</div></div>'
 
@@ -117,10 +117,10 @@ def roles(p):
 def history(p):
     H = "admin_permission_change_history."
     head = "<tr>" + th(p, "일시", H + "permission_changed_at") + th(p, "유형", H + "permission_change_type_code") + th(p, "대상 관리자", H + "target_admin_id") + th(p, "대상 역할", H + "target_admin_role_id")
-    head += th(p, "이전 → 이후 역할", H + "previous_admin_role_id", H + "changed_admin_role_id") + th(p, "권한", H + "admin_permission_id") + th(p, "사유", H + "permission_change_reason") + th(p, "바꾼 사람", H + "worker_id") + "</tr>"
-    rows = (("2026-12-15 14:00", "계정 발급", "product11", "", "→ 상품", "", "", "manager03"), ("2026-09-01 10:00", "권한 뺌", "", "상담", "", "회원 삭제", "회원 삭제는 전체 관리만", "owner"),
-            ("2026-06-01 09:00", "다시 사용", "shipping07", "", "", "", "복직", "owner"), ("2025-12-31 18:00", "중지", "cs09", "", "", "", "퇴사", "owner"),
-            ("2024-03-04 10:00", "역할 변경", "product06", "", "출고 → 상품", "", "출고에서 상품 등록으로 업무 변경", "owner"))
+    head += th(p, "권한", H + "admin_permission_id") + th(p, "사유", H + "permission_change_reason") + th(p, "바꾼 사람", H + "worker_id") + "</tr>"
+    rows = (("2026-12-15 14:00", "계정 발급", "product11", "상품", "", "", "manager03"), ("2026-12-01 09:00", "역할 더함", "cs05", "출고", "", "연말에 출고 일도 함께 맡음", "owner"), ("2026-09-01 10:00", "권한 뺌", "", "상담", "회원 삭제", "회원 삭제는 전체 관리만", "owner"),
+            ("2026-06-01 09:00", "다시 사용", "shipping07", "", "", "복직", "owner"), ("2025-12-31 18:00", "중지", "cs09", "", "", "퇴사", "owner"),
+            ("2024-03-04 10:00", "역할 뺌", "product06", "출고", "", "출고에서 상품 등록으로 업무 변경", "owner"), ("2024-03-04 10:00", "역할 더함", "product06", "상품", "", "출고에서 상품 등록으로 업무 변경", "owner"))
     body = "".join("<tr>" + "".join(f"<td>{x}</td>" for x in r) + "</tr>" for r in rows)
     cond = fr("기간", i(p, "2023-12-17 ~ 2026-12-17", w=60)) + fr("대상 관리자", i(p, "", w=40, ph="아이디"))
     return adm("권한변경이력", "admin/permission-history", f'<div class="pad">{sec("조회 조건", cond)}{sec("권한변경이력", f"<table>{head}{body}</table>", "3년 보관")}<div class="note">고치거나 지우는 버튼이 없음(더하기만, 조건 259). 3년이 지난 줄은 삭제 작업이 지움(고시 제5조 3항).</div></div>')
@@ -141,6 +141,6 @@ def access(p):
 
 
 if __name__ == "__main__":
-    D.save(sys.argv[1], [(["admin"], account), (["admin_role", "admin_permission", "admin_role_permission"], roles),
+    D.save(sys.argv[1], [(["admin", "admin_role_assignment"], account), (["admin_role", "admin_permission", "admin_role_permission"], roles),
                          (["admin_permission_change_history"], history), (["admin_access_log"], access)],
            "", " &nbsp;·&nbsp; 관리자 화면 캡처가 없어 설계 규칙으로만 그림 · 예시는 암호화하기 전 값")

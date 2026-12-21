@@ -2,6 +2,7 @@
 다른 영역 예시의 등록·수정사용자번호·작업자번호가 쓰는 관리자 1·3·5·8번에 맞춤(1 대표·상품, 3 운영 매니저, 5·8 상담).
 - 권한변경이력은 3년, 접속기록은 2년 안의 줄만 둠(오늘 2026-12-17 기준, 그보다 오래된 줄은 지워졌어야 함, D273)
 - 역할은 설계상 4개(D272)라 줄 수 규칙 밖
+- 역할은 관리자역할배정에(D316). 5번 배상담은 연말에 출고도 맡아 역할이 2개
 사람 이름·아이디·IP는 지어낸 값(IP는 문서용 대역 203.0.113.0/24). 해시·암호문 칸은 자리만 보이는 값.
 실행: python3 docs/generator/admin_example.py                → 점검만
       python3 docs/generator/admin_example.py <열린 문서 이름> [테이블 ...]  → 그 문서에 있는 표의 탭에 넣음
@@ -39,7 +40,7 @@ A = [
 SUSP = {9: "2025-12-31 18:00", 10: "2022-06-30 18:00"}   # 중지일시(D284). 7번은 휴직 뒤 복직해 비움
 import datetime as _dt
 STEP = lambda s: int(_dt.datetime.fromisoformat(s).replace(tzinfo=_dt.timezone(_dt.timedelta(hours=9))).timestamp()) // 30  # 마지막 로그인 때의 30초 단계
-D["admin"] = [[i, lid, nm, PW, pwd, "true" if req else "false", role, st, SUSP.get(i), fail, lock, ENC(i) if tf else N, tfat, STEP(last) if tf else N, last, rem, *sysc(c, cb, u, ub)]
+D["admin"] = [[i, lid, nm, PW, pwd, "true" if req else "false", st, SUSP.get(i), fail, lock, ENC(i) if tf else N, tfat, STEP(last) if tf else N, last, rem, *sysc(c, cb, u, ub)]
               for i, lid, nm, pwd, req, role, st, fail, lock, tf, tfat, last, rem, c, cb, u, ub in A]
 
 # 권한: 메뉴 10 × 작업 4 = 40줄(개발자가 넣음)
@@ -62,23 +63,29 @@ GIVE = {FULL: list(PERM),
 ADDED = {(CS, ("INQUIRY", "DELETE")): "2023-12-20 10:00", (SHIP, ("DELIVERY", "DOWNLOAD")): "2025-02-03 10:00", (CS, ("PAYMENT", "VIEW")): "2026-08-10 10:00"}
 D["admin_role_permission"] = [[r, PERM[p], *sysc(ADDED.get((r, p), "2019-12-01 09:00"), 1 if (r, p) in ADDED else N)] for r in (PROD, CS, SHIP, FULL) for p in GIVE[r]]
 
-# 권한변경이력(번호, 유형, 대상관리자, 대상역할, 이전역할, 이후역할, 권한, 사유, 일시, 작업자) — 3년 안(2023-12-17 이후)
-def H(k, kind, at, worker=1, admin=N, role=N, before=N, after=N, perm=N, why=N):
-    return [k, kind, admin, role, before, after, PERM.get(perm) if perm else N, why, at, worker, *sysc(at, worker)]
+# 권한변경이력(번호, 유형, 대상관리자, 대상역할, 권한, 사유, 일시, 작업자) — 3년 안(2023-12-17 이후)
+def H(k, kind, at, worker=1, admin=N, role=N, perm=N, why=N):
+    return [k, kind, admin, role, PERM.get(perm) if perm else N, why, at, worker, *sysc(at, worker)]
 D["admin_permission_change_history"] = [
     H(1, "PERMISSION_ADD", "2023-12-20 10:00:00", role=CS, perm=("INQUIRY", "DELETE"), why="스팸 문의 삭제 업무를 상담에 맡김"),
-    H(2, "ACCOUNT_CREATE", "2024-01-02 08:50:00", admin=7, after=SHIP),
-    H(3, "ROLE_CHANGE", "2024-03-04 10:00:00", admin=6, before=SHIP, after=PROD, why="출고에서 상품 등록으로 업무 변경"),
-    H(4, "ACCOUNT_CREATE", "2024-09-02 08:50:00", admin=8, after=CS),
-    H(5, "PERMISSION_ADD", "2025-02-03 10:00:00", role=SHIP, perm=("DELIVERY", "DOWNLOAD"), why="송장 목록을 택배사에 넘기려고 내려받기"),
-    H(6, "PERMISSION_REMOVE", "2025-05-12 10:00:00", role=PROD, perm=("STOCK", "DELETE"), why="재고 기록은 지우지 않으므로 뺌"),
-    H(7, "SUSPEND", "2025-12-31 18:00:00", admin=9, why="퇴사"),
-    H(8, "SUSPEND", "2026-03-03 09:00:00", admin=7, why="3개월 휴직"),
-    H(9, "REACTIVATE", "2026-06-01 09:00:00", admin=7, why="복직"),
-    H(10, "PERMISSION_ADD", "2026-08-10 10:00:00", role=CS, perm=("PAYMENT", "VIEW"), why="결제 문의 답변에 결제 상태 확인 필요"),
-    H(11, "PERMISSION_REMOVE", "2026-09-01 10:00:00", role=CS, perm=("MEMBER", "DELETE"), why="회원 삭제는 전체 관리만"),
-    H(12, "ACCOUNT_CREATE", "2026-12-15 14:00:00", worker=3, admin=11, after=PROD),
+    H(2, "ACCOUNT_CREATE", "2024-01-02 08:50:00", admin=7, role=SHIP),
+    H(3, "ROLE_ADD", "2024-03-04 10:00:00", admin=6, role=PROD, why="출고에서 상품 등록으로 업무 변경"),
+    H(4, "ROLE_REMOVE", "2024-03-04 10:00:01", admin=6, role=SHIP, why="출고에서 상품 등록으로 업무 변경"),
+    H(5, "ACCOUNT_CREATE", "2024-09-02 08:50:00", admin=8, role=CS),
+    H(6, "PERMISSION_ADD", "2025-02-03 10:00:00", role=SHIP, perm=("DELIVERY", "DOWNLOAD"), why="송장 목록을 택배사에 넘기려고 내려받기"),
+    H(7, "PERMISSION_REMOVE", "2025-05-12 10:00:00", role=PROD, perm=("STOCK", "DELETE"), why="재고 기록은 지우지 않으므로 뺌"),
+    H(8, "SUSPEND", "2025-12-31 18:00:00", admin=9, why="퇴사"),
+    H(9, "SUSPEND", "2026-03-03 09:00:00", admin=7, why="3개월 휴직"),
+    H(10, "REACTIVATE", "2026-06-01 09:00:00", admin=7, why="복직"),
+    H(11, "PERMISSION_ADD", "2026-08-10 10:00:00", role=CS, perm=("PAYMENT", "VIEW"), why="결제 문의 답변에 결제 상태 확인 필요"),
+    H(12, "PERMISSION_REMOVE", "2026-09-01 10:00:00", role=CS, perm=("MEMBER", "DELETE"), why="회원 삭제는 전체 관리만"),
+    H(13, "ROLE_ADD", "2026-12-01 09:00:00", admin=5, role=SHIP, why="연말에 출고 일도 함께 맡음"),
+    H(14, "ACCOUNT_CREATE", "2026-12-15 14:00:00", worker=3, admin=11, role=PROD),
 ]
+
+# 역할배정(관리자, 역할): 계정을 만들 때 준 역할 + 나중에 더한 역할. 6번은 출고에서 상품으로 바뀜(이력 3·4), 5번은 상담 + 출고(이력 13)
+D["admin_role_assignment"] = [[i, role, *sysc("2024-03-04 10:00" if i == 6 else c, 1 if i == 6 else cb)] for i, lid, nm, pwd, req, role, st, fail, lock, tf, tfat, last, rem, c, cb, u, ub in A]
+D["admin_role_assignment"].append([5, SHIP, *sysc("2026-12-01 09:00", 1)])
 
 # 접속기록(번호, 관리자, 입력아이디, 일시, IP, 작업, 메뉴, 정보주체유형, 정보주체번호, 조회조건, 대상수량, 거부, 열람사유) — 2년 안(2024-12-17 이후)
 def L(k, admin, lid, at, ip, task, menu=N, st=N, sid=N, cond=N, qty=N, why=N, denied=False):
@@ -115,7 +122,10 @@ def check():
             if c[3] == "Y":
                 k = [x[1] for x in cols].index(c[1])
                 assert all(r[k] is not N for r in rows), (t, c[1])
-    full = {r[0] for r in D["admin"] if r[6] == FULL and r[7] == "ACTIVE"}
+    act = {r[0] for r in D["admin"] if r[6] == "ACTIVE"}; has = {}
+    for a, r, *_ in D["admin_role_assignment"]: has.setdefault(a, set()).add(r)
+    assert all(has.get(a) for a in act), "사용 중인 관리자는 역할 1개 이상(조건 281)"
+    full = {a for a in act if FULL in has[a]}
     assert full, "사용 중인 FULL 관리자 1명 이상(조건 255)"
     have = {(r, p) for r, p, *_ in D["admin_role_permission"]}
     assert all((FULL, k) in have for k in PERM.values()), "FULL은 모든 권한(조건 255)"

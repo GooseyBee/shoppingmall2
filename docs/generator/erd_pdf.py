@@ -45,7 +45,7 @@ LAYOUT = {
               ["delivery", "orders"], ["delivery_item", "delivery_issue", "return_request"],
               ["escrow_delivery", "order_item", "product_variant", "return_item", "return_image", "return_request_status_history"]],
  "common": [["code_group", "holiday"], ["code"]],
- "admin": [["admin_permission"], ["admin_role_permission", "admin_permission_change_history", "admin_access_log"], ["admin_role", "admin"]],
+ "admin": [["admin_permission"], ["admin_role_permission", "admin_permission_change_history", "admin_access_log", "admin_role_assignment"], ["admin_role", "admin"]],
 }
 OVER = [["member", "terms"], ["cart", "orders", "order_terms_agreement"], ["payment_collection", "refund", "delivery", "return_request", "stock_change_history"],
         ["product", "product_variant"], ["product_like", "wishlist", "restock_alert", "cart_item", "order_item", "refund_item", "delivery_item", "return_item"]]

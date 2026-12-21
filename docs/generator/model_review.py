@@ -120,7 +120,7 @@ TRACE = {
  "INV-09": ("✅", "stock_change_history.held_change_quantity return_item.inspection_pass_quantity", "검수합격 RTN_OK"),
  "ADM-01": ("✅", "admin_access_log.view_reason admin_access_log.data_subject_type_code", "조건 262, ADM-08 안"),
  "ADM-02": ("✅", "admin.admin_login_identifier", "uk_admin_login_identifier"),
- "ADM-03": ("✅", "admin.admin_role_id admin_role admin_role_permission admin_permission", "D275, 조건 255"),
+ "ADM-03": ("✅", "admin_role_assignment admin_role admin_role_permission admin_permission", "D275, D316, 조건 255·281"),
  "ADM-04": ("✅", "admin_permission_change_history", "조건 257·258·259"),
  "ADM-05": ("✅", "admin.login_failure_count admin.locked_until_at", "조건 252"),
  "ADM-06": ("✅", "admin.two_factor_secret", "허용 IP는 서버 설정(D276)"),
