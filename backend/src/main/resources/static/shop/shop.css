@@ -421,3 +421,9 @@ footer.foot { padding-bottom: 40px; }
 @keyframes band { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { footer.foot .band .track { animation: none; } }
 @media (max-width: 760px) { main.plp .grid > .card:nth-child(5n+3) .pic { aspect-ratio: 4 / 3; } .grid > .card .info { grid-template-columns: 1fr; padding-right: 10px; } .grid > .card .info > .price, .grid > .card .info > .state { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
+
+/* ── 위쪽 가운데 로고(2026-12-21, 사용자 "add sticky logo for every page") ◆ — 위쪽 줄은 이미 sticky ── */
+header.top { position: sticky; top: 0; z-index: 10; }
+header.top .brand { position: absolute; left: 50%; transform: translateX(-50%); font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .12em; color: var(--ink); text-decoration: none; line-height: 1; }
+header.top .brand:hover { text-decoration: none; opacity: .6; }
+body.drawer-open header.top .brand { visibility: hidden; }

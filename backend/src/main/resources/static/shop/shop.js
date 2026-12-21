@@ -127,7 +127,7 @@ function icon(name) {
   return box;
 }
 
-/** 위쪽(디자인 C 2026-12-21, Our Legacy 배치): ☰ 왼쪽, 계정·장바구니 오른쪽. 로고는 위쪽에 두지 않고 화면 제목·바닥에 크게.
+/** 위쪽(디자인 C 2026-12-21, Our Legacy 배치): ☰ 왼쪽, 로고 가운데(모든 화면, 따라옴), 계정·장바구니 오른쪽.
  *  ☰를 누르면 화면 전체 메뉴: 큰 글자 ORAE·카테고리 1단·기획전, 작은 계정·안내 링크, 오른쪽 사진(첫 기획전 첫 상품) ◆ */
 async function header() {
   const [cats, exh, me] = await Promise.all([api('GET', '/categories'), api('GET', '/exhibitions'), api('GET', '/members/me').catch(() => null)]);
@@ -152,12 +152,20 @@ async function header() {
     document.body.classList.add('drawer-open');
     if (shotLoaded || !exh[0]) return;
     shotLoaded = true;
-    const cs = await api('GET', `/display-groups/${exh[0].displayGroupId}/products`).catch(() => []);
-    const c = cs.find(x => x.imageUrl && x.imageUrl.startsWith('/'));
-    if (c) shot.replaceChildren(el('a', {href: 'product.html?id=' + c.productId}, el('img', {src: c.imageUrl, alt: c.productName, onerror: () => shot.replaceChildren()})));
+    // 첫 화면과 다른 사진(사용자 요청 2026-12-21 ◆): 첫 화면은 상품마다 첫 사진만 쓰므로, 사진 있는 상품 하나를 골라 그 상품의 다른 컷(2번째 이후)을 씀.
+    // 열 때마다 같은 날엔 같은 상품(날짜로 고름) — 매번 바뀌어 산만하지 않게
+    const cs = (await api('GET', `/display-groups/${exh[0].displayGroupId}/products`).catch(() => [])).filter(x => x.imageUrl && x.imageUrl.startsWith('/'));
+    if (!cs.length) return;
+    const pick = cs[(new Date().getDate() + 3) % cs.length];
+    const P = await api('GET', '/products/' + pick.productId).catch(() => null);
+    const alt = (P && P.images || []).map(i => i.imageUrl).filter(u => u && u.startsWith('/') && u !== pick.imageUrl);
+    const src = alt.length ? alt[Math.min(alt.length - 1, 2)] : pick.imageUrl;
+    shot.replaceChildren(el('a', {href: 'product.html?id=' + pick.productId}, el('img', {src, alt: pick.productName, onerror: () => shot.replaceChildren()})));
   };
   const bar = el('header', {className: 'top'},
     el('button', {type: 'button', className: 'burger', 'aria-label': '메뉴 열기', onclick: open}, icon('menu')),
+    // 모든 화면 위쪽 가운데 로고(사용자 "add sticky logo for every page" ◆). 위쪽 줄이 sticky라 내려도 따라옴
+    el('a', {href: 'index.html', className: 'brand', 'aria-label': 'ORAE 첫 화면'}, 'ORAE'),
     el('div', {className: 'side'},
       el('a', {href: me ? 'mypage.html' : loginUrl(), 'aria-label': me ? '마이페이지' : '로그인', title: me ? '마이페이지' : '로그인'}, icon('user')),
       el('a', {href: 'cart.html', 'aria-label': '장바구니', title: '장바구니'}, icon('bag'))));
