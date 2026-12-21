@@ -16,7 +16,7 @@
   while (e.length || c.length) { if (c.length) order.push(c.shift()); if (c.length) order.push(c.shift()); if (e.length) order.push(e.shift()); }
   const groups = await Promise.all(order.map(async g => ({g, photos: await photosOf(g).catch(() => [])})));
   const sub = g => exh.includes(g) ? (g === exh[0] ? '26 Fall Winter' : 'Exhibition') : 'View All';   // 카테고리마다 같은 'New Arrivals'가 되풀이돼서 바꿈 ◆
-  const title = g => el('h2', {className: 'big'}, g.displayGroupName, el('span', {className: 'soft'}, sub(g)));
+  const title = g => el('h2', {className: 'big'}, g.displayGroupName, el('span', {className: sub(g) === 'View All' ? 'soft line' : 'soft'}, sub(g)));
   let n = 0;
   const used = new Set();   // 같은 사진이 두 번 나오지 않게(상품이 여러 칸에 진열될 수 있음)
   const parts = groups.map(x => ({...x, photos: x.photos.filter(p => !used.has(p.imageUrl))})).filter(x => x.photos.length).map(({g, photos}) => {
