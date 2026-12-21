@@ -11,11 +11,31 @@ function find(tree, id, path = []) {
   return null;
 }
 
+/**
+ * 기본 순서일 때 영상 있는 상품을 사진 상품 사이에 섞음(2026-12-21 사용자 "랜덤으로 두개/세개에 한번씩 동영상" ◆):
+ * 사진 1~2장 뒤에 영상 하나(둘째·셋째 칸마다). 가로로 넓은 칸(5칸마다 셋째)은 세로 영상이 잘려서 피함.
+ * 같은 목록은 열 때마다 같은 자리(메뉴 번호로 정한 난수). 영상이 떨어지면 나머지는 원래 순서 그대로
+ */
+function spread(cards) {
+  const vid = cards.filter(c => c.videoUrl), pho = cards.filter(c => !c.videoUrl);
+  if (!vid.length || !pho.length) return cards;
+  let seed = g * 2654435761 % 4294967296;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const out = [];
+  while (vid.length && pho.length) {
+    for (let k = rnd() < .5 ? 1 : 2; k > 0 && pho.length; k--) out.push(pho.shift());
+    if ((out.length + 1) % 5 === 3 && pho.length) out.push(pho.shift());   // 넓은 칸 피하기
+    out.push(vid.shift());
+  }
+  return [...out, ...vid, ...pho];
+}
+
 async function load() {
   const q = new URLSearchParams({sort: $('#sort').value, excludeSoldOut: $('#excludeSoldOut').checked});
   document.querySelectorAll('#colors input:checked').forEach(c => q.append('color', c.value));
   const cards = await api('GET', `/display-groups/${g}/products?` + q);
-  $('#rows').replaceChildren(...cards.map(card));
+  const shown = $('#sort').value === $('#sort').options[0].value ? spread(cards) : cards;
+  $('#rows').replaceChildren(...shown.map(card));
   reveal($('#rows').children);
   if (!cards.length) $('#rows').append(el('p', {className: 'note'}, '상품이 없습니다'));
   $('#count').textContent = `상품 ${cards.length}개`;
