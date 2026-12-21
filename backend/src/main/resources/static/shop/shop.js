@@ -29,8 +29,8 @@ const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const param = k => new URLSearchParams(location.search).get(k);
 
 /** 색 코드·이름 → 그림 색(◆ 예시 사진 주소가 가짜라 사진 대신 그림. 실제 사진이 열리면 사진을 씀) */
-const SWATCH = {BK: '#1d1d1f', WH: '#f7f6f2', NV: '#25304a', GR: '#8d9096', PK: '#e6b7bf', IV: '#ece3d1'};
-const SWATCH_NAME = {블랙: 'BK', 화이트: 'WH', 네이비: 'NV', 그레이: 'GR', 핑크: 'PK', 아이보리: 'IV'};
+const SWATCH = {BK: '#1d1d1f', WH: '#f7f6f2', NV: '#25304a', GR: '#8d9096', PK: '#e6b7bf', IV: '#ece3d1', BE: '#cdb99a', KH: '#6b6a45', BR: '#6e4b33'};
+const SWATCH_NAME = {블랙: 'BK', 화이트: 'WH', 네이비: 'NV', 그레이: 'GR', 핑크: 'PK', 아이보리: 'IV', 베이지: 'BE', 카키: 'KH', 브라운: 'BR'};
 const swatch = c => SWATCH[c] || SWATCH[SWATCH_NAME[c]] || '#b9b4aa';
 
 /** 영어 상품명으로 옷 모양을 고름 */
@@ -47,7 +47,7 @@ function garmentKind(name = '') {
 /** 옷 그림(SVG). 바탕은 연한 색, 옷은 상품 색 */
 function garment(kind, color) {
   const NS = 'http://www.w3.org/2000/svg', fill = swatch(color);
-  const light = ['#f7f6f2', '#ece3d1', '#e6b7bf'].includes(fill);
+  const light = ['#f7f6f2', '#ece3d1', '#e6b7bf', '#cdb99a'].includes(fill);
   const line = light ? '#cfc8bb' : 'rgba(255,255,255,.18)';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 300 400');
