@@ -1,4 +1,4 @@
--- 내용확인 fd1e9c70aa7438a0
+-- 내용확인 1c5322d75dfd63be
 -- product 상품 (핵심 · 대상)
 --   옷 한 모델.
 --   색상·사이즈가 달라도 상품은 하나다(D3).
@@ -28,6 +28,7 @@ CREATE TABLE product (
   product_name VARCHAR(100) NOT NULL COMMENT '상품명: 고객 화면에 표시되는 한글 상품명(예: 플레인 루즈핏 필드 자켓). 색상명은 넣지 않는다(D3)',
   product_english_name VARCHAR(100) NULL COMMENT '상품영문명: 영문 상품명(예: PLAIN LOOSE-FIT FIELD JACKET). 상세 화면 표시와 향후 해외 판매에 사용한다. 준비중 등록 시 비워 둘 수 있다(D21, D53)',
   product_description TEXT NULL COMMENT '상품설명: 상세 화면의 상품 설명(DETAIL). 디자인 특징·부자재 등을 기재하며 입력하지 않아도 된다',
+  product_video_url VARCHAR(500) NULL COMMENT '상품동영상URL: 상품 동영상 파일의 주소. 상품마다 많아야 1개이며, 있으면 상세 화면에서 사진보다 먼저 보여 준다. 목록은 지금처럼 이미지순번 1번 사진을 쓴다. 비어 있으면 동영상이 없음(D311)',
   season_code VARCHAR(30) NULL COMMENT '시즌코드: 상품이 출시된 시즌(예: 26FW). 시즌별 판매·재고 분석에 사용한다(D57)',
   sale_status_code VARCHAR(30) NOT NULL DEFAULT 'READY' COMMENT '판매상태코드: 판매 상태. READY 준비중(비노출·구매 불가), ON_SALE 판매중, PAUSE 일시중지(노출·구매 불가), END 판매종료(목록 비노출) 중 하나(D7)',
   sale_start_at DATETIME NULL COMMENT '판매시작일시: 판매 개시 일시. 이 시각이 되면 준비중 상품이 자동으로 판매중으로 전환되며, 신상품 정렬 기준으로 사용한다(D12). 준비중일 때만 비어 있을 수 있다',

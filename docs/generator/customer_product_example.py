@@ -199,7 +199,7 @@ P = [
     (10, "T10", "레더 벨트", "LEATHER BELT", "26SS", "END", "2026-03-01 10:00", "2026-09-30 23:59", 10, N, "FASHION_ACC", "예시피혁", N, "KR", N, "물에 닿지 않게 보관."),
 ]
 FUNC, KC = {5}, {2, 4, 6, 7, 10}   # 고시 해당여부(D294). 굽 사용 여성화는 없음
-D["product"] = [[i, c, n, e, "상품 설명(예시).", s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws, "false", "true" if i in FUNC else "false", "true" if i in KC else "false", *sysc(ss or "2026-11-01 10:00", ADMIN)]
+D["product"] = [[i, c, n, e, "상품 설명(예시).", f"https://img.example.com/products/{c}_video.mp4" if i == 1 else N, s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws, "false", "true" if i in FUNC else "false", "true" if i in KC else "false", *sysc(ss or "2026-11-01 10:00", ADMIN)]
                 for i, c, n, e, s, st, ss, se, rep, mx, nt, mf, im, mc, ym, ws in P]
 
 # (번호, 상품, 색상, 사이즈, 품번, 창고, 잡아둔, 묶인, 알림기준)
