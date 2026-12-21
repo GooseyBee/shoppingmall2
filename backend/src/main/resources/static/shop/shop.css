@@ -574,3 +574,24 @@ main:not(.plp):not(.pdp):not(.ordpage) .box > label ~ .tools { margin-top: 16px;
   main table.cart td:nth-child(5) { grid-column: 3; grid-row: 3; align-self: center; font-weight: 700; text-align: right; }
   main table.cart td[colspan] { grid-column: 1 / -1; }
 }
+/* 상세 휴대폰: 사진은 옆으로 넘기는 한 줄, 바로 아래 상품 정보 ◆ */
+.gcount { display: none; }
+@media (max-width: 900px) {
+  main.pdp .detail { position: relative; }
+  main.pdp .gallery { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0; scrollbar-width: none; }
+  main.pdp .gallery::-webkit-scrollbar { display: none; }
+  main.pdp .gallery > * { flex: 0 0 100%; scroll-snap-align: start; }
+  main.pdp .gallery img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; }
+  .gcount { display: block; order: -1; justify-self: end; margin: -36px 12px 12px 0; position: relative; z-index: 2; background: rgba(255,255,255,.85); padding: 2px 10px; font-size: 12px; font-weight: 700; }
+  .gcount[hidden] { display: none; }
+}
+/* 1:1 문의 쓰기: 칸을 위아래로 */
+main .review:has(#title) { display: grid; grid-template-columns: 130px minmax(0, 620px); gap: 12px 10px; align-items: center; margin-bottom: 40px; }
+main .review:has(#title) > #title, main .review:has(#title) > #content, main .review:has(#title) > #send { grid-column: 2; }
+main .review:has(#title) > select, main .review:has(#title) > #title { height: 46px; box-sizing: border-box; }
+main .review:has(#title) > #content { min-height: 140px; padding: 12px; font: inherit; }
+main .review:has(#title) > #send { justify-self: start; height: 46px; padding: 0 28px; }
+main .review:has(#title) > label { color: var(--mute); font-size: 14px; }
+@media (max-width: 760px) { main .review:has(#title) { grid-template-columns: 1fr; } main .review:has(#title) > * { grid-column: 1 !important; } }
+/* 주문 상세: 취소 수량 칸 좁게 */
+main table input[type=number] { width: 70px; height: 38px; }

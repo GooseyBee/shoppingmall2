@@ -13,6 +13,11 @@ function showImages() {
   const hint = {name: P.productEnglishName, color};
   $('#big').replaceChildren(...(real.length ? real : list.slice(0, 1)).map((i, n) => pic(i && i.imageUrl, n ? '' : P.productName, hint)));
   if (!list.length) $('#big').append(pic(null, P.productName, hint));
+  // 휴대폰: 사진을 옆으로 넘김, 몇 번째인지 표시(◆ 2026-12-21, 상품 정보가 사진 15장 아래로 밀리던 것 고침)
+  const big = $('#big'), n = big.children.length;
+  let cnt = document.querySelector('.gcount');
+  if (!cnt) { cnt = el('span', {className: 'gcount', 'aria-hidden': 'true'}); big.after(cnt); big.addEventListener('scroll', () => { cnt.textContent = `${Math.round(big.scrollLeft / big.clientWidth) + 1} / ${big.children.length}`; }, {passive: true}); }
+  big.scrollLeft = 0; cnt.textContent = `1 / ${n}`; cnt.hidden = n < 2;
 }
 
 function showOptions() {
