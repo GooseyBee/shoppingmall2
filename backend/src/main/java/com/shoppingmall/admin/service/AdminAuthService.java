@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,6 +54,10 @@ public class AdminAuthService {
     private final AccessLog accessLog;
     private String dummyHash;
 
+    /** false면 비밀번호만으로 로그인(테스트 기간용, 사용자 지시 2026-12-21). 설정 admin.two-factor-required */
+    @Value("${admin.two-factor-required:true}")
+    private boolean twoFactorRequired;
+
     // ───────── 1. 비밀번호 ─────────
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -74,6 +79,7 @@ public class AdminAuthService {
             accessLog.login(a.id(), id, req.getRemoteAddr(), Task.LOGIN_FAIL);
             throw new ApiException(HttpStatus.FORBIDDEN, "ADMIN_SUSPENDED", "사용이 중지된 계정입니다. 전체 관리 관리자에게 문의해 주세요");
         }
+        if (!twoFactorRequired) return succeed(a, now, null, req);
         // 실패 횟수는 여기서 0으로 하지 않음(2단계 인증까지 끝나야 로그인 성공)
         save(req, new Login(a.id(), stamp(a), false, a.secret() == null ? Totp.newSecret() : null));
         return a.secret() == null ? Next.SETUP_TWO_FACTOR : Next.TWO_FACTOR;
@@ -110,10 +116,16 @@ public class AdminAuthService {
         if (step < 0) throw failed(a, now, req, new ApiException(HttpStatus.UNAUTHORIZED, "TWO_FACTOR_FAILED",
                 "인증번호가 맞지 않습니다. 방금 쓴 번호라면 다음 번호가 나온 뒤 넣어 주세요"));
         if (setup) jdbc.update("UPDATE admin SET two_factor_secret = ?, two_factor_created_at = ? WHERE admin_id = ?", crypto.encrypt(secret), now, a.id());
-        jdbc.update("UPDATE admin SET login_failure_count = 0, locked_until_at = NULL, last_login_at = ?, two_factor_last_used_step = ?, "
+        return succeed(a, now, step, req);
+    }
+
+    /** 로그인 성공: 실패 횟수 0, 마지막 로그인 시각, 접속기록. step이 null이면 2단계 인증 없이 들어온 것(테스트 기간) */
+    private Next succeed(Row a, LocalDateTime now, Long step, HttpServletRequest req) {
+        jdbc.update("UPDATE admin SET login_failure_count = 0, locked_until_at = NULL, last_login_at = ?, "
+                + "two_factor_last_used_step = COALESCE(?, two_factor_last_used_step), "
                 + "updated_at = ?, updated_by = NULL WHERE admin_id = ?", now, step, now, a.id());
         accessLog.login(a.id(), a.loginId(), req.getRemoteAddr(), Task.LOGIN);
-        req.changeSessionId();
+        if (req.getSession(false) != null) req.changeSessionId();   // 비밀번호만으로 들어오면 앞에서 세션을 버려 새 세션이 생김
         save(req, new Login(a.id(), stamp(find("a.admin_id = ?", a.id(), true)), true, null));
         return a.mustChange() ? Next.CHANGE_PASSWORD : Next.DONE;
     }

@@ -38,6 +38,7 @@ admin:
   init-name: ${ADMIN_INIT_NAME:첫 관리자}
   init-password: ${ADMIN_INIT_PASSWORD:}          # 첫 로그인 때 바꿔야 함
   cleaner-password: ${DB_CLEANER_PASSWORD}        # 기한 지난 기록을 지우는 DB 계정 shop_cleaner
+  two-factor-required: ${ADMIN_TWO_FACTOR_REQUIRED:false}   # 2단계 인증(QR). 테스트 기간 동안 끔(사용자 지시 2026-12-21). 운영 전 true로
 
 # 상품 이미지 파일을 두는 폴더(5-9 ★1). 상대 경로는 서버를 켠 폴더(backend) 기준
 product:

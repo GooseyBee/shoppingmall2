@@ -40,4 +40,5 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 	jvmArgs '-Duser.timezone=Asia/Seoul'
+	systemProperty 'admin.two-factor-required', 'true'   // 시험은 늘 2단계 인증까지 확인
 }

@@ -126,6 +126,8 @@ V1은 고정이다. 바뀐 것만 새 파일(V11, V12…)로 더하면 서버가
 
 예시 관리자는 11명이고 비밀번호는 모두 `Test12345!`이다(`owner`·`manager03` 전체 관리, `product02` 상품, `cs05` 상담, `shipping04` 출고). 첫 로그인 때 휴대폰 인증 앱(구글 OTP 등)으로 QR을 찍어 등록한다.
 
+**테스트 기간에는 2단계 인증(QR)을 끔**(사용자 지시 2026-12-21): `application.yml`의 `admin.two-factor-required`가 기본 `false`라 비밀번호만으로 들어간다. 다시 켜려면 환경 변수 `ADMIN_TWO_FACTOR_REQUIRED=true`. 자동 시험(`./gradlew test`)은 늘 켠 상태로 돈다(build.gradle).
+
 | 기능 | 요청 |
 |---|---|
 | 로그인 | `POST /api/admin/auth/login` `{loginId, password}` → `next` 순서대로 `GET …/two-factor/setup`, `POST …/two-factor` `{code}`, `POST …/password` `{newPassword}`, `GET …/me`, `POST …/logout` |
