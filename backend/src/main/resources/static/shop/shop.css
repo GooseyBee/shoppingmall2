@@ -340,11 +340,6 @@ main.pdp .mine button.icon { font-size: 13.5px; font-weight: 700; }
 
 /* ── 글꼴 바꿈(2026-12-21, 사용자 "our legacy 따라한 것 같지 않게 폰트를 힙한 걸로") ◆
    큰 제목·로고·메뉴 = Syne(넓고 굵은 영문), 본문 영문 = Space Grotesk, 한글 = Pretendard. 모두 SIL OFL 1.1, 파일은 fonts/ 에 둠 ── */
-@font-face { font-family: 'Syne'; src: url('fonts/syne-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Syne'; src: url('fonts/syne-latin-800-normal.woff2') format('woff2'); font-weight: 800; font-display: swap; }
-@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-500-normal.woff2') format('woff2'); font-weight: 500 600; font-display: swap; }
-@font-face { font-family: 'Space Grotesk'; src: url('fonts/space-grotesk-latin-700-normal.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
 @font-face { font-family: 'Pretendard'; src: url('fonts/PretendardVariable.woff2') format('woff2-variations'); font-weight: 45 920; font-display: swap; }
 :root { --font: 'Space Grotesk', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; --display: 'Syne', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; }
 body, button, input, select, textarea { font-family: var(--font); }
@@ -362,8 +357,6 @@ footer.foot .word { font-size: 19.5vw; line-height: .8; margin-left: 0; }
 
 /* ── 글꼴 다시 바꿈(2026-12-21, 사용자 "더 예쁜 폰트로, 감각적인") ◆
    큰 제목·로고·메뉴 = Instrument Serif(가는 세리프), 본문 영문 = Instrument Sans, 한글 = Pretendard. 모두 SIL OFL 1.1 ── */
-@font-face { font-family: 'Instrument Serif'; src: url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Instrument Serif'; src: url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
@@ -382,8 +375,6 @@ main.plp .subnav, main.pdp .buy button, main.pdp #sizeOpts .opt { font-weight: 5
 
 /* ── 글꼴 세 번째(2026-12-21, 사용자 "샌세리프이지만 our legacy와는 다른 폰트로") ◆
    큰 제목·로고·메뉴 = Darker Grotesque(키 크고 좁은 산세리프), 본문 영문 = Instrument Sans, 한글 = Pretendard. 모두 SIL OFL 1.1 ── */
-@font-face { font-family: 'Darker Grotesque'; src: url('fonts/darker-grotesque-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-display: swap; }
-@font-face { font-family: 'Darker Grotesque'; src: url('fonts/darker-grotesque-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
 :root { --display: 'Darker Grotesque', 'Pretendard', 'Apple SD Gothic Neo', sans-serif; }
 .big, .drawer nav a, footer.foot .word, .pdp-more h2, header.top .logo { font-weight: 700; }
 .big { font-size: clamp(48px, 5.4vw, 80px); letter-spacing: -.01em; line-height: .82; }
