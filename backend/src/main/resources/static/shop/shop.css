@@ -490,3 +490,29 @@ main.ordpage h1 { text-align: center; font-size: 18px; margin: 24px 0 8px; }
 .ordpage .tabs button { margin: 0; }
 .ordpage .sec > summary:has(b)::after { margin-left: 0; }
 .ordpage .tabs { gap: 0; }
+
+/* 주문/결제 넓게·크게(2026-12-21, 사용자 "앤더슨벨처럼 넓게 해줘 우리사이트는 너무 작아서 보기힘듦") ◆ */
+main.ordpage { max-width: 1080px; font-size: 15px; }
+main.ordpage h1 { font-size: 22px; margin: 32px 0 12px; }
+.ordpage .sec > summary { padding: 28px 0 18px; }
+.ordpage .sec > summary h2 { font-size: 19px; }
+.ordpage .sec > summary b { font-size: 17px; }
+.ordpage .tabs button { padding: 16px 8px; font-size: 15px; }
+.ordpage #recipient .row { grid-template-columns: 130px 1fr auto; gap: 10px; margin-bottom: 10px; }
+.ordpage #recipient .row label { font-size: 15px; }
+.ordpage #recipient .row input, .ordpage #recipient .row > :nth-child(3) { height: 50px; font-size: 15px; }
+.ordpage .olist li { grid-template-columns: 110px 1fr; gap: 20px; padding: 18px 0; }
+.ordpage .olist .thumb { width: 110px; }
+.ordpage .olist .nm { font-size: 16px; } .ordpage .olist .note { font-size: 14px; } .ordpage .olist .pr { font-size: 17px; }
+.ordpage .line { font-size: 16px; padding: 10px 0; }
+.ordpage .line.strong { font-size: 18px; }
+.ordpage .sub .line { font-size: 14px; }
+.ordpage .total { font-size: 18px; padding: 20px 16px; } .ordpage .total span:last-child { font-size: 26px; }
+.ordpage .point-use .row { grid-template-columns: 90px 1fr auto; height: 50px; }
+.ordpage .point-use .row label { font-size: 16px; } .ordpage .point-use .amt input { font-size: 16px; }
+.ordpage .point-use .row button { padding: 0 22px; font-size: 15px; }
+.ordpage .point-use .bal, .ordpage .point-use .hint, .ordpage .note { font-size: 14px; }
+.ordpage .paylist .note { font-size: 16px; }
+.ordpage .paylist label span { padding: 20px 22px; font-size: 16px; }
+.ordpage .paybar { height: 64px; font-size: 18px; }
+@media (max-width: 760px) { .ordpage #recipient .row { grid-template-columns: 96px 1fr auto; } .ordpage .olist li { grid-template-columns: 84px 1fr; } .ordpage .olist .thumb { width: 84px; } }
