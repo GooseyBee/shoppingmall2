@@ -144,7 +144,7 @@ class DeliveryIssueFlowTest {
 
         long d = sent(it, 2);
         assertThat(stock(v)).containsExactly(8, 0, 0);
-        issues.add(d, issue("REFUSED"), WORKER);
+        issues.add(d, issue("DAMAGED"), WORKER);   // 수취거부면 왕복 배송비를 먼저 받아야 함(조건 182, 아래 시험). 여기는 재고 흐름만 봄
         issues.returned(d, List.of(new DamagedLine(it, 1)), WORKER);
         assertThat(dStatus(d)).isEqualTo("RETURNED");
         assertThat(stock(v)).containsExactly(10, 0, 1);   // 창고 +2, 상한 1개는 묶임
@@ -294,5 +294,45 @@ class DeliveryIssueFlowTest {
         assertThat(crypto.decrypt((String) row.get("base_address"))).isEqualTo("서울 중구 세종대로 110");
         assertThat(row.get("recipient_phone_number")).isNull();
         assertThat(jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId)).isEqualTo(beforePostal);
+    }
+
+    @Test
+    void 주소오류로_되돌아오면_손님이_왕복_배송비를_낸_뒤에만_다시_보낸다() throws Exception {
+        long v = variant(10), it = paidItem(v, 1);
+        long d = sent(it, 1);
+        long orderId = jdbc.queryForObject("SELECT order_id FROM delivery WHERE delivery_id = ?", Long.class, d);
+        issues.add(d, issue("ADDRESS_ERROR"), WORKER);
+        issues.returned(d, null, WORKER);
+        // 내기 전에는 다시 못 보냄(조건 182)
+        assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("RESEND_FEE_UNPAID");
+        // 청구: 금액 = 기준 배송비 × 2, 기한 = 3일 뒤, 두 번 눌러도 한 줄
+        long c = issues.requestResendFee(d, WORKER);
+        assertThat(issues.requestResendFee(d, WORKER)).isEqualTo(c);
+        int base = jdbc.queryForObject("SELECT base_delivery_fee_amount FROM delivery_fee_policy WHERE policy_start_at <= NOW() ORDER BY policy_start_at DESC LIMIT 1", Integer.class);
+        var row = jdbc.queryForMap("SELECT collection_amount, collection_status_code, collection_due_at FROM payment_collection WHERE payment_collection_id = ?", c);
+        assertThat(((Number) row.get("collection_amount")).intValue()).isEqualTo(base * 2);
+        assertThat(row.get("collection_status_code")).isEqualTo("PENDING");
+        assertThat((LocalDateTime) row.get("collection_due_at")).isAfter(now.plusDays(2)).isBefore(now.plusDays(4));
+        // 손님 화면에 보이고, 카드로 냄
+        assertThat(body(call(get("/api/orders/" + orderId + "/resend-fee"), null))).contains("\"amount\":" + base * 2);
+        String started = body(call(post("/api/orders/" + orderId + "/resend-fee/payment"), "{\"paymentMethod\":\"CARD\"}").andExpect(status().isCreated()));
+        call(post("/api/payments/confirm"), "{\"paymentKey\":\"pk_" + UUID.randomUUID() + "\",\"orderId\":\"" + JsonPath.read(started, "$.paymentRequestKey")
+                + "\",\"amount\":" + JsonPath.read(started, "$.amount") + "}").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE payment_collection_id = ?", String.class, c)).isEqualTo("PAID");
+        assertThat(code(() -> issues.requestResendFee(d, WORKER))).isEqualTo("RESEND_FEE_ALREADY_PAID");
+        // 낸 뒤에는 다시 보냄. 다시 보냄을 취소하면 낸 돈을 아직 안 쓴 것이라 또 보낼 수 있음
+        long r = issues.resend(d, CJ, tracking(), WORKER);
+        delivery.cancel(r, "송장번호를 잘못 적음", WORKER);
+        assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();
+    }
+
+    @Test
+    void 파손처럼_손님_탓이_아닌_문제는_왕복_배송비를_받지_않는다() throws Exception {
+        long v = variant(10), it = paidItem(v, 1);
+        long d = sent(it, 1);
+        issues.add(d, issue("DAMAGED"), WORKER);
+        issues.returned(d, null, WORKER);
+        assertThat(code(() -> issues.requestResendFee(d, WORKER))).isEqualTo("RESEND_FEE_NOT_NEEDED");
+        assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();
     }
 }

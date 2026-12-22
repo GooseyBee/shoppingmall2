@@ -50,6 +50,22 @@ public class PaymentController {
         return Map.of("clientKey", clientKey, "configured", !clientKey.isBlank());
     }
 
+    /** 낼 되돌아온 물건 왕복 배송비(조건 182). 없으면 빈 몸 대신 {"amount": null} */
+    @GetMapping("/orders/{orderId}/resend-fee")
+    public Map<String, Object> resendFee(@PathVariable long orderId, HttpServletRequest req) {
+        access.check(req, orderId);
+        var f = payments.pendingResendFee(orderId);
+        return f == null ? java.util.Collections.singletonMap("amount", null) : f;
+    }
+
+    /** 왕복 배송비 결제 시작(조건 182). 카드·간편결제 */
+    @PostMapping("/orders/{orderId}/resend-fee/payment")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Started resendFeePayment(@PathVariable long orderId, @RequestBody StartRequest r, HttpServletRequest req) {
+        access.check(req, orderId);
+        return payments.startResendFee(orderId, r.paymentMethod(), req.getRemoteAddr());
+    }
+
     @PostMapping("/orders/{orderId}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public Started start(@PathVariable long orderId, @RequestBody StartRequest r, HttpServletRequest req) {

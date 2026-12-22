@@ -93,6 +93,20 @@ public class AdminDeliveryIssueController {
         return Map.of("deliveryStatusCode", "DELIVERED");
     }
 
+    /** 다시 보낼 때 왕복 배송비가 필요한지·수납 상태(조건 182) */
+    @GetMapping("/deliveries/{id}/resend-fee")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
+    public Map<String, Object> resendFee(@PathVariable long id) {
+        return issues.resendFee(id);
+    }
+
+    /** 손님에게 왕복 배송비 청구(조건 182): 대기 수납을 만들어 손님 주문 화면에 '내기' 단추가 보임 */
+    @PostMapping("/deliveries/{id}/resend-fee")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> requestResendFee(@PathVariable long id) {
+        return Map.of("paymentCollectionId", issues.requestResendFee(id, AdminWork.now().admin().adminId()));
+    }
+
     @PostMapping("/deliveries/{id}/resend")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {

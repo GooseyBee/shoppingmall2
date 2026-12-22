@@ -5,7 +5,8 @@ const ACTIVE_PAY = ['WAITING_DEPOSIT'];
 async function renderOrder(o, box, reload) {
   const [refunds, shortages, returns, retOpt, reviews] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
     api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null),
-    o.guestOrder ? null : api('GET', `/orders/${o.orderId}/reviews`).catch(() => null)]);   // 후기(5-23 ◆): 회원만. 비회원은 묻지 않음
+    o.guestOrder ? null : api('GET', `/orders/${o.orderId}/reviews`).catch(() => null)]);
+  const resendFee = await api('GET', `/orders/${o.orderId}/resend-fee`).catch(() => null);   // 되돌아온 물건 왕복 배송비(조건 182)   // 후기(5-23 ◆): 회원만. 비회원은 묻지 않음
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   const p = o.payment, va = p && p.paymentMethodCode === 'VIRTUAL_ACCOUNT';
@@ -99,8 +100,13 @@ async function renderOrder(o, box, reload) {
 
   // 송장
   const dl = o.deliveries || [];
+  const feeBtn = resendFee && resendFee.amount != null && el('button', {className: 'main', onclick: () => act(feeBtn, async () => {
+    const s = await api('POST', `/orders/${o.orderId}/resend-fee/payment`, {paymentMethod: 'CARD'});
+    await openToss(s, 'CARD', '&kind=resend');
+  })}, `왕복 배송비 ${won(resendFee.amount)} 내기`);
   const deliveryBox = dl.length ? el('section', {className: 'box'}, el('h2', {}, '배송'), el('table', {}, dl.map(d => el('tr', {}, el('td', {}, d.carrierName), el('td', {}, d.trackingNumber),
-    el('td', {}, d.statusName || d.statusCode), el('td', {}, d.lookupUrl && /^https?:/.test(d.lookupUrl) ? el('a', {href: d.lookupUrl, target: '_blank', rel: 'noopener noreferrer'}, '배송 조회') : ''))))) : null;
+    el('td', {}, d.statusName || d.statusCode), el('td', {}, d.lookupUrl && /^https?:/.test(d.lookupUrl) ? el('a', {href: d.lookupUrl, target: '_blank', rel: 'noopener noreferrer'}, '배송 조회') : '')))),
+    feeBtn ? el('div', {}, el('p', {className: 'note'}, `주소 오류·부재·수취 거부로 물건이 되돌아왔습니다. 다시 보내 드리려면 ${time(resendFee.dueAt)}까지 왕복 배송비를 내 주세요.`), feeBtn) : '') : null;
 
   box.replaceChildren(...[el('h1', {}, '주문 ' + o.orderNumber),
     el('section', {className: 'box'}, el('h2', {}, '주문 상품'), el('table', {}, el('tr', {}, ['', '상품', '옵션', '수량', '금액', '상태'].map(t => el('th', {}, t))), itemRows)),

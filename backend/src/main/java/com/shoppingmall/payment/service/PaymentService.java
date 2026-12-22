@@ -170,8 +170,8 @@ public class PaymentService {
             fail(payId, "AMOUNT_MISMATCH", "결제 금액이 주문 금액과 다릅니다", now);
             return view(payId);
         }
-        if ("EXTRA_DELIVERY".equals(c.get("collection_reason_code")) || "EXCHANGE_DELIVERY".equals(c.get("collection_reason_code"))) {
-            // 추가배송비·교환 왕복 배송비: 수납이 대기이고 납부기한 전(결제 조건 273, 216)
+        if (Set.of("EXTRA_DELIVERY", "EXCHANGE_DELIVERY", "RESEND_DELIVERY").contains(c.get("collection_reason_code"))) {
+            // 추가배송비·교환 왕복 배송비·되돌아온 물건 왕복 배송비: 수납이 대기이고 납부기한 전(결제 조건 273, 216, 조건 182)
             LocalDateTime due = (LocalDateTime) c.get("collection_due_at");
             if (!"PENDING".equals(c.get("collection_status_code")) || due == null || !due.isAfter(now)) {
                 fail(payId, "NOT_PAYABLE", "납부기한이 지났거나 취소된 추가 결제입니다", now);
@@ -320,8 +320,8 @@ public class PaymentService {
             extraDeliveryPaid(payId, collectionId, orderId, now);
             return;
         }
-        if ("EXCHANGE_DELIVERY".equals(collectReason)) {
-            exchangeFeePaid(payId, collectionId, now);
+        if ("EXCHANGE_DELIVERY".equals(collectReason) || "RESEND_DELIVERY".equals(collectReason)) {
+            exchangeFeePaid(payId, collectionId, now);   // 되돌아온 물건 왕복 배송비도 같음: 대기면 완료, 아니면 전액 취소
             return;
         }
         if (Set.of("EXPIRED", "VOIDED", "FAILED").contains(before) || !payable(orderId)) {
@@ -1071,6 +1071,41 @@ public class PaymentService {
                         + "VALUES (?,?,?,?, 'READY', ?,?,?,?,?)",
                 c.get("payment_collection_id"), key, activeMerchant(now), method, amount, now, Rules.trimToNull(ipAddress), now, now);
         return new Started(orderId, key, amount, cut("교환 왕복 배송비 - " + orderName(orderId), 100), method, ordererName(orderId), null, due);
+    }
+
+    /** 되돌아온 물건 왕복 배송비 결제 시작(조건 182): 기한 안의 대기 수납에 결제 1줄(준비). 카드·간편결제만(추가배송비와 같게) */
+    @Transactional
+    public Started startResendFee(long orderId, String method, String ipAddress) {
+        LocalDateTime now = now();
+        lockOrder(orderId);
+        Rules.check(method != null && EXTRA_METHODS.contains(method) && codes.exists("PAY_METHOD", method), "INVALID_PAYMENT_METHOD",
+                "왕복 배송비는 카드·간편결제로 낼 수 있습니다");
+        var cs = jdbc.queryForList("SELECT * FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
+                + "AND collection_status_code = 'PENDING' AND collection_due_at > ? ORDER BY payment_collection_id DESC LIMIT 1 FOR UPDATE", orderId, now);
+        if (cs.isEmpty()) throw ApiException.conflict("NO_RESEND_FEE", "낼 왕복 배송비가 없거나 기한이 지났습니다");
+        var c = cs.get(0);
+        Integer busy = jdbc.queryForObject("SELECT COUNT(*) FROM payment WHERE payment_collection_id = ? AND payment_status_code = 'IN_PROGRESS'",
+                Integer.class, c.get("payment_collection_id"));
+        if (busy != null && busy > 0) throw ApiException.conflict("PAYMENT_IN_PROGRESS", "결제를 승인하는 중입니다. 잠시 뒤에 다시 시도해 주세요");
+        jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'RETRIED', "
+                + "payment_failure_content = '새 결제로 바뀜', updated_at = ? WHERE payment_collection_id = ? AND payment_status_code = 'READY'", now, now, c.get("payment_collection_id"));
+        int amount = (int) num(c, "collection_amount");
+        String key = UUID.randomUUID().toString().replace("-", "");
+        jdbc.update("INSERT INTO payment (payment_collection_id, payment_request_key, payment_provider_merchant_id, payment_method_code, "
+                        + "payment_status_code, requested_payment_amount, payment_requested_at, payment_ip_address, created_at, updated_at) "
+                        + "VALUES (?,?,?,?, 'READY', ?,?,?,?,?)",
+                c.get("payment_collection_id"), key, activeMerchant(now), method, amount, now, Rules.trimToNull(ipAddress), now, now);
+        return new Started(orderId, key, amount, cut("왕복 배송비 - " + orderName(orderId), 100), method, ordererName(orderId), null,
+                (LocalDateTime) c.get("collection_due_at"));
+    }
+
+    /** 손님 화면: 낼 왕복 배송비(기한 안의 대기 수납). 없으면 null */
+    @Transactional(readOnly = true)
+    public Map<String, Object> pendingResendFee(long orderId) {
+        var cs = jdbc.queryForList("SELECT collection_amount AS amount, collection_due_at AS dueAt FROM payment_collection WHERE order_id = ? "
+                + "AND collection_reason_code = 'RESEND_DELIVERY' AND collection_status_code = 'PENDING' AND collection_due_at > NOW() "
+                + "ORDER BY payment_collection_id DESC LIMIT 1", orderId);
+        return cs.isEmpty() ? null : cs.get(0);
     }
 
     /** 교환 왕복 배송비 결제 완료: 수납이 대기면 완료, 아니면(철회·기한만료) 그 결제를 전액 취소 */

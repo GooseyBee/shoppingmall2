@@ -56,6 +56,20 @@ async function load() {
     el('td', {}, el('input', {type: 'number', min: 0, max: i.quantity, value: 0, className: 'w6', 'data-item': i.orderItemId, 'aria-label': '상한 수량'}))])));
   const resent = d.resends.some(r => r.statusCode !== 'CANCELED');
   $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'LOST' || boxBack && lastHandling === 'RESEND'));
+  // 조건 182: 주소오류·부재·수취거부로 되돌아왔으면 손님이 왕복 배송비를 낸 뒤에만 다시 보냄
+  $('#resendFee').replaceChildren();
+  if (!$('#resendArea').hidden) {
+    const f = await api('GET', `/deliveries/${id}/resend-fee`);
+    if (f.required) {
+      const ask = d.statusCode === 'RETURNED' && !f.paid && f.pendingAmount == null && el('button', {onclick: e => act(e.target, async () => {
+        await api('POST', `/deliveries/${id}/resend-fee`); await load(); say('손님 주문 화면에 왕복 배송비 내기가 보입니다', true);
+      })}, `왕복 배송비 ${won(f.amount)} 청구`);
+      $('#resendFee').append(el('p', {className: f.paid ? 'msg good' : 'msg bad'},
+        f.paid ? '손님이 왕복 배송비를 냈습니다. 다시 보낼 수 있습니다.'
+          : f.pendingAmount != null ? `손님 사유로 되돌아온 물건입니다. 왕복 배송비 ${won(f.pendingAmount)}을 ${time(f.pendingDueAt)}까지 내도록 청구했고 아직 내지 않았습니다. 낸 뒤에 다시 보낼 수 있습니다.`
+          : `손님 사유(주소오류·부재·수취거부)로 되돌아온 물건입니다. 왕복 배송비(기준 배송비 × 2 = ${won(f.amount)})를 손님이 낸 뒤에 다시 보낼 수 있습니다.`), ask || '');
+    }
+  }
   // 고쳐 보낼 칸은 이 송장의 받는 곳으로 채워 둠(고칠 것만 고침)
   [['#rsName', d.recipientName], ['#rsMobile', d.recipientMobilePhone], ['#rsPhone', d.recipientPhone], ['#rsPostal', d.postalCode],
     ['#rsBase', d.baseAddress], ['#rsDetail', d.detailAddress], ['#rsMessage', d.deliveryMessage]].forEach(([s, x]) => { if (!$(s).value) $(s).value = x || ''; });

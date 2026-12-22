@@ -40,6 +40,13 @@ public class OrderPolicies {
         return discountedProductTotal >= standard ? 0 : base;
     }
 
+    /** 그 시각의 기준 배송비(무료 기준과 상관없이). 되돌아온 물건 왕복 배송비 = 이 금액 × 2(조건 182, 2026-12-23 사용자 "ㅇ") */
+    public int baseDeliveryFee(LocalDateTime at) {
+        var row = jdbc.queryForList("SELECT base_delivery_fee_amount FROM delivery_fee_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", at);
+        if (row.isEmpty()) throw new IllegalStateException("배송비정책이 없습니다");
+        return ((Number) row.get(0).get("base_delivery_fee_amount")).intValue();
+    }
+
     /** 추가 배송비: 그 시각에 적용 중인 지역 범위에 우편번호가 들면 그 금액. 무료 배송이어도 받는다(DLV-12) */
     public int extraDeliveryFee(String postalCode, LocalDateTime at) {
         var list = jdbc.queryForList("SELECT extra_delivery_fee_amount FROM extra_delivery_fee_area "
