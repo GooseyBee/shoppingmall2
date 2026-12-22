@@ -692,3 +692,6 @@ header.top .side a.bag .count[hidden] { display: none; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> input + button) > input { flex: 1 1 0; min-width: 0; }
 }
 .form-narrow .note a { text-decoration: underline; }
+
+/* 상품 문의 칸: 화면 폭에 맞춤 (2026-12-22 ◆) */
+#qnaForm .review textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; margin-bottom: 8px; }

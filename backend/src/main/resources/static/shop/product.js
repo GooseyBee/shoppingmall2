@@ -30,6 +30,7 @@ function showOptions() {
   const cur = colors.find(c => c.code === color);
   $('#en').textContent = cur ? (cur.name || cur.code) : '';
   const sizes = P.variants.filter(v => v.color.code === color);
+  if (color && sizes.length === 1 && size == null && pickable(sizes[0])) size = sizes[0].size.code;   // 사이즈가 하나(프리)면 미리 골라 둠 ◆
   $('#sizeOpts').replaceChildren(...(color ? sizes.map(v => {
     const why = v.saleStopped ? ' 판매중지' : v.soldOut ? ' 품절' : '';
     return el('span', {className: 'opt' + (v.size.code === size ? ' on' : '') + (why ? ' out' : ''), role: 'button', tabIndex: 0, 'aria-disabled': String(v.saleStopped),
