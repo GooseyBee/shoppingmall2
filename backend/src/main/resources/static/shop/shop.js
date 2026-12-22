@@ -325,6 +325,6 @@ function phoneVerify(purpose) {
     await api('POST', `/verifications/${id}/confirm`, {code: code.value.trim()});
     verified = true; state.textContent = '인증했습니다';
   })}, '확인');
-  return {box: el('div', {}, withButton(field('휴대전화', phone), send), el('div', {className: 'row'}, el('span', {className: 'lbl'}), code, ok), el('div', {className: 'row'}, el('span', {className: 'lbl'}), state)),
+  return {box: el('div', {}, withButton(field(purpose === 'JOIN' ? '휴대전화 (필수)' : '휴대전화', phone), send), el('div', {className: 'row'}, el('span', {className: 'lbl'}), code, ok), el('div', {className: 'row'}, el('span', {className: 'lbl'}), state)),
     phone: () => phone.value.trim(), id: () => { if (!verified) throw new Error('휴대전화 인증을 먼저 해 주세요'); return id; }};
 }
