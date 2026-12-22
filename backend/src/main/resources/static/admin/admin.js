@@ -227,8 +227,12 @@ function ask(title, text, label = '사유', required = false) {
 function downloadButton(me, menu, listPath, place = $('#pages')) {
   if (!(me.full || me.permissions.includes(menu + ':DOWNLOAD'))) return;
   const b = el('button', {type: 'button', className: 'small', onclick: () => act(b, async () => {
+    // ★4: 개인정보가 든 파일이라 사유를 받아 접속기록에 남김(고시 제8조 2항)
+    const why = await ask('내려받기', '내려받은 파일에는 개인정보가 들어 있을 수 있습니다. 왜 내려받는지 적어 주세요. 접속기록에 남습니다.', '사유', true);
+    if (why === null) return;
     const q = new URLSearchParams(lastQuery[listPath] || '');
     q.delete('page');
+    q.set('reason', why.slice(0, 200));
     const res = await fetch('/api/admin' + listPath + '/download?' + q);
     if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.message || '내려받지 못했습니다(' + res.status + ')'); }
     const name = decodeURIComponent((res.headers.get('Content-Disposition') || '').split("filename*=UTF-8''")[1] || 'download.csv');

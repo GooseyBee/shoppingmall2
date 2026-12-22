@@ -59,7 +59,7 @@ class DownloadFlowTest {
     }
 
     Map<String, Object> lastLog() {
-        return jdbc.queryForMap("SELECT admin_task_code, admin_menu_code, lookup_condition_content, target_quantity, is_access_denied "
+        return jdbc.queryForMap("SELECT admin_task_code, admin_menu_code, lookup_condition_content, target_quantity, is_access_denied, view_reason "
                 + "FROM admin_access_log ORDER BY admin_access_log_id DESC LIMIT 1");
     }
 
@@ -67,7 +67,10 @@ class DownloadFlowTest {
     void 전체관리자는_회원을_조건_그대로_모든_쪽_내려받고_접속기록에_남는다() throws Exception {
         login("downadm01", 1);
         int total = jdbc.queryForObject("SELECT COUNT(*) FROM member", Integer.class);
-        String body = csv(adm(get("/api/admin/members/download"), null).andExpect(status().isOk())
+        // ★4: 사유가 없으면 내려받지 못함(고시 제8조 2항)
+        adm(get("/api/admin/members/download"), null).andExpect(status().isBadRequest());
+        adm(get("/api/admin/members/download").param("reason", "  "), null).andExpect(status().isBadRequest());
+        String body = csv(adm(get("/api/admin/members/download").param("reason", "월말 회원 점검"), null).andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment"))));
         assertThat(body).startsWith("\uFEFF회원번호,로그인,등급,상태,가입일시,마지막 로그인,주문 수\r\n");
         assertThat(body.split("\r\n")).hasSize(total + 1);   // 쪽 나눔(50줄) 없이 모두
@@ -77,16 +80,17 @@ class DownloadFlowTest {
         assertThat(log.get("admin_menu_code")).isEqualTo("MEMBER");
         assertThat(((Number) log.get("target_quantity")).intValue()).isEqualTo(total);
         assertThat((String) log.get("lookup_condition_content")).startsWith("회원 내려받기");
+        assertThat(log.get("view_reason")).isEqualTo("월말 회원 점검");
 
-        String one = csv(adm(get("/api/admin/members/download?loginId=user05"), null).andExpect(status().isOk()));
+        String one = csv(adm(get("/api/admin/members/download?loginId=user05").param("reason", "월말 회원 점검"), null).andExpect(status().isOk()));
         assertThat(one.split("\r\n")).hasSize(2);
         assertThat(one).contains("user05");
         assertThat((String) lastLog().get("lookup_condition_content")).isEqualTo("회원 내려받기 아이디 user05");
 
-        String orders = csv(adm(get("/api/admin/orders/download"), null).andExpect(status().isOk()));
+        String orders = csv(adm(get("/api/admin/orders/download").param("reason", "월말 회원 점검"), null).andExpect(status().isOk()));
         assertThat(orders.split("\r\n")).hasSize(jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class) + 1);
         for (String path : new String[] {"products", "stock", "deliveries", "returns", "refunds"})
-            adm(get("/api/admin/" + path + "/download"), null).andExpect(status().isOk());
+            adm(get("/api/admin/" + path + "/download").param("reason", "월말 회원 점검"), null).andExpect(status().isOk());
     }
 
     @Test
@@ -99,7 +103,7 @@ class DownloadFlowTest {
         assertThat(log.get("is_access_denied")).isIn(true, 1, 1L);
 
         login("downadm03", 4);   // 출고: 배송 내려받기(24) 있음
-        adm(get("/api/admin/deliveries/download"), null).andExpect(status().isOk());
+        adm(get("/api/admin/deliveries/download").param("reason", "월말 회원 점검"), null).andExpect(status().isOk());
     }
 
     @Test
