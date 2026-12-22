@@ -5,7 +5,7 @@ const ACTIVE_PAY = ['WAITING_DEPOSIT'];
 async function renderOrder(o, box, reload) {
   const [refunds, shortages, returns, retOpt, reviews] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
     api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null),
-    api('GET', `/orders/${o.orderId}/reviews`).catch(() => null)]);   // 후기(5-23 ◆): 회원만. 비회원이면 null
+    o.guestOrder ? null : api('GET', `/orders/${o.orderId}/reviews`).catch(() => null)]);   // 후기(5-23 ◆): 회원만. 비회원은 묻지 않음
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   const p = o.payment, va = p && p.paymentMethodCode === 'VIRTUAL_ACCOUNT';

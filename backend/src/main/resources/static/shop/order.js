@@ -82,6 +82,7 @@ async function quote() {
       body.guest = {email: guest.email.value.trim(), password: guest.password.value, agreedTermsIds: guest.checks.filter(c => c.checked).map(c => Number(c.value))};
     }
     const placed = await api('POST', '/orders', body);
+    try { sessionStorage.setItem('orderNo:' + placed.orderId, placed.orderNumber); } catch (e) { /* 저장 못 해도 주문은 그대로 */ }   // 결제 결과 화면에 주문번호를 보여 줌(비회원 조회용)
     if (placed.expectedPaymentAmount === 0) { location.href = 'pay-result.html?order=' + placed.orderId + '&free=1'; return; }
     try {
       const started = await api('POST', `/orders/${placed.orderId}/payments`, {paymentMethod: method});

@@ -7,6 +7,8 @@ async function reload() {
 }
 (async () => {
   await header();
+  const given = new URLSearchParams(location.search).get('num');   // 결제 결과 화면에서 넘어오면 주문번호를 채워 둠
+  if (given) { $('#num').value = given; $('#pw').focus(); }
   $('#f').addEventListener('submit', e => {
     e.preventDefault();
     act($('#f button'), async () => { num = $('#num').value.trim(); pw = $('#pw').value; await reload(); });

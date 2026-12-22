@@ -2,9 +2,14 @@
 (async () => {
   const {me} = await header();
   const q = new URLSearchParams(location.search), order = q.get('order');
-  const detail = me ? `my-order.html?id=${order}` : 'guest-order.html';
+  let no = null;
+  try { no = sessionStorage.getItem('orderNo:' + order); } catch (e) { /* 없으면 주문번호 줄을 빼고 보여 줌 */ }
+  const detail = me ? `my-order.html?id=${order}` : 'guest-order.html' + (no ? '?num=' + encodeURIComponent(no) : '');
+  // 비회원은 주문번호와 주문 비밀번호로만 조회하므로 주문번호를 꼭 보여 줌
+  const numberBox = () => no ? [el('table', {}, el('tr', {}, el('th', {}, '주문번호'), el('td', {}, el('b', {}, no)))),
+    !me && el('p', {className: 'note'}, '비회원 주문은 이 주문번호와 주문할 때 정한 비밀번호로 조회합니다. 꼭 적어 두세요.')] : [];
   $('#links').replaceChildren(el('a', {href: detail}, el('button', {className: 'main'}, '주문 보기')), el('a', {href: 'index.html'}, el('button', {}, '계속 쇼핑')));
-  if (q.get('free')) { $('#result').replaceChildren(el('p', {}, '결제할 금액이 없어 주문을 마쳤습니다.')); return; }
+  if (q.get('free')) { $('#result').replaceChildren(el('p', {}, '결제할 금액이 없어 주문을 마쳤습니다.'), ...numberBox()); return; }
   if (q.get('fail')) {
     // 휴대폰 결제창은 실패 주소로 돌아옴. 주문서에서 한 것과 같이 바로 취소(알릴 것 67). 배송지 추가결제(kind=address)는 주문을 취소하지 않음
     const canceled = !['address', 'exchange'].includes(q.get('kind')) && await abandonOrder(order);
@@ -20,7 +25,7 @@
     if (p.virtualAccount) rows.push(['입금할 계좌', `${p.virtualAccount.bankName || p.virtualAccount.bankCode} ${p.virtualAccount.accountNumber}`], ['입금 기한', time(p.virtualAccount.depositExpiresAt)]);
     if (p.salesSlipUrl) rows.push(['영수증', el('a', {href: p.salesSlipUrl, target: '_blank', rel: 'noopener noreferrer'}, '보기')]);
     $('#result').replaceChildren(el('p', {}, p.virtualAccount ? '가상계좌를 받았습니다. 기한 안에 입금하면 주문이 확정됩니다.' : q.get('kind') === 'address' ? '추가배송비를 결제했고 배송지를 바꿨습니다.' : q.get('kind') === 'exchange' ? '교환 왕복 배송비를 냈습니다. 곧 회수를 시작합니다.' : '주문과 결제를 마쳤습니다.'),
-      el('table', {}, rows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))));
+      el('table', {}, rows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))), ...(q.get('kind') ? [] : numberBox()));
     history.replaceState(null, '', location.pathname + '?order=' + order + '&done=1');   // 새로고침해도 승인을 다시 보내지 않게 ◆
   } catch (e) { say(e.message); }
 })().catch(e => say(e.message));
