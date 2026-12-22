@@ -53,6 +53,8 @@ class DeliveryIssueFlowTest {
     @Autowired FakeGateway toss;
     @Autowired DeliveryService delivery;
     @Autowired DeliveryIssueService issues;
+    @Autowired com.shoppingmall.order.service.OrderService orders;
+    @Autowired com.shoppingmall.common.crypto.CryptoService crypto;
 
     static final long CJ = 1;
     static final long WORKER = 3L;
@@ -271,5 +273,26 @@ class DeliveryIssueFlowTest {
         assertThat(untouched).isLessThan(i);
         assertThat(dStatus(d)).isEqualTo("DELIVERED");
         assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");
+    }
+
+    @Test
+    void 주소_오류로_다시_보낼때_받는_곳을_고칠수있고_주문배송지는_그대로() throws Exception {
+        long v = variant(10), it = paidItem(v, 1);
+        long d = sent(it, 1);
+        issues.add(d, issue("LOST"), WORKER);
+        issues.lost(d, WORKER);
+        long orderId = jdbc.queryForObject("SELECT order_id FROM delivery WHERE delivery_id = ?", Long.class, d);
+        String beforePostal = jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId);
+        // 주문배송지와 같은 검사: 우편번호가 틀리면 막힘
+        assertThat(code(() -> orders.checkedRecipient(new com.shoppingmall.order.service.OrderService.Recipient("새받는분", "01012345678", null, "12", "서울 중구 세종대로 110", null, null))))
+                .isNotNull();
+        var to = orders.checkedRecipient(new com.shoppingmall.order.service.OrderService.Recipient("새받는분", "01012345678", null, "04524", "서울 중구 세종대로 110", "3층", "경비실"));
+        long r = issues.resend(d, CJ, tracking(), to, WORKER);
+        var row = jdbc.queryForMap("SELECT recipient_name, postal_code, base_address, detail_address, recipient_phone_number FROM delivery WHERE delivery_id = ?", r);
+        assertThat(crypto.decrypt((String) row.get("recipient_name"))).isEqualTo("새받는분");
+        assertThat(row.get("postal_code")).isEqualTo("04524");
+        assertThat(crypto.decrypt((String) row.get("base_address"))).isEqualTo("서울 중구 세종대로 110");
+        assertThat(row.get("recipient_phone_number")).isNull();
+        assertThat(jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId)).isEqualTo(beforePostal);
     }
 }

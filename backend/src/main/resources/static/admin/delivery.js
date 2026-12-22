@@ -56,6 +56,9 @@ async function load() {
     el('td', {}, el('input', {type: 'number', min: 0, max: i.quantity, value: 0, className: 'w6', 'data-item': i.orderItemId, 'aria-label': '상한 수량'}))])));
   const resent = d.resends.some(r => r.statusCode !== 'CANCELED');
   $('#resendArea').hidden = !(send && !resent && (d.statusCode === 'RETURNED' || d.statusCode === 'LOST' || boxBack && lastHandling === 'RESEND'));
+  // 고쳐 보낼 칸은 이 송장의 받는 곳으로 채워 둠(고칠 것만 고침)
+  [['#rsName', d.recipientName], ['#rsMobile', d.recipientMobilePhone], ['#rsPhone', d.recipientPhone], ['#rsPostal', d.postalCode],
+    ['#rsBase', d.baseAddress], ['#rsDetail', d.detailAddress], ['#rsMessage', d.deliveryMessage]].forEach(([s, x]) => { if (!$(s).value) $(s).value = x || ''; });
 }
 
 function openForm(x) {
@@ -104,7 +107,11 @@ $('#returned').addEventListener('click', e => act(e.target, async () => {
   say(box ? '창고에 더했습니다' : '되돌아옴으로 바꾸고 재고에 더했습니다', true);
 }));
 $('#resend').addEventListener('click', e => act(e.target, async () => {
-  const r = await api('POST', `/deliveries/${id}/resend`, {carrierId: Number($('#resendCarrier').value), trackingNumber: $('#resendTracking').value});
+  // ★2: '받는 곳 고쳐서 보내기'를 펼쳤을 때만 새 주소를 보냄(접으면 주문배송지)
+  const v = x => $(x).value.trim() || null;
+  const recipient = $('#resendTo').open ? {name: v('#rsName'), mobilePhone: v('#rsMobile'), phone: v('#rsPhone'), postalCode: v('#rsPostal'),
+    baseAddress: v('#rsBase'), detailAddress: v('#rsDetail'), deliveryMessage: v('#rsMessage')} : null;
+  const r = await api('POST', `/deliveries/${id}/resend`, {carrierId: Number($('#resendCarrier').value), trackingNumber: $('#resendTracking').value, recipient});
   location.href = 'delivery.html?id=' + r.deliveryId;
 }));
 

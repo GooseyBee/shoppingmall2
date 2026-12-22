@@ -28,6 +28,12 @@
 <section class="box" id="resendArea" hidden>
   <h2>다시 보냄</h2>
   <p class="note">같은 상품·수량을 새 송장으로 보냅니다. 받는 곳은 지금 주문배송지에서 가져옵니다. 팔 수 있는 개수에서 뺍니다.</p>
+  <details id="resendTo"><summary>받는 곳 고쳐서 보내기(주소 오류 등)</summary>
+    <p class="note">고친 곳은 이 송장에만 남고 주문배송지는 그대로입니다. 다시 보내는 배송비는 받지 않습니다. 손님과 확인한 주소만 적으세요.</p>
+    <div class="row"><label for="rsName">받는 분</label><input id="rsName" maxlength="50"><label for="rsMobile">휴대전화</label><input id="rsMobile" inputmode="numeric" placeholder="숫자만"><label for="rsPhone">일반전화</label><input id="rsPhone" inputmode="numeric" placeholder="없으면 비움"></div>
+    <div class="row"><label for="rsPostal">우편번호</label><input id="rsPostal" class="w6" inputmode="numeric"><label for="rsBase">주소</label><input id="rsBase" size="40"><label for="rsDetail">나머지 주소</label><input id="rsDetail" size="20"></div>
+    <div class="row"><label for="rsMessage">배송 메시지</label><input id="rsMessage" size="40" maxlength="100"></div>
+  </details>
   <div class="row"><label for="resendCarrier">택배사</label><select id="resendCarrier"></select><label for="resendTracking">송장번호</label><input id="resendTracking" class="w8" inputmode="numeric"><button id="resend" class="main">다시 보냄 송장 만들기</button></div>
 </section>
 

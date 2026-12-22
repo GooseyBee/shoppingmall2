@@ -12,6 +12,7 @@ import com.shoppingmall.delivery.service.DeliveryIssueService;
 import com.shoppingmall.delivery.service.DeliveryIssueService.DamagedLine;
 import com.shoppingmall.delivery.service.DeliveryIssueService.IssueRequest;
 import com.shoppingmall.member.service.Rules;
+import com.shoppingmall.order.service.OrderService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,11 +23,13 @@ import lombok.RequiredArgsConstructor;
 public class AdminDeliveryIssueController {
 
     private final DeliveryIssueService issues;
+    private final OrderService orders;
 
     public record ReturnedRequest(List<DamagedLine> damaged) {
     }
 
-    public record ResendRequest(Long carrierId, String trackingNumber) {
+    /** recipient: 받는 곳을 고쳐 보낼 때만(★2). 비우면 주문배송지 */
+    public record ResendRequest(Long carrierId, String trackingNumber, OrderService.Recipient recipient) {
     }
 
     @GetMapping("/delivery-issues")
@@ -94,6 +97,7 @@ public class AdminDeliveryIssueController {
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {
         Rules.check(r.carrierId() != null, "INVALID_INPUT", "택배사를 골라 주세요");
-        return Map.of("deliveryId", issues.resend(id, r.carrierId(), r.trackingNumber(), AdminWork.now().admin().adminId()));
+        OrderService.Recipient to = r.recipient() == null ? null : orders.checkedRecipient(r.recipient());   // 주문배송지와 같은 검사
+        return Map.of("deliveryId", issues.resend(id, r.carrierId(), r.trackingNumber(), to, AdminWork.now().admin().adminId()));
     }
 }

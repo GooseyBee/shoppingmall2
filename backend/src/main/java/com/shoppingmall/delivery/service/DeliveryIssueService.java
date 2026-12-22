@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.shoppingmall.common.code.CodeService;
+import com.shoppingmall.common.crypto.CryptoService;
+import com.shoppingmall.order.service.OrderService.Recipient;
 import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.member.service.Rules;
 
@@ -34,6 +36,7 @@ public class DeliveryIssueService {
     private final JdbcTemplate jdbc;
     private final CodeService codes;
     private final DeliveryService deliveries;
+    private final CryptoService crypto;
 
     public record IssueRequest(String issueTypeCode, LocalDateTime issueFoundAt, String responsibilityCode, String handlingMethodCode,
                                String handlingContent, String carrierCheckContent, LocalDateTime compensationClaimedAt,
@@ -271,6 +274,15 @@ public class DeliveryIssueService {
      */
     @Transactional
     public long resend(long originId, long carrierId, String trackingNumber, long workerId) {
+        return resend(originId, carrierId, trackingNumber, null, workerId);
+    }
+
+    /**
+     * ★2(2026-12-23 사용자 "ㅇ"): 주소 오류로 되돌아온 경우처럼 받는 곳을 고쳐 다시 보낼 수 있음. newAddress가 있으면 그것을(검사는 주문배송지와 같은 규칙,
+     * 컨트롤러에서), 없으면 주문배송지를 씀. 주문배송지는 바꾸지 않고 이 송장에만 남김(◆), 다시 보내는 배송비는 받지 않음(◆ 가게가 보내는 것).
+     */
+    @Transactional
+    public long resend(long originId, long carrierId, String trackingNumber, Recipient newAddress, long workerId) {
         String tracking = DeliveryService.normalizeTracking(trackingNumber);
         var o = deliveries.lockFirst(originId);
         long orderId = ((Number) o.get("order_id")).longValue();
@@ -292,9 +304,21 @@ public class DeliveryIssueService {
             // 배송완료로 둔 분실이면 주문상품도 배송완료·구매확정일 수 있음(◆). 상태는 그대로 둠
             if (!"SHIPPING".equals(l.get("order_item_status_code")) && !(deliveredLost && Set.of("DELIVERED", "CONFIRMED").contains(l.get("order_item_status_code"))))
                 throw ApiException.conflict("NOT_SHIPPABLE", l.get("product_name") + ": 배송중인 상품만 다시 보낼 수 있습니다(취소·완료된 상품이 있음)");
-        var a = jdbc.queryForList("SELECT * FROM order_address WHERE order_id = ?", orderId);
-        if (a.isEmpty()) throw ApiException.conflict("NO_ADDRESS", "주문배송지가 없습니다");
-        var addr = a.get(0);
+        Map<String, Object> addr;
+        if (newAddress != null) {
+            addr = new HashMap<>();
+            addr.put("recipient_name", crypto.encrypt(newAddress.name()));
+            addr.put("recipient_mobile_phone_number", crypto.encrypt(newAddress.mobilePhone()));
+            addr.put("recipient_phone_number", encOrNull(newAddress.phone()));
+            addr.put("postal_code", newAddress.postalCode());
+            addr.put("base_address", crypto.encrypt(newAddress.baseAddress()));
+            addr.put("detail_address", encOrNull(newAddress.detailAddress()));
+            addr.put("delivery_message", encOrNull(newAddress.deliveryMessage()));
+        } else {
+            var a = jdbc.queryForList("SELECT * FROM order_address WHERE order_id = ?", orderId);
+            if (a.isEmpty()) throw ApiException.conflict("NO_ADDRESS", "주문배송지가 없습니다");
+            addr = a.get(0);
+        }
         long id;
         try {
             var key = new GeneratedKeyHolder();
@@ -337,5 +361,9 @@ public class DeliveryIssueService {
 
     private static Boolean asBool(Object o) {
         return o instanceof Boolean b ? b : o instanceof Number n ? n.intValue() != 0 : null;
+    }
+
+    private String encOrNull(String s) {
+        return s == null || s.isBlank() ? null : crypto.encrypt(s);
     }
 }
