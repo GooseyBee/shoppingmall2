@@ -183,9 +183,9 @@ public class InquiryService {
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(PAGE_SIZE);
         pageArgs.add((p - 1) * PAGE_SIZE);
-        var rows = jdbc.queryForList("SELECT c.consultation_id, c.consultation_method_code, c.consultation_status_code, c.member_id, m.member_name, c.order_id, o.order_number, "
+        var rows = jdbc.queryForList("SELECT c.consultation_id, c.consultation_method_code, c.consultation_status_code, c.member_id, c.order_id, o.order_number, "
                 + "c.consultation_title, c.consultation_content, c.consultation_received_at, c.consultation_answer_content, c.consultation_answered_at, "
-                + "c.handler_admin_id, a.admin_name AS handler_admin_name FROM consultation c LEFT JOIN member m ON m.member_id = c.member_id "
+                + "c.handler_admin_id, a.admin_name AS handler_admin_name FROM consultation c "
                 + "LEFT JOIN orders o ON o.order_id = c.order_id LEFT JOIN admin a ON a.admin_id = c.handler_admin_id" + where
                 + " ORDER BY c.consultation_status_code = 'DONE', c.consultation_received_at, c.consultation_id LIMIT ? OFFSET ?", pageArgs.toArray());
         return page(total, p, rows);

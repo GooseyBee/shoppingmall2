@@ -31,7 +31,7 @@ async function load(page = 1) {
       await load(page);
     })}, '답변·상태');
     return row([time(x.consultation_received_at), METHOD[x.consultation_method_code],
-      x.member_id ? el('a', {href: 'member.html?id=' + x.member_id}, `${x.member_name || '회원'} (${x.member_id})`) : '모름',
+      x.member_id ? el('a', {href: 'member.html?id=' + x.member_id}, '회원 ' + x.member_id   /* 목록에는 이름을 보이지 않음(이름은 암호문, 5-17과 같게) ◆ */) : '모름',
       x.order_id ? el('a', {href: 'order.html?id=' + x.order_id}, x.order_number) : '',
       el('div', {}, el('b', {}, x.consultation_title), el('div', {}, x.consultation_content)),
       x.consultation_answer_content ? `${x.consultation_answer_content} (${x.handler_admin_name || ''} · ${time(x.consultation_answered_at)})` : '',

@@ -215,3 +215,4 @@ main.statpage{--s1:#5b5bd6;--s2:#f47230;--wash:rgba(91,91,214,.10);--gridc:#eef0
 .chart .empty{color:var(--ink2);font-size:13.5px;padding:22px 0;text-align:center;background:#fafafa;border-radius:8px}
 @media (max-width:1000px){.stat-grid{grid-template-columns:1fr}}
 .check{margin-right:16px}
+.w20{width:20em}.w40{width:40em;max-width:100%}.h200{height:200px}   /* 화면 안 style 칸은 보안 규칙(CSP)이 막아서 클래스로 (2026-12-22 ◆) */
