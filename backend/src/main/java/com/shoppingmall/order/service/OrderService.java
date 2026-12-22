@@ -253,6 +253,10 @@ public class OrderService {
                 jdbc.update("INSERT INTO order_terms_agreement (order_id, terms_id, agreed_at, created_at, updated_at) VALUES (?,?,?,?,?)",
                         orderId, termsId, now, now, now);
         }
+        // 적립금으로 모두 내면 결제가 없어 결제 완료 때 장바구니 줄을 지우는 코드를 타지 않음 → 여기서 같은 규칙으로 지움(조건 10, D260). 비회원은 적립금을 못 씀
+        if (expected == 0 && "CART".equals(r.orderSource()) && memberId != null)
+            jdbc.update("DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.member_id = ? "
+                    + "AND ci.product_variant_id IN (SELECT product_variant_id FROM order_item WHERE order_id = ?)", memberId, orderId);
         return new Placed(orderId, number, expected, expiresAt);
     }
 

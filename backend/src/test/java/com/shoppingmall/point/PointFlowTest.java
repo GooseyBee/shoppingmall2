@@ -142,6 +142,7 @@ class PointFlowTest {
         String q = call(post("/api/orders/quote"), "{\"items\":[{\"productVariantId\":" + a + ",\"quantity\":1}],\"postalCode\":\"04524\"}").andReturn().getResponse().getContentAsString();
         int fee = JsonPath.read(q, "$.deliveryFeeAmount");
         org.junit.jupiter.api.Assumptions.assumeTrue(fee == 0, "무료 배송 기준이 20만 원보다 높음");
+        call(post("/api/cart/items"), "{\"productVariantId\":" + a + ",\"quantity\":1}").andExpect(status().isOk());   // 장바구니에서 주문
         String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1}]", 200000)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.expectedPaymentAmount").value(0)).andReturn().getResponse().getContentAsString();
         long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
@@ -149,6 +150,9 @@ class PointFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection WHERE order_id = ?", Integer.class, orderId)).isZero();
         assertThat(jdbc.queryForObject("SELECT payment_expires_at FROM orders WHERE order_id = ?", LocalDateTime.class, orderId)).isNull();
         call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[?(@.orderId == " + orderId + ")]").isNotEmpty());
+        // 결제가 없어도 주문한 장바구니 줄은 지움(조건 10)
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.member_id = ? AND ci.product_variant_id = ?",
+                Integer.class, m, a)).isZero();
     }
 
     @Test
