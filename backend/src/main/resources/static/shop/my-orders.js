@@ -3,7 +3,7 @@ async function load() {
   const list = await api('GET', '/members/me/orders');
   $('#rows').replaceChildren(...list.map(o => el('tr', {}, el('td', {}, time(o.orderedAt)), el('td', {}, el('a', {href: 'my-order.html?id=' + o.orderId}, o.orderNumber)),
     el('td', {}, o.firstProductName + (o.itemCount > 1 ? ` 외 ${o.itemCount - 1}개` : '')), el('td', {}, won(o.totalPaymentAmount)), el('td', {}, o.statusLabel))));
-  if (!list.length) $('#rows').append(el('tr', {}, el('td', {colSpan: 5}, '주문이 없습니다')));
+  if (!list.length) $('#rows').append(el('tr', {}, el('td', {colSpan: 5}, '주문이 없습니다. ', el('a', {href: 'index.html'}, '상품 둘러보기'))));
   const cands = await api('GET', '/members/me/guest-orders/candidates');
   $('#linkBox').hidden = !cands.length;
   $('#cands').replaceChildren(...cands.map(c => el('div', {}, `${time(c.orderedAt)} · ${c.orderNumber} · ${won(c.expectedPaymentAmount)}`)));
