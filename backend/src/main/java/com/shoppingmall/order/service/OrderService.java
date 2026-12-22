@@ -450,8 +450,9 @@ public class OrderService {
     /** 회원 자기 주문 상세. 결제 화면에서도 보므로 결제 전 주문도 본다 */
     @Transactional(readOnly = true)
     public OrderView memberOrder(long memberId, long orderId) {
-        Long owner = jdbc.query("SELECT member_id FROM orders WHERE order_id = ?", (rs, i) -> (Long) rs.getObject(1), orderId)
-                .stream().findFirst().orElse(null);
+        // 비회원 주문은 member_id가 NULL이라 findFirst()를 쓰면 NullPointerException(500)이 남 → 목록으로 받아 비교(점검 5단계에서 찾음)
+        var owners = jdbc.query("SELECT member_id FROM orders WHERE order_id = ?", (rs, i) -> (Long) rs.getObject(1), orderId);
+        Long owner = owners.isEmpty() ? null : owners.get(0);
         if (owner == null || owner != memberId) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
         return view(orderId);
     }
