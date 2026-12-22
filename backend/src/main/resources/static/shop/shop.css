@@ -279,6 +279,7 @@ a.talk:hover { opacity: .8; text-decoration: none; } a.talk .ico svg { width: 20
 
 @media (max-width: 900px) {
   :root { --pad: 20px; }
+  a.talk { right: 12px; bottom: 12px; width: 40px; height: 40px; }   /* 휴대폰: 상담 버튼을 구석으로(2026-12-22 ◆) */
   header.top { height: 52px; }
   .drawer { grid-template-columns: 1fr; padding-bottom: 40px; }
   .drawer .left { padding-top: 64px; }

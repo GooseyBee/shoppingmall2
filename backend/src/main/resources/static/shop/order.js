@@ -8,6 +8,7 @@ async function loadItems() {
     const c = await api('GET', '/cart');
     return c.lines.filter(l => !l.unavailableReason).map(l => ({productVariantId: l.productVariantId, quantity: l.quantity, name: l.productName, option: `${l.colorName || ''} / ${l.sizeName || ''}`, price: l.price, image: l.imageUrl, productId: l.productId}));
   }
+  if (!param('p')) return [];   // 장바구니도 바로구매도 아니면 주문할 상품 없음 ◆
   const v = Number(param('v')), q = Number(param('q') || 1), p = await api('GET', '/products/' + param('p'));
   const x = p.variants.find(y => y.productVariantId === v);
   return x ? [{productVariantId: v, quantity: q, name: p.productName, option: `${x.color.name || x.color.code} / ${x.size.name || x.size.code}`, price: p.price, image: (p.images || [])[0]?.imageUrl, productId: p.productId}] : [];
