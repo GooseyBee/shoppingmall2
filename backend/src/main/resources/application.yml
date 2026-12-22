@@ -22,6 +22,11 @@ spring:
     multipart:              # 상품 이미지 올리기(5-9). 한 장 10MB까지(◆, 설계에 없음)
       max-file-size: 10MB
       max-request-size: 10MB
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true    # 화면 파일·사진은 쓰기 전에 바뀌었는지 서버에 물어봄(안 바뀌면 304라 빠름). 전에는 브라우저가 예전 사진·CSS를 그대로 써서 고친 게 안 보였음(2026-12-22 ◆)
 server:
   port: 8081                  # 8080 대신 8081(사용자 요청 2026-12-15)
   servlet:

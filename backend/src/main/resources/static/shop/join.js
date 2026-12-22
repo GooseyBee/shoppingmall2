@@ -16,8 +16,8 @@
   $('#form').replaceChildren(
     el('h2', {}, '약관 동의'), el('label', {}, all, ' 모두 동의'),
     ...terms.map((t, k) => el('div', {}, el('label', {}, checks[k], ` ${t.title} (${t.required ? '필수' : '선택'})`), el('div', {className: 'terms'}, t.content))),
-    el('h2', {}, '정보 입력'), field('아이디', f.loginId), el('div', {className: 'row'}, el('span', {className: 'lbl'}), check, idState),
-    field('비밀번호', f.password, '10~16자, 영문 대소문자·숫자·특수문자 중 2가지 이상'), field('비밀번호 확인', f.password2), field('이름 (필수)', f.name), pv.box,
+    el('h2', {}, '정보 입력'), withButton(field('아이디 (필수)', f.loginId), check, idState),
+    field('비밀번호 (필수)', f.password, '10~16자, 영문 대소문자·숫자·특수문자 중 2가지 이상'), field('비밀번호 확인 (필수)', f.password2), field('이름 (필수)', f.name), pv.box,
     field('이메일 (필수)', f.email), field('생년월일 (필수)', f.birthDate), field('성별', f.gender));
   $('#join').onclick = () => act($('#join'), async () => {
     if (f.password.value !== f.password2.value) throw new Error('비밀번호 확인이 맞지 않습니다');

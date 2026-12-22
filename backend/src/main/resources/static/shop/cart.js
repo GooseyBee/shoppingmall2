@@ -17,6 +17,7 @@ async function change(l, body) {
 }
 
 async function show() {
+  refreshCartCount();
   const rows = [];
   for (const l of V.lines) {
     const q = el('span', {className: 'qty'}, el('button', {type: 'button', 'aria-label': '하나 빼기', disabled: l.quantity <= 1, onclick: () => change(l, {quantity: l.quantity - 1})}, '−'),

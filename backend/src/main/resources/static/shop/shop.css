@@ -666,3 +666,28 @@ main.home a:hover .big .soft.line, main.home a:focus-visible .big .soft.line { c
   main form.tools:has(#num) { display: grid; grid-template-columns: 1fr; }
   main form.tools:has(#num) > * { width: 100%; box-sizing: border-box; margin: 0; }
 }
+
+/* 좁은 양식(로그인·회원가입·찾기, 2026-12-22 ◆): 라벨은 칸 위에 한 줄, 입력칸과 버튼은 한 줄. 버튼 앞 빈 라벨은 숨김.
+   전에는 라벨 130px + 칸 460px가 480px 안에 안 들어가 줄이 우연히 넘어가서 버튼이 가운데 뜨고 안내문이 '이/상'으로 끊겼음 */
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row { flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > label:first-child { width: 100%; flex: none; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > .lbl:first-child { display: none; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > input:not([type=checkbox]):not([type=radio]),
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > select { flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > button { flex: none; align-self: stretch; padding: 0 18px; white-space: nowrap; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .row > .note { flex: 0 0 100%; padding-left: 0; margin: 0; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .form-narrow .tools > button.main { width: 100%; height: 48px; }
+/* 마이페이지 '내 정보' 표: 아래 입력칸(라벨 130px)과 같은 줄에 맞춤(2026-12-22 ◆) */
+main .box table.kv { width: 100%; border-collapse: collapse; margin: 0 0 6px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box table.kv th { width: 140px; padding: 12px 10px 12px 0; text-align: left; font-weight: 400; font-size: 14px; color: var(--mute); }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box table.kv td { padding: 12px 0; font-size: 14px; }
+@media (max-width: 760px) { main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box table.kv th { width: 98px; } }
+/* 위쪽 가방 아이콘의 담긴 수량(2026-12-22 ◆) */
+header.top .side a.bag { position: relative; display: inline-flex; }
+header.top .side a.bag .count { position: absolute; top: -5px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--ink, #111); color: #fff; font-size: 10px; line-height: 16px; text-align: center; font-weight: 600; letter-spacing: 0; }
+header.top .side a.bag .count[hidden] { display: none; }
+/* 좁은 화면: 입력칸 옆에 버튼이 있는 줄(휴대전화 바꾸기 등)은 라벨을 위로 올려 칸이 너무 좁아지지 않게(2026-12-22 ◆) */
+@media (max-width: 760px) {
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> input + button) > label:first-child { width: 100%; }
+  main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> input + button) > input { flex: 1 1 0; min-width: 0; }
+}

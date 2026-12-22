@@ -201,12 +201,24 @@ async function header() {
     el('a', {href: 'index.html', className: 'brand', 'aria-label': 'ORAE 첫 화면'}, 'ORAE'),
     el('div', {className: 'side'},
       el('a', {href: me ? 'mypage.html' : loginUrl(), 'aria-label': me ? '마이페이지' : '로그인', title: me ? '마이페이지' : '로그인'}, icon('user')),
-      el('a', {href: 'cart.html', 'aria-label': '장바구니', title: '장바구니'}, icon('bag'))));
+      el('a', {href: 'cart.html', className: 'bag', 'aria-label': '장바구니', title: '장바구니'}, icon('bag'), el('span', {className: 'count', hidden: true}))));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   document.body.prepend(bar, drawer);
+  refreshCartCount();
   // 오른쪽 아래 상담 단추: 1:1 문의(회원) ◆
   document.body.append(footer(), el('a', {className: 'talk', href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat')));
   return {cats, exh, me};
+}
+
+/** 위쪽 가방 아이콘의 담긴 수량(2026-12-22 ◆). 담기·빼기·수량 바꾼 뒤에도 부름. 못 불러오면 숫자를 숨김 */
+async function refreshCartCount() {
+  const badge = document.querySelector('header.top .bag .count');
+  if (!badge) return;
+  const c = await api('GET', '/cart').catch(() => null);
+  const n = c ? c.lines.reduce((a, l) => a + l.quantity, 0) : 0;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.hidden = n === 0;
+  badge.closest('a').setAttribute('aria-label', n ? `장바구니 ${n}개` : '장바구니');
 }
 
 /** 바닥(디자인 C): 안내 세 칸 + 화면 너비의 브랜드 이름. 사업자 정보는 지어내지 않고 넣지 않음 */
@@ -253,6 +265,13 @@ function field(label, input, note) {
   const id = 'f' + Math.random().toString(36).slice(2, 8);
   input.id = input.id || id;
   return el('div', {className: 'row'}, el('label', {htmlFor: input.id}, label), input, note && el('span', {className: 'note'}, note));
+}
+
+/** 칸 줄 끝에 버튼(과 안내)을 붙임: 아이디 '중복 확인', 휴대전화 '인증번호 받기'처럼 입력칸 바로 옆에 둠 */
+function withButton(row, button, note) {
+  row.append(button);
+  if (note) row.append(note);
+  return row;
 }
 
 /**
@@ -306,6 +325,6 @@ function phoneVerify(purpose) {
     await api('POST', `/verifications/${id}/confirm`, {code: code.value.trim()});
     verified = true; state.textContent = '인증했습니다';
   })}, '확인');
-  return {box: el('div', {}, field('휴대전화', phone), el('div', {className: 'row'}, el('span', {className: 'lbl'}), send, code, ok), el('div', {className: 'row'}, el('span', {className: 'lbl'}), state)),
+  return {box: el('div', {}, withButton(field('휴대전화', phone), send), el('div', {className: 'row'}, el('span', {className: 'lbl'}), code, ok), el('div', {className: 'row'}, el('span', {className: 'lbl'}), state)),
     phone: () => phone.value.trim(), id: () => { if (!verified) throw new Error('휴대전화 인증을 먼저 해 주세요'); return id; }};
 }

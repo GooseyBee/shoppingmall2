@@ -22,7 +22,7 @@ async function show() {
     await api('POST', '/members/me/withdraw', {password: wpw.value}); location.href = 'index.html';
   })}, '탈퇴');
   $('#info').replaceChildren(...[
-    el('section', {className: 'box'}, el('h2', {}, '내 정보'), el('table', {}, [['아이디', me.loginId || '(소셜 로그인)'], ['등급', me.gradeName], ['휴대전화', me.mobilePhone], ['가입일', time(me.joinedAt).slice(0, 10)], ['마지막 로그인', time(me.lastLoginAt)]]
+    el('section', {className: 'box'}, el('h2', {}, '내 정보'), el('table', {className: 'kv'}, [['아이디', me.loginId || '(소셜 로그인)'], ['등급', me.gradeName], ['휴대전화', me.mobilePhone], ['가입일', time(me.joinedAt).slice(0, 10)], ['마지막 로그인', time(me.lastLoginAt)]]
       .map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b || '')))), field('이름', f.name), field('이메일', f.email), field('생년월일', f.birthDate), field('성별', f.gender), el('div', {className: 'tools'}, save)),
     el('section', {className: 'box'}, el('h2', {}, '휴대전화 바꾸기'), pv.box, el('div', {className: 'tools'}, phoneBtn)),
     me.loginId && el('section', {className: 'box'}, el('h2', {}, '비밀번호 바꾸기'), field('지금 비밀번호', cur), field('새 비밀번호', n1, '10~16자, 2가지 이상'), field('새 비밀번호 확인', n2), el('div', {className: 'tools'}, pwBtn)),

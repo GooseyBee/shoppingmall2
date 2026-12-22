@@ -83,7 +83,7 @@ async function addToCart() {
   document.querySelectorAll('.acc details').forEach(d => d.addEventListener('toggle', () => {
     if (d.open) document.querySelectorAll('.acc details').forEach(o => { if (o !== d) o.open = false; });
   }));
-  $('#toCart').onclick = () => act($('#toCart'), async () => { await addToCart(); say('장바구니에 담았습니다', true, $('#msg2')); });
+  $('#toCart').onclick = () => act($('#toCart'), async () => { await addToCart(); refreshCartCount(); say('장바구니에 담았습니다', true, $('#msg2')); });
   // 바로구매(DIRECT): 장바구니에 담지 않고 주문서로(장바구니 조건 10, D260)
   $('#buyNow').onclick = () => { location.href = `order.html?p=${P.productId}&v=${variant().productVariantId}&q=${qty}`; };
   $('#desc').replaceChildren(el('p', {}, P.productDescription || ''), el('p', {className: 'note'}, [P.productEnglishName, P.productCode].filter(Boolean).join(' · ')));
