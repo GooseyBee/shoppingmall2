@@ -1,6 +1,7 @@
 package com.shoppingmall.delivery.service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -94,9 +95,11 @@ public class DeliveryIssueService {
         var d = deliveries.lockFirst(deliveryId);
         if ("CANCELED".equals(d.get("delivery_status_code"))) throw ApiException.conflict("DELIVERY_CANCELED", "취소한 송장입니다");
         Rules.check(r.issueTypeCode() != null && codes.names("ISSUE_TYPE").containsKey(r.issueTypeCode()), "INVALID_ISSUE_TYPE", "문제 유형을 골라 주세요");
-        LocalDateTime found = r.issueFoundAt() == null ? LocalDateTime.now().withNano(0) : r.issueFoundAt().withNano(0);
+        LocalDateTime printed = ((LocalDateTime) d.get("tracking_printed_at")).withNano(0);
+        LocalDateTime asked = r.issueFoundAt() == null ? LocalDateTime.now().withNano(0) : r.issueFoundAt().withNano(0);
+        LocalDateTime found = asked.equals(printed.truncatedTo(ChronoUnit.MINUTES)) ? printed : asked;   // 화면은 분까지만 적음(뽑은 바로 그 분)
         Rules.check(!found.isAfter(LocalDateTime.now()), "INVALID_FOUND_AT", "문제를 안 일시가 지금보다 뒤입니다");
-        Rules.check(!found.isBefore(((LocalDateTime) d.get("tracking_printed_at")).withNano(0)), "INVALID_FOUND_AT", "문제를 안 일시가 송장을 뽑은 일시보다 앞입니다");
+        Rules.check(!found.isBefore(printed), "INVALID_FOUND_AT", "문제를 안 일시가 송장을 뽑은 일시보다 앞입니다");
         check(r);
         var key = new GeneratedKeyHolder();
         jdbc.update(con -> {

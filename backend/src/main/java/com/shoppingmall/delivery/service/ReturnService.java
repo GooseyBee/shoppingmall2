@@ -441,9 +441,13 @@ public class ReturnService {
         expect(r, "PICKING_UP", "회수중 상태에서만 도착으로 바꿀 수 있습니다");
         LocalDateTime now = LocalDateTime.now().withNano(0);   // DATETIME 칸은 초 아래를 반올림하므로 미리 버림
         LocalDateTime at = arrivedAt == null ? now : arrivedAt;
-        Rules.check(!at.isAfter(now) && !at.isBefore((LocalDateTime) r.get("return_requested_at")), "INVALID_ARRIVED_AT", "도착 일시는 신청 뒤 ~ 지금이어야 합니다");
         var picked = jdbc.queryForList("SELECT carrier_handover_at FROM delivery WHERE return_request_id = ? AND delivery_reason_code = 'PICKUP' AND delivery_status_code IN ('PRINTED','IN_TRANSIT')", id);
         LocalDateTime handover = picked.isEmpty() ? null : (LocalDateTime) picked.get(0).get("carrier_handover_at");
+        // 화면은 분까지만 적음: 신청·회수접수와 같은 분이면 그 일시로 봄(DeliveryService 배송완료와 같게)
+        LocalDateTime requested = (LocalDateTime) r.get("return_requested_at");
+        LocalDateTime floor = handover != null && handover.isAfter(requested) ? handover : requested;
+        if (at.equals(floor.truncatedTo(ChronoUnit.MINUTES))) at = floor;
+        Rules.check(!at.isAfter(now) && !at.isBefore(requested), "INVALID_ARRIVED_AT", "도착 일시는 신청 뒤 ~ 지금이어야 합니다");
         Rules.check(handover == null || !at.isBefore(handover), "INVALID_ARRIVED_AT", "도착 일시는 회수를 접수한 일시(" + (handover == null ? "" : handover.toString().replace('T', ' ')) + ") 뒤여야 합니다");
         long orderId = ((Number) r.get("order_id")).longValue();
         jdbc.update("UPDATE return_request SET return_arrived_at = ?, updated_at = ?, updated_by = ? WHERE return_request_id = ?", at, now, workerId, id);

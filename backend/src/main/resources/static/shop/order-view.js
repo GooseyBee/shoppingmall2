@@ -142,6 +142,7 @@ function returnSection(o, returns, opt, run) {
     const sync = () => {
       const exchange = type.value === 'EXCHANGE';
       rows.forEach(r => r.ex.disabled = !exchange);
+      if (form) form.querySelectorAll('.exCol').forEach(x => x.hidden = !exchange);   // 반품이면 바꿀 색상·사이즈 칸을 숨김
       const customer = opt.customerReasons.includes(reason.value);
       rows.forEach(r => { r.c.disabled = r.i.confirmed && customer; if (r.c.disabled) r.c.checked = false; });
       photos.hidden = !opt.photoReasons.includes(reason.value);
@@ -164,8 +165,9 @@ function returnSection(o, returns, opt, run) {
     }, type.value === 'EXCHANGE' && opt.customerReasons.includes(reason.value) ? '교환을 신청했습니다. 왕복 배송비를 내 주세요' : '신청했습니다. 회수 기사님이 연락드립니다')}, '신청하기');
     form = el('details', {}, el('summary', {}, '반품·교환 신청'),
       el('p', {className: 'note'}, `단순 변심은 받은 날부터 ${opt.changeOfMindDays}일, 불량·오배송·광고와 다름은 3개월 안에 신청할 수 있습니다. 회수 전까지는 철회할 수 있습니다.`),
-      el('div', {className: 'tools'}, type, reason, content), el('table', {}, el('tr', {}, ['', '상품', '옵션', '수량', '교환', ''].map(t => el('th', {}, t))), rows.map(r => r.tr)),
+      el('div', {className: 'tools'}, type, reason, content), el('table', {}, el('tr', {}, ['', '상품', '옵션', '수량', '교환', ''].map(t => el('th', {className: t === '교환' ? 'exCol' : ''}, t))), rows.map(r => r.tr)),
       fee, photos, el('h3', {}, '회수할 곳'), rf.box, el('div', {className: 'tools'}, b));
+    sync();
   }
   return el('section', {className: 'box'}, el('h2', {}, '반품·교환'), list, form);
 }

@@ -177,7 +177,8 @@ class ReturnFlowTest {
         assertThat(rStatus(id)).isEqualTo("PICKING_UP");
         call(post("/api/orders/" + orderId + "/returns/" + id + "/revoke"), null).andExpect(status().isConflict());   // 회수 뒤 철회 안 됨(188)
         int[] before = stock(v);
-        returns.arrived(id, null, WORKER);
+        // 화면처럼 분까지만 보냄: 신청·회수접수와 같은 분이어도 받아 줌
+        returns.arrived(id, java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES), WORKER);
         assertThat(stock(v)).containsExactly(before[0] + 1, before[1], before[2] + 1);   // RTN +1/+1
         returns.inspect(id, List.of(new Inspect(it, "PASS", null, null)), WORKER);
         assertThat(stock(v)).containsExactly(before[0] + 1, before[1], before[2]);       // RTN_OK 0/−1

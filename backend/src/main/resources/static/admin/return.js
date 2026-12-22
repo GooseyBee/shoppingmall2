@@ -25,7 +25,7 @@ function actions(D) {
     const why = el('input', {placeholder: '거절 사유(손님에게 안내한 내용)', size: 40});
     const rb = el('button', {onclick: () => act(rb, () => go('reject', {reason: why.value}, '거절했습니다'))}, '거절');
     box.append(el('p', {className: 'note'}, '택배사에 회수를 접수하고 받은 송장번호를 적습니다. 교환이면 바꿔 줄 단품을 이때 잡아 둡니다.'),
-      unpaid && el('p', {className: 'msg bad'}, '손님이 교환 왕복 배송비를 아직 내지 않아 받아 줄 수 없습니다. 기한이 지나면 자동으로 철회됩니다.'),
+      unpaid ? el('p', {className: 'msg bad'}, '손님이 교환 왕복 배송비를 아직 내지 않아 받아 줄 수 없습니다. 기한이 지나면 자동으로 철회됩니다.') : '',
       el('div', {className: 'tools'}, el('label', {htmlFor: 'acceptCarrier'}, '택배사'), c, t, b), el('div', {className: 'tools'}, why, rb));
   } else if (s === 'PICKING_UP') {
     const at = el('input', {type: 'datetime-local', value: minute(), id: 'arrivedAt'});
@@ -52,7 +52,7 @@ function actions(D) {
       const r = await api('POST', `/returns/${id}/complete`, {carrierId: Number(c.value), exchangeTrackingNumber: ex.value || null, backTrackingNumber: back.value || null});
       render(r);
       const rf = r.result && r.result.refund;
-      say(rf ? `마쳤습니다. 환불 ${won(rf.refundAmount)}(${rf.refundStatusCode === 'REQUESTED' ? '가상계좌: 손님이 계좌를 적으면 돌려줌' : rf.refundStatusCode})` : '마쳤습니다', true);
+      say(rf ? `마쳤습니다. 환불 ${won(rf.refundAmount)}(${rf.refundStatusCode === 'REQUESTED' ? '가상계좌: 손님이 계좌를 적으면 돌려줌' : ({DONE: '완료', FAILED: '실패 — 환불 처리 화면에서 다시 보내세요', PENDING: '처리중', PARTIAL_FAILED: '일부 실패 — 환불 처리 화면에서 확인하세요'}[rf.refundStatusCode] || rf.refundStatusCode)})` : '마쳤습니다', true);
     })}, D.return_request_type_code === 'EXCHANGE' ? '마치기(교환품 보내기)' : '마치기(환불)');
     box.append(el('p', {className: 'note'}, D.return_request_type_code === 'EXCHANGE' ? '합격한 수량만큼 잡아 둔 새 단품을 교환품 송장으로 보냅니다.' : '합격한 수량을 반품으로 바꾸고 돌려줄 금액을 계산해 환불합니다(카드는 바로 결제취소).'),
       el('div', {className: 'tools'}, el('label', {htmlFor: 'doneCarrier'}, '택배사'), c, exPass && ex, reject && back, b));
