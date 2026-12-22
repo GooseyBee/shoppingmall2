@@ -137,7 +137,7 @@ function returnSection(o, returns, opt, run) {
       const ex = el('select', {'aria-label': '바꿀 색상·사이즈'}, el('option', {value: ''}, '바꿀 색상·사이즈'), i.exchangeVariants.map(v => el('option', {value: v.productVariantId, disabled: v.sellable <= 0},
         `${v.colorName || ''} / ${v.sizeName || ''}${v.sellable <= 0 ? ' (품절)' : ''}`)));
       return {i, c, q, ex, tr: el('tr', {}, el('td', {}, c), el('td', {}, i.productName), el('td', {}, i.option), el('td', {}, q), el('td', {className: 'exCol'}, ex),
-        el('td', {className: 'note'}, i.confirmed ? '구매확정: 불량·오배송 등만' : i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
+        el('td', {className: 'note'}, i.confirmed ? '구매확정: 불량·오배송 등만. 확정 때 받은 적립금은 반품한 만큼 다시 빠짐' : i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
     });
     const sync = () => {
       const exchange = type.value === 'EXCHANGE';

@@ -337,4 +337,38 @@ class ReturnFlowTest {
         assertThat(itemStatus(it)).isEqualTo("RETURNED");
         assertThat(jdbc.queryForObject("SELECT previous_status_code FROM order_item_status_history WHERE order_item_id = ? AND changed_status_code = 'RETURNED'", String.class, it)).isEqualTo("CONFIRMED");
     }
+
+    int pointSum(long orderId, String type) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE order_id = ? AND point_change_type_code = ?", Integer.class, orderId, type);
+    }
+
+    @Test
+    void 구매확정_뒤_반품하면_확정때_준_적립금의_그_몫을_되돌리고_모자라면_잔액까지만() throws Exception {
+        String photo = "[\"https://img.example.com/d.jpg\"]";
+        // 1) 2개 중 1개만 불량 반품: 나눈 줄 몫(300원)만 되돌림, 같은 줄을 두 번 되돌리지 않음
+        long v = variant(10), it = paidItem(v, 2), orderId = delivered(it, 2);
+        jdbc.update("UPDATE order_item SET expected_member_point_amount = 600 WHERE order_item_id = ?", it);
+        long member = jdbc.queryForObject("SELECT member_id FROM orders WHERE order_id = ?", Long.class, orderId);
+        call(post("/api/orders/" + orderId + "/items/" + it + "/confirm"), null).andExpect(status().isOk());
+        assertThat(pointSum(orderId, "EARN")).isEqualTo(600);
+        int before = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, member);
+        finish(ask(orderId, "RETURN", "DEFECT", it, 1, null, photo), it, 1);
+        assertThat(pointSum(orderId, "EARN_CNCL")).isEqualTo(-300);
+        assertThat(jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, member)).isEqualTo(before - 300);
+        long split = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE origin_order_item_id = ?", Long.class, it);
+        assertThat(jdbc.queryForObject("SELECT order_item_id FROM point_history WHERE order_id = ? AND point_change_type_code = 'EARN_CNCL'", Long.class, orderId)).isEqualTo(split);
+
+        // 2) 이미 다 쓴 적립금이면 0까지만 빼고 반품은 그대로 끝남
+        long it2 = paidItem(v, 1), o2 = delivered(it2, 1);
+        jdbc.update("UPDATE order_item SET expected_member_point_amount = 500 WHERE order_item_id = ?", it2);
+        call(post("/api/orders/" + o2 + "/items/" + it2 + "/confirm"), null).andExpect(status().isOk());
+        int bal = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, member);
+        jdbc.update("UPDATE member SET point_balance_amount = 200 WHERE member_id = ?", member);   // 적립금을 써 버린 것처럼
+        finish(ask(o2, "RETURN", "DEFECT", it2, 1, null, photo), it2, 1);
+        assertThat(itemStatus(it2)).isEqualTo("RETURNED");
+        assertThat(pointSum(o2, "EARN_CNCL")).isEqualTo(-200);
+        assertThat(jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, member)).isZero();
+        assertThat(jdbc.queryForObject("SELECT point_change_reason_content FROM point_history WHERE order_id = ? AND point_change_type_code = 'EARN_CNCL'", String.class, o2)).contains("300원은 못 뺌");
+        assertThat(bal).isPositive();
+    }
 }

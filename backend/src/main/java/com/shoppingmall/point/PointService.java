@@ -13,16 +13,24 @@ import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.member.service.Rules;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 적립금(포인트 영역은 설계 보류 D181 → 구현창이 정함 ◆, 대조표 5-22).
  * 지금 값(회원.적립금잔액) + 이력(적립금변동이력). 잔액은 조건부 UPDATE 한 번으로 바꿔 동시에 써도 0 밑으로 내려가지 않음(재고와 같은 방식).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PointService {
 
     public static final int PAGE_SIZE = 50;
+
+    /**
+     * 이 줄(oi)의 몫이 들어 있는 적립: 이 줄의 적립, 또는 나누기 전에 원래 줄이 한 적립(그때는 나눈 몫까지 들어 있었음).
+     * 나눈 뒤에 원래 줄이 한 적립은 줄어든 원래 줄 몫만이라 넣지 않음.
+     */
+    private static final String EARNED_FOR_LINE = "(h.order_item_id = oi.order_item_id OR (h.order_item_id = oi.origin_order_item_id AND h.point_changed_at <= oi.created_at))";
 
     private final JdbcTemplate jdbc;
 
@@ -86,18 +94,42 @@ public class PointService {
         else if ("CANCELED".equals(to) || "RETURNED".equals(to)) {
             Long orderId = jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, orderItemId);
             giveBack(orderId);
+            if ("RETURNED".equals(to)) takeBackEarn(orderItemId);
         }
     }
 
     private void earn(long orderItemId) {
         var r = jdbc.queryForMap("SELECT o.order_id, o.member_id, m.member_status_code, "
                 + "oi.expected_product_point_amount + oi.expected_member_point_amount + oi.expected_coupon_point_amount AS amount, "
-                + "(SELECT COUNT(*) FROM point_history h WHERE h.order_item_id = oi.order_item_id AND h.point_change_type_code = 'EARN') AS done "
+                + "(SELECT COUNT(*) FROM point_history h WHERE h.point_change_type_code = 'EARN' AND " + EARNED_FOR_LINE + ") AS done "
                 + "FROM order_item oi JOIN orders o ON o.order_id = oi.order_id LEFT JOIN member m ON m.member_id = o.member_id WHERE oi.order_item_id = ?", orderItemId);
         int amount = ((Number) r.get("amount")).intValue();
         // 비회원·탈퇴 회원은 적립하지 않음(◆)
         if (r.get("member_id") == null || amount <= 0 || ((Number) r.get("done")).intValue() > 0 || "WITHDRAWN".equals(r.get("member_status_code"))) return;
         change(((Number) r.get("member_id")).longValue(), "EARN", amount, ((Number) r.get("order_id")).longValue(), orderItemId, null, null);
+    }
+
+    /**
+     * ★1(2026-12-23): 구매확정 때 적립한 상품이 반품되면 그 줄의 적립 몫을 되돌림(EARN_CNCL).
+     * 나눈 줄(일부 반품)은 원래 줄에서 적립했으므로 원래 줄의 적립을 보고, 되돌릴 금액은 나눈 줄에 옮겨 간 적립예정 몫.
+     * 이미 쓴 적립금이면 잔액까지만 빼고(◆ 0 밑으로 내리지 않음), 못 뺀 금액은 사유 칸과 서버 기록에 남김.
+     */
+    void takeBackEarn(long orderItemId) {
+        var r = jdbc.queryForMap("SELECT o.order_id, o.member_id, m.member_status_code, oi.origin_order_item_id, "
+                + "oi.expected_product_point_amount + oi.expected_member_point_amount + oi.expected_coupon_point_amount AS share, "
+                + "(SELECT COALESCE(SUM(h.point_change_amount),0) FROM point_history h WHERE h.point_change_type_code = 'EARN' AND " + EARNED_FOR_LINE + ") AS earned, "
+                + "(SELECT COUNT(*) FROM point_history h WHERE h.point_change_type_code = 'EARN_CNCL' AND h.order_item_id = oi.order_item_id) AS done "
+                + "FROM order_item oi JOIN orders o ON o.order_id = oi.order_id LEFT JOIN member m ON m.member_id = o.member_id WHERE oi.order_item_id = ?", orderItemId);
+        int earned = ((Number) r.get("earned")).intValue();
+        if (r.get("member_id") == null || earned <= 0 || ((Number) r.get("done")).intValue() > 0 || "WITHDRAWN".equals(r.get("member_status_code"))) return;
+        int due = Math.min(((Number) r.get("share")).intValue(), earned);
+        if (due <= 0) return;
+        long memberId = ((Number) r.get("member_id")).longValue();
+        long orderId = ((Number) r.get("order_id")).longValue();
+        int take = Math.min(due, balance(memberId));
+        String note = take < due ? "잔액이 모자라 " + (due - take) + "원은 못 뺌(관리자 확인)" : null;
+        if (take < due) log.warn("반품 적립 취소: 회원 {} 주문 {} 주문상품 {} — {}원 중 {}원만 뺌(잔액 부족)", memberId, orderId, orderItemId, due, take);
+        if (take > 0) change(memberId, "EARN_CNCL", -take, orderId, orderItemId, note, null);
     }
 
     /** 취소·반품된 상품의 적립금 몫 합 − 이미 돌려준 합. 나눈 줄(부분 취소)도 줄마다 몫이 있어 그대로 셈 */
