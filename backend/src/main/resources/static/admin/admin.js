@@ -232,7 +232,7 @@ function downloadButton(me, menu, listPath, place = $('#pages')) {
     if (why === null) return;
     const q = new URLSearchParams(lastQuery[listPath] || '');
     q.delete('page');
-    q.set('reason', why.slice(0, 200));
+    q.set('reason', why);
     const res = await fetch('/api/admin' + listPath + '/download?' + q);
     if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.message || '내려받지 못했습니다(' + res.status + ')'); }
     const name = decodeURIComponent((res.headers.get('Content-Disposition') || '').split("filename*=UTF-8''")[1] || 'download.csv');

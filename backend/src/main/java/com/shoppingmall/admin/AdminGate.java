@@ -46,7 +46,6 @@ public class AdminGate {
                     // ★4(2026-12-23 사용자 "ㅇ", 고시 제8조 2항): 개인정보를 내려받을 때 사유를 받아 접속기록(view_reason)에 남김
                     String why = req.getParameter("reason") == null ? null : req.getParameter("reason").trim();
                     if (why == null || why.isEmpty()) throw ApiException.badRequest("DOWNLOAD_REASON_REQUIRED", "내려받는 사유를 적어 주세요");
-                    if (why.length() > 200) throw ApiException.badRequest("DOWNLOAD_REASON_TOO_LONG", "사유는 200자까지 적을 수 있습니다");
                     w.reason(why);
                 }
                 Object result = work.get();
