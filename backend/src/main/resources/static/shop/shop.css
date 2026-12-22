@@ -691,3 +691,4 @@ header.top .side a.bag .count[hidden] { display: none; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> input + button) > label:first-child { width: 100%; }
   main:not(.plp):not(.pdp):not(.ordpage):not(.home) .row:has(> input + button) > input { flex: 1 1 0; min-width: 0; }
 }
+.form-narrow .note a { text-decoration: underline; }
