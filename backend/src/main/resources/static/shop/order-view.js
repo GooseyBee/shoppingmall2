@@ -32,8 +32,9 @@ async function renderOrder(o, box, reload) {
 
   // 결제
   const payRows = [['주문번호', o.orderNumber], ['주문일시', time(o.orderedAt)], ['상품 정상가', won(o.normalTotalAmount)], ['상품 할인', '−' + won(o.productDiscountTotalAmount)],
-    ['배송비', won(o.deliveryFeeAmount)], ['추가배송비', won(o.extraDeliveryFeeAmount)], ['총 결제액', won(o.totalPaymentAmount)]];
-  if (p) payRows.push(['결제', `${PAY_NAMES[p.paymentMethodCode] || p.paymentMethodCode} · ${p.paymentStatusName || p.paymentStatusCode}` + (p.canceledTotalAmount ? ` · 취소 ${won(p.canceledTotalAmount)}` : '')]);
+    ['배송비', won(o.deliveryFeeAmount)], ['추가배송비', won(o.extraDeliveryFeeAmount)],
+    ...(o.couponDiscountTotalAmount ? [['쿠폰 할인', '−' + won(o.couponDiscountTotalAmount)]] : []), ['적립금 사용', '−' + won(o.usedPointAmount || 0)], ['총 결제액', won(o.totalPaymentAmount)]];
+  if (p) payRows.push(['결제수단', `${PAY_NAMES[p.paymentMethodCode] || p.paymentMethodCode} · ${p.paymentStatusName || p.paymentStatusCode}` + (p.canceledTotalAmount ? ` · 취소 ${won(p.canceledTotalAmount)}` : '')]);
   if (p && p.virtualAccountNumber && p.paymentStatusCode === 'WAITING_DEPOSIT') payRows.push(['입금할 계좌', `${p.virtualAccountBankName || ''} ${p.virtualAccountNumber} (기한 ${time(p.depositExpiresAt)})`]);
   else if (beforePayment && o.paymentExpiresAt) payRows.push(['결제 기한', time(o.paymentExpiresAt)]);
   const payBox = el('section', {className: 'box'}, el('h2', {}, '결제'), el('table', {}, payRows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))));
