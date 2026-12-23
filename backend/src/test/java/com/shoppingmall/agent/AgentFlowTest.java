@@ -1,0 +1,307 @@
+package com.shoppingmall.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.function.Predicate;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.anthropic.core.ObjectMappers;
+import com.jayway.jsonpath.JsonPath;
+import com.shoppingmall.admin.service.Totp;
+
+/**
+ * AI 에이전트 흐름 시험(에이전트 구현 플랜 '검증'). Anthropic에는 닿지 않음: 창구를 대본대로 일을 흘려 주는 가짜로 바꿔 끼움(돈 안 듦).
+ * 확인: 남의 주문은 못 봄, 승인 전엔 실행 안 함, 서버가 처리한 허락만 실행, deny는 실행 안 함, 다시 받아도 한 번만 실행,
+ * 관리자 권한 없으면 거절 + 접속기록, 동의·하루 한도.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class AgentFlowTest {
+
+    /** follow 한 번마다 대본 하나를 꺼내 흘려 줌. 보낸 말·결과·승인은 적어 둠 */
+    static class ScriptedGateway implements AgentGateway {
+        final Deque<List<AgentEvent>> scripts = new ArrayDeque<>();
+        final List<String> messages = new ArrayList<>(), results = new ArrayList<>(), confirms = new ArrayList<>();
+        int sessions;
+
+        @Override public String startSession(String agentId, String title) { return "sesn_test_" + System.nanoTime() + "_" + (++sessions); }
+
+        @Override public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
+            afterOpen.run();
+            for (AgentEvent e : scripts.isEmpty() ? List.<AgentEvent>of() : scripts.poll()) if (!onEvent.test(e)) return;
+        }
+
+        @Override public void sendUserMessage(String sessionId, String text) { messages.add(text); }
+
+        @Override public void sendToolResult(String sessionId, String id, String text, boolean isError) { results.add(id + (isError ? " ERROR " : " OK ") + text); }
+
+        @Override public void confirmTool(String sessionId, String id, boolean allow) { confirms.add(id + (allow ? " allow" : " deny")); }
+
+        @Override public void deleteSession(String sessionId) { }
+    }
+
+    @TestConfiguration
+    static class Fake {
+        @Bean @Primary ScriptedGateway scriptedGateway() { return new ScriptedGateway(); }
+
+        @Bean @Primary AgentConfig.AgentSettings testAgentSettings() { return new AgentConfig.AgentSettings(true, "agent_c", "agent_a", "env_test"); }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ScriptedGateway gw;
+    @Autowired PasswordEncoder encoder;
+
+    MockHttpSession session = new MockHttpSession();
+    long me;
+
+    @BeforeEach
+    void reset() {
+        gw.scripts.clear(); gw.messages.clear(); gw.results.clear(); gw.confirms.clear();
+    }
+
+    void loginMember() throws Exception {
+        var r = mvc.perform(post("/api/auth/login").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"user01\",\"password\":\"Test12345!\"}")).andExpect(status().isOk());
+        if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession now) session = now;
+        me = jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
+    }
+
+    String say(String base, String text) throws Exception {
+        return mvc.perform(post(base + "/messages").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"" + text + "\",\"consent\":true}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    String decide(String base, String eventId, boolean allow) throws Exception {
+        return mvc.perform(post(base + "/calls/" + eventId).session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"allow\":" + allow + "}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    String callStatus(String eventId) {
+        return jdbc.queryForObject("SELECT agent_tool_call_status_code FROM agent_tool_call WHERE anthropic_event_identifier = ?", String.class, eventId);
+    }
+
+    static AgentEvent end() { return AgentEvent.idle("sevt_idle", "end_turn"); }
+
+    static AgentEvent waiting() { return AgentEvent.idle("sevt_wait", "requires_action"); }
+
+    static String id(String name) { return "sevt_" + name + "_" + System.nanoTime(); }
+
+    @Test
+    void 도구_입력에_남의_회원번호와_주문번호를_넣어도_내_것만_봄() throws Exception {
+        loginMember();
+        String other = jdbc.queryForObject("SELECT order_number FROM orders WHERE member_id IS NOT NULL AND member_id <> ? LIMIT 1", String.class, me);
+        long otherMember = jdbc.queryForObject("SELECT member_id FROM orders WHERE order_number = ?", Long.class, other);
+        String a = id("mine"), b = id("other");
+        gw.scripts.add(List.of(
+                AgentEvent.toolUse(a, "my_orders", "{\"member_id\":" + otherMember + "}", "allow"),
+                AgentEvent.toolUse(b, "order_status", "{\"order_number\":\"" + other + "\",\"member_id\":" + otherMember + "}", "allow"),
+                AgentEvent.message("sevt_m", "확인했습니다"), end()));
+
+        String out = say("/api/agent", "내 주문 보여줘");
+
+        assertThat(out).contains("event: message").contains("확인했습니다").contains("event: done");
+        List<String> mine = jdbc.queryForList("SELECT order_number FROM orders WHERE member_id = ?", String.class, me);
+        String r1 = gw.results.get(0);
+        assertThat(r1).startsWith(a + " OK ").doesNotContain(other);
+        List<String> shown = JsonPath.read(r1.substring(r1.indexOf('[')), "$[*].order_number");
+        assertThat(mine).containsAll(shown);
+        assertThat(gw.results.get(1)).startsWith(b + " ERROR ").contains("주문을 찾을 수 없습니다");
+        assertThat(callStatus(b)).isEqualTo("FAILED");
+    }
+
+    @Test
+    void 바꾸는_도구는_승인_전엔_실행하지_않고_거절하면_끝까지_실행하지_않음() throws Exception {
+        loginMember();
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM consultation WHERE member_id = ?", Integer.class, me);
+        String c = id("ask");
+        gw.scripts.add(List.of(AgentEvent.toolUse(c, "ask_one_to_one", "{\"title\":\"사이즈 문의\",\"content\":\"M이 맞을까요\"}", "ask"), waiting()));
+
+        String out = say("/api/agent", "문의 남겨줘");
+
+        assertThat(out).contains("event: approval").contains("1:1 문의를 남깁니다: 사이즈 문의").contains("event: waiting");
+        assertThat(callStatus(c)).isEqualTo("ASKED");
+        assertThat(gw.results).isEmpty();
+        // 화면을 다시 열면 기다리는 카드가 다시 보임
+        mvc.perform(get("/api/agent/status").session(session)).andExpect(jsonPath("$.pending[0].eventId").value(c));
+
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_cf", c, false, true), AgentEvent.message("sevt_m", "남기지 않을게요"), end()));
+        decide("/api/agent", c, false);
+
+        assertThat(gw.confirms).containsExactly(c + " deny");
+        assertThat(callStatus(c)).isEqualTo("REJECTED");
+        assertThat(gw.results).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consultation WHERE member_id = ?", Integer.class, me)).isEqualTo(before);
+        // 같은 카드를 또 눌러도 다시 처리하지 않음
+        mvc.perform(post("/api/agent/calls/" + c).session(session).contentType(MediaType.APPLICATION_JSON).content("{\"allow\":true}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void 허락은_서버가_처리했다고_보인_뒤에만_한_번_실행() throws Exception {
+        loginMember();
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM consultation WHERE member_id = ?", Integer.class, me);
+        String c = id("ask");
+        gw.scripts.add(List.of(AgentEvent.toolUse(c, "ask_one_to_one", "{\"title\":\"배송 문의\",\"content\":\"언제 오나요\"}", "ask"), waiting()));
+        say("/api/agent", "문의 남겨줘");
+
+        gw.scripts.add(List.of(
+                AgentEvent.confirmation("sevt_cf1", c, true, false),   // 아직 처리 전 → 실행 안 함
+                AgentEvent.confirmation("sevt_cf1", c, true, true),    // 처리됨 → 실행
+                AgentEvent.confirmation("sevt_cf1", c, true, true),    // 다시 받아도 두 번 실행 안 함
+                AgentEvent.toolUse(c, "ask_one_to_one", "{\"title\":\"배송 문의\",\"content\":\"언제 오나요\"}", "ask"),   // 다시 연결해 같은 호출을 또 받음
+                AgentEvent.message("sevt_m", "남겼습니다"), end()));
+        String out = decide("/api/agent", c, true);
+
+        assertThat(out).contains("event: tool").contains("\"status\":\"DONE\"").doesNotContain("event: approval");
+        assertThat(gw.confirms).containsExactly(c + " allow");
+        assertThat(gw.results).hasSize(1);
+        assertThat(gw.results.get(0)).startsWith(c + " OK ").contains("\"registered\":true");
+        assertThat(callStatus(c)).isEqualTo("DONE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consultation WHERE member_id = ?", Integer.class, me)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void deny는_실행도_답도_하지_않고_같은_호출을_다시_받아도_한_번만_실행() throws Exception {
+        loginMember();
+        String d = id("deny"), p = id("pol");
+        gw.scripts.add(List.of(
+                AgentEvent.toolUse(d, "ask_one_to_one", "{\"title\":\"x\",\"content\":\"y\"}", "deny"),
+                AgentEvent.toolUse(p, "shop_policies", "{}", "allow"),
+                AgentEvent.toolUse(p, "shop_policies", "{}", "allow"),
+                end()));
+
+        say("/api/agent", "배송비 얼마야");
+
+        assertThat(callStatus(d)).isEqualTo("DENIED");
+        assertThat(gw.results).hasSize(1);
+        assertThat(gw.results.get(0)).startsWith(p + " OK ").contains("base_delivery_fee");
+    }
+
+    @Test
+    void 처음엔_동의가_필요하고_하루_한도를_넘으면_거절() throws Exception {
+        loginMember();
+        mvc.perform(post("/api/agent/messages").session(session).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"안녕\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AGENT_CONSENT_REQUIRED"));
+        mvc.perform(post("/api/agent/messages").session(new MockHttpSession()).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"안녕\",\"consent\":true}"))
+                .andExpect(status().isUnauthorized());
+
+        gw.scripts.add(List.of(end()));
+        say("/api/agent", "안녕");
+        jdbc.update("UPDATE agent_session SET agent_message_count = ? WHERE member_id = ?", AgentService.DAILY_MESSAGE_LIMIT, me);
+        mvc.perform(post("/api/agent/messages").session(session).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"또\",\"consent\":true}"))
+                .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("AGENT_DAILY_LIMIT"));
+        assertThat(gw.messages).containsExactly("안녕");
+    }
+
+    MockHttpSession admin(String loginId, long role) throws Exception {
+        jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
+                + "VALUES (?, 'AI시험', ?, NOW(), FALSE)", loginId, encoder.encode("Admin12345!"));
+        jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id) VALUES (LAST_INSERT_ID(), ?)", role);
+        var s = new MockHttpSession();
+        var r = mvc.perform(post("/api/admin/auth/login").session(s).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"Admin12345!\"}")).andExpect(status().isOk());
+        if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession now) s = now;
+        String setup = mvc.perform(get("/api/admin/auth/two-factor/setup").session(s)).andReturn().getResponse().getContentAsString();
+        String secret = JsonPath.read(setup, "$.secret");
+        mvc.perform(post("/api/admin/auth/two-factor").session(s).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + Totp.code(secret, Totp.step(Instant.now().getEpochSecond())) + "\"}")).andExpect(jsonPath("$.next").value("DONE"));
+        return s;
+    }
+
+    long adminId(String loginId) {
+        return jdbc.queryForObject("SELECT admin_id FROM admin WHERE admin_login_identifier = ?", Long.class, loginId);
+    }
+
+    int logs(long adminId, String menu, boolean denied) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM admin_access_log WHERE admin_id = ? AND admin_menu_code = ? AND is_access_denied = ?",
+                Integer.class, adminId, menu, denied);
+    }
+
+    @Test
+    void 관리자_도구는_권한이_없으면_거절하고_접속기록을_남김() throws Exception {
+        session = admin("aiprod", 2);   // 상품 담당: 주문·회원 권한 없음
+        long a = adminId("aiprod");
+        String f = id("find"), w = id("sum"), p = id("pt");
+        gw.scripts.add(List.of(
+                AgentEvent.toolUse(f, "find_orders", "{}", "allow"),
+                AgentEvent.toolUse(w, "work_summary", "{}", "allow"), end()));
+
+        say("/api/admin/agent", "주문 찾아줘");
+
+        assertThat(gw.results.get(0)).startsWith(f + " ERROR ");
+        assertThat(logs(a, "ORDER", true)).isEqualTo(1);
+        // 오늘 할 일: 맡은 메뉴(재고)만 세고, 주문·반품은 묻지 않음(거절 기록도 더 안 생김)
+        assertThat(gw.results.get(1)).startsWith(w + " OK ").contains("short_variants").doesNotContain("today_orders");
+        assertThat(logs(a, "STOCK", false)).isEqualTo(2);
+        assertThat(logs(a, "ORDER", true)).isEqualTo(1);
+
+        // 적립금 조정은 승인 뒤에도 MEMBER:EDIT가 없으면 거절
+        gw.scripts.add(List.of(AgentEvent.toolUse(p, "adjust_points", "{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"보상\"}", "ask"), waiting()));
+        say("/api/admin/agent", "user01에게 1000원");
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c", p, true, true), end()));
+        decide("/api/admin/agent", p, true);
+        assertThat(gw.results.get(2)).startsWith(p + " ERROR ");
+        assertThat(logs(a, "MEMBER", true)).isEqualTo(1);
+    }
+
+    @Test
+    void 권한_있는_관리자는_승인_뒤_적립금을_조정하고_회원은_아이디만_보임() throws Exception {
+        session = admin("aics", 3);   // CS 담당: 주문 보기·회원 고치기
+        long a = adminId("aics");
+        long m = jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
+        int before = jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m);
+        String f = id("find"), p = id("pt");
+        gw.scripts.add(List.of(AgentEvent.toolUse(f, "find_orders", "{\"member_login_id\":\"user01\"}", "allow"),
+                AgentEvent.toolUse(p, "adjust_points", "{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"배송 지연 보상\"}", "ask"), waiting()));
+        String out = say("/api/admin/agent", "user01 주문 보고 1000원 보상");
+
+        assertThat(out).contains("회원 user01의 적립금을 1000원 조정합니다");
+        assertThat(gw.results.get(0)).startsWith(f + " OK ").contains("user01").doesNotContain("recipient").doesNotContain("010");
+        assertThat(logs(a, "ORDER", false)).isEqualTo(1);
+
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c", p, true, true), end()));
+        decide("/api/admin/agent", p, true);
+
+        assertThat(gw.results.get(1)).startsWith(p + " OK ").contains("\"adjusted\":true");
+        assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m)).isEqualTo(before + 1000);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_access_log WHERE admin_id = ? AND admin_menu_code = 'MEMBER' AND admin_task_code = 'EDIT' AND data_subject_id = ?",
+                Integer.class, a, m)).isEqualTo(1);
+    }
+
+    @Test
+    void 바꾸는_도구만_사람_승인으로_만들어짐() {
+        for (ToolSpec t : CustomerTools.SPECS) check(t);
+        for (ToolSpec t : AdminTools.SPECS) check(t);
+        assertThat(CustomerTools.SPECS.stream().filter(ToolSpec::needsApproval).map(ToolSpec::name)).containsExactlyInAnyOrder("cancel_unpaid_order", "ask_one_to_one");
+        assertThat(AdminTools.SPECS.stream().filter(ToolSpec::needsApproval).map(ToolSpec::name)).containsExactly("adjust_points");
+    }
+
+    void check(ToolSpec t) {
+        String json = ObjectMappers.jsonMapper().valueToTree(AgentSetup.toParams(t)).toString();
+        assertThat(json).contains("\"name\":\"" + t.name() + "\"").contains(t.needsApproval() ? "always_ask" : "always_allow");
+        t.required().forEach(r -> assertThat(json).contains("\"" + r + "\""));
+    }
+}

@@ -1,0 +1,278 @@
+package com.shoppingmall.agent;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import com.shoppingmall.common.web.ApiException;
+
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * AI 상담 한 차례를 돌림(에이전트 구현 플랜 2~4단계). 흐름:
+ * 말 보내기 → 스트림의 일을 하나씩: 글은 화면으로, allow 도구는 바로 실행해 결과를 돌려줌, ask 도구는 승인 카드를 화면에 보이고 멈춤,
+ * deny 도구는 실행도 답도 안 함 → 사람이 승인하면 승인을 보내고, 서버가 그 승인을 처리했다고 스트림에 다시 보인 뒤에야 실행.
+ * 같은 호출을 두 번 실행하지 않게 이벤트 번호에 UNIQUE와 상태 바꾸기(UPDATE … WHERE 상태)를 씀.
+ */
+@Slf4j
+@Service
+public class AgentService {
+
+    /** 화면으로 보내는 곳(SSE) */
+    public interface Sink {
+        void send(String event, Object data);
+    }
+
+    public enum Kind { CUSTOMER, ADMIN }
+
+    /** 누가 쓰나. memberId·adminId는 서버 세션에서만 옴. req는 관리자 도구가 AdminGate를 지날 때 씀 */
+    public record Actor(Kind kind, Long memberId, Long adminId, HttpServletRequest req) {
+
+        String sessionKey() { return "AGENT_SESSION_" + kind; }
+    }
+
+    public record SessionRow(long id, String anthropicId, Actor actor) {
+    }
+
+    /** ◆ 하루 사용 한도(사람마다 보낸 말 수). 비용 한도 ★5의 추천값 */
+    public static final int DAILY_MESSAGE_LIMIT = 30;
+    /** ◆ 말 한 번의 길이 */
+    public static final int MAX_MESSAGE_LENGTH = 1000;
+
+    private final AgentGateway gateway;
+    private final AgentConfig.AgentSettings settings;
+    private final CustomerTools customerTools;
+    private final AdminTools adminTools;
+    private final JdbcTemplate jdbc;
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    public AgentService(AgentGateway gateway, AgentConfig.AgentSettings settings, CustomerTools customerTools, AdminTools adminTools, JdbcTemplate jdbc) {
+        this.gateway = gateway;
+        this.settings = settings;
+        this.customerTools = customerTools;
+        this.adminTools = adminTools;
+        this.jdbc = jdbc;
+    }
+
+    public boolean enabled() { return !(gateway instanceof DisabledAgentGateway); }
+
+    private void requireEnabled() {
+        if (!enabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AGENT_OFF", "AI 상담을 지금은 쓸 수 없습니다");
+    }
+
+    // ───────── 말 보내기 ─────────
+
+    /** 스트림을 열기 전 검사(실패하면 보통 JSON 오류로 답함): 스위치, 글 길이, 하루 한도, 동의, 세션 */
+    public SessionRow begin(Actor a, String text, boolean consent) {
+        requireEnabled();
+        String t = text == null ? "" : text.strip();
+        if (t.isEmpty() || t.length() > MAX_MESSAGE_LENGTH)
+            throw ApiException.badRequest("INVALID_MESSAGE", "메시지를 " + MAX_MESSAGE_LENGTH + "자 안으로 적어 주세요");
+        Integer used = jdbc.queryForObject("SELECT COALESCE(SUM(agent_message_count),0) FROM agent_session WHERE "
+                + owner(a) + " AND created_at >= ?", Integer.class, ownerId(a), LocalDate.now().atStartOfDay());
+        if (used != null && used >= DAILY_MESSAGE_LIMIT)
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AGENT_DAILY_LIMIT", "오늘은 AI 상담을 " + DAILY_MESSAGE_LIMIT + "번까지 쓸 수 있습니다. 1:1 문의를 이용해 주세요");
+        SessionRow s = current(a);
+        if (s == null) {
+            if (!consent) throw ApiException.badRequest("AGENT_CONSENT_REQUIRED", "대화 내용이 Anthropic(미국)으로 전송되는 것에 동의해 주세요");
+            s = open(a);
+        }
+        jdbc.update("UPDATE agent_session SET agent_message_count = agent_message_count + 1, agent_session_last_used_at = NOW(), updated_at = NOW() "
+                + "WHERE agent_session_id = ?", s.id());
+        return s;
+    }
+
+    /** 말을 보내고 이번 차례가 끝나거나 승인을 기다릴 때까지 화면으로 흘려보냄 */
+    public void converse(SessionRow s, String text, Sink out) {
+        gateway.follow(s.anthropicId(), () -> gateway.sendUserMessage(s.anthropicId(), text.strip()), e -> handle(s, e, out));
+    }
+
+    // ───────── 승인 ─────────
+
+    /** 승인 카드에서 고른 답. 답을 먼저 적고(누가 언제), 보낸 뒤 서버가 처리한 것을 보고 실행(handle의 CONFIRMATION) */
+    public SessionRow decide(Actor a, String eventId, boolean allow) {
+        requireEnabled();
+        SessionRow s = current(a);
+        if (s == null) throw ApiException.notFound("AGENT_SESSION_NOT_FOUND", "대화가 끝났습니다. 새로 시작해 주세요");
+        int n = jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = ?, agent_tool_decided_at = NOW(), updated_at = NOW() "
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'ASKED'",
+                allow ? "APPROVED" : "REJECTED", eventId, s.id());
+        if (n == 0) throw ApiException.conflict("AGENT_CALL_NOT_WAITING", "이미 처리했거나 기다리는 요청이 아닙니다");
+        jdbc.update("UPDATE agent_session SET agent_session_last_used_at = NOW(), updated_at = NOW() WHERE agent_session_id = ?", s.id());
+        return s;
+    }
+
+    public void followDecision(SessionRow s, String eventId, boolean allow, Sink out) {
+        gateway.follow(s.anthropicId(), () -> gateway.confirmTool(s.anthropicId(), eventId, allow), e -> handle(s, e, out));
+    }
+
+    /** 화면을 다시 열었을 때 승인을 기다리는 호출 */
+    public List<Map<String, Object>> pending(Actor a) {
+        SessionRow s = enabled() ? current(a) : null;
+        if (s == null) return List.of();
+        return jdbc.queryForList("SELECT anthropic_event_identifier, agent_tool_name, agent_tool_input_content FROM agent_tool_call "
+                + "WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED' ORDER BY agent_tool_call_id", s.id()).stream()
+                .map(r -> approvalCard((String) r.get("anthropic_event_identifier"), (String) r.get("agent_tool_name"), (String) r.get("agent_tool_input_content")))
+                .toList();
+    }
+
+    /** 대화 끝내기: 이 브라우저 세션에서 떼어 냄(Anthropic 세션은 보관 기간 뒤 지움) */
+    public void end(Actor a) {
+        a.req().getSession(true).removeAttribute(a.sessionKey());
+    }
+
+    // ───────── 스트림의 일 하나 ─────────
+
+    /** false를 돌려주면 이번 스트림을 닫음 */
+    boolean handle(SessionRow s, AgentEvent e, Sink out) {
+        switch (e.kind()) {
+            case MESSAGE -> {
+                if (e.text() != null && !e.text().isBlank()) out.send("message", Map.of("text", e.text()));
+            }
+            case TOOL_USE -> onToolUse(s, e, out);
+            case CONFIRMATION -> {
+                if (e.processed() && "allow".equals(e.text())) runApproved(s, e.targetId(), out);
+            }
+            case ERROR -> out.send("error", Map.of("message", "AI 상담 중 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요"));
+            case IDLE -> {
+                if (e.waitingForUs()) {
+                    Integer asked = jdbc.queryForObject("SELECT COUNT(*) FROM agent_tool_call WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED'",
+                            Integer.class, s.id());
+                    if (asked != null && asked > 0) {
+                        out.send("waiting", Map.of("message", "승인을 기다리고 있습니다"));
+                        return false;
+                    }
+                    return true;   // 우리가 보낸 결과·승인이 처리되면 다시 돎
+                }
+                out.send("done", Map.of("reason", e.text()));
+                return false;
+            }
+            case TERMINATED -> {
+                out.send("done", Map.of("reason", "terminated"));
+                return false;
+            }
+            default -> { }
+        }
+        return true;
+    }
+
+    private void onToolUse(SessionRow s, AgentEvent e, Sink out) {
+        String permission = e.permission() == null ? "allow" : e.permission();
+        String status = switch (permission) {
+            case "ask" -> "ASKED";
+            case "deny" -> "DENIED";
+            default -> "RUNNING";
+        };
+        // 처음 본 호출만(다시 연결해 같은 일을 또 받아도 두 번 실행 안 함)
+        int inserted = jdbc.update("INSERT IGNORE INTO agent_tool_call (agent_session_id, anthropic_event_identifier, agent_tool_name, agent_tool_input_content, "
+                + "agent_tool_permission_code, agent_tool_call_status_code) VALUES (?,?,?,?,?,?)",
+                s.id(), e.eventId(), e.toolName(), e.toolInput() == null ? "{}" : e.toolInput(), "ask".equals(permission) || "deny".equals(permission) ? permission : "allow", status);
+        if (inserted == 0) return;
+        switch (status) {
+            case "ASKED" -> out.send("approval", approvalCard(e.eventId(), e.toolName(), e.toolInput()));
+            case "DENIED" -> out.send("tool", Map.of("name", e.toolName(), "status", "DENIED"));   // 실행도 결과도 보내지 않음(안내)
+            default -> execute(s, e.eventId(), e.toolName(), e.toolInput(), out);
+        }
+    }
+
+    /** 서버가 허락을 처리한 호출만, 한 번만 실행 */
+    private void runApproved(SessionRow s, String eventId, Sink out) {
+        var row = jdbc.queryForList("SELECT agent_tool_name, agent_tool_input_content FROM agent_tool_call WHERE anthropic_event_identifier = ? AND agent_session_id = ?",
+                eventId, s.id());
+        if (row.isEmpty()) return;
+        int n = jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = 'RUNNING', updated_at = NOW() "
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'APPROVED'", eventId, s.id());
+        if (n == 0) return;   // 우리가 허락한 적이 없거나 이미 실행함
+        execute(s, eventId, (String) row.get(0).get("agent_tool_name"), (String) row.get(0).get("agent_tool_input_content"), out);
+    }
+
+    /** 실행 → 결과를 적고 돌려줌. 우리 쪽 오류(ApiException)는 그 설명을, 그 밖의 오류는 일반 문구를 에이전트에 줌 */
+    private void execute(SessionRow s, String eventId, String name, String input, Sink out) {
+        String result;
+        boolean error = false;
+        try {
+            if (!toolNames(s.actor().kind()).contains(name)) throw ApiException.badRequest("UNKNOWN_TOOL", "이 상담에서 쓸 수 없는 도구입니다: " + name);
+            JsonNode in = json.readTree(input == null ? "{}" : input);
+            Object value = s.actor().kind() == Kind.CUSTOMER
+                    ? customerTools.run(name, in, s.actor().memberId())
+                    : adminTools.run(name, in, s.actor().req());
+            result = json.writeValueAsString(value);
+        } catch (ApiException ex) {
+            result = json.writeValueAsString(Map.of("error", ex.getMessage()));
+            error = true;
+        } catch (RuntimeException ex) {
+            log.error("AI 도구 실행 실패: {} {}", name, eventId, ex);
+            result = json.writeValueAsString(Map.of("error", "처리 중 오류가 났습니다"));
+            error = true;
+        }
+        jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = ?, agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW() "
+                + "WHERE anthropic_event_identifier = ?", error ? "FAILED" : "DONE", result, eventId);
+        gateway.sendToolResult(s.anthropicId(), eventId, result, error);
+        out.send("tool", Map.of("name", name, "status", error ? "FAILED" : "DONE"));
+    }
+
+    // ───────── 세션 ─────────
+
+    private SessionRow current(Actor a) {
+        Object id = a.req().getSession(true).getAttribute(a.sessionKey());
+        if (!(id instanceof Long sid)) return null;
+        var rows = jdbc.queryForList("SELECT anthropic_session_identifier FROM agent_session WHERE agent_session_id = ? AND " + owner(a)
+                + " AND agent_session_deleted_at IS NULL", sid, ownerId(a));
+        return rows.isEmpty() ? null : new SessionRow(sid, (String) rows.get(0).get("anthropic_session_identifier"), a);
+    }
+
+    private SessionRow open(Actor a) {
+        String agentId = a.kind() == Kind.CUSTOMER ? settings.customerAgentId() : settings.adminAgentId();
+        if (agentId == null || agentId.isBlank()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AGENT_NOT_CONFIGURED", "AI 상담 설정이 끝나지 않았습니다");
+        // 세션 제목에 개인정보를 넣지 않음 ◆
+        String anthropicId = gateway.startSession(agentId, a.kind() == Kind.CUSTOMER ? "ORAE 손님 상담" : "ORAE 관리자 도우미");
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        jdbc.update("INSERT INTO agent_session (anthropic_session_identifier, agent_kind_code, member_id, admin_id, agent_consented_at, agent_session_last_used_at) VALUES (?,?,?,?,?,?)",
+                anthropicId, a.kind().name(), a.memberId(), a.adminId(), now, now);
+        Long id = jdbc.queryForObject("SELECT agent_session_id FROM agent_session WHERE anthropic_session_identifier = ?", Long.class, anthropicId);
+        a.req().getSession(true).setAttribute(a.sessionKey(), id);
+        return new SessionRow(id, anthropicId, a);
+    }
+
+    private static String owner(Actor a) { return a.kind() == Kind.CUSTOMER ? "member_id = ?" : "admin_id = ?"; }
+
+    private static Long ownerId(Actor a) { return a.kind() == Kind.CUSTOMER ? a.memberId() : a.adminId(); }
+
+    static Set<String> toolNames(Kind k) {
+        return (k == Kind.CUSTOMER ? CustomerTools.SPECS : AdminTools.SPECS).stream().map(ToolSpec::name).collect(Collectors.toSet());
+    }
+
+    /** 승인 카드: 무엇을 바꾸는지 사람이 읽을 수 있는 글 + 입력 원문 */
+    Map<String, Object> approvalCard(String eventId, String name, String input) {
+        JsonNode in;
+        try {
+            in = json.readTree(input == null ? "{}" : input);
+        } catch (RuntimeException ex) {
+            in = json.createObjectNode();
+        }
+        String what = switch (name) {
+            case "cancel_unpaid_order" -> "주문 " + CustomerTools.optStr(in, "order_number") + " 전체를 취소합니다(사유: " + CustomerTools.optStr(in, "reason") + ")";
+            case "ask_one_to_one" -> "1:1 문의를 남깁니다: " + CustomerTools.optStr(in, "title");
+            case "adjust_points" -> "회원 " + CustomerTools.optStr(in, "member_login_id") + "의 적립금을 " + (in.get("amount") == null ? "?" : in.get("amount").asString())
+                    + "원 조정합니다(사유: " + CustomerTools.optStr(in, "reason") + ")";
+            default -> name + " 도구를 실행합니다";
+        };
+        var m = new LinkedHashMap<String, Object>();
+        m.put("eventId", eventId);
+        m.put("tool", name);
+        m.put("what", what);
+        m.put("input", input);
+        return m;
+    }
+}

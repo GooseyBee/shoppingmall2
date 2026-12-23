@@ -15,7 +15,7 @@ class AgentGatewayTest {
         AgentGateway g = AgentConfig.gatewayFor(new AgentConfig.AgentSettings(false, "", "", ""));
         assertThat(g).isInstanceOf(DisabledAgentGateway.class);
         assertThatThrownBy(() -> g.startSession("agent_x", "t")).hasMessageContaining("꺼져");
-        assertThatThrownBy(() -> g.converse("sesn_x", "안녕", e -> true)).hasMessageContaining("꺼져");
+        assertThatThrownBy(() -> g.follow("sesn_x", () -> { }, e -> true)).hasMessageContaining("꺼져");
         assertThatThrownBy(() -> g.confirmTool("sesn_x", "sevt_x", true)).hasMessageContaining("꺼져");
     }
 
@@ -69,5 +69,19 @@ class AgentGatewayTest {
         assertThat(done.kind()).isEqualTo(AgentEvent.Kind.IDLE);
         assertThat(done.waitingForUs()).isFalse();
         assertThat(done.text()).isEqualTo("end_turn");
+    }
+
+    @Test
+    void 승인_메아리는_처리됐는지와_가리키는_호출을_읽음() throws Exception {
+        String json = """
+                {"type":"user.tool_confirmation","id":"sevt_c1","tool_use_id":"sevt_t1","result":"allow","processed_at":"2026-12-24T01:00:00Z"}
+                """;
+        var e = AnthropicAgentGateway.toEvent(com.anthropic.core.ObjectMappers.jsonMapper().readValue(json,
+                com.anthropic.models.beta.sessions.events.BetaManagedAgentsStreamSessionEvents.class));
+        org.assertj.core.api.Assertions.assertThat(e.kind()).isEqualTo(AgentEvent.Kind.CONFIRMATION);
+        org.assertj.core.api.Assertions.assertThat(e.targetId()).isEqualTo("sevt_t1");
+        org.assertj.core.api.Assertions.assertThat(e.text()).isEqualTo("allow");
+        org.assertj.core.api.Assertions.assertThat(e.processed()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(e.endsTurn()).isFalse();
     }
 }

@@ -37,19 +37,20 @@ public class AnthropicAgentGateway implements AgentGateway {
     }
 
     @Override
-    public void converse(String sessionId, String userText, Predicate<AgentEvent> onEvent) {
-        // 스트림을 먼저 열고 보냄: 연 뒤에 생긴 일만 오므로, 보내고 열면 앞부분을 놓치거나 한꺼번에 받음(안내 Stream-first)
+    public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
         try (var stream = client.beta().sessions().events().streamStreaming(sessionId)) {
-            client.beta().sessions().events().send(sessionId, EventSendParams.builder()
-                    .addEvent(BetaManagedAgentsUserMessageEventParams.builder().addTextContent(userText).build())
-                    .build());
+            afterOpen.run();
             for (var raw : stream) {
-                AgentEvent event = toEvent(raw);
-                if (!onEvent.test(event)) return;
-                if (event.kind() == AgentEvent.Kind.TERMINATED) return;
-                if (event.kind() == AgentEvent.Kind.IDLE && !event.waitingForUs()) return;
+                if (!onEvent.test(toEvent(raw))) return;
             }
         }
+    }
+
+    @Override
+    public void sendUserMessage(String sessionId, String text) {
+        client.beta().sessions().events().send(sessionId, EventSendParams.builder()
+                .addEvent(BetaManagedAgentsUserMessageEventParams.builder().addTextContent(text).build())
+                .build());
     }
 
     @Override
@@ -84,7 +85,7 @@ public class AnthropicAgentGateway implements AgentGateway {
         if (raw.isAgentMessage()) {
             var m = raw.asAgentMessage();
             String text = m.content().stream().flatMap(c -> c.text().stream()).map(t -> t.text()).collect(Collectors.joining());
-            return new AgentEvent(AgentEvent.Kind.MESSAGE, m.id(), text, null, null, null);
+            return AgentEvent.message(m.id(), text);
         }
         if (raw.isAgentCustomToolUse()) {
             var t = raw.asAgentCustomToolUse();
@@ -95,22 +96,27 @@ public class AnthropicAgentGateway implements AgentGateway {
                 input = "{}";
             }
             String permission = t.evaluatedPermission().map(p -> p.asString()).orElse("allow");
-            return new AgentEvent(AgentEvent.Kind.TOOL_USE, t.id(), null, t.name(), input, permission);
+            return AgentEvent.toolUse(t.id(), t.name(), input, permission);
         }
         if (raw.isSessionStatusIdle()) {
             var i = raw.asSessionStatusIdle();
             var r = i.stopReason();
             String why = r.isRequiresAction() ? "requires_action" : r.isEndTurn() ? "end_turn" : r.isRetriesExhausted() ? "retries_exhausted"
                     : r.isBudgetReached() ? "budget_reached" : r.isRefusal() ? "refusal" : "unknown";
-            return new AgentEvent(AgentEvent.Kind.IDLE, i.id(), why, null, null, null);
+            return AgentEvent.idle(i.id(), why);
         }
         if (raw.isSessionError()) {
             var e = raw.asSessionError();
-            return new AgentEvent(AgentEvent.Kind.ERROR, e.id(), e.error().toString(), null, null, null);
+            return AgentEvent.error(e.id(), e.error().toString());
         }
         if (raw.isSessionStatusTerminated()) {
-            return new AgentEvent(AgentEvent.Kind.TERMINATED, raw.asSessionStatusTerminated().id(), null, null, null, null);
+            return AgentEvent.terminated(raw.asSessionStatusTerminated().id());
         }
-        return new AgentEvent(AgentEvent.Kind.OTHER, null, null, null, null, null);
+        if (raw.isUserToolConfirmation()) {
+            var c = raw.asUserToolConfirmation();
+            boolean allow = c.result().equals(com.anthropic.models.beta.sessions.events.BetaManagedAgentsUserToolConfirmationEvent.Result.ALLOW);
+            return AgentEvent.confirmation(c.id(), c.toolUseId(), allow, c.processedAt().isPresent());
+        }
+        return AgentEvent.other();
     }
 }

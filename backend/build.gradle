@@ -52,3 +52,11 @@ tasks.named('test') {
 tasks.named('bootJar') {
 	exclude 'static/shop/img/**'
 }
+
+// AI 에이전트 처음 준비(환경 1개 + 에이전트 2개 만들기). Anthropic 요금이 드는 호출이라 사용자 허락 뒤 손으로만 돌림(에이전트 구현 플랜)
+tasks.register('agentSetup', JavaExec) {
+    group = 'agent'
+    description = 'Claude Managed Agents 환경·에이전트를 만들고 .env에 넣을 번호를 찍음(요금 듦)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.shoppingmall.agent.AgentSetup'
+}

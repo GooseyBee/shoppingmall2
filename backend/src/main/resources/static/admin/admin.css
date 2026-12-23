@@ -219,3 +219,5 @@ main.statpage{--s1:#5b5bd6;--s2:#f47230;--wash:rgba(91,91,214,.10);--gridc:#eef0
 .w20{width:20em}.w40{width:40em;max-width:100%}.h200{height:200px}   /* 화면 안 style 칸은 보안 규칙(CSP)이 막아서 클래스로 (2026-12-22 ◆) */
 .quick{display:inline-flex;gap:4px;margin-left:4px}
 .range{display:inline-flex;gap:8px;align-items:center;flex-wrap:nowrap}
+/* AI 도우미 단추(에이전트 구현 플랜 4단계 ◆) */
+.agent-open { position: fixed; right: 24px; bottom: 24px; z-index: 29; width: 44px; height: 44px; border: 0; background: #111827; color: #fff; font-weight: 700; cursor: pointer; }

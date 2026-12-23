@@ -10,7 +10,8 @@ public class DisabledAgentGateway implements AgentGateway {
     private static IllegalStateException off() { return new IllegalStateException(MESSAGE); }
 
     @Override public String startSession(String agentId, String title) { throw off(); }
-    @Override public void converse(String sessionId, String userText, Predicate<AgentEvent> onEvent) { throw off(); }
+    @Override public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) { throw off(); }
+    @Override public void sendUserMessage(String sessionId, String text) { throw off(); }
     @Override public void sendToolResult(String sessionId, String toolUseEventId, String resultText, boolean isError) { throw off(); }
     @Override public void confirmTool(String sessionId, String toolUseEventId, boolean allow) { throw off(); }
     @Override public void deleteSession(String sessionId) { throw off(); }

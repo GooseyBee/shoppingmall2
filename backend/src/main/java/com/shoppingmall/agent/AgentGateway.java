@@ -12,10 +12,14 @@ public interface AgentGateway {
     String startSession(String agentId, String title);
 
     /**
-     * 스트림을 먼저 연 뒤 손님 말을 보내고, 오는 일을 하나씩 onEvent에 넘김.
-     * onEvent가 false를 돌려주거나, 세션이 끝나거나, 우리 답을 기다리지 않는 상태로 멈추면 돌아옴.
+     * 스트림을 먼저 연 뒤 afterOpen(말·승인 보내기)을 하고, 오는 일을 하나씩 onEvent에 넘김.
+     * onEvent가 false를 돌려주면 돌아옴(보통 endsTurn이거나, 승인을 받으러 사람에게 돌아갈 때).
+     * 스트림은 연 뒤에 생긴 일만 주므로 반드시 먼저 엶(안내 Stream-first).
      */
-    void converse(String sessionId, String userText, Predicate<AgentEvent> onEvent);
+    void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent);
+
+    /** 손님·관리자 말 보내기 */
+    void sendUserMessage(String sessionId, String text);
 
     /** custom tool을 우리 서버에서 실행한 결과를 돌려줌. toolUseEventId = TOOL_USE 이벤트의 번호 */
     void sendToolResult(String sessionId, String toolUseEventId, String resultText, boolean isError);
@@ -23,6 +27,6 @@ public interface AgentGateway {
     /** ask로 멈춘 도구 호출에 사람이 고른 답(허락·거절)을 보냄 */
     void confirmTool(String sessionId, String toolUseEventId, boolean allow);
 
-    /** 세션과 그 기록을 Anthropic에서 지움(보관 기간이 지났을 때, 플랜 5단계) */
+    /** 세션과 그 기록을 Anthropic에서 지움(보관 기간이 지났을 때) */
     void deleteSession(String sessionId);
 }

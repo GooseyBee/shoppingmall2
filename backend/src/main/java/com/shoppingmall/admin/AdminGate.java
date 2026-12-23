@@ -32,24 +32,29 @@ public class AdminGate {
     }
 
     public Object run(AdminApi api, HttpServletRequest req, Supplier<Object> work) {
+        return run(api.menu(), api.task(), api.fullOnly(), req, work);
+    }
+
+    /** 어노테이션 없이 부를 때(AI 관리자 도우미의 도구 하나 = 이 문 한 번, 에이전트 구현 플랜 4단계 ◆) */
+    public Object run(Menu menu, Task task, boolean fullOnly, HttpServletRequest req, Supplier<Object> work) {
         boolean[] denied = {false};
         Object out = tx.execute(st -> {
             AdminPrincipal a = auth.require(req);   // 요청마다 DB에서 읽어 권한 변경·중지가 바로 적용됨(고시 제5조 2항)
-            if (api.fullOnly() ? !a.full() : !a.can(api.menu(), api.task())) {
-                log.warn("관리자 권한 없음: {} {} {}", a.loginId(), api.menu(), api.task());
-                log_.denied(a, req.getRemoteAddr(), api.menu(), api.task());
+            if (fullOnly ? !a.full() : !a.can(menu, task)) {
+                log.warn("관리자 권한 없음: {} {} {}", a.loginId(), menu, task);
+                log_.denied(a, req.getRemoteAddr(), menu, task);
                 return denied[0] = true;   // 여기서 예외를 던지면 거절 기록도 되돌아가므로 끝난 뒤에 던짐
             }
             AdminWork w = AdminWork.start(a);
             try {
-                if (api.task() == Task.DOWNLOAD) {
+                if (task == Task.DOWNLOAD) {
                     // ★4(2026-12-23 사용자 "ㅇ", 고시 제8조 2항): 개인정보를 내려받을 때 사유를 받아 접속기록(view_reason)에 남김
                     String why = req.getParameter("reason") == null ? null : req.getParameter("reason").trim();
                     if (why == null || why.isEmpty()) throw ApiException.badRequest("DOWNLOAD_REASON_REQUIRED", "내려받는 사유를 적어 주세요");
                     w.reason(why);
                 }
                 Object result = work.get();
-                log_.work(w, req.getRemoteAddr(), api.menu(), api.task());
+                log_.work(w, req.getRemoteAddr(), menu, task);
                 return result;
             } finally {
                 AdminWork.end();

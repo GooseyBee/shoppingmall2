@@ -87,6 +87,7 @@ public class AdminWebConfig implements WebMvcConfigurer {
                 res.setHeader("X-Content-Type-Options", "nosniff");
                 if (handler instanceof HandlerMethod m && !m.hasMethodAnnotation(AdminApi.class)
                         && m.getBeanType() != AdminAuthController.class
+                        && m.getBeanType() != com.shoppingmall.agent.AdminAgentController.class   // 도구마다 AdminGate를 지남(오래 걸리는 대화를 한 트랜잭션으로 묶지 않으려고) ◆
                         && req.getRequestURI().startsWith("/api/admin"))
                     throw new IllegalStateException("관리자 API에 @AdminApi가 없습니다: " + m);
                 return true;

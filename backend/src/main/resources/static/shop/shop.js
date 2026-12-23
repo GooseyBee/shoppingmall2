@@ -206,8 +206,22 @@ async function header() {
   document.body.prepend(bar, drawer);
   refreshCartCount();
   // 오른쪽 아래 상담 단추: 1:1 문의(회원) ◆
-  document.body.append(footer(), el('a', {className: 'talk', href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat')));
+  const talk = el('a', {className: 'talk', href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html'), 'aria-label': '1:1 문의', title: '1:1 문의'}, icon('chat'));
+  document.body.append(footer(), talk);
+  if (me) attachAgent(talk);
   return {cats, exh, me};
+}
+
+/** AI 상담(에이전트 구현 플랜 ◆): 켜져 있고 로그인한 회원이면 상담 단추가 1:1 문의 대신 AI 상담 창을 엶(창 안에 1:1 문의 길도 있음). 꺼져 있으면 그대로 1:1 문의 */
+async function attachAgent(talk) {
+  const st = await api('GET', '/agent/status').catch(() => null);
+  if (!st || !st.enabled) return;
+  await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
+  if (!window.oraeAgent) return;
+  const open = window.oraeAgent({base: '/api/agent', title: 'AI 상담', fallback: 'my-inquiries.html',
+    intro: '주문과 배송, 적립금, 상품 재고, 배송비와 반품 기준을 물어보세요. 입금 전 주문 취소와 1:1 문의 남기기는 승인 뒤에 해 드립니다.'});
+  talk.setAttribute('aria-label', 'AI 상담'); talk.title = 'AI 상담';
+  talk.addEventListener('click', e => { e.preventDefault(); open(); });
 }
 
 /** 위쪽 가방 아이콘의 담긴 수량(2026-12-22 ◆). 담기·빼기·수량 바꾼 뒤에도 부름. 못 불러오면 숫자를 숨김 */

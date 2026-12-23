@@ -34,4 +34,12 @@ class ProdSettingsCheckTest {
         assertThat(p).hasSize(5).anyMatch(s -> s.contains("shop/img")).anyMatch(s -> s.contains("ADMIN_ALLOWED_IPS")).anyMatch(s -> s.contains("ADMIN_TWO_FACTOR_DEV_CODE"))
                 .anyMatch(s -> s.contains("secure")).anyMatch(s -> s.contains("TOSS_SECRET_KEY"));
     }
+
+    @Test
+    void AI_상담을_켜면_번호와_키가_있어야_함() {
+        List<String> p = ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true"));
+        assertThat(p).hasSize(4).anyMatch(x -> x.contains("AGENT_ENVIRONMENT_ID")).anyMatch(x -> x.contains("ANTHROPIC_API_KEY"));
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true").withProperty("agent.environment-id", "env_1")
+                .withProperty("agent.customer-agent-id", "agent_1").withProperty("agent.admin-agent-id", "agent_2").withProperty("ANTHROPIC_API_KEY", "k"))).isEmpty();
+    }
 }

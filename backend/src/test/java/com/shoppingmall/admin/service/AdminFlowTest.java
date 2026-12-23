@@ -405,7 +405,9 @@ class AdminFlowTest {
     void 모든_관리자_API에_권한이_적혀_있음() {
         var missing = mappings.getHandlerMethods().entrySet().stream()
                 .filter(e -> e.getKey().getPatternValues().stream().anyMatch(p -> p.startsWith("/api/admin")))
-                .filter(e -> e.getValue().getBeanType() != AdminAuthController.class && !e.getValue().hasMethodAnnotation(AdminApi.class)).toList();
+                .filter(e -> e.getValue().getBeanType() != AdminAuthController.class && !e.getValue().hasMethodAnnotation(AdminApi.class))
+                // AI 도우미는 도구 하나마다 AdminGate를 지남(AgentFlowTest가 권한·접속기록을 확인). 대화 전체를 한 트랜잭션으로 묶지 않으려고 뺌 ◆
+                .filter(e -> e.getValue().getBeanType() != com.shoppingmall.agent.AdminAgentController.class).toList();
         assertThat(missing).isEmpty();
     }
 

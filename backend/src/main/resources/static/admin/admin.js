@@ -127,6 +127,17 @@ function icon(name) {
   return svg;
 }
 
+/** AI 관리자 도우미(에이전트 구현 플랜 4단계 ◆): 켜져 있으면 오른쪽 아래 단추. 도구마다 서버가 메뉴 권한을 다시 확인하고 접속기록을 남김 */
+async function attachAgent() {
+  const st = await api('GET', '/agent/status').catch(() => null);
+  if (!st || !st.enabled) return;
+  await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
+  if (!window.oraeAgent) return;
+  const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 도우미',
+    intro: '오늘 할 일 건수, 주문 찾기, 재고 부족 단품을 물어보세요. 적립금 조정은 승인 뒤에 합니다. 맡은 메뉴 안에서만 답합니다.'});
+  document.body.append(el('button', {type: 'button', className: 'agent-open', 'aria-label': 'AI 도우미', title: 'AI 도우미', onclick: open}, 'AI'));
+}
+
 async function header(title, area = 'ADMIN') {
   const me = await api('GET', '/auth/me');
   const can = need => need === null || me.full || (Array.isArray(need) ? need.some(m => me.permissions.includes(m + ':VIEW')) : need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
@@ -179,6 +190,7 @@ async function header(title, area = 'ADMIN') {
     el('span', {}, el('b', {}, me.name), el('small', {}, me.roleName)), out));
   document.body.classList.add('has-side');
   document.body.prepend(side, top);
+  attachAgent();
   const shown = PARENT_PAGE[page] || editing || !label ? title : label;
   document.title = `${shown} - ORAE 관리자`;
   // 칸이 많은 화면(4묶음 이상)은 위에 '바로 가기' 줄: 누르면 그 묶음으로 내려감

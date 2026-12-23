@@ -36,6 +36,13 @@ public class ProdSettingsCheck {
         if (!"true".equals(env.getProperty("admin.two-factor-required"))) p.add("관리자 2단계 인증이 꺼져 있음");
         if (!"true".equals(env.getProperty("server.servlet.session.cookie.secure"))) p.add("세션 쿠키 secure가 꺼져 있음");
         if (blank(env.getProperty("server.forward-headers-strategy"))) p.add("server.forward-headers-strategy가 없음(프록시 뒤에서 IP가 틀어짐)");
+        // AI 상담(에이전트 구현 플랜 5단계): 켰으면 환경·에이전트 번호와 키가 있어야 함. 운영은 ant 로그인 대신 비밀 저장소의 API 키 ◆
+        if ("true".equals(env.getProperty("agent.enabled"))) {
+            if (blank(env.getProperty("agent.environment-id"))) p.add("AGENT_ENVIRONMENT_ID가 비어 있음(AI 상담을 켰음)");
+            if (blank(env.getProperty("agent.customer-agent-id"))) p.add("AGENT_CUSTOMER_ID가 비어 있음(AI 상담을 켰음)");
+            if (blank(env.getProperty("agent.admin-agent-id"))) p.add("AGENT_ADMIN_ID가 비어 있음(AI 상담을 켰음)");
+            if (blank(env.getProperty("ANTHROPIC_API_KEY"))) p.add("ANTHROPIC_API_KEY가 비어 있음(AI 상담을 켰음, 서버 비밀 저장소에 둠)");
+        }
         String img = env.getProperty("SHOP_STATIC_DIR");
         if (blank(img)) p.add("SHOP_STATIC_DIR가 비어 있음(상품 사진 폴더, 사진은 jar에 없음)");
         else if (!java.nio.file.Files.isDirectory(java.nio.file.Path.of(img, "shop", "img"))) p.add("SHOP_STATIC_DIR 안에 shop/img 폴더가 없음: " + img);
