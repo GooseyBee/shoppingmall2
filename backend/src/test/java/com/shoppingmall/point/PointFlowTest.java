@@ -233,12 +233,12 @@ class PointFlowTest {
         long item = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
         jdbc.update("UPDATE order_item SET order_item_status_code = 'DELIVERED' WHERE order_item_id = ?", item);
         assertThat(orders.confirm(orderId, item, "CUSTOMER")).isTrue();
-        // 다른 시험 데이터의 적립도 지금으로 당겨, 이 회원은 방금 적립한 것만 보게 함
-        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND point_change_type_code = 'EARN'", now, m);
+        // 다른 시험 데이터의 적립(EARN·+ADJ)도 지금으로 당겨, 이 회원은 방금 적립한 것만 보게 함
+        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND (point_change_type_code = 'EARN' OR (point_change_type_code = 'ADJ' AND point_change_amount > 0))", now, m);
         assertThat(points.expireIfOld(m, now)).isFalse();   // 방금 적립: 그대로
         int bal = points.balance(m);
         assertThat(bal).isPositive();
-        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND point_change_type_code = 'EARN'", now.minusMonths(36).minusDays(1), m);
+        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND (point_change_type_code = 'EARN' OR (point_change_type_code = 'ADJ' AND point_change_amount > 0))", now.minusMonths(36).minusDays(1), m);
         assertThat(points.expireTargets(now)).contains(m);
         assertThat(pointJobs.expireOld()).isPositive();
         assertThat(points.balance(m)).isZero();
@@ -257,5 +257,39 @@ class PointFlowTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(sql, m, "USE", -100, 0, now, null, null, null))
                 .hasMessageContaining("ck_point_history_order");   // 조건 286
         jdbc.update(sql, m, "EXPIRE", -100, 0, now, null, null, null);   // 조건 286: 소멸은 주문 없이 됨
+    }
+
+    @Test
+    void 탈퇴한_뒤_주문이_취소돼_돌아온_적립금은_같은_때_소멸해_0원() throws Exception {
+        long m = member1();
+        points.adjust(m, 10000, "시험 적립", 1);
+        long a = product(30000);
+        String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1}]", 5000)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        long item = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
+        call(post("/api/members/me/withdraw"), "{\"password\":\"Test12345!\"}").andExpect(status().isOk());   // 입금 전 주문이 남은 채 탈퇴
+        assertThat(points.balance(m)).isZero();
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED' WHERE order_item_id = ?", item);
+        points.afterStatus(item, "CANCELED");
+        assertThat(points.balance(m)).isZero();   // D330
+        assertThat(jdbc.queryForList("SELECT CONCAT(point_change_type_code, ':', point_change_amount, ':', point_balance_after_amount) FROM point_history "
+                + "WHERE member_id = ? ORDER BY point_history_id DESC LIMIT 2", String.class, m)).containsExactly("EXPIRE:-5000:0", "USE_CNCL:5000:5000");
+        assertThat(sumHistory(m)).isZero();
+    }
+
+    @Test
+    void 조정으로만_받은_잔액도_3년_뒤_소멸하고_소멸_뒤_조정은_다음날_남음() throws Exception {
+        long m = member1();
+        points.adjust(m, 1000, "시험 적립", 1);
+        // 이 회원의 적립(EARN·+ADJ)을 모두 37개월 전으로: ADJ만 있어도 대상(D331)
+        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND (point_change_type_code = 'EARN' OR (point_change_type_code = 'ADJ' AND point_change_amount > 0))", now.minusMonths(37), m);
+        assertThat(points.expireTargets(now)).contains(m);
+        assertThat(points.expireIfOld(m, now)).isTrue();
+        assertThat(points.balance(m)).isZero();
+        // 소멸 뒤 관리자가 다시 지급: 마지막 적립이 오늘이라 다음 날 일에서 안 사라짐
+        points.adjust(m, 3000, "다시 지급", 1);
+        assertThat(points.expireTargets(now.plusDays(1))).doesNotContain(m);
+        assertThat(points.expireIfOld(m, now.plusDays(1))).isFalse();
+        assertThat(points.balance(m)).isEqualTo(3000);
     }
 }

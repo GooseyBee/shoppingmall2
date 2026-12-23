@@ -69,6 +69,9 @@ public class PointService {
         jdbc.update("INSERT INTO point_history (member_id, point_change_type_code, point_change_amount, point_balance_after_amount, point_changed_at, "
                         + "order_id, order_item_id, point_change_reason_content, worker_id, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 memberId, type, amount, after, now, orderId, orderItemId, reason, workerId, now, workerId, now, workerId);
+        // D330(조건 292): 탈퇴한 회원에게 + 변동(탈퇴 뒤 주문 취소·반품의 USE_CNCL 등)이 생기면 같은 트랜잭션에서 그만큼 바로 소멸해 다시 0원
+        if (amount > 0 && "WITHDRAWN".equals(jdbc.queryForObject("SELECT member_status_code FROM member WHERE member_id = ?", String.class, memberId)))
+            return change(memberId, "EXPIRE", -amount, null, null, "탈퇴한 회원이라 돌아온 적립금을 바로 소멸(D330)", null);
         return after;
     }
 
@@ -174,20 +177,25 @@ public class PointService {
         return true;
     }
 
-    /** 3년 소멸 대상: 잔액이 있고 마지막 EARN이 지금 정책의 소멸 개월 수보다 오래된 회원(조건 293) */
+    /**
+     * 3년 소멸의 "마지막 적립"(D331, 조건 293): 잔액이 새로 생긴 일 = EARN, 금액이 +인 ADJ(뒤에 후기 적립도 넣음).
+     * USE_CNCL(쓴 것을 돌려받음)은 세지 않음
+     */
+    private static final String LAST_GAIN = "(SELECT MAX(h.point_changed_at) FROM point_history h WHERE h.member_id = m.member_id "
+            + "AND (h.point_change_type_code = 'EARN' OR (h.point_change_type_code = 'ADJ' AND h.point_change_amount > 0)))";
+
+    /** 3년 소멸 대상: 잔액이 있고 마지막 적립이 지금 정책의 소멸 개월 수보다 오래된 회원(조건 293) */
     public List<Long> expireTargets(LocalDateTime now) {
         int months = policy(now).expireMonths();
-        return jdbc.queryForList("SELECT m.member_id FROM member m WHERE m.point_balance_amount > 0 "
-                + "AND (SELECT MAX(h.point_changed_at) FROM point_history h WHERE h.member_id = m.member_id AND h.point_change_type_code = 'EARN') <= ? "
+        return jdbc.queryForList("SELECT m.member_id FROM member m WHERE m.point_balance_amount > 0 AND " + LAST_GAIN + " <= ? "
                 + "ORDER BY m.member_id", Long.class, now.minusMonths(months));
     }
 
-    /** 한 회원 3년 소멸: 잠근 뒤 마지막 EARN을 다시 확인(고른 뒤 새로 적립했을 수 있음) */
+    /** 한 회원 3년 소멸: 잠근 뒤 마지막 적립을 다시 확인(고른 뒤 새로 적립했을 수 있음) */
     public boolean expireIfOld(long memberId, LocalDateTime now) {
         int months = policy(now).expireMonths();
         jdbc.queryForObject("SELECT member_id FROM member WHERE member_id = ? FOR UPDATE", Long.class, memberId);
-        LocalDateTime last = jdbc.queryForObject("SELECT MAX(point_changed_at) FROM point_history WHERE member_id = ? AND point_change_type_code = 'EARN'",
-                LocalDateTime.class, memberId);
+        LocalDateTime last = jdbc.queryForObject("SELECT " + LAST_GAIN + " FROM member m WHERE m.member_id = ?", LocalDateTime.class, memberId);
         if (last == null || last.isAfter(now.minusMonths(months))) return false;
         return expireAll(memberId, "마지막 적립 뒤 " + months + "개월 동안 새 적립이 없어 소멸(D320)");
     }
