@@ -107,6 +107,14 @@ public class AdminDeliveryIssueController {
         return Map.of("paymentCollectionId", issues.requestResendFee(id, AdminWork.now().admin().adminId()));
     }
 
+    /** 왕복 배송비를 기한까지 안 내면 환불로 끝냄(조건 182): 상품 취소 + 왕복 배송비를 뺀 환불 */
+    @PostMapping("/deliveries/{id}/finish-refund")
+    @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
+    public Map<String, Object> finishWithRefund(@PathVariable long id) {
+        var r = issues.finishWithRefund(id, AdminWork.now().admin().adminId());
+        return Map.of("refundId", r.refundId(), "refundAmount", r.refundAmount(), "refundStatusCode", r.refundStatusCode());
+    }
+
     @PostMapping("/deliveries/{id}/resend")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {

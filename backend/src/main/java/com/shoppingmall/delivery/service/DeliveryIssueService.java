@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.shoppingmall.common.code.CodeService;
 import com.shoppingmall.common.crypto.CryptoService;
 import com.shoppingmall.order.service.OrderPolicies;
+import com.shoppingmall.payment.service.PaymentService;
 import com.shoppingmall.order.service.OrderService.Recipient;
 import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.member.service.Rules;
@@ -39,6 +40,7 @@ public class DeliveryIssueService {
     private final DeliveryService deliveries;
     private final CryptoService crypto;
     private final OrderPolicies policies;
+    private final PaymentService payments;
 
     /** 손님 탓으로 되돌아온 배송문제 유형(조건 182, D187): 다시 보내려면 왕복 배송비를 먼저 받음 */
     static final Set<String> CUSTOMER_FAULT = Set.of("ADDRESS_ERROR", "ABSENT", "REFUSED");
@@ -379,6 +381,13 @@ public class DeliveryIssueService {
 
     // ───────── 되돌아온 물건 왕복 배송비(조건 182) ─────────
 
+    /** 이 송장의 상품이 아직 배송중인가(환불로 끝내 취소된 송장이면 거짓) */
+    private boolean stillShipping(long deliveryId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM delivery_item di JOIN order_item oi ON oi.order_item_id = di.order_item_id "
+                + "WHERE di.delivery_id = ? AND oi.order_item_status_code = 'SHIPPING'", Integer.class, deliveryId);
+        return n != null && n > 0;
+    }
+
     /** 이 송장에 손님 탓(주소오류·부재·수취거부) 배송문제가 있나 */
     public boolean customerFault(long deliveryId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM delivery_issue WHERE delivery_id = ? AND issue_type_code IN ('ADDRESS_ERROR','ABSENT','REFUSED')",
@@ -403,7 +412,7 @@ public class DeliveryIssueService {
         var d = jdbc.queryForMap("SELECT order_id FROM delivery WHERE delivery_id = ?", deliveryId);
         long orderId = ((Number) d.get("order_id")).longValue();
         var m = new LinkedHashMap<String, Object>();
-        boolean need = customerFault(deliveryId);
+        boolean need = customerFault(deliveryId) && stillShipping(deliveryId);
         m.put("required", need);
         m.put("amount", policies.baseDeliveryFee(LocalDateTime.now()) * 2);
         m.put("paid", need && resendFeePaid(orderId));
@@ -411,6 +420,7 @@ public class DeliveryIssueService {
                 + "AND collection_status_code = 'PENDING' AND collection_due_at > NOW() ORDER BY payment_collection_id DESC LIMIT 1", orderId);
         m.put("pendingAmount", pending.isEmpty() ? null : pending.get(0).get("collection_amount"));
         m.put("pendingDueAt", pending.isEmpty() ? null : pending.get(0).get("collection_due_at"));
+        m.put("expired", need && resendFeeExpired(orderId));
         return m;
     }
 
@@ -422,15 +432,11 @@ public class DeliveryIssueService {
     public long requestResendFee(long deliveryId, long workerId) {
         var d = deliveries.lockFirst(deliveryId);
         long orderId = ((Number) d.get("order_id")).longValue();
-        if (!"RETURNED".equals(d.get("delivery_status_code")) || !customerFault(deliveryId))
+        if (!"RETURNED".equals(d.get("delivery_status_code")) || !customerFault(deliveryId) || !stillShipping(deliveryId))
             throw ApiException.conflict("RESEND_FEE_NOT_NEEDED", "주소오류·부재·수취거부 문제가 있는 되돌아온 송장에만 왕복 배송비를 청구합니다");
         if (resendFeePaid(orderId)) throw ApiException.conflict("RESEND_FEE_ALREADY_PAID", "손님이 이미 왕복 배송비를 냈습니다");
         LocalDateTime now = LocalDateTime.now().withNano(0);
-        jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'COLLECTION_EXPIRED', payment_failure_content = '납부기한 지남', "
-                + "updated_at = ? WHERE payment_status_code = 'READY' AND payment_collection_id IN (SELECT payment_collection_id FROM (SELECT payment_collection_id FROM payment_collection "
-                + "WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' AND collection_status_code = 'PENDING' AND collection_due_at <= ?) x)", now, now, orderId, now);
-        jdbc.update("UPDATE payment_collection SET collection_status_code = 'EXPIRED', updated_at = ? WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
-                + "AND collection_status_code = 'PENDING' AND collection_due_at <= ?", now, orderId, now);
+        expireResendFees(orderId, now);
         var open = jdbc.queryForList("SELECT payment_collection_id FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
                 + "AND collection_status_code = 'PENDING'", Long.class, orderId);
         if (!open.isEmpty()) return open.get(0);
@@ -439,5 +445,46 @@ public class DeliveryIssueService {
                 + "worker_id, created_at, created_by, updated_at, updated_by) VALUES (?, 'RESEND_DELIVERY', ?, 'PENDING', ?, ?, ?, ?, ?, ?)",
                 orderId, amount, now.plusDays(RESEND_FEE_DAYS), workerId, now, workerId, now, workerId);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    /** 기한 지난 대기 왕복 배송비 수납은 기한만료로, 그 준비 결제는 실패로 */
+    private void expireResendFees(long orderId, LocalDateTime now) {
+        jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = 'COLLECTION_EXPIRED', payment_failure_content = '납부기한 지남', "
+                + "updated_at = ? WHERE payment_status_code = 'READY' AND payment_collection_id IN (SELECT payment_collection_id FROM (SELECT payment_collection_id FROM payment_collection "
+                + "WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' AND collection_status_code = 'PENDING' AND collection_due_at <= ?) x)", now, now, orderId, now);
+        jdbc.update("UPDATE payment_collection SET collection_status_code = 'EXPIRED', updated_at = ? WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
+                + "AND collection_status_code = 'PENDING' AND collection_due_at <= ?", now, orderId, now);
+    }
+
+    /** 청구한 왕복 배송비의 기한이 지났고 아직 안 냈나(환불로 끝낼 수 있나) */
+    boolean resendFeeExpired(long orderId) {
+        Integer expired = jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
+                + "AND (collection_status_code = 'EXPIRED' OR collection_status_code = 'PENDING' AND collection_due_at <= NOW())", Integer.class, orderId);
+        Integer open = jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'RESEND_DELIVERY' "
+                + "AND collection_status_code = 'PENDING' AND collection_due_at > NOW()", Integer.class, orderId);
+        return expired != null && expired > 0 && (open == null || open == 0) && !resendFeePaid(orderId);
+    }
+
+    /**
+     * 손님이 기한까지 왕복 배송비를 내지 않으면 관리자가 환불로 끝냄(조건 182, 2026-12-23 사용자 "ㅇ"): 이 송장의 상품을 취소하고
+     * 돌려줄 돈에서 왕복 배송비(기준 배송비 × 2)를 뺌. 자동으로 하지 않음(관리자가 손님과 통화해 볼 틈을 둠)
+     */
+    @Transactional
+    public PaymentService.RefundView finishWithRefund(long deliveryId, long workerId) {
+        var d = deliveries.lockFirst(deliveryId);
+        long orderId = ((Number) d.get("order_id")).longValue();
+        if (!"RETURNED".equals(d.get("delivery_status_code")) || !customerFault(deliveryId))
+            throw ApiException.conflict("NOT_FINISHABLE", "주소오류·부재·수취거부 문제가 있는 되돌아온 송장만 환불로 끝낼 수 있습니다");
+        Integer again = jdbc.queryForObject("SELECT COUNT(*) FROM delivery WHERE origin_delivery_id = ? AND delivery_status_code <> 'CANCELED'", Integer.class, deliveryId);
+        if (again != null && again > 0) throw ApiException.conflict("ALREADY_RESENT", "이미 다시 보낸 송장입니다");
+        if (!resendFeeExpired(orderId))
+            throw ApiException.conflict("RESEND_FEE_NOT_EXPIRED", "왕복 배송비를 청구하고 납부기한이 지나도 내지 않았을 때만 환불로 끝낼 수 있습니다");
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        expireResendFees(orderId, now);
+        Map<Long, Integer> lines = new LinkedHashMap<>();
+        for (var l : jdbc.queryForList("SELECT order_item_id, delivery_quantity FROM delivery_item WHERE delivery_id = ? ORDER BY order_item_id", deliveryId))
+            lines.put(((Number) l.get("order_item_id")).longValue(), ((Number) l.get("delivery_quantity")).intValue());
+        return payments.refundReturnedDelivery(orderId, lines, policies.baseDeliveryFee(now) * 2,
+                "손님 사유로 되돌아온 물건, 왕복 배송비를 기한까지 내지 않아 환불로 끝냄", workerId);
     }
 }

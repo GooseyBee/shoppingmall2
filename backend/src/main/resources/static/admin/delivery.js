@@ -61,13 +61,19 @@ async function load() {
   if (!$('#resendArea').hidden) {
     const f = await api('GET', `/deliveries/${id}/resend-fee`);
     if (f.required) {
-      const ask = d.statusCode === 'RETURNED' && !f.paid && f.pendingAmount == null && el('button', {onclick: e => act(e.target, async () => {
+      const charge = d.statusCode === 'RETURNED' && !f.paid && f.pendingAmount == null && el('button', {onclick: e => act(e.target, async () => {
         await api('POST', `/deliveries/${id}/resend-fee`); await load(); say('손님 주문 화면에 왕복 배송비 내기가 보입니다', true);
       })}, `왕복 배송비 ${won(f.amount)} 청구`);
+      // 기한까지 안 냈으면 환불로 끝낼 수 있음(조건 182): 상품 취소 + 왕복 배송비를 뺀 환불
+      const finish = f.expired && el('button', {onclick: e => act(e.target, async () => {
+        if (await ask('환불로 끝내기', `이 송장의 상품을 취소하고, 돌려줄 돈에서 왕복 배송비 ${won(f.amount)}을 빼고 환불합니다. 되돌릴 수 없습니다.`, '') === null) return;
+        const r = await api('POST', `/deliveries/${id}/finish-refund`); await load(); say(`환불 ${won(r.refundAmount)}을 시작했습니다`, true);
+      })}, '환불로 끝내기');
+      if (f.expired) $('#resendFee').append(el('p', {className: 'msg bad'}, `청구한 왕복 배송비를 기한까지 내지 않았습니다. 손님과 확인한 뒤 다시 청구하거나 환불로 끝냅니다.`), finish);
       $('#resendFee').append(el('p', {className: f.paid ? 'msg good' : 'msg bad'},
         f.paid ? '손님이 왕복 배송비를 냈습니다. 다시 보낼 수 있습니다.'
           : f.pendingAmount != null ? `손님 사유로 되돌아온 물건입니다. 왕복 배송비 ${won(f.pendingAmount)}을 ${time(f.pendingDueAt)}까지 내도록 청구했고 아직 내지 않았습니다. 낸 뒤에 다시 보낼 수 있습니다.`
-          : `손님 사유(주소오류·부재·수취거부)로 되돌아온 물건입니다. 왕복 배송비(기준 배송비 × 2 = ${won(f.amount)})를 손님이 낸 뒤에 다시 보낼 수 있습니다.`), ask || '');
+          : `손님 사유(주소오류·부재·수취거부)로 되돌아온 물건입니다. 왕복 배송비(기준 배송비 × 2 = ${won(f.amount)})를 손님이 낸 뒤에 다시 보낼 수 있습니다.`), charge || '');
     }
   }
   // 고쳐 보낼 칸은 이 송장의 받는 곳으로 채워 둠(고칠 것만 고침)

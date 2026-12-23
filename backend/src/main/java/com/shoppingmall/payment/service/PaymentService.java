@@ -1046,6 +1046,71 @@ public class PaymentService {
         return new RefundView(refundId, itemTotal, deliveryRefund, initialDeduction, amount, (String) rf.get("refund_status_code"), due, lineIds);
     }
 
+    /**
+     * 손님 사유로 되돌아온 물건을 환불로 끝냄(조건 182 나머지, 2026-12-23 사용자 "ㅇ"): 되돌아온 줄을 취소하고,
+     * 남은 결제 금액에서 왕복 배송비를 빼고 돌려줌(D187 "돌려줄 돈에서 빼기"). 주문이 모두 취소되면 낸 배송비도 돌려줌(모두 취소와 같게).
+     * 일부 수량만 송장에 있었으면 줄을 나눔. 쓴 적립금은 취소 이력에서 돌려줌(OrderService.history).
+     * 카드·간편결제는 바로 결제취소, 가상계좌는 손님이 환불 계좌를 적으면 취소(반품 환불과 같게)
+     */
+    @Transactional
+    public RefundView refundReturnedDelivery(long orderId, Map<Long, Integer> lines, int feeDeduction, String content, long workerId) {
+        LocalDateTime now = now();
+        lockOrder(orderId);
+        List<Long> canceled = new ArrayList<>();
+        int itemTotal = 0;
+        for (var e : lines.entrySet()) {
+            var line = jdbc.queryForMap("SELECT * FROM order_item WHERE order_item_id = ? FOR UPDATE", e.getKey());
+            if (!"SHIPPING".equals(line.get("order_item_status_code")))
+                throw ApiException.conflict("NOT_REFUNDABLE", line.get("product_name") + ": 배송중인(되돌아온) 상품만 환불로 끝낼 수 있습니다");
+            long lineId = e.getKey();
+            if (e.getValue() < num(line, "order_quantity")) {
+                if (line.get("origin_order_item_id") != null)
+                    throw ApiException.conflict("NOT_SPLITTABLE", "이미 나눈 상품은 다시 나눠 환불할 수 없습니다");
+                lineId = split(line, e.getValue(), now);
+            }
+            jdbc.update("UPDATE order_item SET order_item_status_code = 'CANCELED', updated_at = ? WHERE order_item_id = ?", now, lineId);
+            orders.history(lineId, "SHIPPING", "CANCELED", "ADMIN", "ETC", content, workerId);
+            itemTotal += jdbc.queryForObject("SELECT order_item_payment_amount FROM order_item WHERE order_item_id = ?", Integer.class, lineId);
+            canceled.add(lineId);
+        }
+        jdbc.update("UPDATE orders SET updated_at = ? WHERE order_id = ?", now, orderId);
+        Integer left = jdbc.queryForObject("SELECT COUNT(*) FROM order_item WHERE order_id = ? AND order_item_status_code <> 'CANCELED'", Integer.class, orderId);
+        var payRows = jdbc.queryForList("SELECT p.*, p.approved_payment_amount - p.canceled_total_amount "
+                + "- (SELECT COALESCE(SUM(x.cancel_amount),0) FROM payment_cancel x WHERE x.payment_id = p.payment_id AND x.cancel_status_code = 'REQUESTED') "
+                + "AS balance FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER' AND p.payment_status_code IN ('PAID','PARTIAL_CANCELED') FOR UPDATE", orderId);
+        var pay = payRows.isEmpty() ? null : payRows.get(0);
+        int balance = pay == null ? 0 : (int) num(pay, "balance");
+        // 모두 취소: 남은 결제 금액(낸 배송비 포함)을 모두 돌려줌. 일부면 상품 몫만(◆ 무료배송 기준 아래로 내려가도 처음 배송비는 더 빼지 않음: 왕복 배송비를 이미 뺌)
+        int deliveryRefund = left != null && left == 0 ? Math.max(0, balance - itemTotal) : 0;
+        int amount = itemTotal + deliveryRefund - feeDeduction;
+        if (amount < 0) {
+            log.warn("되돌아온 물건 환불금액이 0보다 작아 만들지 않음(관리자 확인 필요): 주문 {}, {}원", orderId, amount);
+            throw ApiException.conflict("REFUND_NEGATIVE", "돌려줄 금액이 왕복 배송비보다 적습니다(" + amount + "원). 적립금으로 낸 주문처럼 돈으로 뺄 수 없으면 손님과 따로 정해야 합니다");
+        }
+        if (amount > balance) throw new IllegalStateException("환불금액이 남은 결제 금액보다 큽니다: 주문 " + orderId);
+        if (amount > 0 && amount < balance && Boolean.FALSE.equals(pay.get("is_partial_cancelable")))
+            throw ApiException.conflict("PARTIAL_CANCEL_NOT_ALLOWED", "이 결제는 전체 취소만 할 수 있어 일부를 돌려줄 수 없습니다");
+        LocalDateTime due = businessDays.plus(now, REFUND_BUSINESS_DAYS);
+        jdbc.update("INSERT INTO refund (order_id, refund_reason_code, refund_item_total_amount, delivery_fee_refund_amount, "
+                        + "return_delivery_fee_deduction_amount, refund_amount, refund_due_at, refund_status_code, refund_requested_at, "
+                        + "worker_id, created_at, created_by, updated_at, updated_by) VALUES (?, 'CUSTOMER', ?,?,?,?,?, 'REQUESTED', ?,?,?,?,?,?)",
+                orderId, itemTotal, deliveryRefund, feeDeduction, amount, due, now, workerId, now, workerId, now, workerId);
+        long refundId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        for (long id : canceled)
+            jdbc.update("INSERT INTO refund_item (refund_id, order_item_id, refund_quantity, refund_item_amount, created_at, created_by, updated_at, updated_by) "
+                    + "SELECT ?, order_item_id, order_quantity, order_item_payment_amount, ?, ?, ?, ? FROM order_item WHERE order_item_id = ?",
+                    refundId, now, workerId, now, workerId, id);
+        if (amount == 0) {
+            jdbc.update("UPDATE refund SET refund_status_code = 'DONE', refund_completed_at = ?, updated_at = ? WHERE refund_id = ?", now, now, refundId);
+        } else if (!"VIRTUAL_ACCOUNT".equals(pay.get("payment_method_code"))) {
+            jdbc.update("UPDATE refund SET refund_status_code = 'IN_PROGRESS', updated_at = ? WHERE refund_id = ?", now, refundId);
+            requestCancel(num(pay, "payment_id"), refundId, amount, "CUSTOMER", content, "ADMIN", null, workerId);
+        }
+        var rf = jdbc.queryForMap("SELECT refund_status_code FROM refund WHERE refund_id = ?", refundId);
+        return new RefundView(refundId, itemTotal, deliveryRefund, 0, amount, (String) rf.get("refund_status_code"), due, canceled);
+    }
+
     /** 교환 왕복 배송비 결제 시작(수납 조건 212·216): 대기 수납에 결제 1줄(준비). 카드·간편결제만(◆ 추가배송비와 같게) */
     @Transactional
     public Started startExchangeFee(long orderId, long returnRequestId, String method, String ipAddress) {

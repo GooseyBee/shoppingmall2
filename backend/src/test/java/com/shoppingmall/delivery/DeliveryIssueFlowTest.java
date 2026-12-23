@@ -335,4 +335,32 @@ class DeliveryIssueFlowTest {
         assertThat(code(() -> issues.requestResendFee(d, WORKER))).isEqualTo("RESEND_FEE_NOT_NEEDED");
         assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();
     }
+
+    @Test
+    void 왕복_배송비를_기한까지_안_내면_관리자가_왕복_배송비를_빼고_환불로_끝낸다() throws Exception {
+        long v = variant(10), it = paidItem(v, 1);
+        long d = sent(it, 1);
+        long orderId = jdbc.queryForObject("SELECT order_id FROM delivery WHERE delivery_id = ?", Long.class, d);
+        issues.add(d, issue("ABSENT"), WORKER);
+        issues.returned(d, null, WORKER);
+        // 청구하기 전·기한 안에는 못 끝냄
+        assertThat(code(() -> issues.finishWithRefund(d, WORKER))).isEqualTo("RESEND_FEE_NOT_EXPIRED");
+        long c = issues.requestResendFee(d, WORKER);
+        assertThat(code(() -> issues.finishWithRefund(d, WORKER))).isEqualTo("RESEND_FEE_NOT_EXPIRED");
+        jdbc.update("UPDATE payment_collection SET created_at = ?, collection_due_at = ? WHERE payment_collection_id = ?", now.minusDays(4), now.minusMinutes(1), c);   // 기한 지남
+        assertThat(issues.resendFee(d).get("expired")).isEqualTo(true);
+        int paid = jdbc.queryForObject("SELECT p.approved_payment_amount FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "WHERE pc.order_id = ? AND pc.collection_reason_code = 'ORDER'", Integer.class, orderId);
+        int base = jdbc.queryForObject("SELECT base_delivery_fee_amount FROM delivery_fee_policy WHERE policy_start_at <= NOW() ORDER BY policy_start_at DESC LIMIT 1", Integer.class);
+        var r = issues.finishWithRefund(d, WORKER);
+        // 주문이 모두 취소되어 낸 돈 전부에서 왕복 배송비만 뺌
+        assertThat(r.refundAmount()).isEqualTo(paid - base * 2);
+        assertThat(jdbc.queryForObject("SELECT return_delivery_fee_deduction_amount FROM refund WHERE refund_id = ?", Integer.class, r.refundId())).isEqualTo(base * 2);
+        assertThat(itemStatus(it)).isEqualTo("CANCELED");
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE payment_collection_id = ?", String.class, c)).isEqualTo("EXPIRED");
+        // 끝낸 뒤에는 다시 보내지도, 또 끝내지도 못함
+        assertThat(code(() -> issues.finishWithRefund(d, WORKER))).isEqualTo("NOT_REFUNDABLE");
+        assertThat(code(() -> issues.requestResendFee(d, WORKER))).isEqualTo("RESEND_FEE_NOT_NEEDED");   // 취소된 송장에 또 청구하지 않음
+        assertThat(issues.resendFee(d).get("required")).isEqualTo(false);
+    }
 }
