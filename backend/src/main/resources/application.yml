@@ -49,6 +49,7 @@ admin:
   init-password: ${ADMIN_INIT_PASSWORD:}          # 첫 로그인 때 바꿔야 함
   cleaner-password: ${DB_CLEANER_PASSWORD}        # 기한 지난 기록을 지우는 DB 계정 shop_cleaner
   two-factor-required: ${ADMIN_TWO_FACTOR_REQUIRED:true}    # 2단계 인증(QR). 테스트 기간에 껐다가(2026-12-21) 점검 5단계에서 다시 켬(2026-12-23 사용자 "ㅇ")
+  two-factor-dev-code: ${ADMIN_TWO_FACTOR_DEV_CODE:}     # 개발용: 이 번호면 인증 앱 없이 2단계 통과(2026-12-23 사용자 "일단 1234"). backend/.env에 둠, 운영은 비움
 
 # 상품 이미지 파일을 두는 폴더(5-9 ★1). 상대 경로는 서버를 켠 폴더(backend) 기준
 product:

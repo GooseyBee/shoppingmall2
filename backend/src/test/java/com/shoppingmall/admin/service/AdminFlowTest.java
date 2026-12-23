@@ -50,6 +50,7 @@ class AdminFlowTest {
     @Autowired PasswordEncoder encoder;
     @Autowired AdminRecordCleaner cleaner;
     @Autowired FirstAdmin firstAdmin;
+    @Autowired AdminAuthService auth;
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
     @Value("${spring.datasource.url}") String url;
     @Value("${spring.flyway.password}") String migratePassword;
@@ -168,6 +169,26 @@ class AdminFlowTest {
         again.get_("/auth/me").andExpect(status().isUnauthorized());
         assertThat(logs("tproduct")).extracting(l -> l.get("admin_task_code")).containsExactly("LOGIN", "EDIT", "VIEW", "LOGIN_FAIL", "LOGIN", "LOGOUT");
         assertThat(logs("tproduct").get(2)).containsEntry("is_access_denied", true).containsEntry("admin_menu_code", "ADMIN");   // 권한이 없어 거절된 요청
+    }
+
+    @Test
+    void 개발용_번호가_켜져_있으면_QR_등록_없이_그_번호로_2단계를_통과() throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(auth, "devCode", "1234");
+        try {
+            long id = admin("tdev", CS, false);
+            Browser b = new Browser();
+            b.password("tdev", PW).andExpect(jsonPath("$.next").value("TWO_FACTOR"));   // 등록 화면을 건너뜀
+            b.code("9999").andExpect(jsonPath("$.code").value("TWO_FACTOR_FAILED"));     // 다른 번호는 실패(횟수도 셈)
+            b.code("1234").andExpect(jsonPath("$.next").value("DONE"));
+            b.get_("/auth/me").andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("SELECT two_factor_secret FROM admin WHERE admin_id = ?", String.class, id)).isNull();   // 비밀값은 등록 안 됨
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(auth, "devCode", "");
+        }
+        Browser off = new Browser();
+        off.password("tdev", PW).andExpect(jsonPath("$.next").value("SETUP_TWO_FACTOR"));   // 끄면 원래대로
+        off.setup();
+        off.code("1234").andExpect(jsonPath("$.code").value("TWO_FACTOR_FAILED"));
     }
 
     @Test

@@ -59,6 +59,19 @@ public class AdminAuthService {
     @Value("${admin.two-factor-required:true}")
     private boolean twoFactorRequired;
 
+    /** 개발용: 이 번호를 넣으면 인증 앱 없이 2단계 인증을 통과(사용자 지시 2026-12-23 "일단 1234"). 비우면 꺼짐.
+     *  설정 admin.two-factor-dev-code ← backend/.env의 ADMIN_TWO_FACTOR_DEV_CODE. 운영에서는 비워 둠 */
+    @Value("${admin.two-factor-dev-code:}")
+    private String devCode;
+
+    private boolean devCodeOn() { return devCode != null && !devCode.isBlank(); }
+
+    @jakarta.annotation.PostConstruct
+    void warnDevCode() {
+        if (devCodeOn()) org.slf4j.LoggerFactory.getLogger(AdminAuthService.class)
+                .warn("관리자 2단계 인증 개발용 번호가 켜져 있음(ADMIN_TWO_FACTOR_DEV_CODE). 운영에서는 비울 것");
+    }
+
     // ───────── 1. 비밀번호 ─────────
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -83,7 +96,7 @@ public class AdminAuthService {
         if (!twoFactorRequired) return succeed(a, now, null, req);
         // 실패 횟수는 여기서 0으로 하지 않음(2단계 인증까지 끝나야 로그인 성공)
         save(req, new Login(a.id(), stamp(a), false, a.secret() == null ? Totp.newSecret() : null));
-        return a.secret() == null ? Next.SETUP_TWO_FACTOR : Next.TWO_FACTOR;
+        return a.secret() == null && !devCodeOn() ? Next.SETUP_TWO_FACTOR : Next.TWO_FACTOR;   // 개발용 번호가 켜져 있으면 QR 등록 없이 바로 번호 칸
     }
 
     // ───────── 2. 2단계 인증 ─────────
@@ -111,7 +124,9 @@ public class AdminAuthService {
             throw loginRequired();
         }
         checkLock(a, a.loginId(), now, req);
+        if (devCodeOn() && code != null && devCode.equals(code.trim())) return succeed(a, now, null, req);
         boolean setup = a.secret() == null;
+        if (setup && devCodeOn()) throw failed(a, now, req, new ApiException(HttpStatus.UNAUTHORIZED, "TWO_FACTOR_FAILED", "인증번호가 맞지 않습니다"));
         String secret = setup ? s.newSecret() : crypto.decrypt(a.secret());
         long step = Totp.match(secret, code == null ? null : code.trim(), Instant.now().getEpochSecond(), a.usedStep() == null ? -1 : a.usedStep());
         if (step < 0) throw failed(a, now, req, new ApiException(HttpStatus.UNAUTHORIZED, "TWO_FACTOR_FAILED",
