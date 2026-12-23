@@ -1,0 +1,32 @@
+package com.shoppingmall.common;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+
+/** 운영 설정 확인(D325). 서버를 통째로 켜지 않고 확인 규칙만 시험 */
+class ProdSettingsCheckTest {
+
+    MockEnvironment ok() {
+        return new MockEnvironment().withProperty("admin.allowed-ips", "203.0.113.10").withProperty("admin.two-factor-dev-code", "")
+                .withProperty("admin.two-factor-required", "true").withProperty("server.servlet.session.cookie.secure", "true")
+                .withProperty("server.forward-headers-strategy", "native").withProperty("TOSS_CLIENT_KEY", "ck").withProperty("TOSS_SECRET_KEY", "sk");
+    }
+
+    @Test
+    void 필수_값이_다_있으면_통과() {
+        assertThat(ProdSettingsCheck.problems(ok())).isEmpty();
+    }
+
+    @Test
+    void 비었거나_개발용_값이_남으면_모두_알려줌() {
+        List<String> p = ProdSettingsCheck.problems(ok().withProperty("admin.allowed-ips", "").withProperty("admin.two-factor-dev-code", "1234")
+                .withProperty("server.servlet.session.cookie.secure", "false").withProperty("TOSS_SECRET_KEY", ""));
+        assertThat(p).hasSize(4).anyMatch(s -> s.contains("ADMIN_ALLOWED_IPS")).anyMatch(s -> s.contains("ADMIN_TWO_FACTOR_DEV_CODE"))
+                .anyMatch(s -> s.contains("secure")).anyMatch(s -> s.contains("TOSS_SECRET_KEY"));
+    }
+}

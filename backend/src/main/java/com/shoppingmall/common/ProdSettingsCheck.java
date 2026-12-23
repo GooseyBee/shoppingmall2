@@ -1,0 +1,47 @@
+package com.shoppingmall.common;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+
+import jakarta.annotation.PostConstruct;
+
+/**
+ * 운영(prod) 서버를 켤 때 필수 값을 확인한다(설계 D325, 사용자 결정 2026-12-23).
+ * 하나라도 비었거나 개발용 값이 남아 있으면 서버를 켜지 않는다. 무엇이 문제인지 한꺼번에 알려 줌
+ */
+@Component
+@Profile("prod")
+public class ProdSettingsCheck {
+
+    private final Environment env;
+
+    public ProdSettingsCheck(Environment env) {
+        this.env = env;
+    }
+
+    @PostConstruct
+    void check() {
+        List<String> problems = problems(env);
+        if (!problems.isEmpty()) throw new IllegalStateException("운영 설정이 모자랍니다: " + String.join(" / ", problems));
+    }
+
+    static List<String> problems(Environment env) {
+        List<String> p = new ArrayList<>();
+        if (blank(env.getProperty("admin.allowed-ips"))) p.add("ADMIN_ALLOWED_IPS가 비어 있음(비우면 모든 IP가 관리자 화면에 들어옴)");
+        if (!blank(env.getProperty("admin.two-factor-dev-code"))) p.add("ADMIN_TWO_FACTOR_DEV_CODE를 비워야 함(개발용 2단계 번호)");
+        if (!"true".equals(env.getProperty("admin.two-factor-required"))) p.add("관리자 2단계 인증이 꺼져 있음");
+        if (!"true".equals(env.getProperty("server.servlet.session.cookie.secure"))) p.add("세션 쿠키 secure가 꺼져 있음");
+        if (blank(env.getProperty("server.forward-headers-strategy"))) p.add("server.forward-headers-strategy가 없음(프록시 뒤에서 IP가 틀어짐)");
+        for (String key : List.of("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"))
+            if (blank(env.getProperty(key))) p.add(key + "가 비어 있음");
+        return p;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+}

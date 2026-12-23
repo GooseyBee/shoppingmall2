@@ -1,0 +1,11 @@
+# 운영 서버 설정(설계 D325, 사용자 결정 2026-12-23). 켜는 법: SPRING_PROFILES_ACTIVE=prod
+# 이 파일은 application.yml 위에 덮어씀. 비밀 값은 여기 적지 않고 환경 변수로 넣음
+# 필수 값이 비었거나 개발용 값이 남아 있으면 ProdSettingsCheck가 서버를 켜지 않음
+server:
+  forward-headers-strategy: native   # 앞단 프록시(HTTPS를 받는 곳)가 붙인 X-Forwarded-For·Proto를 읽어 진짜 손님 IP·https로 봄. 사설망 프록시만 믿음(Tomcat RemoteIpValve 기본)
+  servlet:
+    session:
+      cookie:
+        secure: true                 # 세션 쿠키를 HTTPS로만 보냄
+admin:
+  two-factor-required: true          # 운영은 환경 변수로도 끌 수 없음
