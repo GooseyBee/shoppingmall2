@@ -62,6 +62,7 @@ public class ReturnService {
     private final PaymentService payments;
     private final BusinessDays businessDays;
     private final com.shoppingmall.member.service.ActivityService activity;
+    private final com.shoppingmall.common.JobSteps steps;
 
     public record Line(Long orderItemId, Integer quantity, Long exchangeProductVariantId) {
     }
@@ -302,22 +303,25 @@ public class ReturnService {
 
     /** 교환 배송비 기한이 지나면 교환을 끝냄(수납 조건 216). 신청 상태에서만 남아 있음(◆ 받아 주기 전에 내야 함). 10분마다 */
     @Scheduled(fixedDelay = 600_000, initialDelay = 60_000)
-    @Transactional
     public int expireExchangeFees() {
-        int n = 0;
-        for (var c : jdbc.queryForList("SELECT pc.order_id, pc.return_request_id FROM payment_collection pc JOIN return_request rr ON rr.return_request_id = pc.return_request_id "
+        // 한 건씩 따로(JobSteps ◆): 주문·신청을 잠근 뒤 아직 신청 상태이고 수납이 기한 지난 대기인지 다시 봄
+        return steps.each("교환 배송비 기한만료", jdbc.queryForList("SELECT pc.order_id, pc.return_request_id FROM payment_collection pc JOIN return_request rr ON rr.return_request_id = pc.return_request_id "
                 + "WHERE pc.collection_reason_code = 'EXCHANGE_DELIVERY' AND pc.collection_status_code = 'PENDING' AND pc.collection_due_at <= NOW() "
                 + "AND rr.return_request_status_code = 'REQUESTED' AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.payment_collection_id = pc.payment_collection_id "
-                + "AND p.payment_status_code = 'IN_PROGRESS')")) {
+                + "AND p.payment_status_code = 'IN_PROGRESS')"), c -> {
             long orderId = ((Number) c.get("order_id")).longValue(), id = ((Number) c.get("return_request_id")).longValue();
+            jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+            var still = jdbc.queryForList("SELECT rr.return_request_id FROM return_request rr JOIN payment_collection pc ON pc.return_request_id = rr.return_request_id "
+                    + "WHERE rr.return_request_id = ? AND rr.return_request_status_code = 'REQUESTED' AND pc.collection_reason_code = 'EXCHANGE_DELIVERY' "
+                    + "AND pc.collection_status_code = 'PENDING' AND pc.collection_due_at <= NOW() AND NOT EXISTS (SELECT 1 FROM payment p "
+                    + "WHERE p.payment_collection_id = pc.payment_collection_id AND p.payment_status_code = 'IN_PROGRESS') FOR UPDATE", id);
+            if (still.isEmpty()) return false;
             LocalDateTime now = LocalDateTime.now().withNano(0);   // DATETIME 칸은 초 아래를 반올림하므로 미리 버림
-            jdbc.update("UPDATE return_request SET return_request_status_code = 'REVOKED', return_request_revoked_at = ?, updated_at = ? WHERE return_request_id = ? "
-                    + "AND return_request_status_code = 'REQUESTED'", now, now, id);
+            jdbc.update("UPDATE return_request SET return_request_status_code = 'REVOKED', return_request_revoked_at = ?, updated_at = ? WHERE return_request_id = ?", now, now, id);
             history(id, "REQUESTED", "REVOKED", "SYSTEM", null, "OVERDUE", "교환 왕복 배송비를 기한 안에 내지 않음");
             payments.dropExchangeFee(orderId, id, "EXPIRED", null);
-            n++;
-        }
-        return n;
+            return true;
+        });
     }
 
     // ───────── 관리자 ─────────

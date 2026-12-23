@@ -18,6 +18,7 @@ public class OrderJobs {
 
     private final JdbcTemplate jdbc;
     private final OrderService orders;
+    private final com.shoppingmall.common.JobSteps steps;
 
     /**
      * 결제기한이 지난 입금 전 주문을 자동 취소(조건 38): 시스템이 바꾸고 사유는 PAYMENT_EXPIRED, 잡아 둔 개수를 되돌림(조건 58).
@@ -25,15 +26,16 @@ public class OrderJobs {
      * 승인중 결제가 있는 주문은 재조회로 결과가 정해질 때까지 건너뛴다(조건 96·233).
      */
     @Scheduled(fixedDelay = 60_000, initialDelay = 15_000)
-    @Transactional
     public int cancelExpiredOrders() {
         List<Long> ids = jdbc.queryForList("SELECT o.order_id FROM orders o WHERE o.payment_expires_at <= NOW() "
                 + "AND EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = o.order_id AND oi.order_item_status_code = 'PENDING') "
                 + "AND NOT EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p ON p.payment_collection_id = pc.payment_collection_id "
-                + "  WHERE pc.order_id = o.order_id AND p.payment_status_code = 'IN_PROGRESS') "
-                + "FOR UPDATE", Long.class);
-        int n = 0;
-        for (long id : ids) if (orders.cancelPending(id, "SYSTEM", "PAYMENT_EXPIRED", null, false)) n++;
+                + "  WHERE pc.order_id = o.order_id AND p.payment_status_code = 'IN_PROGRESS')", Long.class);
+        // 한 건씩 따로(JobSteps): 잠근 뒤 기한을 다시 봄(고른 뒤 가상계좌 발급으로 기한이 늘었을 수 있음). 입금 전·승인중은 cancelPending이 다시 봄
+        int n = steps.each("결제기한 자동 취소", ids, id -> {
+            var due = jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? AND payment_expires_at <= NOW() FOR UPDATE", id);
+            return !due.isEmpty() && orders.cancelPending(id, "SYSTEM", "PAYMENT_EXPIRED", null, false);
+        });
         if (n > 0) log.info("결제기한 지난 주문 {}건 자동 취소", n);
         return n;
     }
@@ -50,9 +52,7 @@ public class OrderJobs {
                 + "     AND h.changed_status_code = 'DELIVERED') "
                 + "  + INTERVAL (SELECT p.auto_confirm_day_count FROM order_policy p WHERE p.policy_start_at <= o.ordered_at "
                 + "     ORDER BY p.policy_start_at DESC LIMIT 1) DAY <= NOW(6)");
-        int n = 0;
-        for (var r : due)
-            if (orders.confirm(((Number) r.get("order_id")).longValue(), ((Number) r.get("order_item_id")).longValue(), "SYSTEM")) n++;
+        int n = steps.each("자동 구매확정", due, r -> orders.confirm(((Number) r.get("order_id")).longValue(), ((Number) r.get("order_item_id")).longValue(), "SYSTEM"));
         if (n > 0) log.info("배송완료 뒤 기한이 지난 주문상품 {}개 자동 구매확정", n);
         return n;
     }

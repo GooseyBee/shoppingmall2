@@ -18,24 +18,25 @@ public class PaymentJobs {
 
     private final JdbcTemplate jdbc;
     private final PaymentService payments;
+    private final com.shoppingmall.common.JobSteps steps;
 
     /**
      * 응답이 끊겨 승인중으로 남은 결제와 요청 상태로 남은 결제취소를 대행사에 다시 조회(조건 97·233). 1분마다, 1분 넘게 지난 것만.
      * 주문 줄을 먼저 잠근다(조건 96).
      */
     @Scheduled(fixedDelay = 60_000, initialDelay = 20_000)
-    @Transactional
     public int resolveUnanswered() {
         List<Long> pays = jdbc.queryForList("SELECT payment_id FROM payment WHERE payment_status_code = 'IN_PROGRESS' "
                 + "AND updated_at <= NOW() - INTERVAL 1 MINUTE ORDER BY payment_id LIMIT 50", Long.class);
-        for (long id : pays) {
+        steps.each("승인중 결제 재조회", pays, id -> {   // 한 건씩 따로(JobSteps). lookupAndApply는 상태를 다시 봄
             jdbc.queryForList("SELECT o.order_id FROM orders o JOIN payment_collection pc ON pc.order_id = o.order_id "
                     + "JOIN payment p ON p.payment_collection_id = pc.payment_collection_id WHERE p.payment_id = ? FOR UPDATE", id);
             payments.lookupAndApply(id, null);
-        }
+            return true;
+        });
         List<Long> cancels = jdbc.queryForList("SELECT payment_cancel_id FROM payment_cancel WHERE cancel_status_code = 'REQUESTED' "
                 + "AND cancel_actor_code <> 'PROVIDER' AND updated_at <= NOW() - INTERVAL 1 MINUTE ORDER BY payment_cancel_id LIMIT 50", Long.class);
-        for (long id : cancels) payments.resolveCancel(id);
+        steps.each("요청 상태 결제취소 재조회", cancels, id -> { payments.resolveCancel(id); return true; });
         return pays.size() + cancels.size();
     }
 
@@ -50,15 +51,15 @@ public class PaymentJobs {
      * 주문 줄을 먼저 잠근다(조건 96). 다 맞춘 뒤 환불기한이 지났는데 아직 처리중인 환불은 관리자 확인 대상으로 로그에 남긴다.
      */
     @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
-    @Transactional
     public int syncVirtualAccountRefunds() {
         List<Long> pays = jdbc.queryForList("SELECT DISTINCT payment_id FROM payment_cancel "
                 + "WHERE virtual_account_refund_status_code = 'PENDING' ORDER BY payment_id LIMIT 50", Long.class);
-        for (long id : pays) {
+        steps.each("가상계좌 환불 재조회", pays, id -> {   // 한 건씩 따로(JobSteps)
             jdbc.queryForList("SELECT o.order_id FROM orders o JOIN payment_collection pc ON pc.order_id = o.order_id "
                     + "JOIN payment p ON p.payment_collection_id = pc.payment_collection_id WHERE p.payment_id = ? FOR UPDATE", id);
             payments.syncVirtualAccountRefund(id);
-        }
+            return true;
+        });
         List<Long> overdue = jdbc.queryForList("SELECT DISTINCT r.refund_id FROM refund r JOIN payment_cancel c ON c.refund_id = r.refund_id "
                 + "WHERE r.refund_status_code = 'IN_PROGRESS' AND c.virtual_account_refund_status_code = 'PENDING' "
                 + "AND r.refund_due_at < NOW() ORDER BY r.refund_id", Long.class);

@@ -371,4 +371,27 @@ class ReturnFlowTest {
         assertThat(jdbc.queryForObject("SELECT point_change_reason_content FROM point_history WHERE order_id = ? AND point_change_type_code = 'EARN_CNCL'", String.class, o2)).contains("300원은 못 뺌");
         assertThat(bal).isPositive();
     }
+
+    @Test
+    void 교환_왕복배송비를_기한까지_안_내면_저절로_교환이_끝나고_새단품_잡아둔것도_풀림() throws Exception {
+        long m = variant(10), it = paidItem(m, 1);
+        long l = otherSize(m, "L", 5);
+        long orderId = delivered(it, 1);
+        int[] before = stock(l);
+        long id = ask(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, l, null);
+        long c = jdbc.queryForObject("SELECT payment_collection_id FROM payment_collection WHERE return_request_id = ?", Long.class, id);
+        // 기한 전에는 그대로
+        assertThat(returns.expireExchangeFees()).isZero();
+        jdbc.update("UPDATE payment_collection SET created_at = ?, collection_due_at = ? WHERE payment_collection_id = ?",
+                LocalDateTime.now().minusDays(4), LocalDateTime.now().minusMinutes(1), c);   // 기한 지남(6단계 3)
+        assertThat(returns.expireExchangeFees()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT return_request_status_code FROM return_request WHERE return_request_id = ?", String.class, id)).isEqualTo("REVOKED");
+        assertThat(jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE payment_collection_id = ?", String.class, c)).isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT change_reason_code FROM return_request_status_history WHERE return_request_id = ? ORDER BY 1 DESC LIMIT 1",
+                String.class, id)).isEqualTo("OVERDUE");
+        assertThat(stock(l)).containsExactly(before);   // 새 단품에 잡아 둔 것이 있었다면 풀림
+        assertThat(returns.expireExchangeFees()).isZero();   // 두 번 돌려도 한 번만
+        // 끝난 뒤 손님은 다시 교환을 신청할 수 있음
+        assertThat(ask(orderId, "EXCHANGE", "SIZE_COLOR", it, 1, l, null)).isPositive();
+    }
 }

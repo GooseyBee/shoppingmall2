@@ -37,7 +37,7 @@ import com.shoppingmall.point.PointService;
  * 다른 시험처럼 트랜잭션으로 되돌리면 서로의 잠금을 볼 수 없으므로 실제로 커밋한다. 그래서 개발 DB가 아니라
  * 이 시험 전용 DB(shoppingmall_concurrency, Flyway가 같은 표·예시 데이터로 만듦)를 쓴다. 만들기: db/setup_users.sh shoppingmall_concurrency
  */
-@SpringBootTest(properties = "DB_NAME=shoppingmall_concurrency")
+@SpringBootTest(properties = {"DB_NAME=shoppingmall_concurrency", "spring.datasource.hikari.maximum-pool-size=12"})   // 8개가 동시에 연결을 잡게
 @AutoConfigureMockMvc
 class ConcurrencyTest {
 
@@ -62,6 +62,8 @@ class ConcurrencyTest {
     @Autowired PointService points;
     @Autowired DeliveryService delivery;
     @Autowired DeliveryIssueService issues;
+    @Autowired com.shoppingmall.common.JobSteps steps;
+    @Autowired com.shoppingmall.order.service.OrderJobs orderJobs;
     final LocalDateTime now = LocalDateTime.now().withNano(0);
 
     @BeforeEach
@@ -242,5 +244,33 @@ class ConcurrencyTest {
         assertThat(rs.stream().filter(r -> r.startsWith("OK")).count()).as(rs.toString()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM delivery WHERE origin_delivery_id = ?", Integer.class, d)).isEqualTo(1);
         assertThat(stock(v)[0]).isEqualTo(9);   // 창고에서 한 번만 뺌
+    }
+
+    // ───────── 저절로 도는 일의 평소 길(트랜잭션 밖, 6단계 3) ─────────
+    // 다른 시험은 한 트랜잭션 안에서 불러 저장점 길만 봄. 여기는 커밋하는 DB라 한 건마다 새 트랜잭션인 평소 길을 봄
+
+    @Test
+    void 트랜잭션_밖에서_한_건이_실패해도_나머지는_커밋된다() {
+        long[] v = {variant(10), variant(10), variant(10)};
+        int done = steps.each("시험", List.of(0, 1, 2), i -> {
+            jdbc.update("UPDATE product_variant SET stock_quantity = 99 WHERE product_variant_id = ?", v[i]);
+            if (i == 1) throw new IllegalStateException("일부러 실패");
+            return true;
+        });
+        assertThat(done).isEqualTo(2);
+        assertThat(stock(v[0])[0]).isEqualTo(99);
+        assertThat(stock(v[1])[0]).isEqualTo(10);   // 실패한 건은 되돌아감
+        assertThat(stock(v[2])[0]).isEqualTo(99);
+    }
+
+    @Test
+    void 결제기한이_지난_주문은_일이_돌면_취소되고_재고가_풀린다() throws Exception {
+        long v = variant(10);
+        long orderId = order(login(), v);
+        assertThat(stock(v)[1]).isEqualTo(1);
+        jdbc.update("UPDATE orders SET ordered_at = ?, payment_expires_at = ? WHERE order_id = ?", LocalDateTime.now().minusHours(1), LocalDateTime.now().minusMinutes(1), orderId);   // 기한 > 주문일시
+        assertThat(orderJobs.cancelExpiredOrders()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_id = ?", String.class, orderId)).isEqualTo("CANCELED");
+        assertThat(stock(v)[1]).isZero();
     }
 }
