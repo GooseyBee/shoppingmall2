@@ -548,6 +548,8 @@ class DeliveryFlowTest {
         long d2 = print(paidItem(variant(30000, 10), 1), 1);
         assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_cancel_reason_content = '잘못' WHERE delivery_id = ?", d2)).hasMessageContaining("ck_delivery_status_dates");
         assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_cancel_reason_content = NULL WHERE delivery_id = ?", d)).hasMessageContaining("ck_delivery_status_dates");
+        // 취소일시도 취소일 때만(조건 160, 6단계 4에서 맞춤)
+        assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_canceled_at = NOW() WHERE delivery_id = ?", d2)).hasMessageContaining("ck_delivery_status_dates");
     }
 
     @Test
