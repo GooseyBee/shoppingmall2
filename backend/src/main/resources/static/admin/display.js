@@ -81,7 +81,7 @@ async function loadProducts() {
 
 function draw() {
   $('#products').replaceChildren(...order.map((p, i) => row([i + 1,
-    p.image_url ? el('img', {src: p.image_url, alt: '', className: 'thumb48'}) : '',
+    p.image_url ? thumb(p.image_url, 'thumb48') : '',
     p.product_code, el('a', {href: 'product.html?id=' + p.product_id}, p.product_name), statuses[p.sale_status_code] || p.sale_status_code,
     el('td', {},
       el('button', {type: 'button', className: 'small', disabled: !canEdit || i === 0, onclick: () => { [order[i - 1], order[i]] = [order[i], order[i - 1]]; draw(); }}, '↑'),

@@ -106,7 +106,7 @@ async function load() {
 let images = [];
 function drawImages() {
   const colors = Object.fromEntries([...new Set(P.variants.map(v => v.color_code))].map(c => [c, nm('COLR', c)]));
-  $('#images').replaceChildren(...images.map((im, i) => el('div', {className: 'row'}, el('img', {src: im.imageUrl, alt: '', className: 'thumb80'}),
+  $('#images').replaceChildren(...images.map((im, i) => el('div', {className: 'row'}, thumb(im.imageUrl, 'thumb80'),
     `${i + 1}${i === 0 ? '(대표)' : ''}`, Object.assign(el('select', {onchange: e => im.colorCode = e.target.value || null}, ...options(colors, '모든 색')), {value: im.colorCode || ''}),
     canEdit && el('button', {type: 'button', className: 'small', disabled: i === 0, onclick: () => { images.splice(i - 1, 0, images.splice(i, 1)[0]); drawImages(); }}, '위로'),
     canEdit && el('button', {type: 'button', className: 'small', onclick: () => { images.splice(i, 1); drawImages(); }}, '빼기'))));

@@ -8,6 +8,9 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
+/** 상품 사진 작은 그림. 주소가 열리지 않으면(예: 설계 예시 주소 img.example.com) 깨진 그림 대신 빈 회색 칸 ◆ */
+const thumb = (url, cls) => el('img', {src: url, alt: '', className: cls, onerror: e => e.target.replaceWith(el('span', {className: cls + ' noimg', title: '사진을 불러오지 못함'}))});
+
 const lastQuery = {};   // 목록마다 마지막으로 찾은 조건(내려받기가 같은 조건을 씀)
 async function api(method, path, body) {
   if (method === 'GET' && path.includes('?')) lastQuery[path.split('?')[0]] = path.split('?')[1];
