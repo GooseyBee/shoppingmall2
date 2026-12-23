@@ -15,11 +15,11 @@
   <div class="row"><label for="admin">관리자</label><input id="admin" placeholder="아이디" autocomplete="off"></div>
   <div class="row"><label for="type">누구의 정보</label><select id="type"></select><input id="subject" inputmode="numeric" size="10" placeholder="번호" aria-label="정보주체 번호"></div>
   <div class="row"><label for="denied">거부만</label><input id="denied" type="checkbox"></div>
-  <button class="main">조회</button>
+  <button class="main">찾기</button>
 </form>
 <div id="msg" class="msg" role="status"></div>
 <div class="scroll"><table><thead><tr><th>일시</th><th>관리자</th><th>입력 아이디</th><th>IP</th><th>작업</th><th>메뉴</th><th>정보주체</th><th>조회 조건 · 수</th><th>거부</th><th>열람사유</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p id="pager"></p>
+<div id="pager" class="tools"></div>
 <p class="note">2년 동안 보관합니다. 고치거나 지울 수 없습니다.</p>
 <section id="archive" hidden>
 <h2>분리보관 열기</h2>

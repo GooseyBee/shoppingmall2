@@ -15,7 +15,7 @@ async function load(page = now) {
   }));
   $('#all').checked = false;
   count();
-  pager($('#pager'), r, p => load(p).catch(e => say(e.message)));
+  pager($('#pages'), r, p => load(p).catch(e => say(e.message)));
 }
 
 /** 고른 송장이 모두 그 일을 할 수 있는 상태일 때만 단추를 켠다 */
@@ -37,7 +37,7 @@ $('#complete').onclick = () => act($('#complete'), async () => {
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), async () => { await load(1); say(''); }); });
 (async () => {
   const me = await header('송장', 'DELIVERY');
-  downloadButton(me, 'DELIVERY', '/deliveries', $('.scroll'));
+  downloadButton(me, 'DELIVERY', '/deliveries');   // 다른 목록처럼 쪽 단추 아래
   canEdit = me.full || me.permissions.includes('DELIVERY:EDIT');
   $('#bulk').hidden = !canEdit;
   await load();

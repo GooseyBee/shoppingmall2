@@ -249,3 +249,25 @@ function pager(box, r, go) {
   box.replaceChildren(el('button', {disabled: r.page <= 1, onclick: () => go(r.page - 1)}, '이전'), ` ${r.page} / ${last}쪽 · 모두 ${r.total}줄 `,
     el('button', {disabled: r.page >= last, onclick: () => go(r.page + 1)}, '다음'));
 }
+
+/** 기간 빠른 단추(cafe24 주문 조회의 '오늘·7일·1개월' 흐름을 참고, 2026-12-23).
+ *  찾기 칸에 날짜 칸이 두 개(시작 ~ 끝) 있으면 그 뒤에 붙인다. 누르면 날짜를 넣고 바로 찾는다 */
+document.querySelectorAll('form').forEach(form => {
+  const d = form.querySelectorAll('input[type=date]');
+  if (d.length !== 2 || form.querySelector('.seg')) return;   // 통계는 자기 빠른 단추가 있음
+  const ymd = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const quick = [['오늘', 0, 0], ['7일', 6, 0], ['1개월', 0, 1], ['3개월', 0, 3]].map(([name, days, months]) =>
+    el('button', {type: 'button', className: 'small', onclick: () => {
+      const from = new Date();
+      from.setMonth(from.getMonth() - months);
+      from.setDate(from.getDate() - days);
+      d[0].value = ymd(from); d[1].value = ymd(new Date());
+      form.requestSubmit();
+    }}, name));
+  d[1].after(el('span', {className: 'quick'}, ...quick));
+  // 이름표·날짜 두 칸·빠른 단추가 줄바꿈으로 갈라지지 않게 한 묶음으로
+  const label = form.querySelector(`label[for="${d[0].id}"]`), range = el('span', {className: 'range'});
+  if (!label || label.parentNode !== d[0].parentNode) return;
+  label.before(range);
+  while (range.nextSibling) { const n = range.nextSibling; range.append(n); if (n.classList?.contains('quick')) break; }
+});

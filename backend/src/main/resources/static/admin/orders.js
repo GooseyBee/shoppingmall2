@@ -13,9 +13,14 @@ async function load(page = 1) {
     o.payment_status_name || '', [o.item_status_names, o.refund_account_needed ? ' · 계좌 받을 환불' : ''].join('')])));
   if (!r.rows.length) $('#rows').append(el('tr', {}, el('td', {colSpan: 7, className: 'center'}, '주문이 없습니다')));
   pager($('#pages'), r, load);
+  return r;
 }
 
-$('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
+// 주문번호를 넣고 찾았는데 한 건뿐이면 바로 상세로(cafe24 주문 대시보드 검색 흐름 참고, 2026-12-23). 전화로 문의받을 때 한 번 덜 누름
+$('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), async () => {
+  const r = await load(1);
+  if ($('#orderNumber').value.trim() && r.total === 1) location.href = 'order.html?id=' + r.rows[0].order_id;
+}); });
 (async () => {
   const me = await header('주문', 'ORDER');
   downloadButton(me, 'ORDER', '/orders');
