@@ -95,7 +95,8 @@ public class AnthropicAgentGateway implements AgentGateway {
             } catch (Exception e) {
                 input = "{}";
             }
-            String permission = t.evaluatedPermission().map(p -> p.asString()).orElse("allow");
+            // 값이 없으면 비워 둠(allow로 짐작하지 않음). 무엇을 실행할지는 AgentService가 우리 도구 목록으로 다시 정함
+            String permission = t.evaluatedPermission().map(p -> p.asString()).orElse(null);
             return AgentEvent.toolUse(t.id(), t.name(), input, permission);
         }
         if (raw.isSessionStatusIdle()) {

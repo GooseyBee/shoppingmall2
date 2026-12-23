@@ -210,10 +210,17 @@ class AgentFlowTest {
 
         gw.scripts.add(List.of(end()));
         say("/api/agent", "안녕");
-        jdbc.update("UPDATE agent_session SET agent_message_count = ? WHERE member_id = ?", AgentService.DAILY_MESSAGE_LIMIT, me);
+        // 어제 연 세션으로 오늘 30번 보냄 → 31번째는 거절(설계창 검토: 세션 시작일이 아니라 보낸 날로 셈)
+        jdbc.update("UPDATE agent_session SET created_at = NOW() - INTERVAL 1 DAY, agent_daily_message_count = ? WHERE member_id = ? AND agent_message_counted_date = CURDATE()",
+                AgentService.DAILY_MESSAGE_LIMIT, me);
         mvc.perform(post("/api/agent/messages").session(session).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"또\",\"consent\":true}"))
                 .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("AGENT_DAILY_LIMIT"));
         assertThat(gw.messages).containsExactly("안녕");
+        // 어제 센 30번은 오늘 한도에 들지 않음: 날이 바뀌면 1부터
+        jdbc.update("UPDATE agent_session SET agent_message_counted_date = CURDATE() - INTERVAL 1 DAY WHERE member_id = ?", me);
+        gw.scripts.add(List.of(end()));
+        say("/api/agent", "오늘");
+        assertThat(jdbc.queryForObject("SELECT agent_daily_message_count FROM agent_session WHERE member_id = ? AND agent_message_counted_date = CURDATE()", Integer.class, me)).isEqualTo(1);
     }
 
     MockHttpSession admin(String loginId, long role) throws Exception {
@@ -303,5 +310,50 @@ class AgentFlowTest {
         String json = ObjectMappers.jsonMapper().valueToTree(AgentSetup.toParams(t)).toString();
         assertThat(json).contains("\"name\":\"" + t.name() + "\"").contains(t.needsApproval() ? "always_ask" : "always_allow");
         t.required().forEach(r -> assertThat(json).contains("\"" + r + "\""));
+    }
+
+    @Test
+    void 바꾸는_도구는_Anthropic이_allow라_하거나_값이_없어도_승인_카드를_띄움() throws Exception {
+        session = admin("aiguard", 3);
+        long m = jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
+        int before = jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m);
+        String in = "{\"member_login_id\":\"user01\",\"amount\":500,\"reason\":\"시험\"}";
+        String x = id("allowpt"), y = id("nullpt"), r = id("readnull");
+        gw.scripts.add(List.of(AgentEvent.toolUse(x, "adjust_points", in, "allow"), AgentEvent.toolUse(y, "adjust_points", in, null),
+                AgentEvent.toolUse(r, "stock_alerts", "{\"view\":\"ALERT\"}", null), waiting()));
+
+        String out = say("/api/admin/agent", "user01에게 500원");
+
+        assertThat(out.split("event: approval", -1)).hasSize(4);   // 카드 3장(조회 도구도 값이 없으면 승인)
+        assertThat(callStatus(x)).isEqualTo("ASKED");
+        assertThat(callStatus(y)).isEqualTo("ASKED");
+        assertThat(callStatus(r)).isEqualTo("ASKED");
+        assertThat(gw.results).isEmpty();
+
+        // Anthropic은 승인을 기다리지 않으므로 승인을 보내지 않고, 허락하면 우리가 바로 한 번 실행
+        gw.scripts.add(List.of(end()));
+        decide("/api/admin/agent", x, true);
+        assertThat(gw.confirms).isEmpty();
+        assertThat(gw.results).hasSize(1);
+        assertThat(gw.results.get(0)).startsWith(x + " OK ");
+        assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m)).isEqualTo(before + 500);
+
+        // 거절하면 실행하지 않았다는 결과만 돌려줌
+        gw.scripts.add(List.of(end()));
+        decide("/api/admin/agent", y, false);
+        assertThat(gw.results.get(1)).startsWith(y + " ERROR ").contains("승인하지 않아");
+        assertThat(callStatus(y)).isEqualTo("REJECTED");
+        assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m)).isEqualTo(before + 500);
+    }
+
+    @Test
+    void 지킬_권한은_우리_도구_목록이_정함() {
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "cancel_unpaid_order", "allow")).isEqualTo("ask");
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "cancel_unpaid_order", null)).isEqualTo("ask");
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "cancel_unpaid_order", "deny")).isEqualTo("deny");
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "my_orders", "allow")).isEqualTo("allow");
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "my_orders", "auto")).isEqualTo("ask");
+        assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "adjust_points", "allow")).isEqualTo("allow");   // 손님 목록엔 없는 도구 → 실행해도 '쓸 수 없는 도구' 오류
+        assertThat(AgentService.enforced(AgentService.Kind.ADMIN, "adjust_points", "allow")).isEqualTo("ask");
     }
 }

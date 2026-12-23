@@ -79,8 +79,9 @@ public class AgentService {
         String t = text == null ? "" : text.strip();
         if (t.isEmpty() || t.length() > MAX_MESSAGE_LENGTH)
             throw ApiException.badRequest("INVALID_MESSAGE", "메시지를 " + MAX_MESSAGE_LENGTH + "자 안으로 적어 주세요");
-        Integer used = jdbc.queryForObject("SELECT COALESCE(SUM(agent_message_count),0) FROM agent_session WHERE "
-                + owner(a) + " AND created_at >= ?", Integer.class, ownerId(a), LocalDate.now().atStartOfDay());
+        // 말을 보낸 날로 셈(어제 연 세션으로 오늘 보낸 말도 셈, 설계창 검토 ◆)
+        Integer used = jdbc.queryForObject("SELECT COALESCE(SUM(agent_daily_message_count),0) FROM agent_session WHERE "
+                + owner(a) + " AND agent_message_counted_date = ?", Integer.class, ownerId(a), LocalDate.now());
         if (used != null && used >= DAILY_MESSAGE_LIMIT)
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AGENT_DAILY_LIMIT", "오늘은 AI 상담을 " + DAILY_MESSAGE_LIMIT + "번까지 쓸 수 있습니다. 1:1 문의를 이용해 주세요");
         SessionRow s = current(a);
@@ -88,8 +89,9 @@ public class AgentService {
             if (!consent) throw ApiException.badRequest("AGENT_CONSENT_REQUIRED", "대화 내용이 Anthropic(미국)으로 전송되는 것에 동의해 주세요");
             s = open(a);
         }
-        jdbc.update("UPDATE agent_session SET agent_message_count = agent_message_count + 1, agent_session_last_used_at = NOW(), updated_at = NOW() "
-                + "WHERE agent_session_id = ?", s.id());
+        jdbc.update("UPDATE agent_session SET agent_message_count = agent_message_count + 1, "
+                + "agent_daily_message_count = IF(agent_message_counted_date = ?, agent_daily_message_count + 1, 1), agent_message_counted_date = ?, "
+                + "agent_session_last_used_at = NOW(), updated_at = NOW() WHERE agent_session_id = ?", LocalDate.now(), LocalDate.now(), s.id());
         return s;
     }
 
@@ -114,7 +116,25 @@ public class AgentService {
     }
 
     public void followDecision(SessionRow s, String eventId, boolean allow, Sink out) {
-        gateway.follow(s.anthropicId(), () -> gateway.confirmTool(s.anthropicId(), eventId, allow), e -> handle(s, e, out));
+        String remote = jdbc.queryForObject("SELECT agent_tool_remote_permission_code FROM agent_tool_call WHERE anthropic_event_identifier = ? AND agent_session_id = ?",
+                String.class, eventId, s.id());
+        if ("ask".equals(remote)) {
+            // Anthropic도 승인을 기다림 → 답을 보내고, 처리됐다는 메아리를 본 뒤 실행(handle의 CONFIRMATION)
+            gateway.follow(s.anthropicId(), () -> gateway.confirmTool(s.anthropicId(), eventId, allow), e -> handle(s, e, out));
+            return;
+        }
+        // Anthropic은 결과를 기다리는데 우리가 승인 카드를 띄운 경우: 허락이면 우리가 바로 실행, 거절이면 실행하지 않았다는 결과를 돌려줌
+        gateway.follow(s.anthropicId(), () -> {
+            if (allow) runApproved(s, eventId, out);
+            else refuse(s, eventId, out);
+        }, e -> handle(s, e, out));
+    }
+
+    private void refuse(SessionRow s, String eventId, Sink out) {
+        String result = json.writeValueAsString(Map.of("error", "사람이 승인하지 않아 실행하지 않았습니다"));
+        jdbc.update("UPDATE agent_tool_call SET agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW() "
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'REJECTED'", result, eventId, s.id());
+        gateway.sendToolResult(s.anthropicId(), eventId, result, true);
     }
 
     /** 화면을 다시 열었을 때 승인을 기다리는 호출 */
@@ -167,17 +187,30 @@ public class AgentService {
         return true;
     }
 
+    /**
+     * 우리가 지킬 권한. Anthropic 값에만 맡기지 않음(설계창 검토 ◆): Console 설정이 바뀌거나 예전 버전·다른 에이전트를 쓰거나 값이 빠져도
+     * 바꾸는 도구는 늘 사람 승인. deny는 늘 실행 안 함. 없거나 모르는 값은 allow로 보지 않고 승인을 받음
+     */
+    static String enforced(Kind kind, String tool, String remote) {
+        if ("deny".equals(remote)) return "deny";
+        boolean needsApproval = (kind == Kind.CUSTOMER ? CustomerTools.SPECS : AdminTools.SPECS).stream()
+                .anyMatch(t -> t.name().equals(tool) && t.needsApproval());
+        if (needsApproval || !"allow".equals(remote)) return "ask";
+        return "allow";
+    }
+
     private void onToolUse(SessionRow s, AgentEvent e, Sink out) {
-        String permission = e.permission() == null ? "allow" : e.permission();
+        String permission = enforced(s.actor().kind(), e.toolName(), e.permission());
         String status = switch (permission) {
             case "ask" -> "ASKED";
             case "deny" -> "DENIED";
             default -> "RUNNING";
         };
+        String remote = e.permission() != null && List.of("allow", "ask", "deny").contains(e.permission()) ? e.permission() : null;
         // 처음 본 호출만(다시 연결해 같은 일을 또 받아도 두 번 실행 안 함)
         int inserted = jdbc.update("INSERT IGNORE INTO agent_tool_call (agent_session_id, anthropic_event_identifier, agent_tool_name, agent_tool_input_content, "
-                + "agent_tool_permission_code, agent_tool_call_status_code) VALUES (?,?,?,?,?,?)",
-                s.id(), e.eventId(), e.toolName(), e.toolInput() == null ? "{}" : e.toolInput(), "ask".equals(permission) || "deny".equals(permission) ? permission : "allow", status);
+                + "agent_tool_permission_code, agent_tool_remote_permission_code, agent_tool_call_status_code) VALUES (?,?,?,?,?,?,?)",
+                s.id(), e.eventId(), e.toolName(), e.toolInput() == null ? "{}" : e.toolInput(), permission, remote, status);
         if (inserted == 0) return;
         switch (status) {
             case "ASKED" -> out.send("approval", approvalCard(e.eventId(), e.toolName(), e.toolInput()));
