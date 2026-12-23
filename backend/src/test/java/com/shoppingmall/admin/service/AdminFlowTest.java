@@ -192,6 +192,21 @@ class AdminFlowTest {
     }
 
     @Test
+    void 허용_IP가_있는_서버에서_개발용_번호가_켜져_있으면_서버가_안_켜짐() {
+        org.springframework.test.util.ReflectionTestUtils.setField(auth, "devCode", "1234");
+        org.springframework.test.util.ReflectionTestUtils.setField(auth, "allowedIps", "203.0.113.10");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(auth, "checkDevCode"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("ADMIN_TWO_FACTOR_DEV_CODE");
+            org.springframework.test.util.ReflectionTestUtils.setField(auth, "allowedIps", "");
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(auth, "checkDevCode");   // 개발 서버(허용 IP 없음)는 경고만
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(auth, "devCode", "");
+            org.springframework.test.util.ReflectionTestUtils.setField(auth, "allowedIps", "");
+        }
+    }
+
+    @Test
     void 비밀번호와_인증번호를_합쳐_5번_틀리면_30분_잠금_기한이_지나면_풀림() throws Exception {
         long id = admin("tlock", CS, false);
         Browser b = new Browser();

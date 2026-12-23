@@ -66,9 +66,17 @@ public class AdminAuthService {
 
     private boolean devCodeOn() { return devCode != null && !devCode.isBlank(); }
 
+    @Value("${admin.allowed-ips:}")
+    private String allowedIps;
+
+    /** 허용 IP를 채운 서버(운영)에서 개발용 번호가 켜져 있으면 서버를 켜지 않음(설계창 보안 점검 2026-12-23 제안 ◆).
+     *  경고 로그만으로는 운영에 그대로 올라가 누구나 번호 하나로 통과할 수 있어서 */
     @jakarta.annotation.PostConstruct
-    void warnDevCode() {
-        if (devCodeOn()) org.slf4j.LoggerFactory.getLogger(AdminAuthService.class)
+    void checkDevCode() {
+        if (!devCodeOn()) return;
+        if (allowedIps != null && !allowedIps.isBlank())
+            throw new IllegalStateException("ADMIN_ALLOWED_IPS가 있는 서버(운영)에서는 ADMIN_TWO_FACTOR_DEV_CODE를 비워야 합니다");
+        org.slf4j.LoggerFactory.getLogger(AdminAuthService.class)
                 .warn("관리자 2단계 인증 개발용 번호가 켜져 있음(ADMIN_TWO_FACTOR_DEV_CODE). 운영에서는 비울 것");
     }
 

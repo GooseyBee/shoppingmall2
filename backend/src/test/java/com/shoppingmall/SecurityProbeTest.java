@@ -117,4 +117,20 @@ class SecurityProbeTest {
     static String quote(String s) {
         return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
+
+    @Test
+    void 다른_사이트에서_보낸_바꾸는_요청은_Origin을_보고_거절() throws Exception {
+        String body = "{\"loginId\":\"nobody\",\"password\":\"x\"}";
+        mvc.perform(post("/api/admin/auth/login").header("Origin", "https://evil.example").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CROSS_SITE_REQUEST"));
+        mvc.perform(post("/api/admin/auth/login").header("Referer", "https://evil.example/page").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.code").value("CROSS_SITE_REQUEST"));   // Origin이 없으면 Referer로
+        mvc.perform(post("/api/admin/auth/login").header("Origin", "null").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.code").value("CROSS_SITE_REQUEST"));
+        mvc.perform(post("/api/admin/auth/login").header("Origin", "http://localhost").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.code").value("LOGIN_FAILED"));          // 우리 주소면 원래대로
+        mvc.perform(get("/api/banks").header("Origin", "https://evil.example")).andExpect(status().isOk());   // 읽기는 막지 않음
+        mvc.perform(post("/api/payments/toss/webhook").header("Origin", "https://evil.example").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain("CROSS_SITE_REQUEST"));   // 토스 웹훅은 빼 둠
+    }
 }

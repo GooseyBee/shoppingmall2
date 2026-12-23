@@ -213,7 +213,8 @@ class ConcurrencyTest {
         long v = variant(10);
         long mid = memberId();
         int have = points.balance(mid);
-        if (have < 20000) points.adjust(mid, 20000 - have, "동시 시험용", WORKER);
+        // 잔액을 꼭 20,000원으로 맞춤. 전에는 모자랄 때만 채워서, 시험을 여러 번 돌려 잔액이 60,000원을 넘으면 두 주문이 모두 정당하게 되어 실패했음(2026-12-23)
+        if (have != 20000) points.adjust(mid, 20000 - have, "동시 시험용", WORKER);
         int bal = points.balance(mid);
         List<MockHttpSession> ss = List.of(login(), login());
         // 30,000원 상품에 잔액 전부(최대 30,000원까지)를 두 주문이 동시에 씀
