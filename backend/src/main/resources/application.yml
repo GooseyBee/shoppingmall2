@@ -7,6 +7,11 @@ spring:
     url: jdbc:mysql://localhost:3307/${DB_NAME:shoppingmall}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
     username: shop
     password: ${DB_PASSWORD}
+    hikari:
+      # 6단계 동시 시험(2026-12-23)에서 찾음 ◆: MySQL 기본(REPEATABLE READ)은 트랜잭션의 첫 일반 읽기 때 본 모습을 끝까지 봐서,
+      # 주문을 잠그려고 기다린 뒤에도 '이미 다시 보냈나' 같은 확인이 다른 사람이 막 커밋한 것을 못 봄(관리자 8명이 동시에 다시 보내면 8번 됨).
+      # READ COMMITTED는 읽을 때마다 커밋된 최신 것을 봄. 장바구니는 같은 까닭으로 이미 이 수준을 씀(CartService)
+      transaction-isolation: TRANSACTION_READ_COMMITTED
   jpa:
     open-in-view: false
     hibernate:

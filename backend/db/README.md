@@ -25,3 +25,12 @@
 ## Workbench로 보기
 - 새 연결: Hostname `127.0.0.1`, Port `3307`, Username `shop`, 비밀번호는 `backend/.env`의 `DB_PASSWORD`, 기본 스키마 `shoppingmall`
 - 관계도: Database → Reverse Engineer… → 위 연결 → `shoppingmall` 선택
+
+## 동시 시험 전용 DB (2026-12-23)
+`ConcurrencyTest`는 실제로 커밋하므로 개발 DB가 아닌 `shoppingmall_concurrency`를 씁니다. 처음 한 번:
+
+```bash
+docker exec shoppingmall2-impl-mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS shoppingmall_concurrency CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs"'
+bash db/setup_users.sh shoppingmall_concurrency
+```
+표와 예시 데이터는 시험이 켜질 때 Flyway가 만듭니다.
