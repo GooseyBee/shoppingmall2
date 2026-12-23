@@ -60,11 +60,44 @@ def h(kind, v):
     return None if v is None else f"hmac-{kind}-{v}"   # 해시 자리(앱에서 실제 HMAC으로 바꿈)
 
 
+# 적립금(D319~D329): 변동이력의 회원별 마지막 잔액과 회원 적립금잔액이 같게(조건 291)
+# (회원, 유형, 금액, 일시, 주문, 주문상품, 사유, 작업자) — 적립 금액 = 주문 예시의 상품적립예정 + 회원적립예정
+PH = [
+    (12, "EARN", 690, "2024-06-11 09:00", 20, 23, N, N),
+    (12, "EARN", 690, "2025-02-12 09:00", 21, 24, N, N),
+    (12, "EXPIRE", -1380, "2026-01-10 10:00", N, N, "탈퇴로 소멸", N),
+    (10, "EARN", 690, "2025-12-08 09:00", 17, 20, N, N),
+    (10, "EXPIRE", -690, "2026-01-20 10:00", N, N, "탈퇴로 소멸", N),
+    (9, "EARN", 690, "2026-03-15 09:00", 14, 17, N, N),
+    (9, "EXPIRE", -690, "2026-05-20 10:00", N, N, "탈퇴로 소멸", N),
+    (11, "EARN", 690, "2026-08-09 09:00", 18, 21, N, N),
+    (11, "EXPIRE", -690, "2026-08-10 10:00", N, N, "탈퇴로 소멸", N),
+    (6, "EARN", 690, "2026-09-20 09:00", 13, 16, N, N),
+    (6, "EARN", 2212, "2026-10-10 09:00", 8, 11, N, N),
+    (6, "EARN", 690, "2026-10-19 09:00", 26, 29, N, N),
+    (6, "EXPIRE", -3592, "2026-10-20 10:00", N, N, "탈퇴로 소멸", N),
+    (3, "ADJ", 100000, "2026-11-01 10:00", N, N, "오픈 기념 이벤트 지급", ADMIN),
+    (2, "ADJ", 10000, "2026-11-02 10:00", N, N, "배송 지연 보상", ADMIN),
+    (3, "USE", -63200, "2026-11-25 11:10", 4, N, N, N),
+    (2, "USE", -5000, "2026-11-25 12:00", 6, N, N, N),
+]
+POINT_BALANCE = {}
+D["point_history"] = []
+for k, (m, typ, amt, at, o, oi, why, by) in enumerate(PH, 1):
+    POINT_BALANCE[m] = POINT_BALANCE.get(m, 0) + amt
+    assert POINT_BALANCE[m] >= 0                                   # 조건 285
+    D["point_history"].append([k, m, typ, amt, POINT_BALANCE[m], at, o, oi, why, by, *sysc(at, by)])
+D["point_policy"] = [[i, at, rate, 0, 100, 36, *sysc(w, ADMIN)] for i, at, rate, w in [
+    (1, "2020-01-01 00:00", 0.5, "2019-12-20 10:00"), (2, "2021-01-01 00:00", 0.5, "2020-12-20 10:00"), (3, "2022-01-01 00:00", 0.8, "2021-12-20 10:00"),
+    (4, "2023-01-01 00:00", 0.8, "2022-12-20 10:00"), (5, "2024-01-01 00:00", 1.0, "2023-12-20 10:00"), (6, "2025-01-01 00:00", 1.0, "2024-12-20 10:00"),
+    (7, "2026-01-01 00:00", 1.0, "2025-12-20 10:00"), (8, "2026-07-01 00:00", 1.0, "2026-06-20 10:00"), (9, "2027-01-01 00:00", 1.0, "2026-11-20 10:00"),
+    (10, "2027-07-01 00:00", 1.5, "2026-11-24 10:00")]]
+
 D["member"] = []
 for i, name, tel, mail, birth, gender, st, grade, joined, last, wd, removed in M:
     gone = removed is not None
     D["member"].append([i, N if gone else name, tel, h("tel", tel), N if tel is None else joined, mail, h("mail", mail),
-                        birth, gender, st, grade, joined, last, wd, N, removed, *sysc(joined, N, removed or last or joined)])
+                        birth, gender, st, grade, POINT_BALANCE.get(i, 0), joined, last, wd, N, removed, *sysc(joined, N, removed or last or joined)])
 
 D["member_login"] = []
 k = 0

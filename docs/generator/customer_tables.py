@@ -26,6 +26,7 @@ table("member", "회원", "회원", "핵심(대상).\n가입한 개인 고객 1�
     ("성별코드", "gender_code", "", "", "코드", "", "code(GENDER)", "성별. F 여자, M 남자 중 하나. 선택 입력이며 입력하지 않았거나 탈퇴하면 비어 있다(Q5)"),
     ("회원상태코드", "member_status_code", "", "Y", "코드", "'ACTIVE'", "code(MEMBER_STATUS)", "회원 상태. ACTIVE 정상, SUSPENDED 정지(로그인 불가), WITHDRAWN 탈퇴 중 하나. 휴면은 두지 않는다(D75)"),
     ("회원등급번호", "member_grade_id", "FK", "Y", "번호", "", "member_grade.member_grade_id", "현재 회원 등급. 가입 시 기본 등급을 부여하며 등급 이력의 현재 행과 일치해야 한다(D77)"),
+    ("적립금잔액", "point_balance_amount", "", "Y", "금액", "0", "", "지금 쓸 수 있는 적립금(원). 적립금변동이력에서 이 회원의 가장 최근 줄의 변동후적립금잔액과 같다(D322, 조건 291)"),
     ("가입일시", "joined_at", "", "Y", "일시", "now()", "", "회원 가입을 완료한 일시"),
     ("최종로그인일시", "last_login_at", "", "", "일시", "", "", "마지막으로 로그인에 성공한 일시. 가입 후 로그인한 적이 없으면 비어 있다"),
     ("탈퇴일시", "withdrawn_at", "", "", "일시", "", "", "탈퇴 처리를 완료한 일시. 탈퇴 회원에게만 값이 있다(D75)"),
@@ -36,6 +37,7 @@ table("member", "회원", "회원", "핵심(대상).\n가입한 개인 고객 1�
     ("CHECK", "personal_data_removed_at", "NULL이 아니면 WITHDRAWN이고 withdrawn_at 이후(D231)"),
     ("CHECK", "휴대전화", "WITHDRAWN이 아니면 mobile_phone_number·mobile_phone_hash·mobile_phone_verified_at NOT NULL(D76)"),
     ("CHECK", "이메일", "email과 email_hash는 함께 있거나 함께 NULL"),
+    ("CHECK", "point_balance_amount", "282. 0 이상(D322)"),
     ("UK", "mobile_phone_hash", "한 휴대전화로 한 계정만 허용. NULL은 중복 허용(D76)"),
     ("규칙", "필수 입력", "아이디 가입은 회원명·이메일·생년월일 필수(애플리케이션). 소셜 가입은 휴대전화와 필수 약관만 필수(D74)"),
     ("규칙", "14세 미만", "가입 불가. 생년월일이 있으면 계산해 검사하고, 없으면 만 14세 이상 확인(terms의 AGE14) 동의를 받는다(개인정보 보호법 제22조의2, D78)"),
@@ -256,6 +258,52 @@ table("restock_alert", "재입고알림", "재입고 알림", "파생(교차).\n
     ("삭제", "member_id", WD), ("삭제", "product_variant_id", "단품 삭제 거부(RESTRICT)")],
   [("uk_restock_alert_waiting", "product_variant_id, (CASE WHEN notified_at IS NULL AND canceled_at IS NULL THEN member_id END)", "함수 인덱스(D80, D267): 조건이 맞지 않는 줄은 NULL이 되어 고유 검사에서 빠짐. 대기 중 신청 중복 방지"),
    ("idx_restock_alert_variant", "product_variant_id", "재입고 시 알림 대상 조회")])
+
+table("point_history", "적립금변동이력", "적립금 변동 기록", "파생(이력).\n회원의 적립금이 늘거나 줄 때마다 1줄: 구매확정 적립, 주문에 사용, 사용 취소, 적립 취소(반품), 소멸, 관리자 조정.\n변동 뒤 잔액을 함께 남겨 이력만으로 그때의 잔액을 알 수 있다.\n고치거나 지우지 않는다.\n비회원은 적립금이 없어 줄이 없다(D105).\n생김: 적립금이 바뀔 때마다.\n회원 줄을 지우지 않으므로 탈퇴해도 남는다(D319~D323)", [
+    ("적립금변동번호", "point_history_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "적립금 변동을 식별하는 일련번호"),
+    MID + ("적립금이 바뀐 회원의 번호",),
+    ("적립금변동유형코드", "point_change_type_code", "", "Y", "코드", "", "code(POINT_CHANGE_TYPE)", "바뀐 까닭의 종류. EARN 구매확정 적립, USE 주문에 사용, USE_CNCL 사용 취소(주문 취소·반품으로 돌려줌), EARN_CNCL 적립 취소(확정 뒤 반품), EXPIRE 소멸(탈퇴·3년), ADJ 관리자 조정 중 하나(D320, D323)"),
+    ("적립금변동금액", "point_change_amount", "", "Y", "금액", "", "", "늘면 +, 줄면 −(원). 0은 남기지 않는다"),
+    ("변동후적립금잔액", "point_balance_after_amount", "", "Y", "금액", "", "", "이 변동 뒤의 회원 적립금잔액(원)(D322)"),
+    ("적립금변동일시", "point_changed_at", "", "Y", "일시", "now()", "", "적립금이 바뀐 일시. 3년 소멸은 이 회원의 마지막 EARN 줄의 이 일시로 센다(D320)"),
+    ("주문번호", "order_id", "FK", "", "번호", "", "orders.order_id", "관련 주문. ADJ·EXPIRE 말고는 필수"),
+    ("주문상품번호", "order_item_id", "FK", "", "번호", "", "order_item.order_item_id", "적립하거나 적립을 취소한 주문상품. EARN·EARN_CNCL에만 있고 그때는 필수"),
+    ("적립금변동사유내용", "point_change_reason_content", "", "", "내용", "", "", "바뀐 까닭을 적은 글. ADJ는 필수. EARN_CNCL에서 잔액이 모자라 포기한 금액도 여기에 적는다(D323)"),
+    ("작업자번호", "worker_id", "FK", "", "번호", "", "admin.admin_id", "ADJ를 한 관리자의 번호. 시스템·고객 행위면 비어 있다"),
+], [("CHECK", "point_change_type_code", "283. EARN·USE·USE_CNCL·EARN_CNCL·EXPIRE·ADJ 중 하나"),
+    ("CHECK", "point_change_amount", "284. 0이 아니고, EARN·USE_CNCL은 +, USE·EARN_CNCL·EXPIRE는 −, ADJ는 ±"),
+    ("CHECK", "point_balance_after_amount", "285. 0 이상"),
+    ("CHECK", "order_id", "286. ADJ·EXPIRE가 아니면 NOT NULL"),
+    ("CHECK", "order_item_id", "287. EARN·EARN_CNCL이면 NOT NULL, 아니면 NULL"),
+    ("UK", "order_item_id, point_change_type_code", "288. 같은 주문상품에 같은 유형은 한 번만(NULL은 중복 허용)"),
+    ("CHECK", "point_change_reason_content, worker_id", "289. ADJ이면 둘 다 NOT NULL(사유는 빈 글 금지, D67)"),
+    ("규칙", "수정", "290. 한번 남긴 줄은 고치거나 지우지 않음(애플리케이션)"),
+    ("규칙", "잔액 맞춤", "291. 회원의 point_balance_amount는 늘 그 회원의 가장 최근 줄의 point_balance_after_amount와 같음. 둘을 한 트랜잭션에서 함께 바꿈(애플리케이션, D322)"),
+    ("규칙", "탈퇴 소멸", "292. 탈퇴하면 남은 잔액을 EXPIRE 한 줄로 남기고 0으로 만듦(애플리케이션, D320)"),
+    ("규칙", "3년 소멸", "293. 마지막 EARN 뒤 적립금정책의 소멸개월수가 지나면 남은 잔액을 EXPIRE로 남김. 하루 한 번 확인(애플리케이션, D320)"),
+    ("규칙", "확정 뒤 반품", "294. EARN_CNCL은 그 주문상품의 EARN 금액만큼이되 잔액까지만. 모자란 금액은 포기하고 사유에 적음. 환불 금액은 깎지 않음(애플리케이션, D323)"),
+    ("규칙", "point_change_type_code", "POINT_CHANGE_TYPE은 " + CODE),
+    ("삭제", "member_id", "회원 행은 지우지 않으므로 함께 남음(RESTRICT)"),
+    ("삭제", "order_id, order_item_id", "주문·주문상품 삭제 거부(RESTRICT)")],
+  [("uk_point_history_earn", "order_item_id, point_change_type_code", "주문상품마다 적립·적립 취소 한 번(조건 288)"),
+   ("idx_point_history_member", "member_id, point_changed_at", "회원의 적립금 내역, 가장 최근 줄, 마지막 적립일"),
+   ("idx_point_history_order", "order_id", "주문의 적립금 변동 조회")])
+
+table("point_policy", "적립금정책", "적립금 정책", "핵심(업무규칙).\n적립금에 적용하는 기준 값: 기본 적립률, 최소 사용 금액, 최대 사용 비율, 소멸 개월 수.\n바꿀 때 고치지 않고 적용 시작 일시를 정해 새 줄을 추가하므로 예전 값이 남고 예약도 된다.\n다른 테이블과 선으로 잇지 않고 일시로 찾는다(주문정책과 같은 방식, D321, D328)", [
+    ("적립금정책번호", "point_policy_id", "PK", "Y", "번호", "자동(AUTO_INCREMENT)", "", "적립금 정책을 식별하는 일련번호"),
+    ("정책시작일시", "policy_start_at", "UK", "Y", "일시", "", "", "이 기준을 적용하기 시작한 일시. 주문일시 이전의 가장 늦은 행이 그 주문의 정책이다"),
+    ("기본적립률", "base_point_rate", "", "Y", "율소수", "", "", "모든 상품에 같은 기본 적립률(%, 예: 1.0). 등급 추가적립률과 따로 셈(D328)"),
+    ("최소사용적립금액", "min_use_point_amount", "", "Y", "금액", "0", "", "한 번에 쓸 수 있는 가장 적은 적립금(원)(처음 값 0, D321)"),
+    ("최대사용비율", "max_use_point_rate", "", "Y", "율", "100", "", "상품 금액 중 적립금으로 낼 수 있는 가장 큰 비율(%)(처음 값 100, D105, D321)"),
+    ("적립금소멸개월수", "point_expire_month_count", "", "Y", "수량", "36", "", "마지막 적립 뒤 이 개월 수 동안 새 적립이 없으면 소멸(처음 값 36, D320)"),
+], [("UK", "policy_start_at", "295. 중복 금지"),
+    ("CHECK", "policy_start_at", "295. 등록일시보다 뒤"),
+    ("CHECK", "비율·금액·개월", "296. base_point_rate·max_use_point_rate는 0~100, min_use_point_amount는 0 이상, point_expire_month_count는 1 이상"),
+    ("규칙", "수정", "297. 적용을 시작한 행은 수정하지 않고 새 행을 추가. 쇼핑몰을 열기 전에 첫 정책을 등록(애플리케이션)"),
+    ("규칙", "적립 예정 계산", "298. 주문상품의 상품적립예정금액 = 주문상품결제금액(이미 적립금사용금액을 뺀 금액, 조건 23) × 기본적립률, 회원적립예정금액 = 같은 기준 × 등급 추가적립률. 각각 원 미만 버림. 주문일시의 정책·등급을 씀(애플리케이션, D328, D329)"),
+    ("규칙", "사용 한도", "299. 한 주문에 쓰는 적립금은 min_use_point_amount 이상(0원이면 쓰지 않음은 허용)이고 상품 금액 × max_use_point_rate 이하(애플리케이션, D105, D321)"),
+    ("삭제", "point_policy", "적용한 정책은 삭제하지 않음")],
+  [("uk_point_policy_start", "policy_start_at", "주문 시점의 정책 조회")])
 
 if __name__ == "__main__":
     build(T, "고객_테이블")

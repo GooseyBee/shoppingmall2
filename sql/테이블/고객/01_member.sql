@@ -1,4 +1,4 @@
--- 내용확인 06ece2bafd47b9a1
+-- 내용확인 f558209ff1b825bc
 -- member 회원 (핵심 · 대상)
 --   가입한 개인 고객 1명에 1줄.
 --   비회원은 주문에만 저장하고 법인은 받지 않는다(D77).
@@ -33,6 +33,7 @@ CREATE TABLE member (
   gender_code VARCHAR(30) NULL COMMENT '성별코드: 성별. F 여자, M 남자 중 하나. 선택 입력이며 입력하지 않았거나 탈퇴하면 비어 있다(Q5)',
   member_status_code VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' COMMENT '회원상태코드: 회원 상태. ACTIVE 정상, SUSPENDED 정지(로그인 불가), WITHDRAWN 탈퇴 중 하나. 휴면은 두지 않는다(D75)',
   member_grade_id BIGINT NOT NULL COMMENT '회원등급번호: 현재 회원 등급. 가입 시 기본 등급을 부여하며 등급 이력의 현재 행과 일치해야 한다(D77)',
+  point_balance_amount INT NOT NULL DEFAULT 0 COMMENT '적립금잔액: 지금 쓸 수 있는 적립금(원). 적립금변동이력에서 이 회원의 가장 최근 줄의 변동후적립금잔액과 같다(D322, 조건 291)',
   joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '가입일시: 회원 가입을 완료한 일시',
   last_login_at DATETIME NULL COMMENT '최종로그인일시: 마지막으로 로그인에 성공한 일시. 가입 후 로그인한 적이 없으면 비어 있다',
   withdrawn_at DATETIME NULL COMMENT '탈퇴일시: 탈퇴 처리를 완료한 일시. 탈퇴 회원에게만 값이 있다(D75)',
@@ -54,5 +55,6 @@ CREATE TABLE member (
   CONSTRAINT ck_member_anonymized CHECK (personal_data_removed_at IS NULL OR (member_name IS NULL AND mobile_phone_number IS NULL AND mobile_phone_hash IS NULL AND mobile_phone_verified_at IS NULL AND email IS NULL AND email_hash IS NULL AND birth_date IS NULL AND gender_code IS NULL)) /* 조건 탈퇴 익명화 */,
   CONSTRAINT ck_member_removed_at CHECK (personal_data_removed_at IS NULL OR (member_status_code = 'WITHDRAWN' AND personal_data_removed_at >= withdrawn_at)) /* 조건 personal_data_removed_at */,
   CONSTRAINT ck_member_phone CHECK (member_status_code = 'WITHDRAWN' OR (mobile_phone_number IS NOT NULL AND mobile_phone_hash IS NOT NULL AND mobile_phone_verified_at IS NOT NULL)) /* 조건 휴대전화 */,
-  CONSTRAINT ck_member_email CHECK ((email IS NULL) = (email_hash IS NULL)) /* 조건 이메일 */
+  CONSTRAINT ck_member_email CHECK ((email IS NULL) = (email_hash IS NULL)) /* 조건 이메일 */,
+  CONSTRAINT ck_member_point_balance CHECK (point_balance_amount >= 0) /* 조건 282 */
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='회원: 가입한 회원의 이름, 연락처, 현재 상태와 등급을 저장한다';
