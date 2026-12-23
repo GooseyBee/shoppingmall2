@@ -54,3 +54,10 @@ admin:
 # 상품 이미지 파일을 두는 폴더(5-9 ★1). 상대 경로는 서버를 켠 폴더(backend) 기준
 product:
   image-dir: ${PRODUCT_IMAGE_DIR:uploads/product}
+
+# AI 에이전트(에이전트 구현 플랜 1단계). 설계(★ 도구 목록·보관·개인정보·비용·모델)가 넘어오기 전까지 꺼 둠
+agent:
+  enabled: ${AGENT_ENABLED:false}
+  environment-id: ${AGENT_ENVIRONMENT_ID:}       # Managed Agents 환경 번호(env_…). 한 번 만들어 두고 번호만 씀
+  customer-agent-id: ${AGENT_CUSTOMER_ID:}       # 손님 상담 에이전트(agent_…)
+  admin-agent-id: ${AGENT_ADMIN_ID:}             # 관리자 도우미 에이전트(agent_…)
