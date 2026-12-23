@@ -112,7 +112,8 @@ public class PointService {
     /**
      * ★1(2026-12-23): 구매확정 때 적립한 상품이 반품되면 그 줄의 적립 몫을 되돌림(EARN_CNCL).
      * 나눈 줄(일부 반품)은 원래 줄에서 적립했으므로 원래 줄의 적립을 보고, 되돌릴 금액은 나눈 줄에 옮겨 간 적립예정 몫.
-     * 이미 쓴 적립금이면 잔액까지만 빼고(◆ 0 밑으로 내리지 않음), 못 뺀 금액은 사유 칸과 서버 기록에 남김.
+     * 이미 쓴 적립금이면 잔액까지만 빼고 모자란 몫은 포기한다(D323 사용자 결정 2026-12-23: 환불 금액은 깎지 않고 잔액은 0원 밑으로 가지 않음).
+     * 포기한 금액은 사유 칸과 서버 기록에 남김.
      */
     void takeBackEarn(long orderItemId) {
         var r = jdbc.queryForMap("SELECT o.order_id, o.member_id, m.member_status_code, oi.origin_order_item_id, "
@@ -127,7 +128,7 @@ public class PointService {
         long memberId = ((Number) r.get("member_id")).longValue();
         long orderId = ((Number) r.get("order_id")).longValue();
         int take = Math.min(due, balance(memberId));
-        String note = take < due ? "잔액이 모자라 " + (due - take) + "원은 못 뺌(관리자 확인)" : null;
+        String note = take < due ? "잔액이 모자라 " + (due - take) + "원은 못 뺌(D323: 포기)" : null;
         if (take < due) log.warn("반품 적립 취소: 회원 {} 주문 {} 주문상품 {} — {}원 중 {}원만 뺌(잔액 부족)", memberId, orderId, orderItemId, due, take);
         if (take > 0) change(memberId, "EARN_CNCL", -take, orderId, orderItemId, note, null);
     }
