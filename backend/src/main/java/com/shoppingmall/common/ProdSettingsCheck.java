@@ -36,6 +36,9 @@ public class ProdSettingsCheck {
         if (!"true".equals(env.getProperty("admin.two-factor-required"))) p.add("관리자 2단계 인증이 꺼져 있음");
         if (!"true".equals(env.getProperty("server.servlet.session.cookie.secure"))) p.add("세션 쿠키 secure가 꺼져 있음");
         if (blank(env.getProperty("server.forward-headers-strategy"))) p.add("server.forward-headers-strategy가 없음(프록시 뒤에서 IP가 틀어짐)");
+        String img = env.getProperty("SHOP_STATIC_DIR");
+        if (blank(img)) p.add("SHOP_STATIC_DIR가 비어 있음(상품 사진 폴더, 사진은 jar에 없음)");
+        else if (!java.nio.file.Files.isDirectory(java.nio.file.Path.of(img, "shop", "img"))) p.add("SHOP_STATIC_DIR 안에 shop/img 폴더가 없음: " + img);
         for (String key : List.of("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"))
             if (blank(env.getProperty(key))) p.add(key + "가 비어 있음");
         return p;

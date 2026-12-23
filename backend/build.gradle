@@ -45,3 +45,9 @@ tasks.named('test') {
 	systemProperty 'spring.datasource.hikari.maximum-pool-size', '3'
 	systemProperty 'admin.two-factor-dev-code', ''   // .env의 개발용 2단계 번호(1234)는 시험에서 끔. 켠 경우는 시험이 따로 켬
 }
+
+// 상품 사진·영상(static/shop/img, 4.4GB)은 jar에 넣지 않음(2026-12-23). jar가 4GB를 넘으면 Spring Boot가 안의 라이브러리를 못 찾아 서버가 안 켜졌음.
+// 사진은 git에도 없고(.git/info/exclude), 운영에서는 SHOP_STATIC_DIR 폴더에서 읽음(application-prod.yml). bootRun은 그대로 보임
+tasks.named('bootJar') {
+	exclude 'static/shop/img/**'
+}
