@@ -56,6 +56,8 @@ public class AgentService {
     private final AdminTools adminTools;
     private final JdbcTemplate jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
+    /** 한 대화에 동시에 두 차례가 돌지 않게(두 탭에서 동시에 보내기 등). 서버 1대 기준 ◆ */
+    private final java.util.Set<Long> busy = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public AgentService(AgentGateway gateway, AgentConfig.AgentSettings settings, CustomerTools customerTools, AdminTools adminTools, JdbcTemplate jdbc) {
         this.gateway = gateway;
@@ -97,7 +99,16 @@ public class AgentService {
 
     /** 말을 보내고 이번 차례가 끝나거나 승인을 기다릴 때까지 화면으로 흘려보냄 */
     public void converse(SessionRow s, String text, Sink out) {
-        gateway.follow(s.anthropicId(), () -> gateway.sendUserMessage(s.anthropicId(), text.strip()), e -> handle(s, e, out));
+        exclusive(s, () -> gateway.follow(s.anthropicId(), () -> gateway.sendUserMessage(s.anthropicId(), text.strip()), e -> handle(s, e, out)));
+    }
+
+    private void exclusive(SessionRow s, Runnable work) {
+        if (!busy.add(s.id())) throw ApiException.conflict("AGENT_BUSY", "앞의 답을 기다리는 중입니다. 답이 끝난 뒤 보내 주세요");
+        try {
+            work.run();
+        } finally {
+            busy.remove(s.id());
+        }
     }
 
     // ───────── 승인 ─────────
@@ -116,6 +127,10 @@ public class AgentService {
     }
 
     public void followDecision(SessionRow s, String eventId, boolean allow, Sink out) {
+        exclusive(s, () -> followDecisionNow(s, eventId, allow, out));
+    }
+
+    private void followDecisionNow(SessionRow s, String eventId, boolean allow, Sink out) {
         String remote = jdbc.queryForObject("SELECT agent_tool_remote_permission_code FROM agent_tool_call WHERE anthropic_event_identifier = ? AND agent_session_id = ?",
                 String.class, eventId, s.id());
         if ("ask".equals(remote)) {

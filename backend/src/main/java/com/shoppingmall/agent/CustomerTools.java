@@ -119,9 +119,11 @@ public class CustomerTools {
     private List<Map<String, Object>> search(String keyword) {
         String k = keyword.strip();
         if (k.isEmpty() || k.length() > 50) throw ApiException.badRequest("INVALID_KEYWORD", "찾을 낱말을 50자 안으로 적어 주세요");
+        // %·_를 글자 그대로 찾게 바꿈(손님 글이 LIKE 무늬가 되지 않게)
+        String like = "%" + k.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         List<Long> ids = jdbc.queryForList("SELECT product_id FROM product WHERE sale_status_code <> 'READY' AND sale_start_at <= NOW() "
                 + "AND (product_name LIKE ? OR product_english_name LIKE ?) ORDER BY (sale_status_code = 'ON_SALE') DESC, product_id DESC LIMIT 5",
-                Long.class, "%" + k + "%", "%" + k + "%");
+                Long.class, like, like);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Long id : ids) {
             try {

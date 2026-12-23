@@ -356,4 +356,63 @@ class AgentFlowTest {
         assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "adjust_points", "allow")).isEqualTo("allow");   // 손님 목록엔 없는 도구 → 실행해도 '쓸 수 없는 도구' 오류
         assertThat(AgentService.enforced(AgentService.Kind.ADMIN, "adjust_points", "allow")).isEqualTo("ask");
     }
+
+    @Test
+    void 조회_도구는_필요한_값을_채워_돌려줌() throws Exception {
+        loginMember();
+        String paid = "20261125-7K3F9Q";   // user01의 배송 중 주문(시드)
+        String o = id("os"), sp = id("sp"), pt = id("pt"), wild = id("wild");
+        gw.scripts.add(List.of(
+                AgentEvent.toolUse(o, "order_status", "{\"order_number\":\"" + paid + "\"}", "allow"),
+                AgentEvent.toolUse(sp, "search_products", "{\"keyword\":\"진\"}", "allow"),
+                AgentEvent.toolUse(pt, "my_points", "{}", "allow"),
+                AgentEvent.toolUse(wild, "search_products", "{\"keyword\":\"%\"}", "allow"), end()));
+
+        say("/api/agent", "보여줘");
+
+        String os = gw.results.get(0);
+        assertThat(os).startsWith(o + " OK ").contains("\"order_number\":\"" + paid + "\"").contains("\"items\":[{").contains("tracking_number")
+                .doesNotContain("recipient").doesNotContain("01012345678");
+        String found = gw.results.get(1).substring(gw.results.get(1).indexOf(' ', sp.length() + 1) + 1);
+        List<Object> names = JsonPath.read(found, "$[*].name");
+        assertThat(names).isNotEmpty().hasSizeLessThanOrEqualTo(5);
+        assertThat(JsonPath.<List<Object>>read(found, "$[*].sale_price")).doesNotContainNull();
+        assertThat(JsonPath.<List<Object>>read(found, "$[0].options")).isNotEmpty();
+        assertThat(gw.results.get(2)).startsWith(pt + " OK ").contains("\"balance\"");
+        assertThat(gw.results.get(3)).isEqualTo(wild + " OK []");   // %는 글자 그대로 찾음(모든 상품이 나오지 않음)
+    }
+
+    @Test
+    void 입금_전_주문은_승인_뒤_취소되고_입금된_주문은_취소하지_않음() throws Exception {
+        loginMember();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now().withNano(0);
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
+                + "VALUES (?, 'AI취소시험', 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZA" + System.nanoTime() % 1000000, now.minusDays(1));
+        long pid = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,?,'NONE')", pid, now.minusDays(1), 30000);
+        jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', 'M', ?, 10)", pid, "ZAV" + pid);
+        long vid = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        String placed = mvc.perform(post("/api/orders").session(session).contentType(MediaType.APPLICATION_JSON).content(
+                "{\"orderRequestKey\":\"" + java.util.UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":[{\"productVariantId\":" + vid
+                + ",\"quantity\":1}],\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String number = JsonPath.read(placed, "$.orderNumber");
+
+        String c = id("cancel"), p = id("paid");
+        gw.scripts.add(List.of(AgentEvent.toolUse(c, "cancel_unpaid_order", "{\"order_number\":\"" + number + "\",\"reason\":\"마음이 바뀜\"}", "ask"),
+                AgentEvent.toolUse(p, "cancel_unpaid_order", "{\"order_number\":\"20261125-7K3F9Q\",\"reason\":\"x\"}", "ask"), waiting()));
+        say("/api/agent", "취소해줘");
+        assertThat(jdbc.queryForList("SELECT DISTINCT order_item_status_code FROM order_item oi JOIN orders o USING (order_id) WHERE o.order_number = ?", String.class, number))
+                .containsExactly("PENDING");
+
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c1", c, true, true), end()));
+        decide("/api/agent", c, true);
+        assertThat(gw.results.get(0)).startsWith(c + " OK ").contains("\"canceled\":true");
+        assertThat(jdbc.queryForList("SELECT DISTINCT order_item_status_code FROM order_item oi JOIN orders o USING (order_id) WHERE o.order_number = ?", String.class, number))
+                .containsExactly("CANCELED");
+
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c2", p, true, true), end()));
+        decide("/api/agent", p, true);
+        assertThat(gw.results.get(1)).startsWith(p + " ERROR ").contains("주문 상세 화면");
+    }
 }
