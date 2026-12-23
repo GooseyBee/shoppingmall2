@@ -1,5 +1,6 @@
 package com.shoppingmall.member;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -146,6 +147,22 @@ class CustomerFlowTest {
             call(post("/api/verifications/" + id + "/confirm"), "{\"code\":\"" + wrong + "\"}").andExpect(status().isBadRequest());
         }
         call(post("/api/verifications/" + id + "/confirm"), "{\"code\":\"" + sms.lastCode + "\"}").andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void 같은_번호_같은_목적은_10분에_5번까지만_인증번호를_보냄() throws Exception {
+        for (int i = 0; i < 5; i++)
+            call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}").andExpect(status().isCreated());
+        String before = sms.lastCode;
+        call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}")
+                .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("TOO_MANY_SENDS"));
+        assertThat(sms.lastCode).isEqualTo(before);   // 문자도 안 나감
+        // 다른 목적·다른 번호는 따로 셈
+        call(post("/api/verifications"), "{\"purpose\":\"FIND_ID\",\"mobilePhone\":\"" + phone + "\"}").andExpect(status().isCreated());
+        call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"01011110009\"}").andExpect(status().isCreated());
+        // 10분이 지나면 다시 보낼 수 있음(보낸 일시를 11분 전으로)
+        jdbc.update("UPDATE member_verification SET created_at = NOW() - INTERVAL 11 MINUTE, expires_at = NOW() - INTERVAL 8 MINUTE WHERE verification_purpose_code = 'JOIN' AND created_at > NOW() - INTERVAL 1 MINUTE");
+        call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}").andExpect(status().isCreated());
     }
 
     @Test

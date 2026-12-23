@@ -26,6 +26,8 @@ public final class Rules {
     public static final int LOGIN_MAX_FAILURES = 5, LOGIN_LOCK_MINUTES = 30;
     /** 3분 안에 입력, 5번 틀리면 못 씀, 인증 뒤 30분 안에 사용(D263) */
     public static final int CODE_EXPIRE_MINUTES = 3, CODE_MAX_ATTEMPTS = 5, VERIFIED_VALID_MINUTES = 30;
+    /** 같은 번호·같은 목적으로 인증번호를 보내는 횟수: 10분에 5번까지(사용자 결정 2026-12-23, 6단계 ★, 근거 Twilio Verify 기본 제한, 설계 알릴것 88) */
+    public static final int CODE_SEND_LIMIT = 5, CODE_SEND_WINDOW_MINUTES = 10;
     /** 탈퇴휴대전화해시 보관 일수(member.withdrawn_phone_hash 설명, D75) */
     public static final int WITHDRAWN_PHONE_HASH_DAYS = 30;
     /** 보관 개월 수: 로그인이력은 로그인일시부터, 인증요청은 만료일시부터(D266) */

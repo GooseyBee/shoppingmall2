@@ -246,6 +246,14 @@ class ConcurrencyTest {
         assertThat(stock(v)[0]).isEqualTo(9);   // 창고에서 한 번만 뺌
     }
 
+    @Test
+    void 인증번호를_8번_동시에_요청해도_5번만_보냄() throws Exception {
+        String phone = "0108" + String.format("%07d", (int) (Math.random() * 10_000_000));
+        var rs = together(N, i -> () -> call(new MockHttpSession(), post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}"));
+        assertThat(rs.stream().filter(r -> r.status() == 201).count()).isEqualTo(5);
+        assertThat(rs.stream().filter(r -> r.status() == 429).count()).isEqualTo(N - 5);
+    }
+
     // ───────── 저절로 도는 일의 평소 길(트랜잭션 밖, 6단계 3) ─────────
     // 다른 시험은 한 트랜잭션 안에서 불러 저장점 길만 봄. 여기는 커밋하는 DB라 한 건마다 새 트랜잭션인 평소 길을 봄
 

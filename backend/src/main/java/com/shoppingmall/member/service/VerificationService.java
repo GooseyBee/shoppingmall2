@@ -4,8 +4,11 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.shoppingmall.common.crypto.CryptoService;
 import com.shoppingmall.common.web.ApiException;
@@ -24,11 +27,34 @@ public class VerificationService {
     private final MemberVerificationRepository verifications;
     private final CryptoService crypto;
     private final SmsSender sms;
+    private final JdbcTemplate jdbc;
     private final SecureRandom random = new SecureRandom();
 
     @Transactional
     public MemberVerification send(String purpose, String phone, Long memberId) {
         Rules.mobile(phone);
+        // 같은 번호·같은 목적은 10분에 5번까지. 번호는 암호화돼 있어(매번 다른 암호문) 그 목적의 최근 요청만 풀어서 셈.
+        // 동시에 두 번 눌러 둘 다 4번째로 세지 않게 번호마다 DB 이름 잠금으로 줄을 세움(트랜잭션 끝까지 같은 연결)
+        String h = crypto.phoneHash(phone), lock = "verify:" + h.substring(0, Math.min(48, h.length()));   // 잠금 이름은 64자까지
+        Integer got = jdbc.queryForObject("SELECT GET_LOCK(?, 5)", Integer.class, lock);
+        if (got == null || got != 1) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TRY_AGAIN", "잠시 뒤에 다시 시도해 주세요");
+        // 커밋한 뒤에 풀어야 다음 요청이 이 줄을 셈(READ COMMITTED). 끝난 뒤에도 같은 연결이라 여기서 풂
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                jdbc.queryForObject("SELECT RELEASE_LOCK(?)", Integer.class, lock);
+            }
+        });
+        LocalDateTime from = LocalDateTime.now().minusMinutes(Rules.CODE_SEND_WINDOW_MINUTES);
+        long sent = jdbc.queryForList("SELECT verification_target FROM member_verification WHERE verification_purpose_code = ? AND created_at > ?",
+                String.class, purpose, from).stream().filter(t -> phone.equals(crypto.decrypt(t))).count();
+        if (sent >= Rules.CODE_SEND_LIMIT)
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_SENDS",
+                    "인증번호를 너무 여러 번 받았습니다. " + Rules.CODE_SEND_WINDOW_MINUTES + "분 뒤에 다시 시도해 주세요");
+        return issue(purpose, phone, memberId);
+    }
+
+    private MemberVerification issue(String purpose, String phone, Long memberId) {
         String code = String.format("%06d", random.nextInt(1_000_000));
         LocalDateTime now = LocalDateTime.now().withNano(0);
         MemberVerification v = verifications.save(new MemberVerification(memberId, purpose, "SMS", phone,
