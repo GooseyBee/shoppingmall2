@@ -23,7 +23,7 @@
     const p = await api('POST', '/payments/confirm', {paymentKey: q.get('paymentKey'), orderId: q.get('orderId'), amount: Number(q.get('amount'))});
     const rows = [['결제수단', PAY_NAMES[p.paymentMethodCode] || p.paymentMethodCode], ['상태', p.paymentStatusName || p.paymentStatusCode], ['금액', won(p.approvedAmount ?? p.requestedAmount)]];
     if (p.virtualAccount) rows.push(['입금할 계좌', `${p.virtualAccount.bankName || p.virtualAccount.bankCode} ${p.virtualAccount.accountNumber}`], ['입금 기한', time(p.virtualAccount.depositExpiresAt)]);
-    if (p.salesSlipUrl) rows.push(['영수증', el('a', {href: p.salesSlipUrl, target: '_blank', rel: 'noopener noreferrer'}, '보기')]);
+    if (p.salesSlipUrl && /^https:/.test(p.salesSlipUrl)) rows.push(['영수증', el('a', {href: p.salesSlipUrl, target: '_blank', rel: 'noopener noreferrer'}, '보기')]);
     $('#result').replaceChildren(el('p', {}, p.virtualAccount ? '가상계좌를 받았습니다. 기한 안에 입금하면 주문이 확정됩니다.' : q.get('kind') === 'address' ? '추가배송비를 결제했고 배송지를 바꿨습니다.' : q.get('kind') === 'exchange' ? '교환 왕복 배송비를 냈습니다. 곧 회수를 시작합니다.' : q.get('kind') === 'resend' ? '왕복 배송비를 냈습니다. 곧 다시 보내 드립니다.' : '주문과 결제를 마쳤습니다.'),
       el('table', {}, rows.map(([a, b]) => el('tr', {}, el('th', {}, a), el('td', {}, b)))), ...(q.get('kind') ? [] : numberBox()));
     history.replaceState(null, '', location.pathname + '?order=' + order + '&done=1');   // 새로고침해도 승인을 다시 보내지 않게 ◆
