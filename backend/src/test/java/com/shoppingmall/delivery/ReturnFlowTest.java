@@ -347,7 +347,7 @@ class ReturnFlowTest {
         String photo = "[\"https://img.example.com/d.jpg\"]";
         // 1) 2개 중 1개만 불량 반품: 나눈 줄 몫(300원)만 되돌림, 같은 줄을 두 번 되돌리지 않음
         long v = variant(10), it = paidItem(v, 2), orderId = delivered(it, 2);
-        jdbc.update("UPDATE order_item SET expected_member_point_amount = 600 WHERE order_item_id = ?", it);
+        jdbc.update("UPDATE order_item SET expected_product_point_amount = 0, expected_member_point_amount = 600 WHERE order_item_id = ?", it);
         long member = jdbc.queryForObject("SELECT member_id FROM orders WHERE order_id = ?", Long.class, orderId);
         call(post("/api/orders/" + orderId + "/items/" + it + "/confirm"), null).andExpect(status().isOk());
         assertThat(pointSum(orderId, "EARN")).isEqualTo(600);
@@ -360,7 +360,7 @@ class ReturnFlowTest {
 
         // 2) 이미 다 쓴 적립금이면 0까지만 빼고 반품은 그대로 끝남
         long it2 = paidItem(v, 1), o2 = delivered(it2, 1);
-        jdbc.update("UPDATE order_item SET expected_member_point_amount = 500 WHERE order_item_id = ?", it2);
+        jdbc.update("UPDATE order_item SET expected_product_point_amount = 0, expected_member_point_amount = 500 WHERE order_item_id = ?", it2);
         call(post("/api/orders/" + o2 + "/items/" + it2 + "/confirm"), null).andExpect(status().isOk());
         int bal = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, member);
         jdbc.update("UPDATE member SET point_balance_amount = 200 WHERE member_id = ?", member);   // 적립금을 써 버린 것처럼

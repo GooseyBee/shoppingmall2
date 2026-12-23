@@ -101,7 +101,7 @@ class PointFlowTest {
     }
 
     @Test
-    void 구매확정하면_등급_추가적립률만큼_한번만_적립() throws Exception {
+    void 구매확정하면_기본_적립률과_등급_추가적립률을_합쳐_한번만_적립() throws Exception {
         long m = member1();
         jdbc.update("UPDATE member SET member_grade_id = 3 WHERE member_id = ?", m);   // 골드 1.0%
         long a = product(30000);
@@ -109,12 +109,14 @@ class PointFlowTest {
         long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
         long item = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
         assertThat(jdbc.queryForObject("SELECT expected_member_point_amount FROM order_item WHERE order_item_id = ?", Integer.class, item)).isEqualTo(300);
+        // 기본 몫 = 결제금액 × 주문일시 정책의 기본적립률(시험 데이터 1.0%, 조건 298·D328)
+        assertThat(jdbc.queryForObject("SELECT expected_product_point_amount FROM order_item WHERE order_item_id = ?", Integer.class, item)).isEqualTo(300);
         int before = points.balance(m);
         jdbc.update("UPDATE order_item SET order_item_status_code = 'DELIVERED' WHERE order_item_id = ?", item);
         assertThat(orders.confirm(orderId, item, "CUSTOMER")).isTrue();
-        assertThat(points.balance(m)).isEqualTo(before + 300);
+        assertThat(points.balance(m)).isEqualTo(before + 600);
         points.afterStatus(item, "CONFIRMED");   // 다시 불려도 두 번 적립하지 않음
-        assertThat(points.balance(m)).isEqualTo(before + 300);
+        assertThat(points.balance(m)).isEqualTo(before + 600);
     }
 
     @Test
@@ -177,5 +179,83 @@ class PointFlowTest {
         } catch (ApiException e) {
             return e.getCode();
         }
+    }
+
+    // ───────── 적립금 설계(D319~D329, 조건 283~299) ─────────
+
+    /** 어제부터 적용되는 정책 한 줄(시험 동안만, 끝나면 되돌림) */
+    void policyFromYesterday(String rate, int min, int maxRate, int months) {
+        jdbc.update("INSERT INTO point_policy (policy_start_at, base_point_rate, min_use_point_amount, max_use_point_rate, point_expire_month_count, created_at, updated_at) "
+                + "VALUES (?,?,?,?,?,?,?)", now.minusDays(1), new java.math.BigDecimal(rate), min, maxRate, months, now.minusDays(2), now.minusDays(2));
+    }
+
+    @Test
+    void 사용_한도는_주문일시_정책의_최소_금액과_최대_비율을_따르고_0원은_늘_됨() throws Exception {
+        long m = member1();
+        points.adjust(m, 30000, "시험 적립", 1);
+        policyFromYesterday("2.0", 1000, 50, 36);
+        long a = product(30000);
+        String items = "[{\"productVariantId\":" + a + ",\"quantity\":1}]";
+        call(post("/api/orders/quote"), "{\"items\":" + items + ",\"usedPointAmount\":0}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.minUsePointAmount").value(1000)).andExpect(jsonPath("$.maxUsePointAmount").value(15000))
+                .andExpect(jsonPath("$.expectedPointAmount").value(600 + PointService.memberPoint(30000, points.gradeRate(m))));   // 기본 2.0% + 등급 몫
+        call(post("/api/orders/quote"), "{\"items\":" + items + ",\"usedPointAmount\":999}").andExpect(jsonPath("$.code").value("POINT_UNDER_MIN"));
+        call(post("/api/orders"), order(items, 15001)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("POINT_OVER_MAX_RATE"));
+        String placed = call(post("/api/orders"), order(items, 15000)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        // 기본 몫은 적립금을 뺀 결제금액 15000 × 2.0% = 300(조건 298, D329)
+        assertThat(jdbc.queryForObject("SELECT expected_product_point_amount FROM order_item WHERE order_id = ?", Integer.class, orderId)).isEqualTo(300);
+    }
+
+    @Test
+    void 탈퇴하면_남은_적립금을_소멸_한_줄로_0으로() throws Exception {
+        long m = member1();
+        points.adjust(m, 7000, "시험 적립", 1);
+        int bal = points.balance(m);
+        call(post("/api/members/me/withdraw"), "{\"password\":\"Test12345!\"}").andExpect(status().isOk());
+        assertThat(points.balance(m)).isZero();
+        var last = jdbc.queryForMap("SELECT point_change_type_code, point_change_amount, point_balance_after_amount, order_id FROM point_history WHERE member_id = ? ORDER BY point_history_id DESC LIMIT 1", m);
+        assertThat(last.get("point_change_type_code")).isEqualTo("EXPIRE");
+        assertThat(((Number) last.get("point_change_amount")).intValue()).isEqualTo(-bal);
+        assertThat(((Number) last.get("point_balance_after_amount")).intValue()).isZero();
+        assertThat(last.get("order_id")).isNull();
+        assertThat(sumHistory(m)).isZero();
+    }
+
+    @Autowired PointJobs pointJobs;
+
+    @Test
+    void 마지막_적립_뒤_소멸_개월이_지나면_하루_한번_일에서_소멸() throws Exception {
+        long m = member1();
+        long a = product(30000);
+        String placed = call(post("/api/orders"), order("[{\"productVariantId\":" + a + ",\"quantity\":1}]", null)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = ((Number) JsonPath.read(placed, "$.orderId")).longValue();
+        long item = jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
+        jdbc.update("UPDATE order_item SET order_item_status_code = 'DELIVERED' WHERE order_item_id = ?", item);
+        assertThat(orders.confirm(orderId, item, "CUSTOMER")).isTrue();
+        // 다른 시험 데이터의 적립도 지금으로 당겨, 이 회원은 방금 적립한 것만 보게 함
+        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND point_change_type_code = 'EARN'", now, m);
+        assertThat(points.expireIfOld(m, now)).isFalse();   // 방금 적립: 그대로
+        int bal = points.balance(m);
+        assertThat(bal).isPositive();
+        jdbc.update("UPDATE point_history SET point_changed_at = ? WHERE member_id = ? AND point_change_type_code = 'EARN'", now.minusMonths(36).minusDays(1), m);
+        assertThat(points.expireTargets(now)).contains(m);
+        assertThat(pointJobs.expireOld()).isPositive();
+        assertThat(points.balance(m)).isZero();
+        assertThat(jdbc.queryForObject("SELECT point_change_amount FROM point_history WHERE member_id = ? AND point_change_type_code = 'EXPIRE' ORDER BY point_history_id DESC LIMIT 1", Integer.class, m)).isEqualTo(-bal);
+        assertThat(points.expireTargets(now)).doesNotContain(m);   // 잔액이 없으면 다시 안 고름
+    }
+
+    @Test
+    void 이력_CHECK_소멸은_빼기만_주문없이_되고_조정사유는_빈_글_안됨() throws Exception {
+        long m = member1();
+        String sql = "INSERT INTO point_history (member_id, point_change_type_code, point_change_amount, point_balance_after_amount, point_changed_at, order_id, point_change_reason_content, worker_id) VALUES (?,?,?,?,?,?,?,?)";
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(sql, m, "EXPIRE", 100, 0, now, null, null, null))
+                .hasMessageContaining("ck_point_history_sign");   // 조건 284
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(sql, m, "ADJ", 100, 0, now, null, "   ", 1))
+                .hasMessageContaining("ck_point_history_adjust");   // 조건 289
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(sql, m, "USE", -100, 0, now, null, null, null))
+                .hasMessageContaining("ck_point_history_order");   // 조건 286
+        jdbc.update(sql, m, "EXPIRE", -100, 0, now, null, null, null);   // 조건 286: 소멸은 주문 없이 됨
     }
 }

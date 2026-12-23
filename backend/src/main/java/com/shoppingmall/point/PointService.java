@@ -16,8 +16,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 적립금(포인트 영역은 설계 보류 D181 → 구현창이 정함 ◆, 대조표 5-22).
+ * 적립금(설계창 적립금 영역 D319~D329, 조건 282~299. 그전에는 구현창이 정함 ◆, 대조표 5-22).
  * 지금 값(회원.적립금잔액) + 이력(적립금변동이력). 잔액은 조건부 UPDATE 한 번으로 바꿔 동시에 써도 0 밑으로 내려가지 않음(재고와 같은 방식).
+ * 기준 값은 적립금정책(point_policy): 고치지 않고 새 줄, 그 시각 이전의 가장 늦은 줄을 씀(조건 297).
  */
 @Slf4j
 @Service
@@ -33,6 +34,24 @@ public class PointService {
     private static final String EARNED_FOR_LINE = "(h.order_item_id = oi.order_item_id OR (h.order_item_id = oi.origin_order_item_id AND h.point_changed_at <= oi.created_at))";
 
     private final JdbcTemplate jdbc;
+
+    /** 적립금정책 한 줄: 기본 적립률(%), 최소 사용 금액, 최대 사용 비율(%), 소멸 개월 수 */
+    public record Policy(BigDecimal baseRate, int minUseAmount, int maxUseRate, int expireMonths) {
+        /** 상품 금액 중 적립금으로 낼 수 있는 가장 큰 금액(원 미만 버림, 조건 299) */
+        public int maxUse(int productAmount) {
+            return (int) ((long) productAmount * maxUseRate / 100);
+        }
+    }
+
+    /** at 시각의 적립금정책. 없으면 쇼핑몰을 열기 전에 등록해야 하는 줄이 빠진 것(조건 297) */
+    public Policy policy(LocalDateTime at) {
+        var r = jdbc.queryForList("SELECT base_point_rate, min_use_point_amount, max_use_point_rate, point_expire_month_count FROM point_policy "
+                + "WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", at);
+        if (r.isEmpty()) throw new IllegalStateException("적립금정책이 없습니다(쇼핑몰을 열기 전에 첫 정책을 등록, 조건 297)");
+        var m = r.get(0);
+        return new Policy((BigDecimal) m.get("base_point_rate"), ((Number) m.get("min_use_point_amount")).intValue(),
+                ((Number) m.get("max_use_point_rate")).intValue(), ((Number) m.get("point_expire_month_count")).intValue());
+    }
 
     public int balance(long memberId) {
         Integer b = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, memberId);
@@ -74,7 +93,7 @@ public class PointService {
         return out;
     }
 
-    /** 회원 등급의 추가적립률로 적립할 금액: 결제금액(적립금 뺀 것) × 율, 원 미만 버림(◆) */
+    /** 적립률로 적립할 금액: 결제금액(적립금 뺀 것) × 율, 원 미만 버림(조건 298: 기본 몫과 등급 몫을 각각 셈) */
     public static int memberPoint(int paymentAmount, BigDecimal rate) {
         if (rate == null || rate.signum() <= 0 || paymentAmount <= 0) return 0;
         return BigDecimal.valueOf(paymentAmount).multiply(rate).divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN).intValue();
@@ -142,6 +161,35 @@ public class PointService {
         if (r.get("member_id") == null) return;
         int due = ((Number) r.get("gone")).intValue() - ((Number) r.get("back")).intValue();
         if (due > 0) change(((Number) r.get("member_id")).longValue(), "USE_CNCL", due, orderId, null, null, null);
+    }
+
+    /**
+     * 남은 적립금을 모두 소멸(EXPIRE). 탈퇴할 때(조건 292)와 마지막 적립 뒤 소멸 개월 수가 지났을 때(조건 293).
+     * 회원 줄을 잠그고 잔액을 다시 읽음(그사이 쓰거나 적립했을 수 있음). 남은 게 없으면 줄을 남기지 않음(0은 남기지 않음, 조건 284)
+     */
+    public boolean expireAll(long memberId, String reason) {
+        Integer b = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ? FOR UPDATE", Integer.class, memberId);
+        if (b == null || b <= 0) return false;
+        change(memberId, "EXPIRE", -b, null, null, reason, null);
+        return true;
+    }
+
+    /** 3년 소멸 대상: 잔액이 있고 마지막 EARN이 지금 정책의 소멸 개월 수보다 오래된 회원(조건 293) */
+    public List<Long> expireTargets(LocalDateTime now) {
+        int months = policy(now).expireMonths();
+        return jdbc.queryForList("SELECT m.member_id FROM member m WHERE m.point_balance_amount > 0 "
+                + "AND (SELECT MAX(h.point_changed_at) FROM point_history h WHERE h.member_id = m.member_id AND h.point_change_type_code = 'EARN') <= ? "
+                + "ORDER BY m.member_id", Long.class, now.minusMonths(months));
+    }
+
+    /** 한 회원 3년 소멸: 잠근 뒤 마지막 EARN을 다시 확인(고른 뒤 새로 적립했을 수 있음) */
+    public boolean expireIfOld(long memberId, LocalDateTime now) {
+        int months = policy(now).expireMonths();
+        jdbc.queryForObject("SELECT member_id FROM member WHERE member_id = ? FOR UPDATE", Long.class, memberId);
+        LocalDateTime last = jdbc.queryForObject("SELECT MAX(point_changed_at) FROM point_history WHERE member_id = ? AND point_change_type_code = 'EARN'",
+                LocalDateTime.class, memberId);
+        if (last == null || last.isAfter(now.minusMonths(months))) return false;
+        return expireAll(memberId, "마지막 적립 뒤 " + months + "개월 동안 새 적립이 없어 소멸(D320)");
     }
 
     /** 관리자 조정(회원 등록수정 권한). 사유 필수, 빼는 것은 잔액까지만 */

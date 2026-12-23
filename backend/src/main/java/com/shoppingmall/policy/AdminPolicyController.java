@@ -12,7 +12,7 @@ import com.shoppingmall.admin.Task;
 
 import lombok.RequiredArgsConstructor;
 
-/** 기준(정책) 관리(5-19). 배송비·지역은 배송 메뉴, 결제 기한은 결제 메뉴, 주문 기준은 주문 메뉴 권한 */
+/** 기준(정책) 관리(5-19). 배송비·지역은 배송 메뉴, 결제 기한은 결제 메뉴, 주문 기준은 주문 메뉴, 적립금 기준은 회원 메뉴 권한(적립금 조정과 같음 ◆) */
 @RestController
 @RequestMapping("/api/admin/policies")
 @RequiredArgsConstructor
@@ -135,5 +135,29 @@ public class AdminPolicyController {
     public Map<String, Object> deleteReturn(@PathVariable long id) {
         policies.deleteFuture("return", id);
         return policies.returns();
+    }
+
+    public record PointPolicyRequest(LocalDateTime policyStartAt, java.math.BigDecimal basePointRate, Integer minUsePointAmount, Integer maxUsePointRate,
+                                     Integer pointExpireMonthCount) {
+    }
+
+    @GetMapping("/point")
+    @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
+    public Map<String, Object> points() {
+        return policies.points();
+    }
+
+    @PostMapping("/point")
+    @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
+    public Map<String, Object> addPoint(@RequestBody PointPolicyRequest r) {
+        policies.addPoint(r.policyStartAt(), r.basePointRate(), r.minUsePointAmount(), r.maxUsePointRate(), r.pointExpireMonthCount(), by());
+        return policies.points();
+    }
+
+    @DeleteMapping("/point/{id}")
+    @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
+    public Map<String, Object> deletePoint(@PathVariable long id) {
+        policies.deleteFuture("point", id);
+        return policies.points();
     }
 }

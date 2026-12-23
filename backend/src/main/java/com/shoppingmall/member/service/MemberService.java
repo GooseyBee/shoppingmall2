@@ -42,6 +42,7 @@ public class MemberService {
     private final JdbcTemplate jdbc;
     private final CodeService codes;
     private final OrderPrivacyService privacy;
+    private final com.shoppingmall.point.PointService points;
 
     public record MyInfo(long memberId, String loginId, List<String> loginMethods, String name, String mobilePhone,
                          String email, LocalDate birthDate, String gender, String gradeName, LocalDateTime joinedAt,
@@ -225,6 +226,7 @@ public class MemberService {
         // 장바구니도 담은 상품과 함께 지움(주문 조건 11). 5-1에서 빠뜨려 5-3에서 고침
         jdbc.update("DELETE FROM cart WHERE member_id = ?", memberId);
         changes.findByMemberId(memberId).forEach(MemberChangeHistory::erase);
+        points.expireAll(memberId, "회원 탈퇴로 소멸(D320)");   // 남은 적립금은 EXPIRE 한 줄로 0(조건 292)
         statusHistories.save(new MemberStatusHistory(memberId, LocalDateTime.now(), m.getMemberStatusCode(),
                 Member.WITHDRAWN, "회원 탈퇴"));
         m.withdraw(now);

@@ -56,6 +56,12 @@ public class PolicyAdminService {
                 + "exchange_round_trip_delivery_fee_amount, policy_start_at > NOW() AS future FROM return_policy ORDER BY policy_start_at DESC"));
     }
 
+    /** 적립금 기준(적립금정책, D321·D328) */
+    public Map<String, Object> points() {
+        return Map.of("policies", jdbc.queryForList("SELECT point_policy_id, policy_start_at, base_point_rate, min_use_point_amount, max_use_point_rate, "
+                + "point_expire_month_count, policy_start_at > NOW() AS future FROM point_policy ORDER BY policy_start_at DESC"));
+    }
+
     // ───────── 새 기준 ─────────
 
     private static LocalDateTime future(LocalDateTime start) {
@@ -108,6 +114,19 @@ public class PolicyAdminService {
                 + "VALUES (?,?,?,?,?,?)", s, days, r, e, by, by);
     }
 
+    /** 적립금 기준 더하기(조건 296: 비율 0~100, 최소 금액 0 이상, 소멸 1개월 이상. 위 한도 1200개월은 ◆) */
+    @Transactional
+    public void addPoint(LocalDateTime start, java.math.BigDecimal baseRate, Integer minUse, Integer maxRate, Integer months, long by) {
+        LocalDateTime s = future(start);
+        Rules.check(baseRate != null && baseRate.signum() >= 0 && baseRate.compareTo(java.math.BigDecimal.valueOf(100)) <= 0 && baseRate.stripTrailingZeros().scale() <= 1,
+                "INVALID_RATE", "기본 적립률을 0~100% 사이로, 소수 첫째 자리까지 적어 주세요");
+        int m = amount(minUse, 0, "최소 사용 금액");
+        Rules.check(maxRate != null && maxRate >= 0 && maxRate <= 100, "INVALID_RATE", "최대 사용 비율을 0~100% 사이로 적어 주세요");
+        Rules.check(months != null && months >= 1 && months <= 1200, "INVALID_MONTHS", "소멸 개월 수를 1개월 이상으로 적어 주세요");
+        insert("INSERT INTO point_policy (policy_start_at, base_point_rate, min_use_point_amount, max_use_point_rate, point_expire_month_count, created_by, updated_by) "
+                + "VALUES (?,?,?,?,?,?,?)", s, baseRate, m, maxRate, months, by, by);
+    }
+
     private void insert(String sql, Object... args) {
         try {
             jdbc.update(sql, args);
@@ -124,6 +143,7 @@ public class PolicyAdminService {
             case "payment" -> new String[]{"payment_policy", "payment_policy_id"};
             case "order" -> new String[]{"order_policy", "order_policy_id"};
             case "return" -> new String[]{"return_policy", "return_policy_id"};
+            case "point" -> new String[]{"point_policy", "point_policy_id"};
             default -> throw ApiException.notFound("POLICY_NOT_FOUND", "기준을 찾을 수 없습니다");
         };
         int n = jdbc.update("DELETE FROM " + t[0] + " WHERE " + t[1] + " = ? AND policy_start_at > NOW()", id);

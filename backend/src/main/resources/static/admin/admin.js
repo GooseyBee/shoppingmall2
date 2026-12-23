@@ -69,7 +69,7 @@ const NAV = [
   ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
   ['people', '고객', [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY'], ['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY']]],
   ['gear', '운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
-    ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER']]],
+    ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
   ['shield', '관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]
 ];
 /** 상세 화면 → 메뉴에서 밝힐 목록 화면 */
@@ -93,7 +93,7 @@ const HELP = {
   consultations: '전화·1:1 문의를 적고 답합니다.', inquiries: '상품 화면에 올라온 질문에 답합니다.', reviews: '후기를 보고 필요하면 숨깁니다.',
   'order-policy': '주문 관련 기준값을 바꿉니다. 바꾼 뒤에 들어오는 주문부터 적용됩니다.', 'payment-policy': '입금 기한 같은 결제 기준을 바꿉니다.',
   'return-policy': '반품·교환을 받을 수 있는 기간과 비용 기준을 바꿉니다.', 'delivery-policy': '배송비와 추가 배송비 지역을 관리합니다.',
-  carriers: '쓰는 택배사를 관리합니다.', grades: '회원 등급과 등급별 기준을 봅니다.',
+  'point-policy': '기본 적립률, 적립금 사용 한도, 소멸 기간을 바꿉니다.', carriers: '쓰는 택배사를 관리합니다.', grades: '회원 등급과 등급별 기준을 봅니다.',
   accounts: '관리자 계정을 만들고 잠금을 풉니다.', roles: '역할마다 어떤 메뉴에서 무엇을 할 수 있는지 정합니다.',
   'permission-history': '누가 언제 권한을 바꿨는지 봅니다.', 'access-log': '관리자가 무엇을 보고 바꿨는지 기록을 봅니다.'
 };
@@ -105,7 +105,7 @@ const ALIAS = {
   product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
   members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점',
   'order-policy': '주문설정', 'payment-policy': '입금기한 결제설정 가상계좌', 'return-policy': '반품기간 교환비용', 'delivery-policy': '배송비 도서산간 제주 추가배송비',
-  carriers: '택배사 운송사', grades: '등급 vip 멤버십', accounts: '계정 직원 비밀번호 잠금', roles: '권한 역할', 'permission-history': '권한기록', 'access-log': '로그 기록 감사'
+  'point-policy': '적립금 포인트 적립률 마일리지 소멸 사용한도', carriers: '택배사 운송사', grades: '등급 vip 멤버십', accounts: '계정 직원 비밀번호 잠금', roles: '권한 역할', 'permission-history': '권한기록', 'access-log': '로그 기록 감사'
 };
 
 function icon(name) {

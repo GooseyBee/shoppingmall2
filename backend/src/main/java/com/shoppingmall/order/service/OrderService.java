@@ -194,7 +194,8 @@ public class OrderService {
             normalTotal += p.normalPrice() * e.getValue();
             discountTotal += (p.normalPrice() - p.salePrice()) * e.getValue();
         }
-        int used = checkUsedPoint(memberId, r.usedPointAmount(), normalTotal - discountTotal);
+        var pointPolicy = points.policy(now);   // 주문일시의 적립금정책(조건 298·299)
+        int used = checkUsedPoint(memberId, r.usedPointAmount(), normalTotal - discountTotal, pointPolicy);
         int fee = policies.deliveryFee(normalTotal - discountTotal, now);
         int extra = policies.extraDeliveryFee(rc.postalCode(), now);
         int expected = normalTotal - discountTotal - used + fee + extra;
@@ -212,11 +213,12 @@ public class OrderService {
         // 받을 돈 1건(결제 조건 210·213·217): 결제예정금액이 있으면 ORDER 수납(대기), 납부기한은 비움(주문 결제기한을 따름)
         if (expected > 0) createOrderCollection(orderId);
 
-        // 적립금을 상품마다 나눔(5-22 ◆). 적립예정: 상품·쿠폰은 규칙이 없어 0, 회원은 등급 추가적립률 × 결제금액(5-22 ◆, D265를 바꿈)
+        // 적립금을 상품마다 나눔(5-22 ◆). 적립예정(조건 298): 상품 몫 = 결제금액 × 정책 기본적립률, 회원 몫 = 같은 기준 × 등급 추가적립률,
+        // 각각 원 미만 버림. 비회원은 둘 다 0(D123). 쿠폰은 범위 밖이라 0
         var lines = new ArrayList<>(qty.entrySet());
         int[] share = com.shoppingmall.point.PointService.allocate(used,
                 lines.stream().mapToInt(e -> info.get(e.getKey()).price().salePrice() * e.getValue()).toArray());
-        java.math.BigDecimal rate = guest ? null : points.gradeRate(memberId);
+        java.math.BigDecimal rate = guest ? null : points.gradeRate(memberId), baseRate = guest ? null : pointPolicy.baseRate();
         for (int k = 0; k < lines.size(); k++) {
             var e = lines.get(k);
             VariantInfo v = info.get(e.getKey());
@@ -226,9 +228,10 @@ public class OrderService {
                             + "product_variant_code, order_quantity, normal_unit_price, sale_unit_price, product_discount_amount, "
                             + "coupon_discount_amount, point_discount_amount, order_item_payment_amount, expected_product_point_amount, "
                             + "expected_member_point_amount, expected_coupon_point_amount, order_item_status_code, created_at, updated_at) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,?,0,'PENDING',?,?)",
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,0,'PENDING',?,?)",
                     orderId, v.productVariantId(), v.productName(), v.colorName(), v.sizeName(), v.productVariantCode(),
-                    q, n, s, (n - s) * q, share[k], pay, com.shoppingmall.point.PointService.memberPoint(pay, rate), now, now);
+                    q, n, s, (n - s) * q, share[k], pay, com.shoppingmall.point.PointService.memberPoint(pay, baseRate),
+                    com.shoppingmall.point.PointService.memberPoint(pay, rate), now, now);
             long itemId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             history(itemId, null, "PENDING", "CUSTOMER", null, null);
             // 적립금으로 모두 냈으면 낼 돈이 없어 바로 배송준비중(D96: 결제기한 없음, D220: 수납 없음)
@@ -260,20 +263,27 @@ public class OrderService {
         return new Placed(orderId, number, expected, expiresAt);
     }
 
-    /** 쓸 적립금 검사: 비회원은 0만, 0 이상, 상품 금액(할인 뒤)까지(조건 30·52). 잔액은 쓸 때 다시 막음 */
-    private int checkUsedPoint(Long memberId, Integer used, int productAmount) {
+    /**
+     * 쓸 적립금 검사: 비회원은 0만, 0 이상, 상품 금액(할인 뒤)까지(조건 30·52).
+     * 사용 한도(조건 299): 0원(쓰지 않음)은 늘 되고, 쓰면 정책의 최소 사용 금액 이상, 상품 금액 × 최대 사용 비율 이하. 잔액은 쓸 때 다시 막음
+     */
+    private int checkUsedPoint(Long memberId, Integer used, int productAmount, com.shoppingmall.point.PointService.Policy policy) {
         int u = used == null ? 0 : used;
         if (u == 0) return 0;
         Rules.check(memberId != null, "GUEST_CANNOT_USE_POINT", "적립금은 회원만 쓸 수 있습니다");
         Rules.check(u > 0, "INVALID_POINT_AMOUNT", "쓸 적립금을 확인해 주세요");
         Rules.check(u <= productAmount, "POINT_OVER_PRODUCT_AMOUNT", "적립금은 상품 금액(" + productAmount + "원)까지만 쓸 수 있습니다(배송비 제외)");
+        Rules.check(u >= policy.minUseAmount(), "POINT_UNDER_MIN", "적립금은 " + policy.minUseAmount() + "원 이상부터 쓸 수 있습니다");
+        Rules.check(u <= policy.maxUse(productAmount), "POINT_OVER_MAX_RATE",
+                "적립금은 상품 금액의 " + policy.maxUseRate() + "%(" + policy.maxUse(productAmount) + "원)까지만 쓸 수 있습니다");
         int b = points.balance(memberId);
         if (u > b) throw ApiException.conflict("NOT_ENOUGH_POINT", "적립금이 모자랍니다(지금 " + b + "원)");
         return u;
     }
 
     public record Quote(int normalTotalAmount, int productDiscountTotalAmount, int productAmount, int deliveryFeeAmount,
-                        int extraDeliveryFeeAmount, int expectedPaymentAmount, int usedPointAmount, Integer pointBalance, int expectedPointAmount) {
+                        int extraDeliveryFeeAmount, int expectedPaymentAmount, int usedPointAmount, Integer pointBalance, int expectedPointAmount,
+                        Integer minUsePointAmount, Integer maxUsePointAmount) {
     }
 
     /**
@@ -314,19 +324,23 @@ public class OrderService {
         int fee = policies.deliveryFee(normalTotal - discountTotal, now);
         boolean postal = postalCode != null && Rules.POSTAL.matcher(postalCode).matches();
         int extra = postal ? policies.extraDeliveryFee(postalCode, now) : 0;
-        int used = checkUsedPoint(memberId, usedPointAmount, normalTotal - discountTotal);
-        // 적립 예정(회원 등급): 상품마다 나눈 결제금액으로 셈(place와 같게)
+        var pointPolicy = points.policy(now);
+        int used = checkUsedPoint(memberId, usedPointAmount, normalTotal - discountTotal, pointPolicy);
+        // 적립 예정(기본 + 회원 등급, 조건 298): 상품마다 나눈 결제금액으로 셈(place와 같게)
         int earn = 0;
         if (memberId != null) {
             var lines = new ArrayList<>(qty.entrySet());
             int[] share = com.shoppingmall.point.PointService.allocate(used,
                     lines.stream().mapToInt(e -> info.get(e.getKey()).price().salePrice() * e.getValue()).toArray());
             var rate = points.gradeRate(memberId);
-            for (int k = 0; k < lines.size(); k++)
-                earn += com.shoppingmall.point.PointService.memberPoint(info.get(lines.get(k).getKey()).price().salePrice() * lines.get(k).getValue() - share[k], rate);
+            for (int k = 0; k < lines.size(); k++) {
+                int pay = info.get(lines.get(k).getKey()).price().salePrice() * lines.get(k).getValue() - share[k];
+                earn += com.shoppingmall.point.PointService.memberPoint(pay, pointPolicy.baseRate()) + com.shoppingmall.point.PointService.memberPoint(pay, rate);
+            }
         }
         return new Quote(normalTotal, discountTotal, normalTotal - discountTotal, fee, extra, normalTotal - discountTotal - used + fee + extra,
-                used, memberId == null ? null : points.balance(memberId), earn);
+                used, memberId == null ? null : points.balance(memberId), earn,
+                memberId == null ? null : pointPolicy.minUseAmount(), memberId == null ? null : pointPolicy.maxUse(normalTotal - discountTotal));
     }
 
     /** 비회원 주문의 필수 약관(지금 시행 중인 버전, 조건 31·69·70). 주문서에 보임 */

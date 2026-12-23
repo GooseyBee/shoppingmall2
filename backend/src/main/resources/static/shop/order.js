@@ -19,6 +19,7 @@ async function quote() {
     const r = last = await api('POST', '/orders/quote', {items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), postalCode: rf.inputs.postalCode.value.trim() || null,
       usedPointAmount: pointInput ? Math.max(0, Math.floor(Number(pointInput.value) || 0)) : 0});
     if (pointInput) $('#pointBal').textContent = `보유 ${won(r.pointBalance)}`;
+    if (pointInput) $('#pointHint').textContent = `이번 주문은 ${won(r.maxUsePointAmount ?? r.productAmount)}까지 쓸 수 있습니다(배송비 제외)` + (r.minUsePointAmount > 0 ? `. ${won(r.minUsePointAmount)} 이상부터 씁니다.` : '.');
     const fee = r.deliveryFeeAmount + r.extraDeliveryFeeAmount, off = r.productDiscountTotalAmount + (r.usedPointAmount || 0);
     $('#feeLine').textContent = fee ? won(fee) : '0원 (무료)';
     $('#discLine').textContent = won(r.productDiscountTotalAmount);
@@ -64,8 +65,8 @@ async function quote() {
     pointInput.id = 'pointInput';
     $('#pointBox').replaceChildren(el('div', {className: 'point-use'},
       el('div', {className: 'row'}, el('label', {htmlFor: 'pointInput'}, '적립금'), el('span', {className: 'amt'}, pointInput, el('span', {}, '원')),
-        el('button', {type: 'button', onclick: () => { if (last) { pointInput.value = Math.min(last.pointBalance || 0, last.productAmount); quote(); } }}, '모두 쓰기')),
-      el('p', {id: 'pointBal', className: 'bal'}), el('p', {className: 'hint'}, '상품 금액까지 쓸 수 있습니다(배송비 제외).')));
+        el('button', {type: 'button', onclick: () => { if (last) { pointInput.value = Math.min(last.pointBalance || 0, last.maxUsePointAmount ?? last.productAmount); quote(); } }}, '모두 쓰기')),
+      el('p', {id: 'pointBal', className: 'bal'}), el('p', {id: 'pointHint', className: 'hint'}, '상품 금액까지 쓸 수 있습니다(배송비 제외).')));
   }
   rf = recipientForm(start);
   $('#recipient').replaceChildren(rf.box);

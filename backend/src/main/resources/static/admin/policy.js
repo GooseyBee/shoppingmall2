@@ -1,6 +1,6 @@
 // 기준(정책) 관리(5-19): 배송비·추가배송비 지역 / 결제 기한 / 주문 기준. 새 줄로만 더함
 const kind = document.body.dataset.policy;
-const menu = {delivery: 'DELIVERY', payment: 'PAYMENT', order: 'ORDER', return: 'RETURN'}[kind];
+const menu = {delivery: 'DELIVERY', payment: 'PAYMENT', order: 'ORDER', return: 'RETURN', point: 'MEMBER'}[kind];
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 let canEdit = false;
 
@@ -58,6 +58,16 @@ function render(D) {
         ...field('반품 배송비(원)', input('retFee', {type: 'number', min: 0, className: 'w8'})), ...field('교환 왕복(원)', input('exFee', {type: 'number', min: 0, className: 'w8'}))]],
         '새 반품·교환 기준 더하기', () => api('POST', '/policies/return', {policyStartAt: $('#retStart').value, changeOfMindReturnDayCount: num('retDays'),
           returnDeliveryFeeAmount: num('retFee'), exchangeRoundTripDeliveryFeeAmount: num('exFee')})));
+  } else if (kind === 'point') {
+    box.replaceChildren(el('h2', {}, '적립금 기준'), el('p', {className: 'note'}, '적립률과 사용 한도는 주문한 때의 기준을 씁니다. 기본 적립은 모든 상품에 같고, 회원 등급의 추가 적립은 따로 더합니다. 소멸은 마지막 적립 뒤 그 개월 수 동안 새 적립이 없으면 남은 적립금이 모두 사라집니다(지금 기준으로 하루 한 번 확인).'),
+      table(['시작', '기본 적립률', '최소 사용', '최대 사용', '소멸', '상태', ''], D.policies.map(p => row([time(p.policy_start_at), Number(p.base_point_rate) + '%',
+        won(p.min_use_point_amount), `상품 금액의 ${p.max_use_point_rate}%`, `마지막 적립 뒤 ${p.point_expire_month_count}개월`, state(p),
+        el('td', {}, !!p.future && delBtn('/policies/point/' + p.point_policy_id))])), '정책이 없습니다'),
+      form([[...field('시작', input('ptStart', {type: 'datetime-local', value: tomorrow()})), ...field('기본 적립률(%)', input('ptRate', {type: 'number', min: 0, max: 100, step: 0.1, className: 'w6'}))],
+        [...field('최소 사용(원)', input('ptMin', {type: 'number', min: 0, className: 'w8', value: 0})), ...field('최대 사용(%)', input('ptMax', {type: 'number', min: 0, max: 100, className: 'w6', value: 100})),
+        ...field('소멸(개월)', input('ptMonths', {type: 'number', min: 1, className: 'w6', value: 36}))]],
+        '새 적립금 기준 더하기', () => api('POST', '/policies/point', {policyStartAt: $('#ptStart').value, basePointRate: num('ptRate'),
+          minUsePointAmount: num('ptMin'), maxUsePointRate: num('ptMax'), pointExpireMonthCount: num('ptMonths')})));
   } else {
     box.replaceChildren(el('h2', {}, '주문 기준'), el('p', {className: 'note'}, '자동 구매확정·미결제 보관은 주문일시, 비회원 장바구니는 마지막으로 담거나 바꾼 때의 기준을 씁니다.'),
       table(['시작', '자동 구매확정', '비회원 장바구니 보관', '미결제 주문 보관', '상태', ''], D.policies.map(p => row([time(p.policy_start_at), `배송완료 뒤 ${p.auto_confirm_day_count}일`,
@@ -70,7 +80,7 @@ function render(D) {
 }
 
 (async () => {
-  const me = await header({delivery: '배송', payment: '결제', order: '주문', return: '반품'}[kind], menu);
+  const me = await header({delivery: '배송', payment: '결제', order: '주문', return: '반품', point: '고객'}[kind], menu);
   canEdit = me.full || me.permissions.includes(menu + ':EDIT');
   render(await api('GET', '/policies/' + kind));
 })().catch(e => say(e.message));
