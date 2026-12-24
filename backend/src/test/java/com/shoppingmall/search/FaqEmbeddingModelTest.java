@@ -45,7 +45,7 @@ class FaqEmbeddingModelTest {
         }
         System.out.printf("[유사검색] dev 맞힘 %d/%d 거름 %d/%d | test 맞힘 %d/%d 거름 %d/%d%n", ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]);
         int lines = all[0] + all[1] + all[2] + all[3];
-        AccuracyLog.record(lines + "줄(조정" + (all[0] + all[1]) + "/확인" + (all[2] + all[3]) + ")", FaqSearchService.METHOD, search.minScore(),
+        AccuracyLog.record(lines + "줄(조정" + (all[0] + all[1]) + "/확인" + (all[2] + all[3]) + ")", search.method(), search.minScore(),
                 new int[]{ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]}, System.getenv().getOrDefault("ACCURACY_MEMO", "시험 실행"));
         // 바닥선(◆): 확인용·조정용 각각 50% 이상(FAQ 180개가 된 뒤 실측 확인용 57%, 조정용 65%)(지금 실측은 docs/구현/AI에이전트/유사검색_정리.md 그래프). 정확도를 떨어뜨리는 바꿈을 막는 선
         assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo((int) Math.ceil((all[2] + all[3]) * 0.5));

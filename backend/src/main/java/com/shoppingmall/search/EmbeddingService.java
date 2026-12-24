@@ -12,8 +12,8 @@ import dev.langchain4j.model.embedding.onnx.OnnxEmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.PoolingMode;
 
 /**
- * 글 → 임베딩(숫자 384개짜리 벡터)(◆ 2026-12-24, 요금 없음).
- * 모델 multilingual-e5-small(한국어 포함 100개 언어)을 ONNX Runtime으로 이 서버 JVM 안에서 돌림 → 바깥 API를 부르지 않고 손님 글도 밖으로 안 나감.
+ * 글 → 임베딩 벡터(e5-small 384개, e5-base 768개)(◆ 2026-12-24, 요금 없음).
+ * 모델 multilingual-e5(small 또는 base, 한국어 포함 100개 언어)을 ONNX Runtime으로 이 서버 JVM 안에서 돌림 → 바깥 API를 부르지 않고 손님 글도 밖으로 안 나감.
  * 모델 파일(model.onnx·tokenizer.json)은 저장소에 없음: 폴더를 EMBEDDING_MODEL_DIR로 알려 줘야 켜짐. 없으면 꺼짐(검색은 낱말 검색으로 대신함).
  * e5 규칙: 묻는 말은 "query: ", 긴 문서는 "passage: "를 앞에 붙임. FAQ는 질문끼리 비교라 둘 다 "query: "(대칭). 평균 풀링(MEAN), 결과는 길이 1로 정규화됨.
  */
@@ -21,23 +21,28 @@ import dev.langchain4j.model.embedding.onnx.PoolingMode;
 public class EmbeddingService {
 
     private static final Logger log = LoggerFactory.getLogger(EmbeddingService.class);
-    public static final String MODEL_NAME = "multilingual-e5-small";
-
+    /** 모델 이름 = 모델 폴더 이름(예: multilingual-e5-small, multilingual-e5-base). 저장한 벡터가 어느 모델 것인지 가름 */
+    private final String modelName;
     private final OnnxEmbeddingModel model;
 
     public EmbeddingService(@Value("${search.embedding.model-dir:}") String dir) {
         OnnxEmbeddingModel m = null;
+        this.modelName = dir == null || dir.isBlank() ? "" : Path.of(dir).getFileName().toString();
         if (dir != null && !dir.isBlank()) {
             Path onnx = Path.of(dir, "model.onnx"), tok = Path.of(dir, "tokenizer.json");
             if (Files.isReadable(onnx) && Files.isReadable(tok)) {
                 long t = System.currentTimeMillis();
                 m = new OnnxEmbeddingModel(onnx, tok, PoolingMode.MEAN);
-                log.info("임베딩 모델 {}을(를) 올림({}ms): {}", MODEL_NAME, System.currentTimeMillis() - t, dir);
+                log.info("임베딩 모델 {}을(를) 올림({}ms): {}", modelName, System.currentTimeMillis() - t, dir);
             } else {
                 log.warn("임베딩 모델 파일이 없어 유사 검색을 끕니다(낱말 검색으로 대신): {}/model.onnx, tokenizer.json", dir);
             }
         }
         this.model = m;
+    }
+
+    public String modelName() {
+        return modelName;
     }
 
     public boolean on() {

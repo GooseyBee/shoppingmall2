@@ -55,10 +55,18 @@ public class FaqVectorIndex {
         return vectors.size();
     }
 
-    /** 순위로 높은 순 k개를 고르고, 그중 통과 점수가 minScore 이상인 것만(점수는 통과 점수) */
+    /** 가운데 빼기를 쓰는 순위(3차 방법) */
     public List<Hit> nearest(float[] q, int k, double minScore) {
+        return nearest(q, k, minScore, true);
+    }
+
+    /**
+     * 순위로 높은 순 k개를 고르고, 그중 통과 점수가 minScore 이상인 것만(점수는 통과 점수).
+     * center=false면 가운데를 빼지 않은 코사인으로 순위를 매김(9차: FAQ 180개에서는 빼지 않는 편이 조정용 세트에서 나음)
+     */
+    public List<Hit> nearest(float[] q, int k, double minScore, boolean center) {
         Map<Long, Entry> snap = new HashMap<>(vectors);
-        float[] m = snap.size() >= CENTER_MIN ? center(snap) : null;
+        float[] m = center && snap.size() >= CENTER_MIN ? center(snap) : null;
         float[] qc = m == null ? q : Vectors.subtractNormalize(q, m);
         List<Map.Entry<Long, Double>> ranked = new ArrayList<>();
         snap.forEach((id, e) -> ranked.add(Map.entry(id, Vectors.cosine(qc, m == null ? e.rank() : Vectors.subtractNormalize(e.rank(), m)))));

@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * FAQ 유사 검색(◆ 2026-12-24 사용자 "유사성검사 할수있는 기능 vector search, embedding").
  * 흐름: FAQ 질문 + 같은 뜻 다른 말(V61) + 답 → 글마다 임베딩 → faq_embedding 표에 저장 + 메모리 색인(FAQ마다 순위용·통과용 평균 벡터, FaqVectorIndex).
- *       묻는 말 → 임베딩 → 가운데를 뺀 코사인으로 순위 → 통과 점수가 기준(minScore) 넘는 것만. 근거는 docs/구현/AI에이전트/유사검색_실험기록.md
+ *       묻는 말 → 임베딩 → FAQ 평균 벡터와 코사인으로 순위 → 점수가 기준(minScore, 모델마다 다름) 넘는 것만. 근거는 docs/구현/AI에이전트/유사검색_실험기록.md
  * 다시 만들기: 글의 SHA-256 해시가 바뀌었거나 모델이 바뀐 FAQ만(서버 켤 때 + FAQ를 고친 직후). 숨긴 FAQ는 색인에서 뺌.
  * 모델이 꺼져 있으면 FaqService의 낱말 검색으로 대신함 → 화면은 같은 API를 씀.
  */
@@ -42,15 +42,25 @@ public class FaqSearchService {
     private final FaqVectorIndex index;
     private final JdbcTemplate jdbc;
 
-    /** 이 점수 아래면 "비슷한 답 없음"(◆, e5-small 실측: 시험 세트 dev로 고른 값. 유사검색_실험기록.md) */
-    @Value("${search.faq.min-score:0.899}")
-    private double minScore;
+    /**
+     * 이 점수 아래면 "비슷한 답 없음"(◆). 비워 두면 모델마다 시험 세트 조정용(dev)으로 고른 값을 씀(유사검색_실험기록.md 9차).
+     * 모델이 다르면 점수 크기도 달라 기준을 따로 둠
+     */
+    @Value("${search.faq.min-score:}")
+    private String minScoreSetting;
+    static final Map<String, Double> MIN_SCORE_BY_MODEL = Map.of("multilingual-e5-small", 0.904, "multilingual-e5-base", 0.896);
 
-    /** 지금 검색 방법 이름(정확도 기록표에 적힘, docs/구현/AI에이전트/유사검색_정리.md). 방법을 바꾸면 이것도 바꿈 */
-    public static final String METHOD = "순위=가운데 뺀 평균(질문+다른 말), 통과=답 포함 평균";
+    /** 지금 검색 방법(9차, 정확도 기록표에 적힘). 방법을 바꾸면 이것도 바꿈 */
+    static final String METHOD = "평균(질문+다른 말)";
 
     public double minScore() {
-        return minScore;
+        if (minScoreSetting != null && !minScoreSetting.isBlank()) return Double.parseDouble(minScoreSetting.strip());
+        return MIN_SCORE_BY_MODEL.getOrDefault(embeddings.modelName(), 0.9);
+    }
+
+    /** 정확도 기록표에 적는 이름: 모델 + 방법 */
+    public String method() {
+        return embeddings.modelName().replace("multilingual-", "") + " / " + METHOD;
     }
 
     public Result search(String q, int k) {
@@ -61,7 +71,7 @@ public class FaqSearchService {
             return new Result("KEYWORD", faqs.keywordSearch(t, k).stream().map(f -> hit(f, null)).toList());
         }
         List<Map<String, Object>> hits = new ArrayList<>();
-        for (var h : index.nearest(embeddings.query(t), k, minScore)) {
+        for (var h : index.nearest(embeddings.query(t), k, minScore(), false)) {
             Faq f = faqs.shownOne(h.faqId());
             if (f != null) hits.add(hit(f, Math.round(h.score() * 1000) / 1000.0));
         }
@@ -145,7 +155,7 @@ public class FaqSearchService {
         texts.add(new String[]{"passage", f.question() + "\n" + f.answer()});
         Map<String, float[]> saved = new HashMap<>();
         for (var r : jdbc.queryForList("SELECT embedding_model_name, embedding_source_hash, embedding_vector FROM faq_embedding WHERE faq_id = ?", f.faqId()))
-            if (EmbeddingService.MODEL_NAME.equals(r.get("embedding_model_name"))) saved.put((String) r.get("embedding_source_hash"), Vectors.fromBytes((byte[]) r.get("embedding_vector")));
+            if (embeddings.modelName().equals(r.get("embedding_model_name"))) saved.put((String) r.get("embedding_source_hash"), Vectors.fromBytes((byte[]) r.get("embedding_vector")));
         List<float[]> questions = new ArrayList<>();
         float[] answer = null;
         Set<String> keep = new HashSet<>();
@@ -161,19 +171,18 @@ public class FaqSearchService {
                 jdbc.update("INSERT INTO faq_embedding (faq_id, embedding_model_name, embedding_dimension, embedding_vector, embedding_source_hash, embedding_source_text, created_at, updated_at) "
                                 + "VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE embedding_model_name = VALUES(embedding_model_name), embedding_dimension = VALUES(embedding_dimension), "
                                 + "embedding_vector = VALUES(embedding_vector), updated_at = VALUES(updated_at)",
-                        f.faqId(), EmbeddingService.MODEL_NAME, v.length, Vectors.toBytes(v), hash, src, now, now);
+                        f.faqId(), embeddings.modelName(), v.length, Vectors.toBytes(v), hash, src, now, now);
                 made = true;
             }
             if (t[0].equals("query")) questions.add(v);
             else answer = v;
         }
         for (var r : jdbc.queryForList("SELECT faq_embedding_id, embedding_source_hash, embedding_model_name FROM faq_embedding WHERE faq_id = ?", f.faqId()))
-            if (!keep.contains((String) r.get("embedding_source_hash")) || !EmbeddingService.MODEL_NAME.equals(r.get("embedding_model_name")))
+            if (!keep.contains((String) r.get("embedding_source_hash")) || !embeddings.modelName().equals(r.get("embedding_model_name")))
                 jdbc.update("DELETE FROM faq_embedding WHERE faq_embedding_id = ?", r.get("faq_embedding_id"));
-        // 순위 = 질문·다른 말 벡터의 평균, 통과 = 거기에 답 벡터까지 평균(실험기록: 최고 점수 고르기보다 평균이 나음, 통과는 답을 넣으면 상관없는 말을 더 거름)
-        List<float[]> withAnswer = new ArrayList<>(questions);
-        if (answer != null) withAnswer.add(answer);
-        index.put(f.faqId(), Vectors.mean(questions), Vectors.mean(withAnswer));
+        // 순위·통과 모두 질문·다른 말 벡터의 평균(9차: FAQ 180개에서 조정용 세트로 고른 방법 B. 답 벡터는 저장만 하고 점수에는 안 씀,
+        // 예전 방법(가운데 빼기 + 답 포함 통과)으로 돌아갈 때 다시 쓸 수 있게 둠)
+        index.put(f.faqId(), Vectors.mean(questions));
         return made;
     }
 

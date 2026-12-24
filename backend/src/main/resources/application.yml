@@ -65,6 +65,6 @@ agent:
 
 search:                    # FAQ 유사 검색(◆ 2026-12-24). 모델 폴더가 없으면 낱말 검색으로 대신함
   embedding:
-    model-dir: ${EMBEDDING_MODEL_DIR:}   # multilingual-e5-small의 model.onnx·tokenizer.json이 든 폴더(저장소에 안 올림)
+    model-dir: ${EMBEDDING_MODEL_DIR:}   # multilingual-e5-small 또는 -base의 model.onnx·tokenizer.json이 든 폴더(저장소에 안 올림). 폴더 이름이 모델 이름
   faq:
-    min-score: ${FAQ_MIN_SCORE:0.899}    # 이 점수 아래는 "비슷한 답 없음"(◆ e5-small 실측, docs/구현/AI에이전트/유사검색_실험기록.md)
+    min-score: ${FAQ_MIN_SCORE:}         # 이 점수 아래는 "비슷한 답 없음". 비우면 모델마다 조정용 세트로 고른 값(small 0.904, base 0.896, ◆ 유사검색_실험기록.md 9차)
