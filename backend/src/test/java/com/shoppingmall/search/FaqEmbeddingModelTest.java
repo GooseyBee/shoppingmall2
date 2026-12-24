@@ -51,4 +51,14 @@ class FaqEmbeddingModelTest {
         assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo((int) Math.ceil((all[2] + all[3]) * 0.5));
         assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo((int) Math.ceil((all[0] + all[1]) * 0.5));
     }
+
+    @Test
+    void 낱말_하나는_벡터가_못_찾으면_낱말_검색으로_대신함() {
+        // 사용자 "언제라고 쳐도 아무것도안나옴"(2026-12-24)
+        var r = search.search("언제", 3);
+        assertThat(r.mode()).isEqualTo("KEYWORD");
+        assertThat(r.hits()).isNotEmpty().allSatisfy(h -> assertThat(((Faq) h.get("faq")).question()).contains("언제"));
+        // 문장은 그대로 "답 없음"이 될 수 있음(상관없는 말 거르기)
+        assertThat(search.search("노래 한 곡 불러 줘", 3).mode()).isEqualTo("VECTOR");
+    }
 }

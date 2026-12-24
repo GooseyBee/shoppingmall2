@@ -75,6 +75,10 @@ public class FaqSearchService {
             Faq f = faqs.shownOne(h.faqId());
             if (f != null) hits.add(hit(f, Math.round(h.score() * 1000) / 1000.0));
         }
+        // 낱말 하나("언제", "환불")는 벡터가 흐려 모든 FAQ가 기준 아래로 나옴 → 낱말 검색으로 대신(◆ 2026-12-24 사용자 "언제라고 쳐도 아무것도안나옴").
+        // 문장은 그대로 "답 없음"(상관없는 말을 거르는 몫을 지키려고)
+        if (hits.isEmpty() && !t.contains(" "))
+            return new Result("KEYWORD", faqs.keywordSearch(t, k).stream().map(f -> hit(f, null)).toList());
         return new Result("VECTOR", hits);
     }
 

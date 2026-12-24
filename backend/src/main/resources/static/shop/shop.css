@@ -702,7 +702,12 @@ header.top .side a.bag .count[hidden] { display: none; }
 
 /* FAQ(◆ 2026-12-24): 글자 위주, 여백 넉넉히 */
 main.faqpage { max-width: 760px; }
-.faq-find { display: flex; gap: 8px; margin: 8px 0 18px; }
+.faq-find { display: flex; gap: 8px; margin: 8px 0 18px; position: relative; }
+.faq-ac { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid var(--line, #ddd); box-shadow: 0 6px 18px rgba(0,0,0,.08); max-height: 360px; overflow-y: auto; }
+.faq-ac li { display: flex; gap: 14px; align-items: baseline; padding: 9px 12px; cursor: pointer; line-height: 1.45; }
+.faq-ac li[aria-selected="true"], .faq-ac li:hover { background: #f4f4f4; }
+.faq-ac mark { background: none; color: inherit; font-weight: 700; }
+.faq-ac small { margin-left: auto; flex: 0 0 auto; font-size: 11px; color: #999; }
 .faq-find input { flex: 1; padding: 11px 12px; border: 1px solid var(--line, #ddd); font: inherit; }
 .faq-find button { padding: 0 20px; }
 .faq-hits { border: 1px solid var(--line, #ddd); padding: 6px 16px 10px; margin-bottom: 26px; }
