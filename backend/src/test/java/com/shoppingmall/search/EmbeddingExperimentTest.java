@@ -71,7 +71,14 @@ class EmbeddingExperimentTest {
         methods.put("L 순위 C, 통과 D 점수", rankThenAccept(c, d));
         methods.put("M 순위 C, 통과 z점수(C)", z(c));
         for (double a : new double[]{0.05, 0.1, 0.2, 0.4}) methods.put("N 순위 C, 통과 D + " + a + "×(C 1위−2위)", withMargin(c, d, a));
-        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> !(k.startsWith("B") || k.startsWith("L") || k.startsWith("N")));
+        // ── 5차 ──
+        Method l = methods.get("L 순위 C, 통과 D 점수");
+        methods.put("P1 L, 통과 = 글 하나하나 중 최고", rankThenAccept(c, maxEach()));
+        List<float[]> anchors = OFF_TOPIC.stream().map(this::qv).toList();
+        for (double lam : new double[]{0.5, 1, 2}) methods.put("P2 L + " + lam + "×(통과 − 딴말 최고)", offTopic(l, anchors, lam));
+        methods.put("P3 L, 손님 말을 passage로", byQueryPrefix(c, d));
+        for (int k : new int[]{1, 2, 3}) methods.put("P4 공통 방향 " + k + "개 빼기 순위 + 통과 D", rankThenAccept(abtt(k), d));
+        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> !(k.startsWith("L") || k.startsWith("P")));
         System.out.println("[실험] | 방법 | dev 1위 정답 | dev 맞힘+거름 | 기준 | test 1위 정답 | test 맞힘 | test 거름 |");
         for (var m : methods.entrySet()) report(m.getKey(), m.getValue(), qs);
     }
@@ -142,6 +149,96 @@ class EmbeddingExperimentTest {
             out[bi] = a[bi];
             return out;
         };
+    }
+
+    /** 딴말 기준점(5차): 쇼핑과 상관없는 주제. 시험 세트의 상관없는 말과 주제가 겹치지 않게 고름(겹치면 시험을 쉽게 만듦) */
+    static final List<String> OFF_TOPIC = List.of("연예인 소식 알려줘", "게임 공략 알려줘", "정치 뉴스 요약해 줘", "이 문장 영어로 번역해 줘", "재밌는 농담 해 줘",
+            "시 한 편 써 줘", "오늘 운세 봐 줘", "연애 상담 하고 싶어", "자동차 엔진 소리가 이상해", "아파트 시세 알려줘", "기차 시간표 알려줘", "김치찌개 레시피 알려줘",
+            "아기 이유식 언제 시작해요", "조선 시대 역사 알려줘", "블랙홀은 어떻게 생겨요", "공룡은 왜 멸종했어", "그림 그리는 법 알려줘", "피아노 독학 방법",
+            "캠핑 장비 추천해 줘", "보고서 대신 써 줘");
+
+    /** 통과 점수 = FAQ의 글 벡터(질문·다른 말·답) 하나하나와의 코사인 중 최고 */
+    Method maxEach() {
+        List<List<float[]>> vs = new ArrayList<>();
+        for (Faq f : list) { var l = new ArrayList<>(all(f)); l.add(pv(f.question() + "\n" + f.answer())); vs.add(l); }
+        return q -> {
+            float[] v = qv(q);
+            double[] s = new double[vs.size()];
+            for (int i = 0; i < s.length; i++) { double m = -9; for (float[] x : vs.get(i)) m = Math.max(m, Vectors.cosine(v, x)); s[i] = m; }
+            return s;
+        };
+    }
+
+    /** base의 1위 점수에 λ×(그 점수 − 딴말 기준점과의 최고 코사인)을 더함: 딴말에 더 가까우면 깎임 */
+    Method offTopic(Method base, List<float[]> anchors, double lam) {
+        return q -> {
+            double[] s = base.scores(q).clone();
+            float[] v = qv(q);
+            double am = -9;
+            for (float[] a : anchors) am = Math.max(am, Vectors.cosine(v, a));
+            for (int i = 0; i < s.length; i++) if (s[i] > -9) s[i] += lam * (s[i] - am);
+            return s;
+        };
+    }
+
+    /** L과 같되 손님 말을 "passage: "로 임베딩 */
+    Method byQueryPrefix(Method rankIgnored, Method acceptIgnored) {
+        List<float[]> reps = new ArrayList<>(), acc = new ArrayList<>();
+        for (Faq f : list) { reps.add(Vectors.mean(all(f))); var l = new ArrayList<>(all(f)); l.add(pv(f.question() + "\n" + f.answer())); acc.add(Vectors.mean(l)); }
+        float[] mid = Vectors.mean(reps);
+        List<float[]> rc = reps.stream().map(v -> sub(v, mid)).toList();
+        return q -> {
+            float[] v = pv(q), vc = sub(v, mid);
+            int bi = 0; double bs = -9;
+            for (int i = 0; i < rc.size(); i++) { double sc = Vectors.cosine(vc, rc.get(i)); if (sc > bs) { bs = sc; bi = i; } }
+            double[] out = new double[rc.size()];
+            Arrays.fill(out, -9);
+            out[bi] = Vectors.cosine(v, acc.get(bi));
+            return out;
+        };
+    }
+
+    /** 공통 방향 빼기(all-but-the-top): FAQ 글 벡터들의 평균을 빼고, 가장 크게 퍼진 방향 k개(주성분)도 뺀 뒤 코사인 */
+    Method abtt(int k) {
+        List<float[]> pool = new ArrayList<>();
+        for (Faq f : list) pool.addAll(all(f));
+        float[] mid = Vectors.mean(pool);
+        List<float[]> centered = pool.stream().map(v -> sub(v, mid)).toList();
+        List<float[]> pcs = new ArrayList<>();
+        Random rnd = new Random(7);
+        for (int c = 0; c < k; c++) {
+            float[] u = new float[mid.length];
+            for (int i = 0; i < u.length; i++) u[i] = (float) rnd.nextGaussian();
+            for (int it = 0; it < 100; it++) {   // 거듭제곱법
+                float[] nu = new float[u.length];
+                for (float[] x : centered) { double d = dot(x, u); for (int i = 0; i < u.length; i++) nu[i] += (float) (d * x[i]); }
+                for (float[] p : pcs) { double d = dot(nu, p); for (int i = 0; i < u.length; i++) nu[i] -= (float) (d * p[i]); }
+                double n = Math.sqrt(dot(nu, nu));
+                for (int i = 0; i < u.length; i++) u[i] = (float) (nu[i] / n);
+            }
+            pcs.add(u);
+        }
+        java.util.function.UnaryOperator<float[]> proj = v -> {
+            float[] r = sub(v, mid);
+            for (float[] p : pcs) { double d = dot(r, p); for (int i = 0; i < r.length; i++) r[i] -= (float) (d * p[i]); }
+            double n = Math.sqrt(dot(r, r));
+            for (int i = 0; i < r.length; i++) r[i] /= (float) n;
+            return r;
+        };
+        List<float[]> reps = new ArrayList<>();
+        for (Faq f : list) reps.add(proj.apply(Vectors.mean(all(f))));
+        return q -> {
+            float[] v = proj.apply(qv(q));
+            double[] s = new double[reps.size()];
+            for (int i = 0; i < s.length; i++) s[i] = Vectors.cosine(v, reps.get(i));
+            return s;
+        };
+    }
+
+    static double dot(float[] a, float[] b) {
+        double d = 0;
+        for (int i = 0; i < a.length; i++) d += a[i] * b[i];
+        return d;
     }
 
     /** L에 "순위 점수 1위와 2위의 차이"를 더함(1위가 뚜렷할수록 통과 쉬움) */
