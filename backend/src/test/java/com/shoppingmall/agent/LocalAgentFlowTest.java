@@ -70,6 +70,27 @@ class LocalAgentFlowTest {
     }
 
     @Test
+    void 주문번호_없이_배송을_물으면_목록_뒤에_최근_주문의_배송까지_조회함() throws Exception {
+        login();
+        long me = jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
+        int orders = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE member_id = ?", Integer.class, me);
+        String out = say("내 주문 배송 어디까지 왔어");
+        assertThat(out).contains("최근 주문입니다");
+        if (orders > 0) assertThat(out).contains("의 배송을 확인해 볼게요").contains("배송:").contains("event: done");
+
+        String plain = say("내 주문 보여줘");   // 배송을 묻지 않으면 목록만
+        assertThat(plain).contains("최근 주문입니다").doesNotContain("의 배송을 확인해 볼게요");
+    }
+
+    @Test
+    void 최근_주문은_취소된_것을_건너뜀() {
+        var g = new LocalAgentGateway("local_admin");
+        assertThat(g.latestOpenOrder("[{\"order_number\":\"A\",\"status\":\"취소\"},{\"order_number\":\"B\",\"status\":\"배송준비중\"}]")).isEqualTo("B");
+        assertThat(g.latestOpenOrder("[{\"order_number\":\"A\",\"status\":\"취소\"}]")).isNull();
+        assertThat(g.latestOpenOrder("[]")).isNull();
+    }
+
+    @Test
     void 모르는_말은_도구를_부르지_않고_예시를_알려_줌() {
         var g = new LocalAgentGateway("local_admin");
         assertThat(g.customerPlan("안녕")).isNull();

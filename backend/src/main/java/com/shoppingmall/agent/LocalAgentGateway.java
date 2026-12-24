@@ -31,6 +31,8 @@ public class LocalAgentGateway implements AgentGateway {
     }
 
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    /** 주문번호 없이 "배송"을 물은 세션: 주문 목록을 받은 뒤 최근 주문의 배송 조회를 한 번 더 함 */
+    private final java.util.Set<String> followDelivery = ConcurrentHashMap.newKeySet();
     private final AtomicLong seq = new AtomicLong();
     private final JsonMapper json = JsonMapper.builder().build();
     private final String adminAgentId;
@@ -77,6 +79,8 @@ public class LocalAgentGateway implements AgentGateway {
             push(s, AgentEvent.idle(id(), "end_turn"));
             return;
         }
+        if (!admin && "my_orders".equals(p.tool()) && text.contains("배송")) followDelivery.add(sessionId);
+        else followDelivery.remove(sessionId);
         boolean ask = (admin ? AdminTools.SPECS : CustomerTools.SPECS).stream().anyMatch(t -> t.name().equals(p.tool()) && t.needsApproval());
         String callId = id();
         s.toolNames().put(callId, p.tool());
@@ -90,6 +94,15 @@ public class LocalAgentGateway implements AgentGateway {
         Session s = session(sessionId);
         String tool = s.toolNames().getOrDefault(toolUseEventId, "");
         push(s, AgentEvent.message(id(), isError ? errorText(resultText) : summary(tool, resultText)));
+        String next = !isError && "my_orders".equals(tool) && followDelivery.remove(sessionId) ? latestOpenOrder(resultText) : null;
+        if (next != null) {   // 진짜 에이전트처럼 목록을 본 뒤 주문 하나의 배송을 이어서 조회
+            String callId = id();
+            s.toolNames().put(callId, "order_status");
+            push(s, AgentEvent.message(id(), "가장 최근 주문 " + next + "의 배송을 확인해 볼게요."));
+            push(s, AgentEvent.toolUse(callId, "order_status", json.writeValueAsString(plan("order_status", "order_number", next).input()), "allow"));
+            push(s, AgentEvent.idle(id(), "requires_action"));
+            return;
+        }
         push(s, AgentEvent.idle(id(), "end_turn"));
     }
 
@@ -161,6 +174,15 @@ public class LocalAgentGateway implements AgentGateway {
         return new Plan(tool, in);
     }
 
+    /** 주문 목록(최근 순)에서 취소되지 않은 첫 주문번호. 없으면 null */
+    String latestOpenOrder(String myOrdersResult) {
+        for (JsonNode o : read(myOrdersResult)) {
+            String st = o.path("status").asString("");
+            if (!st.contains("취소")) return o.path("order_number").asString(null);
+        }
+        return null;
+    }
+
     // ───────── 정리 글 ─────────
 
     private String errorText(String result) {
@@ -183,6 +205,7 @@ public class LocalAgentGateway implements AgentGateway {
                 b.append("주문 ").append(n.path("order_number").asString()).append(" (").append(n.path("payment_status").asString("결제 정보 없음")).append(")");
                 for (JsonNode i : n.path("items")) b.append("\n- ").append(i.path("product").asString()).append(" ").append(i.path("color").asString())
                         .append("/").append(i.path("size").asString()).append(" ").append(i.path("quantity").asInt()).append("개: ").append(i.path("status").asString());
+                if (n.path("deliveries").isEmpty()) b.append("\n배송: 아직 송장이 없습니다(출고 전).");
                 for (JsonNode d : n.path("deliveries")) b.append("\n배송: ").append(d.path("carrier").asString()).append(" ")
                         .append(d.path("tracking_number").asString()).append(", ").append(d.path("status").asString());
                 b.append(n.path("cancelable").asBoolean() ? "\n지금 취소할 수 있습니다." : "");
