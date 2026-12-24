@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
@@ -44,6 +45,13 @@ public class FaqSearchService {
     /** 이 점수 아래면 "비슷한 답 없음"(◆, e5-small 실측: 시험 세트 dev로 고른 값. 유사검색_실험기록.md) */
     @Value("${search.faq.min-score:0.899}")
     private double minScore;
+
+    /** 지금 검색 방법 이름(정확도 기록표에 적힘, docs/구현/유사검색_정리.md). 방법을 바꾸면 이것도 바꿈 */
+    public static final String METHOD = "순위=가운데 뺀 평균(질문+다른 말), 통과=답 포함 평균";
+
+    public double minScore() {
+        return minScore;
+    }
 
     public Result search(String q, int k) {
         String t = q == null ? "" : q.strip();
@@ -84,7 +92,24 @@ public class FaqSearchService {
             if (sync(f)) made++;
         }
         for (Long id : index.ids()) if (!shown.contains(id)) index.remove(id);
+        lastPolicy = faqs.policyValues();
         log.info("FAQ 색인: {}개(새로 만든 임베딩 {}개, {}ms)", index.size(), made, System.currentTimeMillis() - t);
+    }
+
+    /** 마지막으로 색인을 맞출 때의 정책 값(배송비 등). 답 글에 채워 넣는 값이라 바뀌면 답 벡터도 다시 만들어야 함 */
+    private volatile Map<String, String> lastPolicy;
+
+    /**
+     * 정책 값이 바뀌었으면 색인을 다시 맞춤(1분마다 ◆). 정책은 "언제부터" 줄을 미리 넣어 두는 방식이라 저장할 때가 아니라
+     * 시작 시각이 지나는 순간 바뀜 → 저장 이벤트로는 못 잡아 시간으로 확인함. 안 바뀌었으면 작은 조회 5개뿐
+     */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void syncIfPolicyChanged() {
+        if (!embeddings.on() || lastPolicy == null) return;
+        if (!faqs.policyValues().equals(lastPolicy)) {
+            log.info("정책 값이 바뀌어 FAQ 색인을 다시 맞춤");
+            syncAll();
+        }
     }
 
     /** FAQ를 고친 뒤(커밋된 다음) 그 FAQ만 다시 맞춤 */

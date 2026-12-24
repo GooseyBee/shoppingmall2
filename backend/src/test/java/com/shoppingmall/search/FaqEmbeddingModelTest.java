@@ -43,6 +43,9 @@ class FaqEmbeddingModelTest {
             }
         }
         System.out.printf("[유사검색] dev 맞힘 %d/%d 거름 %d/%d | test 맞힘 %d/%d 거름 %d/%d%n", ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]);
+        int lines = all[0] + all[1] + all[2] + all[3];
+        AccuracyLog.record(lines + "줄(조정" + (all[0] + all[1]) + "/확인" + (all[2] + all[3]) + ")", FaqSearchService.METHOD, search.minScore(),
+                new int[]{ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]}, System.getenv().getOrDefault("ACCURACY_MEMO", "시험 실행"));
         // 바닥선(◆): 확인용(test) 30줄 중 25줄 이상. 지금 실측은 실험기록 참고
         assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo(25);
         assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo(25);
