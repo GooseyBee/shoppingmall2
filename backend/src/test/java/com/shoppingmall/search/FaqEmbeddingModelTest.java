@@ -30,26 +30,28 @@ class FaqEmbeddingModelTest {
         assertThat(embeddings.on()).isTrue();
         search.syncAll();
         int[] ok = new int[4], all = new int[4];   // [dev 상관있음, dev 상관없음, test 상관있음, test 상관없음]
+        int[] top3 = new int[2];                    // 화면은 3개를 보여 주므로 정답이 3위 안에 든 수 [dev, test] (상관있는 말만)
         try (var r = new BufferedReader(new InputStreamReader(getClass().getResourceAsStream("/search/faq-eval.tsv"), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
                 if (l.isBlank() || l.startsWith("#")) continue;
                 String[] p = l.split("\t");
                 Set<String> expect = p[1].equals("-") ? Set.of() : Set.of(p[1].split("\\|"));
                 int slot = (p[0].equals("dev") ? 0 : 2) + (expect.isEmpty() ? 1 : 0);
-                var hits = search.search(p[2], 1).hits();
+                var hits = search.search(p[2], 3).hits();   // 1위는 k=1일 때와 같음(순위를 매긴 뒤 자름)
                 String got = hits.isEmpty() ? null : ((Faq) hits.get(0).get("faq")).question();
                 all[slot]++;
+                if (!expect.isEmpty() && hits.stream().anyMatch(h -> expect.contains(((Faq) h.get("faq")).question()))) top3[slot / 2]++;
                 if (expect.isEmpty() ? got == null : got != null && expect.contains(got)) ok[slot]++;
                 else System.out.printf("[유사검색] 틀림 %s %-24s 기대 %s, 나옴 %s %s%n", p[0], p[2], expect.isEmpty() ? "(없음)" : String.join(" 또는 ", expect), got == null ? "(없음)" : got, hits.isEmpty() ? "" : hits.get(0).get("score"));
             }
         }
-        System.out.printf("[유사검색] dev 맞힘 %d/%d 거름 %d/%d | test 맞힘 %d/%d 거름 %d/%d%n", ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]);
+        System.out.printf("[유사검색] dev 맞힘 %d/%d 거름 %d/%d | test 맞힘 %d/%d 거름 %d/%d | 3위 안 dev %d/%d test %d/%d%n", ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3], top3[0], all[0], top3[1], all[2]);
         int lines = all[0] + all[1] + all[2] + all[3];
         AccuracyLog.record(lines + "줄(조정" + (all[0] + all[1]) + "/확인" + (all[2] + all[3]) + ")", search.method(), search.minScore(),
-                new int[]{ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]}, System.getenv().getOrDefault("ACCURACY_MEMO", "시험 실행"));
-        // 바닥선(◆): 확인용·조정용 각각 50% 이상(FAQ 180개가 된 뒤 실측 확인용 57%, 조정용 65%)(지금 실측은 docs/구현/AI에이전트/유사검색_정리.md 그래프). 정확도를 떨어뜨리는 바꿈을 막는 선
-        assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo((int) Math.ceil((all[2] + all[3]) * 0.5));
-        assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo((int) Math.ceil((all[0] + all[1]) * 0.5));
+                new int[]{ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]}, "3위 안 확인 " + top3[1] + "/" + all[2] + " 조정 " + top3[0] + "/" + all[0] + ". " + System.getenv().getOrDefault("ACCURACY_MEMO", "시험 실행"));
+        // 바닥선(◆): 확인용·조정용 각각 70% 이상(438줄 세트 실측 확인용 79%, 2026-12-24 10차)(지금 실측은 docs/구현/AI에이전트/유사검색_정리.md 그래프). 정확도를 떨어뜨리는 바꿈을 막는 선
+        assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo((int) Math.ceil((all[2] + all[3]) * 0.7));
+        assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo((int) Math.ceil((all[0] + all[1]) * 0.7));
     }
 
     @Test
