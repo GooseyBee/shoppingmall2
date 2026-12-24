@@ -69,6 +69,9 @@ public class AgentService {
 
     public boolean enabled() { return !(gateway instanceof DisabledAgentGateway); }
 
+    /** 연습용(요금 없음, 바깥으로 보내지 않음)인지. 화면이 동의 문구와 제목을 바꿈 */
+    public boolean local() { return gateway instanceof LocalAgentGateway; }
+
     private void requireEnabled() {
         if (!enabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AGENT_OFF", "AI 상담을 지금은 쓸 수 없습니다");
     }

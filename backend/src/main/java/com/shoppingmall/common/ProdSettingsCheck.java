@@ -37,7 +37,9 @@ public class ProdSettingsCheck {
         if (!"true".equals(env.getProperty("server.servlet.session.cookie.secure"))) p.add("세션 쿠키 secure가 꺼져 있음");
         if (blank(env.getProperty("server.forward-headers-strategy"))) p.add("server.forward-headers-strategy가 없음(프록시 뒤에서 IP가 틀어짐)");
         // AI 상담(에이전트 구현 플랜 5단계): 켰으면 환경·에이전트 번호와 키가 있어야 함. 운영은 ant 로그인 대신 비밀 저장소의 API 키 ◆
-        if ("true".equals(env.getProperty("agent.enabled"))) {
+        if ("true".equals(env.getProperty("agent.enabled")) && "local".equals(env.getProperty("agent.mode")))
+            p.add("AGENT_MODE=local은 개발용 연습 상담이라 운영에서 쓸 수 없음");
+        else if ("true".equals(env.getProperty("agent.enabled"))) {
             if (blank(env.getProperty("agent.environment-id"))) p.add("AGENT_ENVIRONMENT_ID가 비어 있음(AI 상담을 켰음)");
             if (blank(env.getProperty("agent.customer-agent-id"))) p.add("AGENT_CUSTOMER_ID가 비어 있음(AI 상담을 켰음)");
             if (blank(env.getProperty("agent.admin-agent-id"))) p.add("AGENT_ADMIN_ID가 비어 있음(AI 상담을 켰음)");

@@ -42,6 +42,7 @@ public class AgentController {
     public Map<String, Object> status(HttpServletRequest req) {
         var m = new LinkedHashMap<String, Object>();
         m.put("enabled", agent.enabled());
+        m.put("local", agent.local());
         m.put("loggedIn", LoginSession.memberIdOrNull(req) != null);
         m.put("dailyLimit", AgentService.DAILY_MESSAGE_LIMIT);
         m.put("pending", LoginSession.memberIdOrNull(req) == null ? java.util.List.of() : agent.pending(me(req)));

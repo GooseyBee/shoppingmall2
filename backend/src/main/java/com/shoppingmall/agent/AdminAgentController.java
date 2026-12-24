@@ -38,6 +38,7 @@ public class AdminAgentController {
         var a = me(req);
         var m = new LinkedHashMap<String, Object>();
         m.put("enabled", agent.enabled());
+        m.put("local", agent.local());
         m.put("dailyLimit", AgentService.DAILY_MESSAGE_LIMIT);
         m.put("pending", agent.pending(a));
         return m;

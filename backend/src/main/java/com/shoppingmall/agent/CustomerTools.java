@@ -160,7 +160,7 @@ public class CustomerTools {
             m.put("return_delivery_fee", ret.get(0).get("return_delivery_fee_amount"));
             m.put("exchange_round_trip_delivery_fee", ret.get(0).get("exchange_round_trip_delivery_fee_amount"));
         }
-        m.put("note", "불량·오배송은 손님 배송비 없음. 자세한 기준은 주문 상세 화면의 반품 신청에서 안내");
+        m.put("note", "불량, 오배송은 손님 배송비 없음. 자세한 기준은 주문 상세 화면의 반품 신청에서 안내");
         return m;
     }
 

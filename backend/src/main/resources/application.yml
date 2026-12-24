@@ -58,6 +58,7 @@ product:
 # AI 에이전트(에이전트 구현 플랜 1단계). 설계(★ 도구 목록·보관·개인정보·비용·모델)가 넘어오기 전까지 꺼 둠
 agent:
   enabled: ${AGENT_ENABLED:false}
+  mode: ${AGENT_MODE:anthropic}                  # anthropic(진짜 Claude, 요금 듦) · local(서버 안 연습용, 요금 없음, 개발만)
   environment-id: ${AGENT_ENVIRONMENT_ID:}       # Managed Agents 환경 번호(env_…). 한 번 만들어 두고 번호만 씀
   customer-agent-id: ${AGENT_CUSTOMER_ID:}       # 손님 상담 에이전트(agent_…)
   admin-agent-id: ${AGENT_ADMIN_ID:}             # 관리자 도우미 에이전트(agent_…)

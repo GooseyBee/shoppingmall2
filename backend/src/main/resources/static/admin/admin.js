@@ -133,7 +133,7 @@ async function attachAgent() {
   if (!st || !st.enabled) return;
   await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
   if (!window.oraeAgent) return;
-  const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 도우미',
+  const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 도우미', local: st.local,
     intro: '오늘 할 일 건수, 주문 찾기, 재고 부족 단품을 물어보세요. 적립금 조정은 승인 뒤에 합니다. 맡은 메뉴 안에서만 답합니다.'});
   document.body.append(el('button', {type: 'button', className: 'agent-open', 'aria-label': 'AI 도우미', title: 'AI 도우미', onclick: open}, 'AI'));
 }

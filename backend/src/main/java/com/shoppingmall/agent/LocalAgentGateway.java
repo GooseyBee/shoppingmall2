@@ -1,0 +1,271 @@
+package com.shoppingmall.agent;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 요금 없는 연습용 에이전트(◆ 2026-12-24 사용자 "요금이 안드는 방법으로"). agent.mode=local일 때 씀.
+ * 바깥(Anthropic)으로 아무것도 보내지 않고, 우리 서버 안에서 낱말을 보고 도구를 고르는 아주 단순한 규칙으로 대답함.
+ * 진짜 Managed Agents와 같은 순서로 일을 냄(글 → 도구 호출 → requires_action 멈춤 → 결과를 받으면 정리 글 → end_turn,
+ * 바꾸는 도구는 ask → 승인 메아리 → 실행). 그래서 AgentService·도구·승인 카드·화면은 진짜와 같은 길을 지남.
+ * 똑똑함은 없음: 화면과 서버 흐름 확인·면접 시연용. 운영(prod)에서는 쓰지 못하게 ProdSettingsCheck가 막음.
+ */
+public class LocalAgentGateway implements AgentGateway {
+
+    private static final Pattern ORDER_NUMBER = Pattern.compile("\\d{8}-[A-Z0-9]{6}");
+    private static final Pattern LOGIN_AND_AMOUNT = Pattern.compile("([a-z][a-z0-9_]{2,19})\\D{0,20}?(-?\\d[\\d,]*)\\s*원");
+
+    private record Session(Deque<AgentEvent> queue, Map<String, String> toolNames, String agentId) {
+    }
+
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final AtomicLong seq = new AtomicLong();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final String adminAgentId;
+
+    /** adminAgentId: 이 번호로 연 세션은 관리자 도구를, 나머지는 손님 도구를 고름 */
+    public LocalAgentGateway(String adminAgentId) {
+        this.adminAgentId = adminAgentId;
+    }
+
+    @Override
+    public String startSession(String agentId, String title) {
+        String id = "sesn_local_" + UUID.randomUUID().toString().replace("-", "");
+        sessions.put(id, new Session(new ArrayDeque<>(), new ConcurrentHashMap<>(), agentId));
+        return id;
+    }
+
+    /** 서버를 다시 켜서 기억이 없어진 세션은 처음 쓸 때 빈 세션으로 다시 만듦(이때는 손님용으로 봄. 연습용이라 ◆) */
+    private Session session(String id) {
+        return sessions.computeIfAbsent(id, k -> new Session(new ArrayDeque<>(), new ConcurrentHashMap<>(), null));
+    }
+
+    @Override
+    public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
+        Session s = session(sessionId);
+        afterOpen.run();
+        while (true) {
+            AgentEvent e;
+            synchronized (s) {
+                e = s.queue().poll();
+            }
+            if (e == null || !onEvent.test(e)) return;   // onEvent 안에서 결과를 보내면 줄에 다음 일이 더해짐
+        }
+    }
+
+    @Override
+    public void sendUserMessage(String sessionId, String text) {
+        Session s = session(sessionId);
+        boolean admin = adminAgentId != null && adminAgentId.equals(s.agentId());
+        Plan p = admin ? adminPlan(text) : customerPlan(text);
+        if (p == null) {
+            push(s, AgentEvent.message(id(), admin
+                    ? "연습용 도우미라 정해진 일만 합니다. \"오늘 할 일\", \"재고 부족\", \"주문 20261125-7K3F9Q\", \"user05 적립금 1000원\"처럼 물어보세요."
+                    : "연습용 상담이라 정해진 질문만 알아듣습니다. \"내 주문\", \"주문번호 배송 조회\", \"코트 찾아줘\", \"적립금\", \"반품 기준\", \"주문번호 취소해줘\"처럼 물어보세요."));
+            push(s, AgentEvent.idle(id(), "end_turn"));
+            return;
+        }
+        boolean ask = (admin ? AdminTools.SPECS : CustomerTools.SPECS).stream().anyMatch(t -> t.name().equals(p.tool()) && t.needsApproval());
+        String callId = id();
+        s.toolNames().put(callId, p.tool());
+        push(s, AgentEvent.message(id(), ask ? "요청하신 일을 하려면 화면에서 승인이 필요합니다." : "확인해 볼게요."));
+        push(s, AgentEvent.toolUse(callId, p.tool(), json.writeValueAsString(p.input()), ask ? "ask" : "allow"));
+        push(s, AgentEvent.idle(id(), "requires_action"));
+    }
+
+    @Override
+    public void sendToolResult(String sessionId, String toolUseEventId, String resultText, boolean isError) {
+        Session s = session(sessionId);
+        String tool = s.toolNames().getOrDefault(toolUseEventId, "");
+        push(s, AgentEvent.message(id(), isError ? errorText(resultText) : summary(tool, resultText)));
+        push(s, AgentEvent.idle(id(), "end_turn"));
+    }
+
+    @Override
+    public void confirmTool(String sessionId, String toolUseEventId, boolean allow) {
+        Session s = session(sessionId);
+        push(s, AgentEvent.confirmation(id(), toolUseEventId, allow, true));   // 진짜처럼 처리된 승인 메아리
+        if (!allow) {
+            push(s, AgentEvent.message(id(), "알겠습니다. 진행하지 않았습니다."));
+            push(s, AgentEvent.idle(id(), "end_turn"));
+        }
+    }
+
+    @Override
+    public void deleteSession(String sessionId) {
+        sessions.remove(sessionId);
+    }
+
+    // ───────── 고르기 ─────────
+
+    record Plan(String tool, ObjectNode input) {
+    }
+
+    Plan customerPlan(String text) {
+        String t = text.strip();
+        Matcher on = ORDER_NUMBER.matcher(t);
+        if (on.find()) {
+            if (t.contains("취소")) return plan("cancel_unpaid_order", "order_number", on.group(), "reason", t);
+            return plan("order_status", "order_number", on.group());
+        }
+        if (t.contains("적립금") || t.contains("포인트")) return plan("my_points");
+        if (t.contains("반품") || t.contains("교환") || t.contains("환불") || t.contains("배송비")) return plan("shop_policies");
+        if (t.contains("문의")) {
+            String title = t.length() > 30 ? t.substring(0, 30) : t;
+            return plan("ask_one_to_one", "title", title, "content", t);
+        }
+        if (t.contains("주문") || t.contains("배송")) return plan("my_orders");
+        String keyword = keyword(t);
+        return keyword == null ? null : plan("search_products", "keyword", keyword);
+    }
+
+    Plan adminPlan(String text) {
+        String t = text.strip();
+        Matcher la = LOGIN_AND_AMOUNT.matcher(t);
+        if ((t.contains("적립금") || t.contains("포인트")) && la.find()) {
+            ObjectNode in = json.createObjectNode();
+            in.put("member_login_id", la.group(1));
+            in.put("amount", Integer.parseInt(la.group(2).replace(",", "")));
+            in.put("reason", t);
+            return new Plan("adjust_points", in);
+        }
+        if (t.contains("재고")) return plan("stock_alerts", "view", t.contains("알림") ? "ALERT" : "SHORT");
+        Matcher on = ORDER_NUMBER.matcher(t);
+        if (on.find()) return plan("find_orders", "order_number", on.group());
+        if (t.contains("입금") && t.contains("주문")) return plan("find_orders", "item_status", "PENDING");
+        if (t.contains("할 일") || t.contains("할일") || t.contains("요약") || t.contains("오늘")) return plan("work_summary");
+        return null;
+    }
+
+    /** "검정 코트 찾아줘" → "코트": 찾기 말 앞의 마지막 낱말 */
+    static String keyword(String t) {
+        Matcher m = Pattern.compile("(\\S+?)(?:을|를|은|는|이|가)?\\s*(?:찾아|있어|있나|있나요|검색|보여)").matcher(t);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private Plan plan(String tool, String... kv) {
+        ObjectNode in = json.createObjectNode();
+        for (int i = 0; i + 1 < kv.length; i += 2) in.put(kv[i], kv[i + 1]);
+        return new Plan(tool, in);
+    }
+
+    // ───────── 정리 글 ─────────
+
+    private String errorText(String result) {
+        JsonNode n = read(result);
+        String why = n.path("error").asString("");
+        return why.isBlank() ? "처리하지 못했습니다." : why;
+    }
+
+    String summary(String tool, String result) {
+        JsonNode n = read(result);
+        StringBuilder b = new StringBuilder();
+        switch (tool) {
+            case "my_orders" -> {
+                if (n.isEmpty()) return "주문 내역이 없습니다.";
+                b.append("최근 주문입니다.");
+                for (JsonNode o : n) b.append("\n- ").append(o.path("order_number").asString()).append(" ").append(o.path("first_product").asString())
+                        .append(", ").append(o.path("status").asString()).append(", ").append(won(o.path("payment_amount")));
+            }
+            case "order_status" -> {
+                b.append("주문 ").append(n.path("order_number").asString()).append(" (").append(n.path("payment_status").asString("결제 정보 없음")).append(")");
+                for (JsonNode i : n.path("items")) b.append("\n- ").append(i.path("product").asString()).append(" ").append(i.path("color").asString())
+                        .append("/").append(i.path("size").asString()).append(" ").append(i.path("quantity").asInt()).append("개: ").append(i.path("status").asString());
+                for (JsonNode d : n.path("deliveries")) b.append("\n배송: ").append(d.path("carrier").asString()).append(" ")
+                        .append(d.path("tracking_number").asString()).append(", ").append(d.path("status").asString());
+                b.append(n.path("cancelable").asBoolean() ? "\n지금 취소할 수 있습니다." : "");
+            }
+            case "search_products" -> {
+                if (n.isEmpty()) return "맞는 상품을 찾지 못했습니다.";
+                b.append("찾은 상품입니다.");
+                for (JsonNode p : n) b.append("\n- ").append(p.path("name").asString()).append(" ").append(won(p.path("sale_price")))
+                        .append(p.path("sold_out").asBoolean() ? " (품절)" : "");
+            }
+            case "my_points" -> {
+                b.append("적립금 잔액은 ").append(won(n.path("balance"))).append("입니다.");
+                for (JsonNode r : n.path("recent")) b.append("\n- ").append(r.path("type").asString()).append(" ").append(won(r.path("amount")));
+            }
+            case "shop_policies" -> b.append("기본 배송비 ").append(won(n.path("base_delivery_fee"))).append(", ")
+                    .append(won(n.path("free_delivery_from"))).append(" 이상 무료입니다.\n단순변심 반품은 받은 뒤 ")
+                    .append(n.path("change_of_mind_return_days").asString("?")).append("일 안에, 반품 배송비 ").append(won(n.path("return_delivery_fee")))
+                    .append(", 교환 왕복 배송비 ").append(won(n.path("exchange_round_trip_delivery_fee"))).append("입니다.\n")
+                    .append(n.path("note").asString(""));
+            case "cancel_unpaid_order" -> b.append("주문 ").append(n.path("order_number").asString()).append("을 취소했습니다.");
+            case "ask_one_to_one" -> b.append("1:1 문의를 남겼습니다. 답이 오면 1:1 문의 화면에서 볼 수 있습니다.");
+            case "work_summary" -> {
+                b.append("오늘 할 일입니다.");
+                label(b, n, "today_orders", "오늘 주문");
+                label(b, n, "new_return_requests", "새 반품 신청");
+                label(b, n, "returns_to_inspect", "검수할 반품");
+                label(b, n, "short_variants", "재고 부족 옵션");
+                label(b, n, "alert_variants", "재고 알림 옵션");
+                if (n.isEmpty()) b.append("\n맡은 메뉴에서 볼 숫자가 없습니다.");
+            }
+            case "find_orders" -> {
+                b.append("주문 ").append(n.path("total").asString("0")).append("건입니다.");
+                for (JsonNode o : n.path("orders")) b.append("\n- ").append(o.path("order_number").asString()).append(" ")
+                        .append(o.path("member_login_id").asString("비회원")).append(", ").append(o.path("status").asString()).append(", ")
+                        .append(won(o.path("total_payment_amount")));
+            }
+            case "stock_alerts" -> {
+                b.append("해당 옵션 ").append(n.path("total").asString("0")).append("개입니다.");
+                for (JsonNode v : n.path("items")) b.append("\n- ").append(v.path("product").asString()).append(" ").append(v.path("color").asString())
+                        .append("/").append(v.path("size").asString()).append(": 남은 수량 ").append(v.path("available").asString());
+            }
+            case "adjust_points" -> b.append(n.path("member_login_id").asString()).append("님 적립금을 ").append(won(n.path("amount")))
+                    .append(" 조정했습니다. 잔액 ").append(won(n.path("balance_after"))).append(".");
+            default -> b.append("처리했습니다.");
+        }
+        return b.toString();
+    }
+
+    private static void label(StringBuilder b, JsonNode n, String key, String name) {
+        if (n.has(key)) b.append("\n- ").append(name).append(": ").append(n.get(key).asString());
+    }
+
+    private static String won(JsonNode v) {
+        if (v == null || v.isMissingNode() || v.isNull()) return "?원";
+        if (!v.canConvertToLong()) return v.asString() + "원";
+        return String.format("%,d원", v.asLong());
+    }
+
+    private JsonNode read(String s) {
+        try {
+            return json.readTree(s == null ? "{}" : s);
+        } catch (RuntimeException e) {
+            return json.createObjectNode();
+        }
+    }
+
+    private void push(Session s, AgentEvent e) {
+        synchronized (s) {
+            s.queue().add(e);
+        }
+    }
+
+    private String id() {
+        return "sevt_local_" + UUID.randomUUID().toString().substring(0, 8) + "_" + seq.incrementAndGet();
+    }
+
+    /** 시험용: 지금 줄에 남은 일 수 */
+    int queued(String sessionId) {
+        Session s = sessions.get(sessionId);
+        return s == null ? 0 : s.queue().size();
+    }
+
+    static List<String> examples() {
+        return List.of("내 주문", "코트 찾아줘", "적립금", "반품 기준", "오늘 할 일");
+    }
+}

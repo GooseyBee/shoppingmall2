@@ -42,4 +42,10 @@ class ProdSettingsCheckTest {
         assertThat(ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true").withProperty("agent.environment-id", "env_1")
                 .withProperty("agent.customer-agent-id", "agent_1").withProperty("agent.admin-agent-id", "agent_2").withProperty("ANTHROPIC_API_KEY", "k"))).isEmpty();
     }
+
+    @Test
+    void 연습용_AI_상담은_운영에서_못_씀() {
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true").withProperty("agent.mode", "local")))
+                .hasSize(1).anyMatch(x -> x.contains("AGENT_MODE=local"));
+    }
 }

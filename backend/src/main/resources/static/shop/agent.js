@@ -14,14 +14,16 @@
     const log = h('div', {className: 'agent-log', role: 'log', 'aria-live': 'polite'});
     const consent = h('input', {type: 'checkbox', id: 'agent-consent'});
     const consentRow = h('label', {className: 'agent-consent', htmlFor: 'agent-consent'}, consent,
-      h('span', {}, '대화 내용과 답에 필요한 주문, 적립금 정보가 AI 처리를 위해 Anthropic(미국)으로 전송되고, 마지막 대화 뒤 30일까지 보관된 다음 지워집니다. 이에 동의합니다.'));
+      h('span', {}, cfg.local
+        ? '연습용 상담입니다. 대화는 바깥으로 보내지 않고 이 쇼핑몰 서버 안에서만 처리합니다. 이에 동의합니다.'
+        : '대화 내용과 답에 필요한 주문, 적립금 정보가 AI 처리를 위해 Anthropic(미국)으로 전송되고, 마지막 대화 뒤 30일까지 보관된 다음 지워집니다. 이에 동의합니다.'));
     const input = h('textarea', {rows: 2, maxLength: 1000, placeholder: '궁금한 것을 적어 주세요'});
     const send = h('button', {type: 'submit'}, '보내기');
     const form = h('form', {className: 'agent-form'}, input, send);
     const close = h('button', {type: 'button', className: 'agent-x', 'aria-label': '닫기'}, '×');
     const reset = h('button', {type: 'button', className: 'agent-reset'}, '새 대화');
     const panel = h('section', {className: 'agent-panel', hidden: true, 'aria-label': cfg.title},
-      h('header', {}, h('b', {}, cfg.title), reset, close),
+      h('header', {}, h('b', {}, cfg.title + (cfg.local ? ' (연습용)' : '')), reset, close),
       log, consentRow, form,
       cfg.fallback ? h('a', {className: 'agent-fallback', href: cfg.fallback}, '사람에게 묻기: 1:1 문의') : null);
     document.body.append(panel);

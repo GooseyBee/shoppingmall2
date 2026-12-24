@@ -218,7 +218,7 @@ async function attachAgent(talk) {
   if (!st || !st.enabled) return;
   await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
   if (!window.oraeAgent) return;
-  const open = window.oraeAgent({base: '/api/agent', title: 'AI 상담', fallback: 'my-inquiries.html',
+  const open = window.oraeAgent({base: '/api/agent', title: 'AI 상담', local: st.local, fallback: 'my-inquiries.html',
     intro: '주문과 배송, 적립금, 상품 재고, 배송비와 반품 기준을 물어보세요. 입금 전 주문 취소와 1:1 문의 남기기는 승인 뒤에 해 드립니다.'});
   talk.setAttribute('aria-label', 'AI 상담'); talk.title = 'AI 상담';
   talk.addEventListener('click', e => { e.preventDefault(); open(); });
