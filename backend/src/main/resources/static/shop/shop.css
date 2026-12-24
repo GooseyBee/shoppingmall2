@@ -588,7 +588,10 @@ main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box > label ~ .tools { margin
 }
 /* 1:1 문의 쓰기: 칸을 위아래로 */
 main .review:has(#title) { display: grid; grid-template-columns: 130px minmax(0, 620px); gap: 12px 10px; align-items: center; margin-bottom: 40px; }
-main .review:has(#title) > #title, main .review:has(#title) > #content, main .review:has(#title) > #send { grid-column: 2; }
+main .review:has(#title) > #title, main .review:has(#title) > #suggest, main .review:has(#title) > #content, main .review:has(#title) > #send { grid-column: 2; }
+main .review:has(#title) > #suggest { margin: 0; }
+.faq-suggest .faq-item > p { padding-left: 0; }
+.faq-suggest .faq-item > summary { padding: 12px 0; }
 main .review:has(#title) > select, main .review:has(#title) > #title { height: 46px; box-sizing: border-box; }
 main .review:has(#title) > #content { min-height: 140px; padding: 12px; font: inherit; }
 main .review:has(#title) > #send { justify-self: start; height: 46px; padding: 0 28px; }
