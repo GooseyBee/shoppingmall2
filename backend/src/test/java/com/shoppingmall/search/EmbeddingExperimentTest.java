@@ -70,7 +70,8 @@ class EmbeddingExperimentTest {
         methods.put("K 순위 C, 통과 B 점수", rankThenAccept(c, b));
         methods.put("L 순위 C, 통과 D 점수", rankThenAccept(c, d));
         methods.put("M 순위 C, 통과 z점수(C)", z(c));
-        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> k.compareTo("K") < 0);
+        for (double a : new double[]{0.05, 0.1, 0.2, 0.4}) methods.put("N 순위 C, 통과 D + " + a + "×(C 1위−2위)", withMargin(c, d, a));
+        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> !(k.startsWith("B") || k.startsWith("L") || k.startsWith("N")));
         System.out.println("[실험] | 방법 | dev 1위 정답 | dev 맞힘+거름 | 기준 | test 1위 정답 | test 맞힘 | test 거름 |");
         for (var m : methods.entrySet()) report(m.getKey(), m.getValue(), qs);
     }
@@ -139,6 +140,20 @@ class EmbeddingExperimentTest {
             for (int i = 1; i < r.length; i++) if (r[i] > r[bi]) bi = i;
             Arrays.fill(out, -9);
             out[bi] = a[bi];
+            return out;
+        };
+    }
+
+    /** L에 "순위 점수 1위와 2위의 차이"를 더함(1위가 뚜렷할수록 통과 쉬움) */
+    Method withMargin(Method rank, Method accept, double a) {
+        return q -> {
+            double[] r = rank.scores(q), ac = accept.scores(q), out = new double[r.length];
+            int bi = 0;
+            for (int i = 1; i < r.length; i++) if (r[i] > r[bi]) bi = i;
+            double second = -9;
+            for (int i = 0; i < r.length; i++) if (i != bi) second = Math.max(second, r[i]);
+            Arrays.fill(out, -9);
+            out[bi] = ac[bi] + a * (r[bi] - second);
             return out;
         };
     }
