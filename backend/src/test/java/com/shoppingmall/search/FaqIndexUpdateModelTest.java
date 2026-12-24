@@ -70,16 +70,28 @@ class FaqIndexUpdateModelTest {
     }
 
     @Test
+    void 화면_밖에서_DB로_다른_말이_바뀌어도_1분_확인에서_색인을_맞춤() {
+        search.syncAll();
+        long admin = owner();
+        faqId = faqs.create(new FaqService.Edit("ORDER", "선물 포장이 되나요?", "선물 포장은 주문서의 요청 사항에 적어 주시면 무료로 해 드립니다.", 9, true, List.of()), admin);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM faq_embedding WHERE faq_id = ?", Integer.class, faqId);
+        // 이벤트 없이 SQL로 바로 넣음(시드·다른 서버처럼)
+        jdbc.update("INSERT INTO faq_similar_question (faq_id, similar_question_text) VALUES (?, '쇼핑백에 담아 주세요')", faqId);
+        search.syncIfChanged();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM faq_embedding WHERE faq_id = ?", Integer.class, faqId)).isEqualTo(before + 1);
+    }
+
+    @Test
     void 정책_값이_바뀌면_답_벡터를_다시_만듦() {
         search.syncAll();
         String before = jdbc.queryForObject("SELECT embedding_source_hash FROM faq_embedding e JOIN faq f USING (faq_id) WHERE f.faq_question = '배송비는 얼마인가요?' AND e.embedding_source_text LIKE '배송비는 얼마인가요?%기본 배송비%'", String.class);
-        search.syncIfPolicyChanged();   // 안 바뀌었으면 그대로
+        search.syncIfChanged();   // 안 바뀌었으면 그대로
         // 지금 시작하는 배송비 정책을 새로 넣음(시험용, 끝에 지움)
         var cur = jdbc.queryForMap("SELECT base_delivery_fee_amount a, free_delivery_standard_amount b FROM delivery_fee_policy WHERE policy_start_at <= NOW() ORDER BY policy_start_at DESC LIMIT 1");
         jdbc.update("INSERT INTO delivery_fee_policy (policy_start_at, base_delivery_fee_amount, free_delivery_standard_amount) VALUES (?,?,?)",
                 LocalDateTime.now().minusSeconds(1).withNano(0), ((Number) cur.get("a")).intValue() + 500, cur.get("b"));
         policyId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        search.syncIfPolicyChanged();
+        search.syncIfChanged();
         String after = jdbc.queryForObject("SELECT embedding_source_hash FROM faq_embedding e JOIN faq f USING (faq_id) WHERE f.faq_question = '배송비는 얼마인가요?' AND e.embedding_source_text LIKE '배송비는 얼마인가요?%기본 배송비%'", String.class);
         assertThat(after).as("답에 채워 넣는 배송비가 바뀌어 답 벡터를 새로 만듦").isNotEqualTo(before);
     }

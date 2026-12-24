@@ -24,7 +24,7 @@ class EmbeddingExperimentTest {
     @Autowired EmbeddingService e;
     @Autowired FaqService faqs;
 
-    record Q(String split, long expect, String text) {
+    record Q(String split, Set<String> expect, String text) {
     }
 
     /** 방법 하나: FAQ들로 준비 → 손님 말마다 FAQ별 점수 */
@@ -45,13 +45,13 @@ class EmbeddingExperimentTest {
 
     @Test
     void run() throws IOException {
-        list = faqs.shown(null).stream().filter(f -> f.faqId() <= 12).toList();
+        list = faqs.shown(null);
         List<Q> qs = new ArrayList<>();
         try (var r = new BufferedReader(new InputStreamReader(getClass().getResourceAsStream("/search/faq-eval.tsv"), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
                 if (l.isBlank() || l.startsWith("#")) continue;
                 String[] p = l.split("\t");
-                qs.add(new Q(p[0], Long.parseLong(p[1]), p[2]));
+                qs.add(new Q(p[0], p[1].equals("-") ? Set.of() : Set.of(p[1].split("\\|")), p[2]));
             }
         }
         Map<String, Method> methods = new LinkedHashMap<>();
@@ -78,7 +78,12 @@ class EmbeddingExperimentTest {
         for (double lam : new double[]{0.5, 1, 2}) methods.put("P2 L + " + lam + "×(통과 − 딴말 최고)", offTopic(l, anchors, lam));
         methods.put("P3 L, 손님 말을 passage로", byQueryPrefix(c, d));
         for (int k : new int[]{1, 2, 3}) methods.put("P4 공통 방향 " + k + "개 빼기 순위 + 통과 D", rankThenAccept(abtt(k), d));
-        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> !(k.startsWith("L") || k.startsWith("P")));
+        // ── 6차: hub 보정(CSLS). 아무 말이나 끌어당기는 FAQ(hub)의 점수를 깎음 ──
+        for (int k : new int[]{5, 10}) {
+            methods.put("Q1 CSLS(가운데 뺌) k=" + k + " 순위 + 통과 D", rankThenAccept(csls(true, k), d));
+            methods.put("Q2 CSLS(안 뺌) k=" + k + " 순위 + 통과 D", rankThenAccept(csls(false, k), d));
+        }
+        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> !(k.startsWith("B") || k.startsWith("L") || k.startsWith("Q")));
         System.out.println("[실험] | 방법 | dev 1위 정답 | dev 맞힘+거름 | 기준 | test 1위 정답 | test 맞힘 | test 거름 |");
         for (var m : methods.entrySet()) report(m.getKey(), m.getValue(), qs);
     }
@@ -156,6 +161,33 @@ class EmbeddingExperimentTest {
             "시 한 편 써 줘", "오늘 운세 봐 줘", "연애 상담 하고 싶어", "자동차 엔진 소리가 이상해", "아파트 시세 알려줘", "기차 시간표 알려줘", "김치찌개 레시피 알려줘",
             "아기 이유식 언제 시작해요", "조선 시대 역사 알려줘", "블랙홀은 어떻게 생겨요", "공룡은 왜 멸종했어", "그림 그리는 법 알려줘", "피아노 독학 방법",
             "캠핑 장비 추천해 줘", "보고서 대신 써 줘");
+
+    /**
+     * CSLS(교차 영역 지역 크기 보정, 번역 임베딩의 hub 문제 해결법): 점수 = 2×cos(q,f) − r_f − r_q.
+     * r_f = FAQ f가 "다른 FAQ들의 글 + 딴말 기준점" 중 가장 가까운 k개와의 평균 코사인(= f가 아무 말에나 가까운 정도).
+     * r_q는 같은 손님 말 안에서는 같아 순위엔 영향 없음 → 2×cos − r_f로 순위
+     */
+    Method csls(boolean center, int k) {
+        List<float[]> reps = new ArrayList<>();
+        for (Faq f : list) reps.add(Vectors.mean(all(f)));
+        float[] mid = center ? Vectors.mean(reps) : null;
+        java.util.function.UnaryOperator<float[]> t = v -> center ? sub(v, mid) : v;
+        List<float[]> fr = reps.stream().map(t).toList();
+        double[] rf = new double[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            List<Double> sims = new ArrayList<>();
+            for (int j = 0; j < list.size(); j++) if (j != i) for (float[] v : all(list.get(j))) sims.add(Vectors.cosine(fr.get(i), t.apply(v)));
+            for (String a : OFF_TOPIC) sims.add(Vectors.cosine(fr.get(i), t.apply(qv(a))));
+            sims.sort(Comparator.reverseOrder());
+            rf[i] = sims.subList(0, Math.min(k, sims.size())).stream().mapToDouble(x -> x).average().orElse(0);
+        }
+        return q -> {
+            float[] v = t.apply(qv(q));
+            double[] s = new double[fr.size()];
+            for (int i = 0; i < s.length; i++) s[i] = 2 * Vectors.cosine(v, fr.get(i)) - rf[i];
+            return s;
+        };
+    }
 
     /** 통과 점수 = FAQ의 글 벡터(질문·다른 말·답) 하나하나와의 코사인 중 최고 */
     Method maxEach() {
@@ -296,30 +328,30 @@ class EmbeddingExperimentTest {
                 if (good > bestGood) { bestGood = good; bestT = tt; }
             }
         }
-        long devIn = rows.stream().filter(r -> r.q().split().equals("dev") && r.q().expect() > 0).count();
-        long devTop = rows.stream().filter(r -> r.q().split().equals("dev") && r.q().expect() > 0 && right(r)).count();
+        long devIn = rows.stream().filter(r -> r.q().split().equals("dev") && !r.q().expect().isEmpty()).count();
+        long devTop = rows.stream().filter(r -> r.q().split().equals("dev") && !r.q().expect().isEmpty() && right(r)).count();
         long devAll = rows.stream().filter(r -> r.q().split().equals("dev")).count();
-        long tIn = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0).count();
-        long tTop = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0 && right(r)).count();
+        long tIn = rows.stream().filter(r -> r.q().split().equals("test") && !r.q().expect().isEmpty()).count();
+        long tTop = rows.stream().filter(r -> r.q().split().equals("test") && !r.q().expect().isEmpty() && right(r)).count();
         double T = bestT;
-        long tAcc = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0 && right(r) && r.score() >= T).count();
-        long tJunk = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() == 0).count();
-        long tRej = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() == 0 && r.score() < T).count();
+        long tAcc = rows.stream().filter(r -> r.q().split().equals("test") && !r.q().expect().isEmpty() && right(r) && r.score() >= T).count();
+        long tJunk = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect().isEmpty()).count();
+        long tRej = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect().isEmpty() && r.score() < T).count();
         System.out.printf("[실험] | %s | %d/%d | %d/%d | %.3f | %d/%d | %d/%d | %d/%d |%n", name, devTop, devIn, bestGood, devAll, T, tTop, tIn, tAcc, tIn, tRej, tJunk);
         StringBuilder wrong = new StringBuilder();
-        for (Row r : rows) if (r.q().expect() > 0 && !right(r)) wrong.append(r.q().split()).append(":").append(r.q().text()).append("→").append(r.best() + 1).append("; ");
+        for (Row r : rows) if (!r.q().expect().isEmpty() && !right(r)) wrong.append(r.q().split()).append(":").append(r.q().text()).append("→").append(list.get(r.best()).question()).append("; ");
         System.out.println("[실험]     1위 틀림: " + wrong);
     }
 
     boolean right(Row r) {
-        return list.get(r.best()).faqId() == r.q().expect();
+        return r.q().expect().contains(list.get(r.best()).question());
     }
 
     int good(List<Row> rows, String split, double t) {
         int g = 0;
         for (Row r : rows) {
             if (!r.q().split().equals(split)) continue;
-            if (r.q().expect() == 0) { if (r.score() < t) g++; }
+            if (r.q().expect().isEmpty()) { if (r.score() < t) g++; }
             else if (right(r) && r.score() >= t) g++;
         }
         return g;

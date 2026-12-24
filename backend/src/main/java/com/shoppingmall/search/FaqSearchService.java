@@ -92,22 +92,34 @@ public class FaqSearchService {
             if (sync(f)) made++;
         }
         for (Long id : index.ids()) if (!shown.contains(id)) index.remove(id);
-        lastPolicy = faqs.policyValues();
+        lastSignature = signature();
         log.info("FAQ 색인: {}개(새로 만든 임베딩 {}개, {}ms)", index.size(), made, System.currentTimeMillis() - t);
     }
 
-    /** 마지막으로 색인을 맞출 때의 정책 값(배송비 등). 답 글에 채워 넣는 값이라 바뀌면 답 벡터도 다시 만들어야 함 */
-    private volatile Map<String, String> lastPolicy;
+    /** 마지막으로 색인을 맞출 때의 "바뀜 표시"(정책 값 + FAQ·다른 말 표의 줄 수·마지막 수정 시각) */
+    private volatile String lastSignature;
 
     /**
-     * 정책 값이 바뀌었으면 색인을 다시 맞춤(1분마다 ◆). 정책은 "언제부터" 줄을 미리 넣어 두는 방식이라 저장할 때가 아니라
-     * 시작 시각이 지나는 순간 바뀜 → 저장 이벤트로는 못 잡아 시간으로 확인함. 안 바뀌었으면 작은 조회 5개뿐
+     * 정책 값(배송비 등, 답 글에 채워 넣음)과 FAQ·같은 뜻 다른 말 표가 바뀌었는지 알아보는 값.
+     * 화면에서 고치면 이벤트로 바로 맞추지만, 다른 서버·시험·SQL로 DB가 바뀐 경우는 이벤트가 없어 이 값으로 잡음
+     */
+    String signature() {
+        var t = jdbc.queryForMap("SELECT (SELECT CONCAT(COUNT(*), '/', IFNULL(MAX(updated_at), ''), '/', IFNULL(SUM(faq_id), 0)) FROM faq) f, "
+                + "(SELECT CONCAT(COUNT(*), '/', IFNULL(MAX(updated_at), ''), '/', IFNULL(SUM(faq_similar_question_id), 0)) FROM faq_similar_question) s");
+        return faqs.policyValues() + "|" + t.get("f") + "|" + t.get("s");
+    }
+
+    /**
+     * 정책 값이나 FAQ 표가 바뀌었으면 색인을 다시 맞춤(1분마다 ◆).
+     * - 정책은 "언제부터" 줄을 미리 넣어 두는 방식이라 저장할 때가 아니라 시작 시각이 지나는 순간 바뀜 → 시간으로 확인
+     * - FAQ·다른 말이 화면 밖(다른 서버, 시험, SQL)에서 바뀐 경우(2026-12-24 화면에서 옛 색인으로 틀린 답이 나온 일)
+     * 안 바뀌었으면 작은 조회 6개뿐. 바뀐 글만 다시 임베딩함(해시)
      */
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
-    public void syncIfPolicyChanged() {
-        if (!embeddings.on() || lastPolicy == null) return;
-        if (!faqs.policyValues().equals(lastPolicy)) {
-            log.info("정책 값이 바뀌어 FAQ 색인을 다시 맞춤");
+    public void syncIfChanged() {
+        if (!embeddings.on() || lastSignature == null) return;
+        if (!signature().equals(lastSignature)) {
+            log.info("정책 값이나 FAQ가 바뀌어 FAQ 색인을 다시 맞춤");
             syncAll();
         }
     }

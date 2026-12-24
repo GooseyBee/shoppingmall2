@@ -63,19 +63,20 @@ class FaqFlowTest {
         mvc.perform(get("/api/faqs").param("category", "NOPE")).andExpect(jsonPath("$.code").value("INVALID_FAQ_CATEGORY"));
     }
 
+    // 질문 글은 시드 FAQ(V65 "해외로도 배송하나요?")와 겹치지 않게 남극으로 씀
     @Test
     void 상담_관리자는_쓰고_고치고_숨기며_숨긴_FAQ는_손님에게_안_보임() throws Exception {
         admin("faqcs" + System.nanoTime() % 100000, 3);
-        String w = adm(post("/api/admin/faqs"), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"displayOrder\":9}")
+        String w = adm(post("/api/admin/faqs"), "{\"categoryCode\":\"DELIVERY\",\"question\":\"남극으로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"displayOrder\":9}")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(w, "$.faqId")).longValue();
-        assertThat(mvc.perform(get("/api/faqs")).andReturn().getResponse().getContentAsString()).contains("해외로도 보내 주나요?");
-        assertThat(mvc.perform(get("/api/faqs/search").param("q", "해외 배송")).andReturn().getResponse().getContentAsString()).contains("해외로도 보내 주나요?");
+        assertThat(mvc.perform(get("/api/faqs")).andReturn().getResponse().getContentAsString()).contains("남극으로도 보내 주나요?");
+        assertThat(mvc.perform(get("/api/faqs/search").param("q", "남극 배송")).andReturn().getResponse().getContentAsString()).contains("남극으로도 보내 주나요?");
 
-        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"displayed\":false}")
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"남극으로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"displayed\":false}")
                 .andExpect(status().isOk());
-        assertThat(mvc.perform(get("/api/faqs")).andReturn().getResponse().getContentAsString()).doesNotContain("해외로도 보내 주나요?");
-        assertThat(mvc.perform(get("/api/faqs/search").param("q", "해외 배송")).andReturn().getResponse().getContentAsString()).doesNotContain("해외로도");
+        assertThat(mvc.perform(get("/api/faqs")).andReturn().getResponse().getContentAsString()).doesNotContain("남극으로도 보내 주나요?");
+        assertThat(mvc.perform(get("/api/faqs/search").param("q", "남극 배송")).andReturn().getResponse().getContentAsString()).doesNotContain("남극으로도");
         assertThat(jdbc.queryForObject("SELECT updated_by IS NOT NULL FROM faq WHERE faq_id = ?", Boolean.class, id)).isTrue();
 
         adm(post("/api/admin/faqs"), "{\"categoryCode\":\"DELIVERY\",\"question\":\"짧\",\"answer\":\"답\"}").andExpect(jsonPath("$.code").value("INVALID_FAQ_TEXT"));
@@ -84,13 +85,13 @@ class FaqFlowTest {
         adm(get("/api/admin/faqs"), null).andExpect(jsonPath("$.slots.base_delivery_fee").exists());
 
         // 같은 뜻 다른 말(V61): 저장·통째 바꾸기·10개 넘으면 거절, 안 보내면 그대로
-        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[\"해외 배송\",\" 국제 택배 \",\"해외 배송\"]}")
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"남극으로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[\"해외 배송\",\" 국제 택배 \",\"해외 배송\"]}")
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForList("SELECT similar_question_text FROM faq_similar_question WHERE faq_id = ? ORDER BY 1", String.class, id)).containsExactly("국제 택배", "해외 배송");
-        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\"}").andExpect(status().isOk());
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"남극으로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\"}").andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM faq_similar_question WHERE faq_id = ?", Integer.class, id)).isEqualTo(2);
         String many = String.join(",", java.util.stream.IntStream.range(0, 11).mapToObj(i -> "\"다른 말 " + i + "\"").toList());
-        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[" + many + "]}")
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"남극으로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[" + many + "]}")
                 .andExpect(jsonPath("$.code").value("INVALID_FAQ_SIMILAR"));
     }
 

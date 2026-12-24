@@ -80,12 +80,22 @@ public class FaqService {
                 .filter(w -> w.codePointCount(0, w.length()) >= 2).distinct().toList();
         if (words.isEmpty()) return List.of();
         int need = Math.max(1, (words.size() + 1) / 2);
-        record Scored(Faq f, int n) {
+        // 점수: 질문에 든 낱말 3점, 같은 뜻 다른 말에만 든 낱말 2점, 답에만 든 낱말 1점
+        // (FAQ 30개가 되자 답에 "적립금"이 든 비회원 FAQ가, 180개가 되자 다른 말에 "적립금"이 든 주문 FAQ가 적립금 FAQ보다 앞에 나온 일)
+        record Scored(Faq f, int n, int score) {
         }
         return shown(null).stream().map(f -> {
-            String hay = (f.question() + " " + f.answer()).replace(" ", "");
-            return new Scored(f, (int) words.stream().filter(hay::contains).count());
-        }).filter(x -> x.n() >= need).sorted((a, b) -> b.n() - a.n()).limit(limit).map(Scored::f).toList();
+            String question = f.question().replace(" ", "");
+            String similar = String.join(" ", f.similarQuestions()).replace(" ", "");
+            String body = f.answer().replace(" ", "");
+            int n = 0, score = 0;
+            for (String w : words) {
+                if (question.contains(w)) { n++; score += 3; }
+                else if (similar.contains(w)) { n++; score += 2; }
+                else if (body.contains(w)) { n++; score += 1; }
+            }
+            return new Scored(f, n, score);
+        }).filter(x -> x.n() >= need).sorted((a, b) -> b.score() - a.score()).limit(limit).map(Scored::f).toList();
     }
 
     // ───────── 관리자 ─────────
@@ -176,10 +186,12 @@ public class FaqService {
         one("SELECT change_of_mind_return_day_count a, return_delivery_fee_amount b, exchange_round_trip_delivery_fee_amount c FROM return_policy "
                 + "WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
                 .ifPresent(r -> { v.put("return_days", String.valueOf(r.get("a"))); v.put("return_delivery_fee", won(r.get("b"))); v.put("exchange_delivery_fee", won(r.get("c"))); });
-        one("SELECT auto_confirm_day_count a FROM order_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
-                .ifPresent(r -> v.put("auto_confirm_days", String.valueOf(r.get("a"))));
-        one("SELECT base_point_rate a, point_expire_month_count b FROM point_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
-                .ifPresent(r -> { v.put("point_rate", new java.math.BigDecimal(String.valueOf(r.get("a"))).stripTrailingZeros().toPlainString()); v.put("point_expire_months", String.valueOf(r.get("b"))); });
+        one("SELECT auto_confirm_day_count a, guest_cart_keep_day_count b FROM order_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
+                .ifPresent(r -> { v.put("auto_confirm_days", String.valueOf(r.get("a"))); v.put("guest_cart_days", String.valueOf(r.get("b"))); });
+        one("SELECT base_point_rate a, point_expire_month_count b, max_use_point_rate c, min_use_point_amount d FROM point_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
+                .ifPresent(r -> { v.put("point_rate", new java.math.BigDecimal(String.valueOf(r.get("a"))).stripTrailingZeros().toPlainString()); v.put("point_expire_months", String.valueOf(r.get("b")));
+                    v.put("point_max_rate", new java.math.BigDecimal(String.valueOf(r.get("c"))).stripTrailingZeros().toPlainString());
+                    v.put("point_min_use", String.format("%,d", ((Number) r.get("d")).intValue())); });
         one("SELECT deposit_limit_minute_count a FROM payment_policy WHERE payment_method_code = 'VIRTUAL_ACCOUNT' AND policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", now)
                 .ifPresent(r -> v.put("deposit_limit_hours", String.valueOf(((Number) r.get("a")).intValue() / 60)));
         return v;

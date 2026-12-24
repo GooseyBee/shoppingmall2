@@ -52,3 +52,41 @@
 - 화면: `static/shop/my-inquiries.html`·`.js`, 모양 `shop.css` `.faq-suggest`
 - 크롬 확인: "주소를 잘못 적었어요" → 1위 "배송지를 바꿀 수 있나요?"
 
+
+## FAQ 180개 (V64·V65, 2026-12-24 사용자 "faq 질문들 각 카테고리마다 총 30개로 늘리라고했다")
+- 분류 6개 × 30개 = 180개. 질문·답은 ◆ Claude 초안(★ 문구는 사용자 확인 필요). 같은 뜻 다른 말은 FAQ마다 2개
+- 답에는 **지금 있는 기능·화면·정책 값만** 씀. 확인한 곳:
+
+| 답에 쓴 것 | 확인한 곳 |
+|---|---|
+| 결제 수단, 입금 전 전체만 취소, 결제 기한 지나면 취소 | `shop.js` PAY_METHODS, `OrderService` WHOLE_ORDER_ONLY·NOT_PAYABLE, `order-view.js` 다시 결제 |
+| 재고대기·기다리기, 품절 사유 취소 | `order-view.js` 기다리기 단추, NOT_WAITABLE·NOT_OUT_OF_STOCK |
+| 장바구니 합침·비회원 보관 일수 | `CartService` mergeOnLogin·expires_at(처음 담은 날 + 정책 일수) |
+| 1인 최대 구매 수량(회원은 산 수량 포함) | `CartService.overMax` |
+| 비회원 조회 5번 틀리면 30분, 동의 철회 | `OrderService` GUEST_MAX_FAILURES·revokeGuestConsent, `guest-order.js` |
+| 배송지 변경 때 추가배송비 더 냄/돌려줌, 일부 환불 못 하는 결제면 못 바꿈 | NO_EXTRA_PAYMENT·NO_DELIVERY_FEE_REFUND·PARTIAL_CANCEL_NOT_ALLOWED |
+| 받는 분 사유(주소오류·부재·수취거부)로 되돌아오면 왕복 배송비 뒤 다시 보냄, 기한 지나면 환불로 끝냄 | RESEND_FEE_UNPAID·RESEND_FEE_NOT_EXPIRED·REFUND_NEGATIVE |
+| 배송 메시지 100자, 국내(우편번호 5자리)만 | `OrderService.DELIVERY_MESSAGE_MAX`, INVALID_POSTAL_CODE |
+| 반품 기한(변심 정책 일수, 그 밖 3개월), 구매확정 뒤 반품 사유 | `ReturnService` 177~179·169줄, SELLER_FAULT_MONTHS |
+| 사진 1장 이상(불량·오배송·파손), 5장까지 | PHOTO_REASONS·IMAGE_MAX |
+| 반품 배송비는 변심·사이즈색상·기타만 | CUSTOMER_REASONS |
+| 교환은 같은 상품 다른 옵션·사유 사이즈색상만, 왕복 배송비 3일 안 | INVALID_EXCHANGE_REASON·EXCHANGE_FEE_DAYS |
+| 검수 합격 뒤 교환품 보냄, 불합격은 돌려보냄 | `ReturnService` exchangeDeliveryId·BACK_TRACKING_REQUIRED |
+| 환불 기한 영업일 3일, 늦으면 연 15% 지연배상금 | REFUND_BUSINESS_DAYS·DELAY_RATE |
+| 일부 반품 처음 배송비 뺌, 모두 반품하면 돌려줌, 우리 탓이면 배송비 돌려줌 | `ReturnService` 592~610줄 |
+| 에스크로는 전체만 반품, 반품 중 구매확정 못 함 | ESCROW_WHOLE_ONLY·RETURN_IN_PROGRESS |
+| 적립 기준 = 할인가×수량 − 쓴 적립금, 원 미만 버림, 주문 때 등급률로 정함, 교환 끝나도 적립 | `OrderService` 221~234줄, `PointService.memberPoint`·earn |
+| 반품 적립 취소는 잔액까지만 | `PointService` 148~155줄(D323) |
+| 등급 매달 1일 다시 계산, 내려갈 수 있음, 마이페이지에 등급 | `GradeService.monthly`, `mypage.js` |
+| 아이디·비밀번호 규칙, 14세, 한 번호 한 계정, 인증 3분·5번·10분에 5번·인증 뒤 30분 | `Rules` |
+| 탈퇴 뒤 끝나지 않은 주문이 있으면 같은 번호 재가입 못 함 | `MemberService` 247~253줄(주문이 끝나야 휴대전화 해시를 비움) |
+| 마이페이지에서 바꿀 수 있는 것(휴대전화·비밀번호·광고 수신), 배송지 10개 | `mypage.js`, `Rules.MAX_ADDRESSES` |
+| 고객센터 시간 | `shop.js` footer |
+| AI 상담 동의·하루 30번·1000자·30일 삭제, 입금 전 취소만 승인 뒤 | 에이전트 설정·AGENT_CONSENT_REQUIRED·PAID_ORDER |
+| 정렬 5가지·품절 빼기·색상, 소재·상품정보 제공고시(제조사·수입자·제조국), 함께 스타일링 | `list.html`, `product.html`·`product.js` |
+| 후기: 별점과 글만(사진 없음), 고치기 됨(지우기 없음), 20개씩 | `order-view.js` reviewForm, `product.js` showReviews |
+| 상품 문의: 회원만 씀, 답변대기·답변완료 | `product.js` 123~153줄 |
+
+- 새 정책 자리: `{guest_cart_days}`(비회원 장바구니 일수), `{point_max_rate}`(적립금 최대 사용 비율), `{point_min_use}`(최소 사용 금액) — `FaqService.policyValues`
+- 일부러 넣지 않은 것(기능이 없거나 확인 못 함): 쿠폰, 현금영수증, 소셜 로그인, 출고 요일, 회원 장바구니 보관 기간, 등급 기준 금액(관리자가 바꾸는 값이라 숫자는 안 씀)
+- 시드 질문과 겹쳐 시험 하나(`FaqFlowTest` 숨김 시험)의 글을 "해외" → "남극"으로 바꿈
