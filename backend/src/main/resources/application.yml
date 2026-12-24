@@ -67,4 +67,4 @@ search:                    # FAQ 유사 검색(◆ 2026-12-24). 모델 폴더가
   embedding:
     model-dir: ${EMBEDDING_MODEL_DIR:}   # multilingual-e5-small의 model.onnx·tokenizer.json이 든 폴더(저장소에 안 올림)
   faq:
-    min-score: ${FAQ_MIN_SCORE:0.80}     # 이 점수 아래는 "비슷한 답 없음"(◆)
+    min-score: ${FAQ_MIN_SCORE:0.855}    # 이 점수 아래는 "비슷한 답 없음"(◆ e5-small 실측으로 정함, 기술정리 문서)

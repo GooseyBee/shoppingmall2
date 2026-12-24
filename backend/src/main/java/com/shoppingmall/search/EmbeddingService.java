@@ -15,7 +15,7 @@ import dev.langchain4j.model.embedding.onnx.PoolingMode;
  * 글 → 임베딩(숫자 384개짜리 벡터)(◆ 2026-12-24, 요금 없음).
  * 모델 multilingual-e5-small(한국어 포함 100개 언어)을 ONNX Runtime으로 이 서버 JVM 안에서 돌림 → 바깥 API를 부르지 않고 손님 글도 밖으로 안 나감.
  * 모델 파일(model.onnx·tokenizer.json)은 저장소에 없음: 폴더를 EMBEDDING_MODEL_DIR로 알려 줘야 켜짐. 없으면 꺼짐(검색은 낱말 검색으로 대신함).
- * e5 규칙: 찾을 대상 글은 "passage: ", 묻는 말은 "query: "를 앞에 붙여야 점수가 제대로 나옴. 평균 풀링(MEAN), 결과는 길이 1로 정규화됨.
+ * e5 규칙: 묻는 말은 "query: ", 긴 문서는 "passage: "를 앞에 붙임. FAQ는 질문끼리 비교라 둘 다 "query: "(대칭). 평균 풀링(MEAN), 결과는 길이 1로 정규화됨.
  */
 @Component
 public class EmbeddingService {
@@ -38,11 +38,6 @@ public class EmbeddingService {
             }
         }
         this.model = m;
-    }
-
-    /** 시험에서 가짜 모델 없이 꺼진 상태로 만들 때 */
-    EmbeddingService() {
-        this.model = null;
     }
 
     public boolean on() {

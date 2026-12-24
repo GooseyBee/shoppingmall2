@@ -23,7 +23,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.shoppingmall.admin.service.Totp;
 
 /** FAQ(◆ 2026-12-24): 손님은 보이는 것만(정책 자리 채움), 관리자는 상담 메뉴 권한으로 쓰기·고치기·숨기기, 찾기는 모델이 없으면 낱말 검색. 끝나면 되돌림 */
-@SpringBootTest
+@SpringBootTest(properties = "search.embedding.model-dir=")   // 모델 없이(낱말 검색) 늘 같은 결과로. 진짜 모델 시험은 search/FaqEmbeddingModelTest
 @AutoConfigureMockMvc
 @Transactional
 class FaqFlowTest {
