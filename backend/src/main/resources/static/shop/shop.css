@@ -521,7 +521,7 @@ main.ordpage h1 { font-size: 22px; margin: 32px 0 12px; }
 /* ── 손님 일반 화면(장바구니·마이페이지·로그인 등) 넓고 크게, 칸 줄 맞춤(2026-12-21, 사용자 "너가 알아서 … 계속 보면서 수정") ◆ ── */
 main:not(.plp):not(.pdp):not(.ordpage):not(.home):not(.about) { max-width: 1080px; font-size: 15px; line-height: 1.55; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) > h1:not(.big) { font-size: 24px; letter-spacing: 0; margin: 24px 0 20px; }
-main:not(.plp):not(.pdp):not(.ordpage):not(.home) h2:not(.big) { font-size: 17px; letter-spacing: 0; text-transform: none; margin: 8px 0 18px; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home):not(.about) h2:not(.big) { font-size: 17px; letter-spacing: 0; text-transform: none; margin: 8px 0 18px; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box { padding: 28px 32px; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) .note { font-size: 13px; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) table { font-size: 15px; }
@@ -726,22 +726,24 @@ main.about { max-width: none; margin: 0; padding: 0 var(--pad, 40px) 96px; }
 .about-say { margin: 22px 0 0; font-size: clamp(18px, 2vw, 26px); font-weight: 600; letter-spacing: -.01em; }
 .about-say span { color: var(--mute); font-weight: 400; }
 .about-row { display: grid; grid-template-columns: minmax(80px, 1fr) 3fr; gap: 24px; padding: 56px 0; border-bottom: 1px solid var(--line); }
-.about-row > div:last-child { max-width: 640px; }
-.about-no { font-size: 12px; letter-spacing: .08em; color: var(--mute); padding-top: 6px; }
-.about-row h2 { margin: 0 0 16px; font-size: 22px; letter-spacing: -.01em; }
-.about-row p { margin: 0 0 12px; line-height: 1.85; color: #2a2a2a; }
+.about-row > div:last-child { max-width: 760px; }
+.about-no { font-size: 14px; letter-spacing: .08em; color: var(--mute); padding-top: 6px; }
+.about-row h2 { margin: 0 0 20px; font-size: 28px; letter-spacing: -.01em; }
+.about-row p { margin: 0 0 14px; font-size: 18px; line-height: 1.85; color: #2a2a2a; }
 .about-list { list-style: none; margin: 0; padding: 0; }
-.about-list li { padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.75; color: #2a2a2a; }
+.about-list li { padding: 16px 0; font-size: 18px; border-top: 1px solid var(--line); line-height: 1.75; color: #2a2a2a; }
 .about-list li:first-child { border-top: 0; padding-top: 0; }
-.about-list b { display: block; color: var(--ink); font-size: 13px; letter-spacing: .02em; margin-bottom: 2px; }
+.about-list b { display: block; color: var(--ink); font-size: 15px; letter-spacing: .02em; margin-bottom: 2px; }
 .about-links { display: flex; gap: 22px; margin-top: 20px !important; }
-.about-links a { font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
+.about-links a { font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .about-end { padding: 88px 0 0; }
 .about-end p { margin: 0; font-family: var(--display, inherit); font-size: clamp(30px, 5vw, 64px); font-weight: 700; letter-spacing: -.03em; line-height: 1; }
-.about-end .about-place { margin-top: 14px; font-family: inherit; font-size: 12px; font-weight: 400; letter-spacing: .12em; color: var(--mute); }
+.about-end .about-place { margin-top: 16px; font-family: inherit; font-size: 14px; font-weight: 400; letter-spacing: .12em; color: var(--mute); }
 @media (max-width: 760px) {
   main.about { padding: 0 20px 64px; }
   .about-hero { min-height: 46vh; padding: 40px 0 36px; }
   .about-word { -webkit-text-stroke-width: 1.2px; }
   .about-row { grid-template-columns: 1fr; gap: 8px; padding: 40px 0; }
+  .about-row p, .about-list li { font-size: 16px; }
+  .about-row h2 { font-size: 24px; }
 }
