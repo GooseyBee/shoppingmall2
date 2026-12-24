@@ -178,7 +178,7 @@ async function header() {
         el('div', {}, me ? [el('a', {href: 'mypage.html'}, '마이페이지'), el('a', {href: 'my-orders.html'}, '주문 내역'), el('a', {href: 'my-wish.html'}, '위시리스트'),
           el('a', {href: '#', onclick: async e => { e.preventDefault(); await api('POST', '/auth/logout'); location.reload(); }}, '로그아웃')]
           : [el('a', {href: loginUrl()}, '로그인'), el('a', {href: 'join.html'}, '회원가입'), el('a', {href: 'guest-order.html'}, '비회원 주문 조회')]),
-        el('div', {}, el('a', {href: 'cart.html'}, '장바구니'), el('a', {href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html')}, '1:1 문의')))),
+        el('div', {}, el('a', {href: 'cart.html'}, '장바구니'), el('a', {href: 'faq.html'}, 'FAQ'), el('a', {href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html')}, '1:1 문의'), el('a', {href: 'about.html'}, 'ABOUT')))),
     shot);
   let shotLoaded = false;
   const open = async () => {
@@ -239,7 +239,8 @@ async function refreshCartCount() {
 function footer() {
   return el('footer', {className: 'foot'}, el('div', {className: 'cols'},
     el('div', {}, el('a', {href: 'guest-order.html'}, '비회원 주문 조회'), el('br'), el('a', {href: 'mypage.html'}, '마이페이지'), el('br'), el('a', {href: 'cart.html'}, '장바구니')),
-    el('div', {}, '고객센터', el('div', {className: 'n'}, '평일 10:00 – 17:00 (점심 12:30 – 13:30)'), el('div', {className: 'n'}, '주말·공휴일 휴무')),
+    el('div', {}, '고객센터', el('div', {className: 'n'}, '평일 10:00 – 17:00 (점심 12:30 – 13:30)'), el('div', {className: 'n'}, '주말·공휴일 휴무'),
+      el('div', {className: 'n'}, el('a', {href: 'faq.html'}, 'FAQ'), ' · ', el('a', {href: 'about.html'}, 'ABOUT'))),
     el('div', {}, '배송', el('div', {className: 'n'}, '5만원 이상 무료 배송 · 도서·산간 추가 배송비'), el('div', {className: 'n'}, '결제 후 3영업일 안 출고'))),
     el('div', {className: 'band', 'aria-label': 'ORAE'},
       el('div', {className: 'track', 'aria-hidden': 'true'}, ...[0, 1].map(() => el('span', {}, 'ORAE — SEOUL — 2026 — ORAE — SEOUL — 2026 — ')))));

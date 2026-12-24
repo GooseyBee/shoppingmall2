@@ -26,6 +26,7 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-crypto'   // 비밀번호 BCrypt만 씀(로그인은 세션)
 	implementation 'com.google.zxing:core:3.5.4'   // 관리자 2단계 인증 QR 그림(비밀값을 외부로 보내지 않으려고 서버에서 그림)
 	implementation 'com.anthropic:anthropic-java:3.27.0'   // AI 에이전트(Claude Managed Agents). 기능 스위치 agent.enabled가 켜졌을 때만 씀(에이전트 구현 플랜 1단계)
+	implementation 'dev.langchain4j:langchain4j-embeddings:1.25.0-beta35'   // FAQ 유사 검색: 임베딩 모델(ONNX)을 서버 안에서 돌림(요금 없음). 모델 파일은 EMBEDDING_MODEL_DIR
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	annotationProcessor 'org.projectlombok:lombok'

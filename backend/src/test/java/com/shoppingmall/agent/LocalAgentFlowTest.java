@@ -93,6 +93,13 @@ class LocalAgentFlowTest {
     }
 
     @Test
+    void 정해진_말이_아니면_FAQ에서_찾아_답함() throws Exception {
+        login();
+        String out = say("구매 확정은 언제 돼요");
+        assertThat(out).contains("faq_search").contains("FAQ에서 찾은 답입니다").contains("구매 확정은 언제 되나요?");
+    }
+
+    @Test
     void 최근_주문은_취소된_것을_건너뜀() {
         var g = new LocalAgentGateway("local_admin");
         assertThat(g.latestOpenOrder("[{\"order_number\":\"A\",\"status\":\"취소\"},{\"order_number\":\"B\",\"status\":\"배송준비중\"}]")).isEqualTo("B");
@@ -105,6 +112,7 @@ class LocalAgentFlowTest {
     void 모르는_말은_도구를_부르지_않고_예시를_알려_줌() {
         var g = new LocalAgentGateway("local_admin");
         assertThat(g.customerPlan("안녕")).isNull();
+        assertThat(g.customerPlan("구매 확정은 언제 돼요").tool()).isEqualTo("faq_search");   // 모르는 말은 FAQ에서 찾아 봄
         assertThat(g.customerPlan("검정 코트 찾아줘").input().get("keyword").asString()).isEqualTo("코트");
         assertThat(g.customerPlan("20261125-7K3F9Q 어디쯤이야").tool()).isEqualTo("order_status");
         assertThat(g.customerPlan("20261125-7K3F9Q 취소해줘").tool()).isEqualTo("cancel_unpaid_order");

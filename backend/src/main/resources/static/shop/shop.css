@@ -696,3 +696,22 @@ header.top .side a.bag .count[hidden] { display: none; }
 
 /* 상품 문의 칸: 화면 폭에 맞춤 (2026-12-22 ◆) */
 #qnaForm .review textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; margin-bottom: 8px; }
+
+/* FAQ(◆ 2026-12-24): 글자 위주, 여백 넉넉히 */
+main.faqpage { max-width: 760px; }
+.faq-find { display: flex; gap: 8px; margin: 8px 0 18px; }
+.faq-find input { flex: 1; padding: 11px 12px; border: 1px solid var(--line, #ddd); font: inherit; }
+.faq-find button { padding: 0 20px; }
+.faq-hits { border: 1px solid var(--line, #ddd); padding: 6px 16px 10px; margin-bottom: 26px; }
+.faq-how { font-size: 12px; letter-spacing: .04em; color: #777; padding-top: 8px; }
+.faq-item { border-bottom: 1px solid var(--line, #eee); }
+.faq-item > summary { list-style: none; display: flex; gap: 14px; align-items: baseline; padding: 16px 0; font-weight: 600; letter-spacing: 0; }
+.faq-item > summary::-webkit-details-marker { display: none; }
+.faq-item > summary::after { content: '+'; margin-left: auto; font-weight: 400; }
+.faq-item[open] > summary::after { content: '−'; }
+.faq-cat { flex: 0 0 auto; font-size: 11.5px; font-weight: 500; color: #888; min-width: 84px; }
+.faq-item > p { margin: 0 0 18px; padding-left: 98px; line-height: 1.7; color: #333; white-space: pre-wrap; }
+.faq-more { margin-top: 28px; font-size: 13px; color: #666; }
+.faq-more a { text-decoration: underline; }
+.faq-suggest { border: 1px solid var(--line, #ddd); padding: 4px 14px 8px; margin: 6px 0 10px; }
+@media (max-width: 640px) { .faq-cat { min-width: 0; } .faq-item > p { padding-left: 0; } .faq-item > summary { flex-wrap: wrap; gap: 4px 10px; } }

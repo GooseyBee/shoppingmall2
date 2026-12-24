@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml"><link rel="icon" href="/admin/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/admin/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FAQ - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<form id="form" class="card" hidden>
+<h2 id="formTitle">새 FAQ</h2>
+<div class="tools"><label for="cat">분류</label><select id="cat"></select>
+<label for="order">순서</label><input id="order" type="number" min="0" max="9999" value="0" style="width:6em">
+<label><input id="shown" type="checkbox" checked> 손님에게 보임</label></div>
+<label for="q">질문(2~200자)</label><input id="q" maxlength="200" style="width:100%">
+<label for="a">답변(5~2000자)</label><textarea id="a" maxlength="2000" rows="5" style="width:100%"></textarea>
+<p class="note" id="slots"></p>
+<div class="tools"><button id="save" type="submit" class="main">저장</button><button id="cancel" type="button">새로 쓰기</button></div>
+</form>
+<div class="tools"><label for="view">분류</label><select id="view"></select></div>
+<div class="scroll"><table><thead><tr><th>분류</th><th>순서</th><th>질문</th><th>답변</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script src="admin.js"></script>
+<script src="faqs.js"></script>
+</body>
+</html>

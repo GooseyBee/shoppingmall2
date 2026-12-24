@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FAQ | ORAE</title>
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<main class="faqpage">
+<div id="msg" class="msg" role="status"></div>
+<h1>FAQ</h1>
+<form id="find" class="faq-find" role="search">
+<input id="q" maxlength="100" placeholder="궁금한 것을 적어 보세요 (예: 배송 언제 와요?)" aria-label="FAQ 찾기">
+<button type="submit">찾기</button>
+</form>
+<div id="hits" class="faq-hits" hidden></div>
+<nav id="tabs" class="tabs" aria-label="FAQ 분류"></nav>
+<div id="list"></div>
+<p class="faq-more">찾는 답이 없나요? <a id="ask" href="my-inquiries.html">1:1 문의하기</a></p>
+</main>
+<script src="shop.js"></script>
+<script src="faq.js"></script>
+</body>
+</html>

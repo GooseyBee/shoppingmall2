@@ -70,7 +70,7 @@ const NAV = [
   ['truck', '주문·배송', [['orders', '주문 목록', 'ORDER'], ['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'],
     ['issues', '배송 문제', 'DELIVERY'], ['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]],
   ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
-  ['people', '고객', [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY'], ['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY']]],
+  ['people', '고객', [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY'], ['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY'], ['faqs', 'FAQ', 'INQUIRY']]],
   ['gear', '운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
     ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
   ['shield', '관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]
@@ -94,6 +94,7 @@ const HELP = {
   stock: '단품별 재고를 봅니다. 모자라거나 알림 수량 아래인 것만 골라 볼 수 있습니다.', 'stock-item': '단품 한 개의 재고를 넣거나 빼고 이력을 봅니다.',
   members: '회원을 찾고 상세에서 등급·상태를 봅니다.', member: '회원 한 명의 정보와 주문·적립금·등급 이력을 봅니다.',
   consultations: '전화·1:1 문의를 적고 답합니다.', inquiries: '상품 화면에 올라온 질문에 답합니다.', reviews: '후기를 보고 필요하면 숨깁니다.',
+  faqs: '쇼핑몰 FAQ를 쓰고 고칩니다. 답의 {자리}는 지금 정책 값으로 바뀌어 보입니다. 고치면 비슷한 질문 찾기에도 바로 반영됩니다.',
   'order-policy': '주문 관련 기준값을 바꿉니다. 바꾼 뒤에 들어오는 주문부터 적용됩니다.', 'payment-policy': '입금 기한 같은 결제 기준을 바꿉니다.',
   'return-policy': '반품·교환을 받을 수 있는 기간과 비용 기준을 바꿉니다.', 'delivery-policy': '배송비와 추가 배송비 지역을 관리합니다.',
   'point-policy': '기본 적립률, 적립금 사용 한도, 소멸 기간을 바꿉니다.', carriers: '쓰는 택배사를 관리합니다.', grades: '회원 등급과 등급별 기준을 봅니다.',
@@ -106,7 +107,7 @@ const ALIAS = {
   dashboard: '홈 첫화면 대시보드 요약', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
   issues: '분실 파손 오배송 주소오류 배송사고', returns: '반품 교환 회수 검수', refunds: '환불 돈 돌려주기 계좌', products: '상품조회 상품수정 가격',
   product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
-  members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점',
+  members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점', faqs: 'faq 자주묻는질문 도움말 질문답변',
   'order-policy': '주문설정', 'payment-policy': '입금기한 결제설정 가상계좌', 'return-policy': '반품기간 교환비용', 'delivery-policy': '배송비 도서산간 제주 추가배송비',
   'point-policy': '적립금 포인트 적립률 마일리지 소멸 사용한도', carriers: '택배사 운송사', grades: '등급 vip 멤버십', accounts: '계정 직원 비밀번호 잠금', roles: '권한 역할', 'permission-history': '권한기록', 'access-log': '로그 기록 감사'
 };

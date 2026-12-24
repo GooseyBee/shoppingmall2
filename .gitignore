@@ -12,3 +12,6 @@ docs/\[-벤치마킹\]/
 
 # 관리자가 올린 상품 이미지(개발 PC, 5-9)
 backend/uploads/
+
+# 임베딩 모델 파일(수백 MB, Hugging Face에서 받음). 저장소에 안 올림
+backend/models/

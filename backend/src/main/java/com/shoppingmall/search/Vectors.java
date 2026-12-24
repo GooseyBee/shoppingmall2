@@ -1,0 +1,39 @@
+package com.shoppingmall.search;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** 벡터 계산과 저장 형식(◆). DB에는 float32를 리틀 엔디언으로 이은 바이트(BLOB)로 둠 */
+public final class Vectors {
+
+    private Vectors() {
+    }
+
+    /**
+     * 코사인 유사도: 두 벡터 사이 각도의 코사인. 1 = 같은 방향(뜻이 같음), 0 = 상관없음.
+     * cos = (a·b) / (|a| × |b|). 모델이 이미 길이 1로 정규화해도 저장·계산 실수를 막으려고 길이로 나눔
+     */
+    public static double cosine(float[] a, float[] b) {
+        if (a.length != b.length) throw new IllegalArgumentException("벡터 길이가 다릅니다: " + a.length + " / " + b.length);
+        double dot = 0, na = 0, nb = 0;
+        for (int i = 0; i < a.length; i++) {
+            dot += a[i] * b[i];
+            na += a[i] * a[i];
+            nb += b[i] * b[i];
+        }
+        return na == 0 || nb == 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
+    }
+
+    public static byte[] toBytes(float[] v) {
+        ByteBuffer b = ByteBuffer.allocate(v.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float f : v) b.putFloat(f);
+        return b.array();
+    }
+
+    public static float[] fromBytes(byte[] bytes) {
+        ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        float[] v = new float[bytes.length / 4];
+        for (int i = 0; i < v.length; i++) v[i] = b.getFloat();
+        return v;
+    }
+}

@@ -141,7 +141,8 @@ public class LocalAgentGateway implements AgentGateway {
         }
         if (t.contains("주문") || t.contains("배송")) return plan("my_orders");
         String keyword = keyword(t);
-        return keyword == null ? null : plan("search_products", "keyword", keyword);
+        if (keyword != null) return plan("search_products", "keyword", keyword);
+        return t.codePointCount(0, t.length()) >= 4 ? plan("faq_search", "question", t) : null;   // 모르는 말은 FAQ에서 뜻이 비슷한 것을 찾아 봄
     }
 
     Plan adminPlan(String text) {
@@ -233,6 +234,16 @@ public class LocalAgentGateway implements AgentGateway {
                     .append(n.path("change_of_mind_return_days").asString("?")).append("일 안에, 반품 배송비 ").append(won(n.path("return_delivery_fee")))
                     .append(", 교환 왕복 배송비 ").append(won(n.path("exchange_round_trip_delivery_fee"))).append("입니다.\n")
                     .append(n.path("note").asString(""));
+            case "faq_search" -> {
+                JsonNode hits = n.path("hits");
+                if (hits.isEmpty()) return "FAQ에서 비슷한 질문을 찾지 못했습니다. \"내 주문\", \"적립금\", \"반품 기준\"처럼 물어보시거나 1:1 문의를 남겨 주세요.";
+                JsonNode top = hits.get(0);
+                b.append("FAQ에서 찾은 답입니다.\nQ. ").append(top.path("question").asString()).append("\n").append(top.path("answer").asString());
+                if (hits.size() > 1) {
+                    b.append("\n\n비슷한 질문:");
+                    for (int i = 1; i < hits.size(); i++) b.append("\n- ").append(hits.get(i).path("question").asString());
+                }
+            }
             case "cancel_unpaid_order" -> b.append("주문 ").append(n.path("order_number").asString()).append("을 취소했습니다.");
             case "ask_one_to_one" -> b.append("1:1 문의를 남겼습니다. 답이 오면 1:1 문의 화면에서 볼 수 있습니다.");
             case "work_summary" -> {
@@ -297,6 +308,6 @@ public class LocalAgentGateway implements AgentGateway {
     }
 
     static List<String> examples() {
-        return List.of("내 주문", "코트 찾아줘", "적립금", "반품 기준", "오늘 할 일");
+        return List.of("내 주문", "코트 찾아줘", "적립금", "반품 기준", "구매 확정은 언제 돼요", "오늘 할 일");
     }
 }

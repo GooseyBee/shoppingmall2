@@ -16,6 +16,7 @@ import com.shoppingmall.order.service.OrderService;
 import com.shoppingmall.payment.service.PaymentService;
 import com.shoppingmall.point.PointService;
 import com.shoppingmall.product.service.ProductQueryService;
+import com.shoppingmall.search.FaqSearchService;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -39,6 +40,8 @@ public class CustomerTools {
             new ToolSpec("my_points", "로그인한 손님의 적립금 잔액과 최근 변동 5건을 봅니다.", Map.of(), List.of(), false),
             new ToolSpec("shop_policies", "지금 적용 중인 배송비(기본 배송비, 무료 기준 금액)와 반품·교환 기준(단순변심 반품 기간, 반품·교환 배송비)을 봅니다.",
                     Map.of(), List.of(), false),
+            new ToolSpec("faq_search", "쇼핑몰 FAQ(자주 묻는 질문)에서 손님 질문과 뜻이 비슷한 질문과 답을 최대 3개 찾습니다. 정책·이용 방법 질문에 먼저 씁니다.",
+                    Map.of("question", ToolSpec.text("손님이 물은 말 그대로")), List.of("question"), false),
             new ToolSpec("cancel_unpaid_order", "입금 전인 손님 주문 전체를 취소합니다. 주문이 바뀌는 일이라 손님이 화면에서 승인해야 실행됩니다. 입금 뒤 취소는 하지 않습니다.",
                     Map.of("order_number", ToolSpec.text("취소할 주문번호"), "reason", ToolSpec.text("손님이 말한 취소 사유")),
                     List.of("order_number", "reason"), true),
@@ -54,6 +57,7 @@ public class CustomerTools {
     private final ProductQueryService products;
     private final OrderPolicies policies;
     private final JdbcTemplate jdbc;
+    private final FaqSearchService faqSearch;
 
     /** 도구 실행. 결과는 JSON으로 바꿀 값(Map·List) */
     public Object run(String name, JsonNode in, long memberId) {
@@ -84,6 +88,17 @@ public class CustomerTools {
                 }).toList());
             }
             case "shop_policies" -> policies();
+            case "faq_search" -> {
+                var r = faqSearch.search(str(in, "question"), 3);
+                yield Map.of("mode", r.mode(), "hits", r.hits().stream().map(h -> {
+                    var f = (com.shoppingmall.faq.FaqService.Faq) h.get("faq");
+                    var m = new LinkedHashMap<String, Object>();
+                    m.put("question", f.question());
+                    m.put("answer", f.answer());
+                    m.put("score", h.get("score"));
+                    return m;
+                }).toList());
+            }
             case "cancel_unpaid_order" -> cancel(memberId, str(in, "order_number"), str(in, "reason"));
             case "ask_one_to_one" -> {
                 String on = optStr(in, "order_number");
