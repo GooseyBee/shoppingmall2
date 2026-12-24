@@ -82,6 +82,16 @@ class FaqFlowTest {
         adm(post("/api/admin/faqs"), "{\"categoryCode\":\"ETC\",\"question\":\"분류 없음\",\"answer\":\"없는 분류로 쓰기\"}").andExpect(jsonPath("$.code").value("INVALID_FAQ_CATEGORY"));
         adm(put("/api/admin/faqs/99999999"), "{\"categoryCode\":\"ORDER\",\"question\":\"없는 FAQ\",\"answer\":\"없는 FAQ 고치기\"}").andExpect(status().isNotFound());
         adm(get("/api/admin/faqs"), null).andExpect(jsonPath("$.slots.base_delivery_fee").exists());
+
+        // 같은 뜻 다른 말(V61): 저장·통째 바꾸기·10개 넘으면 거절, 안 보내면 그대로
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[\"해외 배송\",\" 국제 택배 \",\"해외 배송\"]}")
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForList("SELECT similar_question_text FROM faq_similar_question WHERE faq_id = ? ORDER BY 1", String.class, id)).containsExactly("국제 택배", "해외 배송");
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\"}").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM faq_similar_question WHERE faq_id = ?", Integer.class, id)).isEqualTo(2);
+        String many = String.join(",", java.util.stream.IntStream.range(0, 11).mapToObj(i -> "\"다른 말 " + i + "\"").toList());
+        adm(put("/api/admin/faqs/" + id), "{\"categoryCode\":\"DELIVERY\",\"question\":\"해외로도 보내 주나요?\",\"answer\":\"지금은 국내 배송만 합니다.\",\"similarQuestions\":[" + many + "]}")
+                .andExpect(jsonPath("$.code").value("INVALID_FAQ_SIMILAR"));
     }
 
     @Test

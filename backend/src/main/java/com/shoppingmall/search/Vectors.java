@@ -36,4 +36,15 @@ public final class Vectors {
         for (int i = 0; i < v.length; i++) v[i] = b.getFloat();
         return v;
     }
+
+    /** 여러 벡터의 평균을 길이 1로 맞춤(FAQ 질문 + 같은 뜻 다른 말 → 대표 벡터 하나) */
+    public static float[] mean(java.util.List<float[]> vs) {
+        float[] m = new float[vs.get(0).length];
+        for (float[] v : vs) for (int i = 0; i < m.length; i++) m[i] += v[i];
+        double n = 0;
+        for (float x : m) n += x * x;
+        n = Math.sqrt(n);
+        if (n > 0) for (int i = 0; i < m.length; i++) m[i] /= (float) n;
+        return m;
+    }
 }

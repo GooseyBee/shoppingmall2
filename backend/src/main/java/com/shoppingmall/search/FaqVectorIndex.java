@@ -16,10 +16,15 @@ public class FaqVectorIndex {
     public record Hit(long faqId, double score) {
     }
 
-    private final Map<Long, float[]> vectors = new ConcurrentHashMap<>();
+    /** FAQ 하나에 벡터 1개(보통 질문 + 같은 뜻 다른 말의 평균). 여러 개를 넣으면 그중 가장 높은 점수 */
+    private final Map<Long, List<float[]>> vectors = new ConcurrentHashMap<>();
 
     public void put(long faqId, float[] v) {
-        vectors.put(faqId, v);
+        vectors.put(faqId, List.of(v));
+    }
+
+    public void put(long faqId, List<float[]> vs) {
+        vectors.put(faqId, List.copyOf(vs));
     }
 
     public void remove(long faqId) {
@@ -38,8 +43,9 @@ public class FaqVectorIndex {
     /** 점수가 minScore 이상인 것 중 높은 순 k개 */
     public List<Hit> nearest(float[] q, int k, double minScore) {
         List<Hit> all = new ArrayList<>();
-        vectors.forEach((id, v) -> {
-            double s = Vectors.cosine(q, v);
+        vectors.forEach((id, vs) -> {
+            double s = -1;
+            for (float[] v : vs) s = Math.max(s, Vectors.cosine(q, v));
             if (s >= minScore) all.add(new Hit(id, s));
         });
         all.sort(Comparator.comparingDouble(Hit::score).reversed());

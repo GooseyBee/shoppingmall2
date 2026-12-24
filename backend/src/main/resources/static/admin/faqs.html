@@ -17,11 +17,12 @@
 <label><input id="shown" type="checkbox" checked> 손님에게 보임</label></div>
 <label for="q">질문(2~200자)</label><input id="q" maxlength="200" style="width:100%">
 <label for="a">답변(5~2000자)</label><textarea id="a" maxlength="2000" rows="5" style="width:100%"></textarea>
+<label for="sim">같은 뜻 다른 말(한 줄에 하나, 10개까지) — 손님이 다르게 물어도 찾도록 비슷한 질문 찾기에 함께 씁니다</label><textarea id="sim" rows="3" style="width:100%" placeholder="예: 주소 수정&#10;받는 곳 바꾸기"></textarea>
 <p class="note" id="slots"></p>
 <div class="tools"><button id="save" type="submit" class="main">저장</button><button id="cancel" type="button">새로 쓰기</button></div>
 </form>
 <div class="tools"><label for="view">분류</label><select id="view"></select></div>
-<div class="scroll"><table><thead><tr><th>분류</th><th>순서</th><th>질문</th><th>답변</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>분류</th><th>순서</th><th>질문</th><th>같은 뜻 다른 말</th><th>답변</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </main>
 <script src="admin.js"></script>
 <script src="faqs.js"></script>

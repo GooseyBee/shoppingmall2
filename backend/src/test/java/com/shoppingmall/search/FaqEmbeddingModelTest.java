@@ -52,7 +52,7 @@ class FaqEmbeddingModelTest {
         assertThat(ok).isGreaterThanOrEqualTo(8);
     }
 
-    /** 작은 모델(e5-small)의 한계: 점수가 0.82~0.94에 몰려 상관없는 말 하나("점심 메뉴", 0.869)는 기준을 넘음 → 3개 중 2개 이상만 확인(기술정리 문서) */
+    /** 작은 모델(e5-small)은 점수가 몰려 있어(맞힌 것 최저 0.899 vs 상관없는 말 최고 0.896) 여유가 작음 → 3개 중 2개 이상만 확인(기술정리 문서) */
     @Test
     void 상관없는_말은_대부분_점수_기준_아래로_빠짐() {
         search.syncAll();

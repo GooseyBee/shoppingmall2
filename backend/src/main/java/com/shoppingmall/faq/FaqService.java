@@ -38,10 +38,13 @@ public class FaqService {
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
 
-    public record Faq(long faqId, String categoryCode, String categoryName, String question, String answer, int displayOrder, boolean displayed) {
+    /** similarQuestions: 같은 뜻 다른 말(유사 검색에 함께 씀, V61) */
+    public record Faq(long faqId, String categoryCode, String categoryName, String question, String answer, int displayOrder, boolean displayed,
+                      List<String> similarQuestions) {
     }
 
-    public record Edit(String categoryCode, String question, String answer, Integer displayOrder, Boolean displayed) {
+    /** similarQuestions가 null이면 그대로 둠, 목록이면 그것으로 바꿈 */
+    public record Edit(String categoryCode, String question, String answer, Integer displayOrder, Boolean displayed, List<String> similarQuestions) {
     }
 
     /** FAQ 하나가 생기거나 바뀌거나 숨겨짐(faqId) */
@@ -98,6 +101,7 @@ public class FaqService {
         jdbc.update("INSERT INTO faq (faq_category_code, faq_question, faq_answer, faq_display_order, is_faq_displayed, created_at, created_by, updated_at, updated_by) "
                 + "VALUES (?,?,?,?,?,?,?,?,?)", x.categoryCode(), x.question(), x.answer(), x.displayOrder(), x.displayed(), now, adminId, now, adminId);
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if (x.similarQuestions() != null) saveSimilar(id, x.similarQuestions(), adminId, now);
         events.publishEvent(new FaqChanged(id));
         return id;
     }
@@ -108,6 +112,7 @@ public class FaqService {
         int n = jdbc.update("UPDATE faq SET faq_category_code = ?, faq_question = ?, faq_answer = ?, faq_display_order = ?, is_faq_displayed = ?, updated_at = ?, updated_by = ? "
                 + "WHERE faq_id = ?", x.categoryCode(), x.question(), x.answer(), x.displayOrder(), x.displayed(), LocalDateTime.now().withNano(0), adminId, faqId);
         if (n == 0) throw ApiException.notFound("FAQ_NOT_FOUND", "FAQ를 찾을 수 없습니다");
+        if (x.similarQuestions() != null) saveSimilar(faqId, x.similarQuestions(), adminId, LocalDateTime.now().withNano(0));
         events.publishEvent(new FaqChanged(faqId));
     }
 
@@ -118,7 +123,21 @@ public class FaqService {
         String q = text(e.question(), 2, 200, "질문"), a = text(e.answer(), 5, 2000, "답변");
         int order = e.displayOrder() == null ? 0 : e.displayOrder();
         Rules.check(order >= 0 && order <= 9999, "INVALID_FAQ_ORDER", "순서는 0~9999로 써 주세요");
-        return new Edit(c, q, a, order, e.displayed() == null || e.displayed());
+        List<String> similar = null;
+        if (e.similarQuestions() != null) {
+            similar = e.similarQuestions().stream().map(Rules::trimToNull).filter(Objects::nonNull).distinct().toList();
+            Rules.check(similar.size() <= 10, "INVALID_FAQ_SIMILAR", "같은 뜻 다른 말은 10개까지 적을 수 있습니다");
+            for (String t : similar) text(t, 2, 100, "같은 뜻 다른 말");
+        }
+        return new Edit(c, q, a, order, e.displayed() == null || e.displayed(), similar);
+    }
+
+    /** 같은 뜻 다른 말을 통째로 바꿈(지우고 다시 넣음). 임베딩은 이벤트를 받은 검색 쪽이 맞춤 */
+    private void saveSimilar(long faqId, List<String> list, long adminId, LocalDateTime now) {
+        jdbc.update("DELETE FROM faq_similar_question WHERE faq_id = ?", faqId);
+        for (String t : list)
+            jdbc.update("INSERT INTO faq_similar_question (faq_id, similar_question_text, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,?,?)",
+                    faqId, t, now, adminId, now, adminId);
     }
 
     private static String text(String s, int min, int max, String what) {
@@ -131,9 +150,13 @@ public class FaqService {
     // ───────── 공통 ─────────
 
     private List<Faq> rows(String where, Object[] args) {
+        Map<Long, List<String>> similar = new HashMap<>();
+        jdbc.query("SELECT faq_id, similar_question_text FROM faq_similar_question ORDER BY faq_similar_question_id",
+                r -> { similar.computeIfAbsent(r.getLong(1), k -> new ArrayList<>()).add(r.getString(2)); });
         return jdbc.query("SELECT faq_id, faq_category_code, faq_question, faq_answer, faq_display_order, is_faq_displayed FROM faq " + where
                         + " ORDER BY FIELD(faq_category_code,'ORDER','DELIVERY','RETURN','POINT','MEMBER','PRODUCT'), faq_display_order, faq_id",
-                (r, i) -> new Faq(r.getLong(1), r.getString(2), CATEGORIES.get(r.getString(2)), r.getString(3), r.getString(4), r.getInt(5), r.getBoolean(6)), args);
+                (r, i) -> new Faq(r.getLong(1), r.getString(2), CATEGORIES.get(r.getString(2)), r.getString(3), r.getString(4), r.getInt(5), r.getBoolean(6),
+                        similar.getOrDefault(r.getLong(1), List.of())), args);
     }
 
     private static Faq fill(Faq f, Map<String, String> v) {
@@ -141,7 +164,7 @@ public class FaqService {
         StringBuilder b = new StringBuilder();
         while (m.find()) m.appendReplacement(b, Matcher.quoteReplacement(v.getOrDefault(m.group(1), m.group())));
         m.appendTail(b);
-        return new Faq(f.faqId(), f.categoryCode(), f.categoryName(), f.question(), b.toString(), f.displayOrder(), f.displayed());
+        return new Faq(f.faqId(), f.categoryCode(), f.categoryName(), f.question(), b.toString(), f.displayOrder(), f.displayed(), f.similarQuestions());
     }
 
     /** 답 글에 쓸 수 있는 정책 자리와 지금 값. 정책 표는 시작일이 있는 이력이라 지금 시각에 맞는 줄을 씀 */
