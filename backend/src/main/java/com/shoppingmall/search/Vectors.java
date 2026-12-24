@@ -47,4 +47,14 @@ public final class Vectors {
         if (n > 0) for (int i = 0; i < m.length; i++) m[i] /= (float) n;
         return m;
     }
+
+    /** a - b 를 길이 1로(가운데 빼기). 길이가 0이면 그대로 0 벡터 */
+    public static float[] subtractNormalize(float[] a, float[] b) {
+        float[] r = new float[a.length];
+        double n = 0;
+        for (int i = 0; i < a.length; i++) { r[i] = a[i] - b[i]; n += r[i] * r[i]; }
+        n = Math.sqrt(n);
+        if (n > 0) for (int i = 0; i < r.length; i++) r[i] /= (float) n;
+        return r;
+    }
 }

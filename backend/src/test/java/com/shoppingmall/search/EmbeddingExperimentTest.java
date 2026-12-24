@@ -1,6 +1,9 @@
 package com.shoppingmall.search;
 
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -8,56 +11,205 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import com.shoppingmall.faq.FaqService;
+import com.shoppingmall.faq.FaqService.Faq;
 
-/** 임베딩 방법 비교 실험(EMBED_EXPERIMENT=1 + 모델 폴더가 있을 때만). 결과는 docs/구현/기술정리_FAQ_유사검색.md "실험" 표 */
+/**
+ * 유사 검색 방법 비교 실험(EMBED_EXPERIMENT=1 + 모델 폴더가 있을 때만). 결과는 docs/구현/유사검색_실험기록.md
+ * 시험 세트 src/test/resources/search/faq-eval.tsv: dev(조정용)로 점수 기준을 고르고, test(확인용)는 그 기준으로 한 번만 잼
+ * 지표: 맞힘 = 상관있는 말에서 1위가 맞고 기준 이상, 거름 = 상관없는 말이 기준 미만. 기준은 dev에서 (맞힘+거름) 최대인 값
+ */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "EMBED_EXPERIMENT", matches = "1")
 class EmbeddingExperimentTest {
     @Autowired EmbeddingService e;
     @Autowired FaqService faqs;
 
-    @Test
-    void run() {
-        var list = faqs.shown(null);
-        Map<String, String> cases = new LinkedHashMap<>();
-        cases.put("택배 언제 보내 줘요", "주문하면"); cases.put("배달비 얼마예요", "배송비는"); cases.put("주소 잘못 적었는데 수정 돼요?", "배송지를");
-        cases.put("계좌이체 언제까지 넣어야 해요", "무통장"); cases.put("마음이 바뀌었어요 돌려보내도 되나요", "단순 변심"); cases.put("한 치수 큰 걸로 바꾸고 싶어요", "사이즈를");
-        cases.put("옷에 구멍이 나 있어요", "불량이나"); cases.put("포인트 얼마나 쌓여요", "적립금은"); cases.put("비번 까먹었어요", "아이디나"); cases.put("품절인데 언제 다시 들어와요", "품절된");
-        List<String> junk = List.of("오늘 날씨 어때", "파이썬 리스트 정렬하는 법", "점심 메뉴 추천해줘");
-        String[] modes = {"Q:q", "MAX(q,다른말)", "MEAN(q,다른말)", "MEAN(q,q,다른말)"};
-        for (String mode : modes) {
-            List<float[][]> vecs = new ArrayList<>();
-            for (var f : list) {
-                List<float[]> all = new ArrayList<>();
-                all.add(e.query(f.question()));
-                if (!mode.equals("Q:q")) for (String t : f.similarQuestions()) all.add(e.query(t));
-                if (mode.startsWith("MEAN")) {
-                    float[] m = new float[all.get(0).length];
-                    List<float[]> src = new ArrayList<>(all);
-                    if (mode.equals("MEAN(q,q,다른말)")) src.add(all.get(0));
-                    for (float[] v : src) for (int k = 0; k < m.length; k++) m[k] += v[k];
-                    double n = 0; for (float x : m) n += x * x; n = Math.sqrt(n);
-                    for (int k = 0; k < m.length; k++) m[k] /= n;
-                    vecs.add(new float[][]{m});
-                } else vecs.add(all.toArray(new float[0][]));
-            }
-            int ok = 0; double minRight = 9, maxJunk = -9, maxWrongTop = -9;
-            StringBuilder wrong = new StringBuilder();
-            for (var c : cases.entrySet()) {
-                float[] q = e.query(c.getKey());
-                int best = -1; double bs = -9;
-                for (int i2 = 0; i2 < list.size(); i2++) { double sc = score(q, vecs.get(i2)); if (sc > bs) { bs = sc; best = i2; } }
-                boolean right = list.get(best).question().startsWith(c.getValue());
-                if (right) { ok++; minRight = Math.min(minRight, bs); } else { maxWrongTop = Math.max(maxWrongTop, bs); wrong.append(c.getKey()).append("→").append(list.get(best).question()).append("; "); }
-            }
-            for (String jk : junk) { float[] q = e.query(jk); for (var v : vecs) maxJunk = Math.max(maxJunk, score(q, v)); }
-            System.out.printf("[실험] %-16s 맞힘 %d/10, 맞힌 것 최저 %.3f, 틀린 1위 최고 %.3f, 상관없는 말 최고 %.3f | 틀림: %s%n", mode, ok, minRight, maxWrongTop, maxJunk, wrong);
-        }
+    record Q(String split, long expect, String text) {
     }
 
-    static double score(float[] q, float[][] vs) {
-        double s = -9;
-        for (float[] v : vs) s = Math.max(s, Vectors.cosine(q, v));
-        return s;
+    /** 방법 하나: FAQ들로 준비 → 손님 말마다 FAQ별 점수 */
+    interface Method {
+        double[] scores(String q);
+    }
+
+    List<Faq> list;
+    Map<String, float[]> cache = new HashMap<>();
+
+    float[] qv(String t) {
+        return cache.computeIfAbsent("q:" + t, k -> e.query(t));
+    }
+
+    float[] pv(String t) {
+        return cache.computeIfAbsent("p:" + t, k -> e.passage(t));
+    }
+
+    @Test
+    void run() throws IOException {
+        list = faqs.shown(null).stream().filter(f -> f.faqId() <= 12).toList();
+        List<Q> qs = new ArrayList<>();
+        try (var r = new BufferedReader(new InputStreamReader(getClass().getResourceAsStream("/search/faq-eval.tsv"), StandardCharsets.UTF_8))) {
+            for (String l; (l = r.readLine()) != null; ) {
+                if (l.isBlank() || l.startsWith("#")) continue;
+                String[] p = l.split("\t");
+                qs.add(new Q(p[0], Long.parseLong(p[1]), p[2]));
+            }
+        }
+        Map<String, Method> methods = new LinkedHashMap<>();
+        methods.put("A 질문만", byVectors(f -> List.of(qv(f.question())), false));
+        methods.put("B 평균(질문+다른말) [지금]", byVectors(f -> all(f), false));
+        methods.put("C 평균 + 가운데 빼기", byVectors(f -> all(f), true));
+        methods.put("D 평균(질문+다른말+답 passage)", byVectors(f -> { var l = new ArrayList<>(all(f)); l.add(pv(f.question() + "\n" + f.answer())); return l; }, false));
+        methods.put("E 평균 + 가운데 빼기 + 답", byVectors(f -> { var l = new ArrayList<>(all(f)); l.add(pv(f.question() + "\n" + f.answer())); return l; }, true));
+        Method c = methods.get("C 평균 + 가운데 빼기");
+        Method b = methods.get("B 평균(질문+다른말) [지금]");
+        methods.put("F B + 글자 2-gram 0.3", hybrid(b, 0.3));
+        methods.put("G C + 글자 2-gram 0.3", hybrid(c, 0.3));
+        methods.put("H C + 글자 2-gram 0.15", hybrid(c, 0.15));
+
+        Method d = methods.get("D 평균(질문+다른말+답 passage)");
+        methods.put("K 순위 C, 통과 B 점수", rankThenAccept(c, b));
+        methods.put("L 순위 C, 통과 D 점수", rankThenAccept(c, d));
+        methods.put("M 순위 C, 통과 z점수(C)", z(c));
+        if (System.getenv("EXP_ONLY_NEW") != null) methods.keySet().removeIf(k -> k.compareTo("K") < 0);
+        System.out.println("[실험] | 방법 | dev 1위 정답 | dev 맞힘+거름 | 기준 | test 1위 정답 | test 맞힘 | test 거름 |");
+        for (var m : methods.entrySet()) report(m.getKey(), m.getValue(), qs);
+    }
+
+    List<float[]> all(Faq f) {
+        List<float[]> l = new ArrayList<>();
+        l.add(qv(f.question()));
+        for (String t : f.similarQuestions()) l.add(qv(t));
+        return l;
+    }
+
+    /** FAQ마다 벡터들의 평균. center면 FAQ 대표 벡터들의 평균(가운데)을 FAQ·손님 말 양쪽에서 빼고 다시 길이 1로(점수가 한쪽에 몰리는 것을 펴는 흔한 방법) */
+    Method byVectors(Function<Faq, List<float[]>> texts, boolean center) {
+        List<float[]> reps = new ArrayList<>();
+        for (Faq f : list) reps.add(Vectors.mean(texts.apply(f)));
+        float[] mid = center ? Vectors.mean(reps) : null;
+        if (center) reps = reps.stream().map(v -> sub(v, mid)).toList();
+        List<float[]> fr = reps;
+        return q -> {
+            float[] v = center ? sub(qv(q), mid) : qv(q);
+            double[] s = new double[fr.size()];
+            for (int i = 0; i < s.length; i++) s[i] = Vectors.cosine(v, fr.get(i));
+            return s;
+        };
+    }
+
+    static float[] sub(float[] a, float[] b) {
+        float[] r = new float[a.length];
+        double n = 0;
+        for (int i = 0; i < a.length; i++) { r[i] = a[i] - b[i]; n += r[i] * r[i]; }
+        n = Math.sqrt(n);
+        for (int i = 0; i < r.length; i++) r[i] /= (float) n;
+        return r;
+    }
+
+    /** 벡터 점수 + w × 글자 2-gram 겹침(손님 말 2-gram 중 FAQ 글들에 있는 비율의 최댓값) */
+    Method hybrid(Method base, double w) {
+        List<List<Set<String>>> grams = new ArrayList<>();
+        for (Faq f : list) {
+            List<Set<String>> g = new ArrayList<>();
+            g.add(bigrams(f.question()));
+            for (String t : f.similarQuestions()) g.add(bigrams(t));
+            grams.add(g);
+        }
+        return q -> {
+            double[] s = base.scores(q).clone();
+            Set<String> qg = bigrams(q);
+            for (int i = 0; i < s.length; i++) {
+                double best = 0;
+                for (Set<String> g : grams.get(i)) {
+                    if (qg.isEmpty()) break;
+                    long hit = qg.stream().filter(g::contains).count();
+                    best = Math.max(best, (double) hit / qg.size());
+                }
+                s[i] += w * best;
+            }
+            return s;
+        };
+    }
+
+    /** 1위는 rank로 고르고, 그 FAQ의 accept 점수만 남김(통과 여부는 accept 점수로) */
+    Method rankThenAccept(Method rank, Method accept) {
+        return q -> {
+            double[] r = rank.scores(q), a = accept.scores(q), out = new double[r.length];
+            int bi = 0;
+            for (int i = 1; i < r.length; i++) if (r[i] > r[bi]) bi = i;
+            Arrays.fill(out, -9);
+            out[bi] = a[bi];
+            return out;
+        };
+    }
+
+    /** 1위 점수가 FAQ 전체 점수 분포에서 얼마나 튀나((1위-평균)/표준편차) */
+    Method z(Method rank) {
+        return q -> {
+            double[] r = rank.scores(q), out = new double[r.length];
+            double mean = Arrays.stream(r).average().orElse(0), sd = Math.sqrt(Arrays.stream(r).map(x -> (x - mean) * (x - mean)).average().orElse(0));
+            int bi = 0;
+            for (int i = 1; i < r.length; i++) if (r[i] > r[bi]) bi = i;
+            Arrays.fill(out, -9);
+            out[bi] = (r[bi] - mean) / sd;
+            return out;
+        };
+    }
+
+    static Set<String> bigrams(String t) {
+        String x = t.replaceAll("[^가-힣A-Za-z0-9]", "");
+        Set<String> r = new HashSet<>();
+        for (int i = 0; i + 1 < x.length(); i++) r.add(x.substring(i, i + 2));
+        return r;
+    }
+
+    record Row(Q q, int best, double score) {
+    }
+
+    void report(String name, Method m, List<Q> qs) {
+        List<Row> rows = new ArrayList<>();
+        for (Q q : qs) {
+            double[] s = m.scores(q.text());
+            int bi = 0;
+            for (int i = 1; i < s.length; i++) if (s[i] > s[bi]) bi = i;
+            rows.add(new Row(q, bi, s[bi]));
+        }
+        // dev에서 기준 고르기
+        double bestT = 0; int bestGood = -1;
+        for (Row r : rows) {
+            if (!r.q().split().equals("dev")) continue;
+            double t = r.score() + 1e-9;
+            for (double tt : new double[]{t, r.score() - 1e-9}) {
+                int good = good(rows, "dev", tt);
+                if (good > bestGood) { bestGood = good; bestT = tt; }
+            }
+        }
+        long devIn = rows.stream().filter(r -> r.q().split().equals("dev") && r.q().expect() > 0).count();
+        long devTop = rows.stream().filter(r -> r.q().split().equals("dev") && r.q().expect() > 0 && right(r)).count();
+        long devAll = rows.stream().filter(r -> r.q().split().equals("dev")).count();
+        long tIn = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0).count();
+        long tTop = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0 && right(r)).count();
+        double T = bestT;
+        long tAcc = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() > 0 && right(r) && r.score() >= T).count();
+        long tJunk = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() == 0).count();
+        long tRej = rows.stream().filter(r -> r.q().split().equals("test") && r.q().expect() == 0 && r.score() < T).count();
+        System.out.printf("[실험] | %s | %d/%d | %d/%d | %.3f | %d/%d | %d/%d | %d/%d |%n", name, devTop, devIn, bestGood, devAll, T, tTop, tIn, tAcc, tIn, tRej, tJunk);
+        StringBuilder wrong = new StringBuilder();
+        for (Row r : rows) if (r.q().expect() > 0 && !right(r)) wrong.append(r.q().split()).append(":").append(r.q().text()).append("→").append(r.best() + 1).append("; ");
+        System.out.println("[실험]     1위 틀림: " + wrong);
+    }
+
+    boolean right(Row r) {
+        return list.get(r.best()).faqId() == r.q().expect();
+    }
+
+    int good(List<Row> rows, String split, double t) {
+        int g = 0;
+        for (Row r : rows) {
+            if (!r.q().split().equals(split)) continue;
+            if (r.q().expect() == 0) { if (r.score() < t) g++; }
+            else if (right(r) && r.score() >= t) g++;
+        }
+        return g;
     }
 }

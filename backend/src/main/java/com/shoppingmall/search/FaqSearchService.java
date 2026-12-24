@@ -22,8 +22,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * FAQ 유사 검색(◆ 2026-12-24 사용자 "유사성검사 할수있는 기능 vector search, embedding").
- * 흐름: FAQ 질문 + 같은 뜻 다른 말(V61) → 글마다 임베딩 → faq_embedding 표에 저장 + 메모리 색인(FAQ마다 글 벡터의 평균 1개).
- *       묻는 말 → 임베딩 → 코사인 유사도 높은 순 → 점수 기준(minScore) 넘는 것만.
+ * 흐름: FAQ 질문 + 같은 뜻 다른 말(V61) + 답 → 글마다 임베딩 → faq_embedding 표에 저장 + 메모리 색인(FAQ마다 순위용·통과용 평균 벡터, FaqVectorIndex).
+ *       묻는 말 → 임베딩 → 가운데를 뺀 코사인으로 순위 → 통과 점수가 기준(minScore) 넘는 것만. 근거는 docs/구현/유사검색_실험기록.md
  * 다시 만들기: 글의 SHA-256 해시가 바뀌었거나 모델이 바뀐 FAQ만(서버 켤 때 + FAQ를 고친 직후). 숨긴 FAQ는 색인에서 뺌.
  * 모델이 꺼져 있으면 FaqService의 낱말 검색으로 대신함 → 화면은 같은 API를 씀.
  */
@@ -41,8 +41,8 @@ public class FaqSearchService {
     private final FaqVectorIndex index;
     private final JdbcTemplate jdbc;
 
-    /** 이 점수 아래면 "비슷한 답 없음"(◆, e5-small로 우리 FAQ에 맞춰 본 값: 평균 벡터에서 맞힌 것 최저 0.899, 상관없는 말 최고 0.896 사이. 기술정리 문서) */
-    @Value("${search.faq.min-score:0.897}")
+    /** 이 점수 아래면 "비슷한 답 없음"(◆, e5-small 실측: 시험 세트 dev로 고른 값. 유사검색_실험기록.md) */
+    @Value("${search.faq.min-score:0.899}")
     private double minScore;
 
     public Result search(String q, int k) {
@@ -101,36 +101,42 @@ public class FaqSearchService {
      * 더는 안 쓰는 글의 줄은 지움. 새로 만든 게 있으면 true
      */
     boolean sync(Faq f) {
-        // 질문끼리 비교(e5 "query: " 대칭): 질문+답을 넣은 것보다 우리 FAQ에서 더 잘 맞음(10개 중 8 vs 7, 기술정리 문서 실험)
-        List<String> texts = new ArrayList<>();
-        texts.add(f.question());
-        f.similarQuestions().forEach(t -> { if (!texts.contains(t)) texts.add(t); });
+        // 질문·같은 뜻 다른 말은 "query: "(질문끼리 대칭 비교), 답은 "passage: 질문+답"(문서). 실험기록 1~3차
+        List<String[]> texts = new ArrayList<>();   // {앞말, 글}
+        texts.add(new String[]{"query", f.question()});
+        for (String t : f.similarQuestions()) if (!t.equals(f.question())) texts.add(new String[]{"query", t});
+        texts.add(new String[]{"passage", f.question() + "\n" + f.answer()});
         Map<String, float[]> saved = new HashMap<>();
         for (var r : jdbc.queryForList("SELECT embedding_model_name, embedding_source_hash, embedding_vector FROM faq_embedding WHERE faq_id = ?", f.faqId()))
             if (EmbeddingService.MODEL_NAME.equals(r.get("embedding_model_name"))) saved.put((String) r.get("embedding_source_hash"), Vectors.fromBytes((byte[]) r.get("embedding_vector")));
-        List<float[]> vs = new ArrayList<>();
+        List<float[]> questions = new ArrayList<>();
+        float[] answer = null;
         Set<String> keep = new HashSet<>();
         boolean made = false;
         LocalDateTime now = LocalDateTime.now().withNano(0);
-        for (String t : texts) {
-            String hash = sha256("query:" + t);
-            keep.add(hash);
+        for (String[] t : texts) {
+            String hash = sha256(t[0] + ":" + t[1]);
+            if (!keep.add(hash)) continue;
             float[] v = saved.get(hash);
             if (v == null) {
-                v = embeddings.query(t);
+                v = t[0].equals("query") ? embeddings.query(t[1]) : embeddings.passage(t[1]);
+                String src = t[1].length() > 200 ? t[1].substring(0, 200) : t[1];
                 jdbc.update("INSERT INTO faq_embedding (faq_id, embedding_model_name, embedding_dimension, embedding_vector, embedding_source_hash, embedding_source_text, created_at, updated_at) "
                                 + "VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE embedding_model_name = VALUES(embedding_model_name), embedding_dimension = VALUES(embedding_dimension), "
                                 + "embedding_vector = VALUES(embedding_vector), updated_at = VALUES(updated_at)",
-                        f.faqId(), EmbeddingService.MODEL_NAME, v.length, Vectors.toBytes(v), hash, t.length() > 200 ? t.substring(0, 200) : t, now, now);
+                        f.faqId(), EmbeddingService.MODEL_NAME, v.length, Vectors.toBytes(v), hash, src, now, now);
                 made = true;
             }
-            vs.add(v);
+            if (t[0].equals("query")) questions.add(v);
+            else answer = v;
         }
         for (var r : jdbc.queryForList("SELECT faq_embedding_id, embedding_source_hash, embedding_model_name FROM faq_embedding WHERE faq_id = ?", f.faqId()))
             if (!keep.contains((String) r.get("embedding_source_hash")) || !EmbeddingService.MODEL_NAME.equals(r.get("embedding_model_name")))
                 jdbc.update("DELETE FROM faq_embedding WHERE faq_embedding_id = ?", r.get("faq_embedding_id"));
-        // 글마다 벡터를 평균 내 FAQ 하나의 대표 벡터로(실험: 평균 9/10, 최고 점수 고르기 6/10 — 다른 말 하나가 엉뚱한 질문을 끌어당김)
-        index.put(f.faqId(), Vectors.mean(vs));
+        // 순위 = 질문·다른 말 벡터의 평균, 통과 = 거기에 답 벡터까지 평균(실험기록: 최고 점수 고르기보다 평균이 나음, 통과는 답을 넣으면 상관없는 말을 더 거름)
+        List<float[]> withAnswer = new ArrayList<>(questions);
+        if (answer != null) withAnswer.add(answer);
+        index.put(f.faqId(), Vectors.mean(questions), Vectors.mean(withAnswer));
         return made;
     }
 
