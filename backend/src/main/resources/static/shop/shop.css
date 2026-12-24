@@ -519,7 +519,7 @@ main.ordpage h1 { font-size: 22px; margin: 32px 0 12px; }
 @media (max-width: 760px) { .ordpage #recipient .row { grid-template-columns: 96px 1fr auto; } .ordpage .olist li { grid-template-columns: 84px 1fr; } .ordpage .olist .thumb { width: 84px; } }
 
 /* ── 손님 일반 화면(장바구니·마이페이지·로그인 등) 넓고 크게, 칸 줄 맞춤(2026-12-21, 사용자 "너가 알아서 … 계속 보면서 수정") ◆ ── */
-main:not(.plp):not(.pdp):not(.ordpage):not(.home) { max-width: 1080px; font-size: 15px; line-height: 1.55; }
+main:not(.plp):not(.pdp):not(.ordpage):not(.home):not(.about) { max-width: 1080px; font-size: 15px; line-height: 1.55; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) > h1:not(.big) { font-size: 24px; letter-spacing: 0; margin: 24px 0 20px; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) h2:not(.big) { font-size: 17px; letter-spacing: 0; text-transform: none; margin: 8px 0 18px; }
 main:not(.plp):not(.pdp):not(.ordpage):not(.home) .box { padding: 28px 32px; }
@@ -715,3 +715,33 @@ main.faqpage { max-width: 760px; }
 .faq-more a { text-decoration: underline; }
 .faq-suggest { border: 1px solid var(--line, #ddd); padding: 4px 14px 8px; margin: 6px 0 10px; }
 @media (max-width: 640px) { .faq-cat { min-width: 0; } .faq-item > p { padding-left: 0; } .faq-item > summary { flex-wrap: wrap; gap: 4px 10px; } }
+
+/* About(◆ 2026-12-24): 글자만, 큰 ORAE + 번호 붙은 짧은 단락 세 개 */
+main.about { max-width: none; margin: 0; padding: 0 var(--pad, 40px) 96px; }
+.about-hero { min-height: 62vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 72px 0 56px; border-bottom: 1px solid var(--line); }
+.about-word { font-family: var(--display, inherit); font-size: clamp(88px, 22vw, 340px); line-height: .82; letter-spacing: -.045em; margin: 0;
+  color: transparent; -webkit-text-stroke: 2px var(--ink); transition: color .4s; }
+.about-hero:hover .about-word { color: var(--ink); }
+@supports not (-webkit-text-stroke: 1px black) { .about-word { color: var(--ink); } }
+.about-say { margin: 22px 0 0; font-size: clamp(18px, 2vw, 26px); font-weight: 600; letter-spacing: -.01em; }
+.about-say span { color: var(--mute); font-weight: 400; }
+.about-row { display: grid; grid-template-columns: minmax(80px, 1fr) 3fr; gap: 24px; padding: 56px 0; border-bottom: 1px solid var(--line); }
+.about-row > div:last-child { max-width: 640px; }
+.about-no { font-size: 12px; letter-spacing: .08em; color: var(--mute); padding-top: 6px; }
+.about-row h2 { margin: 0 0 16px; font-size: 22px; letter-spacing: -.01em; }
+.about-row p { margin: 0 0 12px; line-height: 1.85; color: #2a2a2a; }
+.about-list { list-style: none; margin: 0; padding: 0; }
+.about-list li { padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.75; color: #2a2a2a; }
+.about-list li:first-child { border-top: 0; padding-top: 0; }
+.about-list b { display: block; color: var(--ink); font-size: 13px; letter-spacing: .02em; margin-bottom: 2px; }
+.about-links { display: flex; gap: 22px; margin-top: 20px !important; }
+.about-links a { font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
+.about-end { padding: 88px 0 0; }
+.about-end p { margin: 0; font-family: var(--display, inherit); font-size: clamp(30px, 5vw, 64px); font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+.about-end .about-place { margin-top: 14px; font-family: inherit; font-size: 12px; font-weight: 400; letter-spacing: .12em; color: var(--mute); }
+@media (max-width: 760px) {
+  main.about { padding: 0 20px 64px; }
+  .about-hero { min-height: 46vh; padding: 40px 0 36px; }
+  .about-word { -webkit-text-stroke-width: 1.2px; }
+  .about-row { grid-template-columns: 1fr; gap: 8px; padding: 40px 0; }
+}

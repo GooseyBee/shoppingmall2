@@ -26,9 +26,9 @@ public class FaqService {
 
     public static final Map<String, String> CATEGORIES = new LinkedHashMap<>();
     static {
-        CATEGORIES.put("ORDER", "주문·결제");
+        CATEGORIES.put("ORDER", "주문/결제");   // 가운뎃점(·)은 쇼핑몰 글꼴에서 안 보여 빗금
         CATEGORIES.put("DELIVERY", "배송");
-        CATEGORIES.put("RETURN", "취소·반품·교환");
+        CATEGORIES.put("RETURN", "취소/반품/교환");
         CATEGORIES.put("POINT", "적립금");
         CATEGORIES.put("MEMBER", "회원");
         CATEGORIES.put("PRODUCT", "상품");
