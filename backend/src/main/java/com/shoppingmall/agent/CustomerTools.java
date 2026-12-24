@@ -101,12 +101,15 @@ public class CustomerTools {
         m.put("order_number", v.orderNumber());
         m.put("ordered_at", v.orderedAt().toString());
         m.put("payment_status", v.payment() == null ? null : v.payment().paymentStatusName());
+        m.put("payment_status_code", v.payment() == null ? null : v.payment().paymentStatusCode());
         m.put("payment_amount", v.totalPaymentAmount() > 0 ? v.totalPaymentAmount() : v.expectedPaymentAmount());
         m.put("cancelable", v.cancelable());
         m.put("items", v.items().stream().map(i -> Map.of("product", i.productName(), "color", String.valueOf(i.colorName()),
                 "size", String.valueOf(i.sizeName()), "quantity", i.quantity(), "status", i.statusName())).toList());
         m.put("deliveries", v.deliveries() == null ? List.of() : v.deliveries().stream().map(d -> {
             var x = new LinkedHashMap<String, Object>();
+            x.put("reason_code", d.deliveryReasonCode());
+            x.put("reason", d.deliveryReasonName());
             x.put("carrier", d.carrierName());
             x.put("tracking_number", d.trackingNumber());
             x.put("status", d.statusName());

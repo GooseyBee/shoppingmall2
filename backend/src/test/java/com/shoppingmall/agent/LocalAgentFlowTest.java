@@ -76,10 +76,20 @@ class LocalAgentFlowTest {
         int orders = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE member_id = ?", Integer.class, me);
         String out = say("내 주문 배송 어디까지 왔어");
         assertThat(out).contains("최근 주문입니다");
-        if (orders > 0) assertThat(out).contains("의 배송을 확인해 볼게요").contains("배송:").contains("event: done");
+        if (orders > 0) assertThat(out).contains("의 배송을 확인해 볼게요").contains("\\n배송").contains("event: done");
 
         String plain = say("내 주문 보여줘");   // 배송을 묻지 않으면 목록만
         assertThat(plain).contains("최근 주문입니다").doesNotContain("의 배송을 확인해 볼게요");
+    }
+
+    @Test
+    void 주문_조회_답은_결제_상태와_배송_사유와_취소_길을_알려_줌() {
+        var g = new LocalAgentGateway("local_admin");
+        String paid = g.summary("order_status", "{\"order_number\":\"X\",\"payment_status\":\"완료\",\"payment_status_code\":\"PAID\",\"cancelable\":true,"
+                + "\"items\":[],\"deliveries\":[{\"reason\":\"반품 회수\",\"carrier\":\"롯데택배\",\"tracking_number\":\"1\",\"status\":\"배송중\"}]}");
+        assertThat(paid).contains("(결제 완료)").contains("배송(반품 회수): 롯데택배").contains("마이페이지 주문 상세에서 취소");
+        String unpaid = g.summary("order_status", "{\"order_number\":\"X\",\"payment_status\":\"입금대기\",\"payment_status_code\":\"WAITING_DEPOSIT\",\"cancelable\":true,\"items\":[],\"deliveries\":[]}");
+        assertThat(unpaid).contains("상담에서 바로 취소").contains("아직 송장이 없습니다");
     }
 
     @Test
@@ -88,6 +98,7 @@ class LocalAgentFlowTest {
         assertThat(g.latestOpenOrder("[{\"order_number\":\"A\",\"status\":\"취소\"},{\"order_number\":\"B\",\"status\":\"배송준비중\"}]")).isEqualTo("B");
         assertThat(g.latestOpenOrder("[{\"order_number\":\"A\",\"status\":\"취소\"}]")).isNull();
         assertThat(g.latestOpenOrder("[]")).isNull();
+        assertThat(g.latestOpenOrder("[{\"order_number\":\"C\",\"status\":\"배송중 1개 · 취소 1개\"}]")).isEqualTo("C");   // 일부 취소는 건너뛰지 않음
     }
 
     @Test

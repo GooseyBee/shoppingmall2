@@ -174,11 +174,11 @@ public class LocalAgentGateway implements AgentGateway {
         return new Plan(tool, in);
     }
 
-    /** 주문 목록(최근 순)에서 취소되지 않은 첫 주문번호. 없으면 null */
+    /** 주문 목록(최근 순)에서 전체 취소가 아닌 첫 주문번호. 없으면 null */
     String latestOpenOrder(String myOrdersResult) {
         for (JsonNode o : read(myOrdersResult)) {
             String st = o.path("status").asString("");
-            if (!st.contains("취소")) return o.path("order_number").asString(null);
+            if (!st.strip().equals("취소")) return o.path("order_number").asString(null);
         }
         return null;
     }
@@ -202,13 +202,21 @@ public class LocalAgentGateway implements AgentGateway {
                         .append(", ").append(o.path("status").asString()).append(", ").append(won(o.path("payment_amount")));
             }
             case "order_status" -> {
-                b.append("주문 ").append(n.path("order_number").asString()).append(" (").append(n.path("payment_status").asString("결제 정보 없음")).append(")");
+                String pay = n.path("payment_status").asString("");
+                b.append("주문 ").append(n.path("order_number").asString()).append(" (").append(pay.isBlank() ? "결제 정보 없음" : "결제 " + pay).append(")");
                 for (JsonNode i : n.path("items")) b.append("\n- ").append(i.path("product").asString()).append(" ").append(i.path("color").asString())
                         .append("/").append(i.path("size").asString()).append(" ").append(i.path("quantity").asInt()).append("개: ").append(i.path("status").asString());
                 if (n.path("deliveries").isEmpty()) b.append("\n배송: 아직 송장이 없습니다(출고 전).");
-                for (JsonNode d : n.path("deliveries")) b.append("\n배송: ").append(d.path("carrier").asString()).append(" ")
-                        .append(d.path("tracking_number").asString()).append(", ").append(d.path("status").asString());
-                b.append(n.path("cancelable").asBoolean() ? "\n지금 취소할 수 있습니다." : "");
+                for (JsonNode d : n.path("deliveries")) {
+                    String why = "FIRST".equals(d.path("reason_code").asString("")) ? "" : d.path("reason").asString("");   // 처음 배송은 사유 생략
+                    b.append("\n배송").append(why.isBlank() ? "" : "(" + why + ")").append(": ").append(d.path("carrier").asString()).append(" ")
+                            .append(d.path("tracking_number").asString()).append(", ").append(d.path("status").asString());
+                }
+                if (n.path("cancelable").asBoolean()) {   // 상담에서 취소하는 건 입금 전 주문뿐(cancel_unpaid_order)
+                    String code = n.path("payment_status_code").asString("");
+                    boolean paid = code.equals("PAID") || code.equals("PARTIAL_CANCELED");
+                    b.append(paid ? "\n마이페이지 주문 상세에서 취소할 수 있습니다." : "\n입금 전이라 상담에서 바로 취소할 수 있습니다.");
+                }
             }
             case "search_products" -> {
                 if (n.isEmpty()) return "맞는 상품을 찾지 못했습니다.";
