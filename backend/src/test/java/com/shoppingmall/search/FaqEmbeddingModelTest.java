@@ -15,7 +15,7 @@ import com.shoppingmall.faq.FaqService.Faq;
 /**
  * 진짜 임베딩 모델로 하는 시험(모델 폴더 EMBEDDING_MODEL_DIR이 있을 때만 돎. 모델 파일은 저장소에 없음).
  * 시험 세트 src/test/resources/search/faq-eval.tsv(60줄: 상관있는 말 48 + 상관없는 말 12, dev/test 반씩)를 실제 검색 경로로 돌림.
- * 성공 = 상관있는 말은 1위가 맞는 FAQ, 상관없는 말은 결과 없음. 수치는 docs/구현/유사검색_실험기록.md
+ * 성공 = 상관있는 말은 1위가 맞는 FAQ, 상관없는 말은 결과 없음. 수치는 docs/구현/AI에이전트/유사검색_실험기록.md
  */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "EMBEDDING_MODEL_DIR", matches = ".+")

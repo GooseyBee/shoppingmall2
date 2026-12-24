@@ -8,12 +8,12 @@ import java.util.*;
 
 /**
  * 유사 검색 정확도 기록(사용자 지시 2026-12-24 "테스트 할때마다 더해서 기록", "통계를 다이어그램이나 그래프로").
- * 진짜 모델 시험(FaqEmbeddingModelTest)이 돌 때마다 docs/구현/유사검색/정확도_기록.csv에 한 줄 더하고,
- * docs/구현/유사검색_정리.md의 그래프 칸(표시 사이)을 다시 그림. 바로 앞 줄과 커밋·방법·숫자가 다 같으면 안 더함(같은 시험을 여러 번 돌린 경우)
+ * 진짜 모델 시험(FaqEmbeddingModelTest)이 돌 때마다 docs/구현/AI에이전트/유사검색/정확도_기록.csv에 한 줄 더하고,
+ * docs/구현/AI에이전트/유사검색_정리.md의 그래프 칸(표시 사이)을 다시 그림. 바로 앞 줄과 커밋·방법·숫자가 다 같으면 안 더함(같은 시험을 여러 번 돌린 경우)
  */
 final class AccuracyLog {
 
-    static final Path DIR = Paths.get("..", "docs", "구현");
+    static final Path DIR = Paths.get("..", "docs", "구현", "AI에이전트");
     static final Path CSV = DIR.resolve("유사검색").resolve("정확도_기록.csv");
     static final Path MD = DIR.resolve("유사검색_정리.md");
     static final String START = "<!-- 그래프 시작: AccuracyLog가 다시 씀, 손으로 고치지 않음 -->", END = "<!-- 그래프 끝 -->";

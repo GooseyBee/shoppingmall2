@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * FAQ 유사 검색(◆ 2026-12-24 사용자 "유사성검사 할수있는 기능 vector search, embedding").
  * 흐름: FAQ 질문 + 같은 뜻 다른 말(V61) + 답 → 글마다 임베딩 → faq_embedding 표에 저장 + 메모리 색인(FAQ마다 순위용·통과용 평균 벡터, FaqVectorIndex).
- *       묻는 말 → 임베딩 → 가운데를 뺀 코사인으로 순위 → 통과 점수가 기준(minScore) 넘는 것만. 근거는 docs/구현/유사검색_실험기록.md
+ *       묻는 말 → 임베딩 → 가운데를 뺀 코사인으로 순위 → 통과 점수가 기준(minScore) 넘는 것만. 근거는 docs/구현/AI에이전트/유사검색_실험기록.md
  * 다시 만들기: 글의 SHA-256 해시가 바뀌었거나 모델이 바뀐 FAQ만(서버 켤 때 + FAQ를 고친 직후). 숨긴 FAQ는 색인에서 뺌.
  * 모델이 꺼져 있으면 FaqService의 낱말 검색으로 대신함 → 화면은 같은 API를 씀.
  */
@@ -46,7 +46,7 @@ public class FaqSearchService {
     @Value("${search.faq.min-score:0.899}")
     private double minScore;
 
-    /** 지금 검색 방법 이름(정확도 기록표에 적힘, docs/구현/유사검색_정리.md). 방법을 바꾸면 이것도 바꿈 */
+    /** 지금 검색 방법 이름(정확도 기록표에 적힘, docs/구현/AI에이전트/유사검색_정리.md). 방법을 바꾸면 이것도 바꿈 */
     public static final String METHOD = "순위=가운데 뺀 평균(질문+다른 말), 통과=답 포함 평균";
 
     public double minScore() {
