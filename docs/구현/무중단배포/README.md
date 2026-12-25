@@ -39,6 +39,7 @@
 - 실험 복사본 마지막 커밋 a25d744(브랜치 `exp/zero-downtime`, push 안 함). 실험 환경은 Blue v11 활성, 배포 상태 IDLE, reconcile OK로 멈춤
 - 다시 켜기: `cd ~/shoppingmall2-zdd/deploy/zdd && docker compose up -d mysql redis comparator haproxy worker && BLUE_BUILD=v11 docker compose up -d --no-deps blue && bin/ctl.py reconcile`
 - 끝낸 시나리오: A2 정상 배포(16,501건 실패 0) · B 금액 오류 Shadow 보류(손님 노출 0) · C 서비스 지연 300ms → Canary 1%에서 21초 만에 복귀 · D 오류율 5% → 20초 만에 복귀(손님 500 1건) · E 시작 실패 보류 · F 제어기 강제 종료 → resume으로 복귀, 중복 복귀 무시
-- G1(서비스용 Green 중단)에서 제어기 결함 찾음: 죽은 슬롯을 '표본 부족'으로 보고 PAUSED에 머묾 → 고침(`new_alive`). **G2 재측정은 중단됨, 다시 돌려야 함**
-- 남은 것: G2 재측정, Shadow 중단, 세션 저장소(Redis) 일시 장애, 주문·모의 결제·업로드 중 전환(모의 결제사 필요), 예약 작업 시점 전환, 대시보드, `docs/점검/무중단배포/` 회차 보고서, ADR·상태머신·운영 매뉴얼 등 문서, 5분 시연 절차
+- G1(서비스용 Green 중단)에서 제어기 결함 찾음: 죽은 슬롯을 '표본 부족'으로 보고 PAUSED에 머묾 → 고침(`new_alive`)
+- **G2 재측정 끝(2026-12-25 23:43, 회차 `G2b-서비스Green중단-재측정`)**: Canary 10%에서 Green 강제 종료(23:45:43) → 준비 실패 2회 연속으로 16초 뒤 자동 복귀(23:45:59, 라우팅 0.00초). 부하 15,000건 중 실패 0(Green이 받은 45건 포함), p95 4.7ms·p99 6.7ms, 최대 3,012ms(죽은 Green에 갔다가 HAProxy가 다시 보낸 요청으로 보임 ◆ 확인 필요). 복귀 뒤 Blue v11 활성·reconcile OK. 1회
+- 남은 것: Shadow 중단, 세션 저장소(Redis) 일시 장애, 주문·모의 결제·업로드 중 전환(모의 결제사 필요), 예약 작업 시점 전환, 대시보드, `docs/점검/무중단배포/` 회차 보고서, ADR·상태머신·운영 매뉴얼 등 문서, 5분 시연 절차
 - 허락 필요: 실수로 받은 `curlimages/curl` 이미지(38MB) 지울지. 원본에 옮길 코드(Recipient 직렬화 등)는 마지막에 묶어서 승인 요청
