@@ -1,0 +1,32 @@
+{
+  "회차": "2026-12-25-05",
+  "누가": "Claude Code (Codex 구현 독립 검증)",
+  "목적": "V67을 개발 DB에 넣기 전에 MySQL에서 먼저 실행해 보기. 개발 DB와 코드는 고치지 않음",
+  "환경": {
+    "MySQL": "8.4 (무중단 배포 실험용 컨테이너 127.0.0.1:3317, 새 빈 DB shoppingmall_v67check)",
+    "동시성 시험": "새로 띄운 임시 MySQL 8.4 127.0.0.1:3318 (shoppingmall_concurrency, 시험 뒤 컨테이너 지움)",
+    "코드": "원본 작업 트리 그대로(Codex 미커밋 변경 + 관측 1단계 미커밋 변경). 환경변수로 DB 주소만 바꿈",
+    "개발 DB": "건드리지 않음. 시험 뒤 flyway 기록 V66 그대로(읽기만 확인), 개발 서버 8081 health 200"
+  },
+  "결과": [
+    {"항목": "V1~V67 Flyway 적용", "결과": "성공", "근거": "shoppingmall_v67check.flyway_schema_history 마지막 67 success=1"},
+    {"항목": "V67 새 표 4개 생성과 shop 권한", "결과": "성공", "근거": "agent_run·agent_finding·agent_evaluation·recovery_plan 생성, 시작 시 TableGrants가 SELECT·INSERT·UPDATE·DELETE 부여"},
+    {"항목": "CHECK ck_agent_session_ops_consent", "결과": "성공", "근거": "기존 예시 행과 충돌 없이 생성"},
+    {"항목": "./gradlew test 전체", "결과": "276건 중 266 통과, 10 실패, 7 건너뜀", "근거": "실패 10건은 모두 ConcurrencyTest. 실험 MySQL의 기존 shoppingmall_concurrency DB 기록에 V36·V36.1~3·V38.1 등이 빠져 Flyway 검증 실패. V67과 무관한 그 DB의 상태 문제"},
+    {"항목": "ConcurrencyTest 9건(새 MySQL)", "결과": "9 통과, 0 실패 (limitedDrop은 기본 건너뜀)", "근거": "임시 MySQL 3318의 새 shoppingmall_concurrency"},
+    {"항목": "ConcurrencyTest.limitedDrop (실제 HTTP 흐름 MockMvc 1,000건, 재고 10)", "결과": "통과", "근거": "201 10건, 409 990건, 재고 10·10·0. requests=1000 peak=8 tps=582.8 p95=15.7ms p99=55.0ms",
+     "비교": "Codex 메모리 시뮬레이터(AgentLab, 04회차)는 초당 24만~47만 건으로 나왔음. 실제 주문 코드·MySQL 잠금을 지나면 582.8건/초"},
+    {"항목": "Codex SELECT 쿼리 3개 MySQL 문법", "결과": "오류 없음", "근거": "OrderEvidence 스냅샷(주문 1), ToolAudit 창 함수, OperationsController 목록을 shop 계정으로 읽기만 실행"}
+  ],
+  "미검증": [
+    "OperationsFlowTest: localhost:3307(개발 MySQL 서버)이 코드에 박혀 있어 환경변수로 실험 DB로 못 돌림 → 돌리지 않음",
+    "V67 새 표에 실제로 쓰는 흐름(운영 실행·모의 복구 승인·FOR UPDATE·동시 승인): 전체 시험 뒤에도 4개 표 모두 0행. OperationsTest는 DB 없는 단위 시험",
+    "브라우저 화면, 실제 LLM 호출"
+  ],
+  "찾은 것": [
+    "V67 칼럼 41개 중 39개에 한글 설명(COMMENT)이 없음",
+    "OperationsFlowTest가 개발 MySQL 주소를 직접 씀(시험이 개발 서버에 DB를 만들 수 있음)",
+    "실험 MySQL의 shoppingmall_concurrency DB 기록이 망가져 있음(지울지 사용자 결정)"
+  ],
+  "남긴 것": "실험 MySQL 3317에 shoppingmall_v67check·shoppingmall_v67conc DB(지우려면 사용자 허락)"
+}
