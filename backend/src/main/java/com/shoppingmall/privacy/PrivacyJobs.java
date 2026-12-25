@@ -50,12 +50,17 @@ public class PrivacyJobs {
         return n + a;
     }
 
-    private static int each(String what, List<Long> ids, LongPredicate work) {
+    private final java.util.concurrent.atomic.LongAdder failures = new java.util.concurrent.atomic.LongAdder();
+
+    public long failuresSinceStartup() { return failures.sum(); }
+
+    private int each(String what, List<Long> ids, LongPredicate work) {
         int n = 0;
         for (long id : ids) {
             try {
                 if (work.test(id)) n++;
             } catch (RuntimeException e) {
+                failures.increment();
                 log.error("개인정보 처리 실패: {} {}", what, id, e);
             }
         }

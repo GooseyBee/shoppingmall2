@@ -194,6 +194,7 @@ public class LocalAgentGateway implements AgentGateway {
 
     String summary(String tool, String result) {
         JsonNode n = read(result);
+        if (n.path("redacted").asBoolean(false)) return "도구 실행 후 민감정보가 포함된 결과를 숨겼습니다. 상세 화면에서 확인하세요.";
         StringBuilder b = new StringBuilder();
         switch (tool) {
             case "my_orders" -> {

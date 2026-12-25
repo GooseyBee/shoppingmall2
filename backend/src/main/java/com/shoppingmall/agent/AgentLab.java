@@ -1,0 +1,133 @@
+package com.shoppingmall.agent;
+
+import static com.shoppingmall.agent.Operations.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+import com.shoppingmall.common.web.ApiException;
+import com.shoppingmall.point.PointService;
+
+/** No outbound adapters, Spring beans or shared customer state. */
+final class AgentLab {
+    record Receipt(int product, int discount, int points, int shipping, int total, List<Integer> shares, String status) {}
+    static void compare(Report r,String scenario) {
+        var old = new Receipt(62000,5000,1000,3000,59000,List.of(501,499),"PAID");
+        var next = switch (scenario) {
+            case "NORMAL" -> old;
+            case "DRIFT" -> new Receipt(62000,5000,1000,3000,59100,old.shares,"PAID");
+            case "POLICY","ALLOCATION" -> new Receipt(62000,5000,1000,3000,59000,List.of(500,500),"PAID");
+            default -> throw ApiException.badRequest("SCENARIO","비교 시나리오를 선택하세요");
+        };
+        r.facts.put("고정 기준",old);
+        r.facts.put("고정 후보",next);
+        var a = List.of(old.product,old.discount,old.points,old.shipping,old.total,old.shares,old.status);
+        var b = List.of(next.product,next.discount,next.points,next.shipping,next.total,next.shares,next.status);
+        var fields = List.of("PRODUCT","DISCOUNT","POINTS","SHIPPING","TOTAL","ALLOCATION","STATUS");
+        for(int i=0;i<a.size();i++) {
+            if (a.get(i).equals(b.get(i))) continue;
+            boolean intended = i==5 && scenario.equals("POLICY");
+            r.findings.add(new Finding(null,fields.get(i),intended ? "INFO" : i==5 ? "REVIEW" : "HIGH",
+                    a.get(i) + " → " + b.get(i) + " · 결제 차액 " + (next.total-old.total),
+                    intended ? "고정 정책 변경과 일치" : i==5 ? "배분 순서 검토" : "배포 보류 권고"));
+        }
+        r.facts.put("비교",r.findings.isEmpty() ? "일치" : "차이 발견");
+    }
+
+    record Event(Instant at,String actor,String detail) {}
+    record Trial(int requests,int peak,int sold,int remaining,int oversold,int duplicatePayments,
+                 int stockDifference,int pointDifference,int duplicateRefunds,double requestsPerSecond,
+                 long p95Micros,long p99Micros,long detectionMicros,OrderEvidence.Snapshot snapshot,
+                 Integer providerAmount,List<Event> timeline) {}
+
+    static Trial simulate(boolean fault) {
+        var ids = new ArrayList<>(IntStream.range(0,1000).boxed().toList());
+        Collections.shuffle(ids,new Random(1225));
+        var stock = new AtomicInteger(10);
+        var wallet = new AtomicInteger(5000);
+        var active = new AtomicInteger();
+        var peak = new AtomicInteger();
+        var approvals = new ConcurrentHashMap<Integer,Integer>();
+        var sales = new AtomicInteger();
+        var paymentCalls = new AtomicInteger();
+        var times = new long[ids.size()];
+        var start = new CountDownLatch(1);
+        var events = new ArrayList<Event>();
+        long began;
+        try (var pool = Executors.newFixedThreadPool(16)) {
+            var jobs = new ArrayList<Future<?>>();
+            for (int id : ids) {
+                jobs.add(pool.submit(() -> {
+                    start.await();
+                    long t = System.nanoTime();
+                    peak.accumulateAndGet(active.incrementAndGet(),Math::max);
+                    try {
+                        int slot = stock.getAndUpdate(n -> Math.max(0,n-1));
+                        if (slot>0) {
+                            boolean member = slot%2==0;
+                            if (member && wallet.getAndAdd(-1000)<1000) throw new IllegalStateException("합성 잔액 부족");
+                            if (slot==10) {
+                                events.add(new Event(Instant.now(),"CUSTOMER","합성 회원 주문"));
+                                events.add(new Event(Instant.now(),"SYSTEM","재고 확보 · 적립금 사용"));
+                            }
+                            // Retried client requests share the same payment key.
+                            for (int attempt=0;attempt<2;attempt++) {
+                                approvals.computeIfAbsent(slot,key -> {
+                                    paymentCalls.incrementAndGet();
+                                    return member ? 59000 : 60000;
+                                });
+                            }
+                            sales.incrementAndGet();
+                            if (slot==10) {
+                                events.add(new Event(Instant.now(),"SYSTEM","모의 승인"));
+                                events.add(new Event(Instant.now(),"SYSTEM",fault ? "응답 유실" : "응답 수신"));
+                            }
+                        }
+                    } finally {
+                        active.decrementAndGet();
+                        times[id]=(System.nanoTime()-t)/1000;
+                    }
+                    return null;
+                }));
+            }
+            began=System.nanoTime();
+            start.countDown();
+            for (var job : jobs) job.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        }
+        long nanos=System.nanoTime()-began;
+        Arrays.sort(times);
+        var shares=PointService.allocate(1000,new int[]{30000,30000});
+        var snapshot=new OrderEvidence.Snapshot(null,59000,fault ? 0 : approvals.get(10),fault ? 0 : 1,
+                !fault,fault,!fault,fault ? 1 : 0,1000,Arrays.stream(shares).sum(),1000,0,0,0);
+        var check = new Report();
+        snapshot.inspect(check);
+        long detection=0;
+        if (!check.findings.isEmpty()) {
+            Instant now=Instant.now();
+            detection=java.time.Duration.between(events.getLast().at,now).toNanos()/1000;
+            events.add(new Event(now,"AI",check.findings.getFirst().code()));
+        }
+        // Separate cancellation fixture. Replay the same partial return twice.
+        var refunds = new HashMap<String,Integer>();
+        var restored = new AtomicInteger();
+        var restocked = new AtomicInteger();
+        var refundCalls = new AtomicInteger();
+        for (int i=0;i<2;i++) {
+            refunds.computeIfAbsent("RETURN-1",key -> {
+                restored.addAndGet(shares[0]);
+                restocked.incrementAndGet();
+                refundCalls.incrementAndGet();
+                return 30000-shares[0];
+            });
+        }
+        return new Trial(times.length,peak.get(),sales.get(),stock.get(),Math.max(0,sales.get()-10),
+                paymentCalls.get()-sales.get(),Math.abs(10-sales.get()-stock.get())+Math.abs(1-restocked.get()),
+                Math.abs(wallet.get())+Math.abs(restored.get()-shares[0]),refundCalls.get()-1,1e9*times.length/nanos,times[949],times[989],detection,snapshot,approvals.get(10),events);
+    }
+}

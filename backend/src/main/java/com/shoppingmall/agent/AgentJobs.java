@@ -30,10 +30,10 @@ public class AgentJobs {
 
     @Scheduled(cron = "0 50 4 * * *", zone = "Asia/Seoul")
     public int purgeOld() {
-        if (gateway instanceof DisabledAgentGateway) return 0;
         LocalDateTime before = LocalDateTime.now().minusDays(KEEP_DAYS);
         List<Long> ids = jdbc.queryForList("SELECT agent_session_id FROM agent_session WHERE agent_session_deleted_at IS NULL "
-                + "AND agent_session_last_used_at < ? ORDER BY agent_session_id", Long.class, before);
+                + "AND agent_session_last_used_at < ? AND (? OR anthropic_session_identifier LIKE 'ops-%') ORDER BY agent_session_id",
+                Long.class, before, !(gateway instanceof DisabledAgentGateway));
         int n = steps.each("AI 상담 보관 기간 지남", ids, id -> purge(id, before));
         if (n > 0) log.info("AI 상담 지움: 세션 {}개", n);
         return n;
@@ -44,7 +44,11 @@ public class AgentJobs {
                 + "AND agent_session_deleted_at IS NULL AND agent_session_last_used_at < ? FOR UPDATE", id, before);
         if (row.isEmpty()) return false;   // 고른 뒤 다시 썼거나 이미 지움
         try {
-            gateway.deleteSession((String) row.get(0).get("anthropic_session_identifier"));
+            String identifier = (String) row.get(0).get("anthropic_session_identifier");
+            if (!identifier.startsWith("ops-")) {
+                if (gateway instanceof DisabledAgentGateway) return false;
+                gateway.deleteSession(identifier);
+            }
         } catch (com.anthropic.errors.NotFoundException e) {
             // 이미 없음(콘솔에서 지웠거나 앞선 실행이 지우고 DB만 실패) → 우리 쪽만 정리
         }

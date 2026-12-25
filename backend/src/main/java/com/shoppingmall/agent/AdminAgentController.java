@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminAgentController {
 
     private final AgentService agent;
+    private final RecoverySimulation recovery;
     private final AdminAuthService auth;
 
     private AgentService.Actor me(HttpServletRequest req) {
@@ -54,6 +55,11 @@ public class AdminAgentController {
     @PostMapping("/calls/{eventId}")
     public void decide(@PathVariable String eventId, @RequestBody AgentController.Decision body, HttpServletRequest req, HttpServletResponse res) throws IOException {
         boolean allow = Boolean.TRUE.equals(body.allow());
+        if (eventId.startsWith("ops-")) {
+            Object result = recovery.decide(req, eventId, allow);
+            SseOut.open(res).send("done", result);
+            return;
+        }
         var s = agent.decide(me(req), eventId, allow);
         var out = SseOut.open(res);
         out.run(() -> agent.followDecision(s, eventId, allow, out));

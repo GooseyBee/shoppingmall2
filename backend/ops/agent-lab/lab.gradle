@@ -1,0 +1,22 @@
+// ./gradlew -I ops/agent-lab/lab.gradle agentLab
+allprojects { project ->
+    project.plugins.withId('java') {
+        def lab = project.configurations.create('agentLabDriver')
+        project.dependencies.add(lab.name, 'org.xerial:sqlite-jdbc:3.53.4.0')
+        def sources = project.sourceSets.test
+        def output = project.layout.buildDirectory.dir('agentLab/classes')
+        def compileLab = project.tasks.register('compileAgentLab', JavaCompile) {
+            dependsOn 'testClasses'
+            source project.file('ops/agent-lab/LocalFlow.java')
+            classpath = sources.runtimeClasspath + lab
+            destinationDirectory = output
+            options.compilerArgs.add('-proc:none')
+        }
+        project.tasks.register('agentLab', JavaExec) {
+            dependsOn compileLab
+            classpath = project.files(output) + sources.runtimeClasspath + lab
+            mainClass = 'com.shoppingmall.agent.LocalFlow'
+            enableAssertions = true
+        }
+    }
+}

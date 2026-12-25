@@ -84,6 +84,17 @@ public class AgentService {
         String t = text == null ? "" : text.strip();
         if (t.isEmpty() || t.length() > MAX_MESSAGE_LENGTH)
             throw ApiException.badRequest("INVALID_MESSAGE", "메시지를 " + MAX_MESSAGE_LENGTH + "자 안으로 적어 주세요");
+        if (ToolAudit.sensitive(t))
+            throw ApiException.badRequest("SENSITIVE_MESSAGE", "연락처와 인증정보를 빼고 다시 적어 주세요");
+        // 한 서버에서 같은 계정이 여러 탭으로 한도를 동시에 통과하지 않도록 한다.
+        synchronized (quotaLocks[Math.floorMod(ownerId(a).hashCode(), quotaLocks.length)]) {
+            return reserve(a, consent);
+        }
+    }
+
+    private final Object[] quotaLocks = java.util.stream.Stream.generate(Object::new).limit(128).toArray();
+
+    private SessionRow reserve(Actor a, boolean consent) {
         // 말을 보낸 날로 셈(어제 연 세션으로 오늘 보낸 말도 셈, 설계창 검토 ◆)
         Integer used = jdbc.queryForObject("SELECT COALESCE(SUM(agent_daily_message_count),0) FROM agent_session WHERE "
                 + owner(a) + " AND agent_message_counted_date = ?", Integer.class, ownerId(a), LocalDate.now());
@@ -122,7 +133,8 @@ public class AgentService {
         SessionRow s = current(a);
         if (s == null) throw ApiException.notFound("AGENT_SESSION_NOT_FOUND", "대화가 끝났습니다. 새로 시작해 주세요");
         int n = jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = ?, agent_tool_decided_at = NOW(), updated_at = NOW() "
-                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'ASKED'",
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'ASKED' AND created_at>=NOW()-INTERVAL 15 MINUTE "
+                + "AND agent_approved_input_digest=SHA2(CONCAT(agent_tool_name,':',agent_tool_input_content),256)",
                 allow ? "APPROVED" : "REJECTED", eventId, s.id());
         if (n == 0) throw ApiException.conflict("AGENT_CALL_NOT_WAITING", "이미 처리했거나 기다리는 요청이 아닙니다");
         jdbc.update("UPDATE agent_session SET agent_session_last_used_at = NOW(), updated_at = NOW() WHERE agent_session_id = ?", s.id());
@@ -160,7 +172,7 @@ public class AgentService {
         SessionRow s = enabled() ? current(a) : null;
         if (s == null) return List.of();
         return jdbc.queryForList("SELECT anthropic_event_identifier, agent_tool_name, agent_tool_input_content FROM agent_tool_call "
-                + "WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED' ORDER BY agent_tool_call_id", s.id()).stream()
+                + "WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED' AND agent_approved_input_digest=SHA2(CONCAT(agent_tool_name,':',agent_tool_input_content),256) AND created_at>=NOW()-INTERVAL 15 MINUTE ORDER BY agent_tool_call_id", s.id()).stream()
                 .map(r -> approvalCard((String) r.get("anthropic_event_identifier"), (String) r.get("agent_tool_name"), (String) r.get("agent_tool_input_content")))
                 .toList();
     }
@@ -185,7 +197,7 @@ public class AgentService {
             case ERROR -> out.send("error", Map.of("message", "AI 상담 중 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요"));
             case IDLE -> {
                 if (e.waitingForUs()) {
-                    Integer asked = jdbc.queryForObject("SELECT COUNT(*) FROM agent_tool_call WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED'",
+                    Integer asked = jdbc.queryForObject("SELECT COUNT(*) FROM agent_tool_call WHERE agent_session_id = ? AND agent_tool_call_status_code = 'ASKED' AND created_at>=NOW()-INTERVAL 15 MINUTE",
                             Integer.class, s.id());
                     if (asked != null && asked > 0) {
                         out.send("waiting", Map.of("message", "승인을 기다리고 있습니다"));
@@ -218,7 +230,9 @@ public class AgentService {
     }
 
     private void onToolUse(SessionRow s, AgentEvent e, Sink out) {
-        String permission = enforced(s.actor().kind(), e.toolName(), e.permission());
+        boolean sensitive = e.toolInput() != null && ToolAudit.sensitive(e.toolInput());
+        String permission = sensitive ? "deny" : enforced(s.actor().kind(), e.toolName(), e.permission());
+        String input = sensitive || e.toolInput() == null ? "{}" : e.toolInput();
         String status = switch (permission) {
             case "ask" -> "ASKED";
             case "deny" -> "DENIED";
@@ -227,8 +241,9 @@ public class AgentService {
         String remote = e.permission() != null && List.of("allow", "ask", "deny").contains(e.permission()) ? e.permission() : null;
         // 처음 본 호출만(다시 연결해 같은 일을 또 받아도 두 번 실행 안 함)
         int inserted = jdbc.update("INSERT IGNORE INTO agent_tool_call (agent_session_id, anthropic_event_identifier, agent_tool_name, agent_tool_input_content, "
-                + "agent_tool_permission_code, agent_tool_remote_permission_code, agent_tool_call_status_code) VALUES (?,?,?,?,?,?,?)",
-                s.id(), e.eventId(), e.toolName(), e.toolInput() == null ? "{}" : e.toolInput(), permission, remote, status);
+                + "agent_tool_permission_code, agent_tool_remote_permission_code, agent_tool_call_status_code,agent_approved_input_digest) "
+                + "VALUES (?,?,?,?,?,?,?,SHA2(CONCAT(?,':',?),256))",
+                s.id(), e.eventId(), e.toolName(), input, permission, remote, status, e.toolName(), input);
         if (inserted == 0) return;
         switch (status) {
             case "ASKED" -> out.send("approval", approvalCard(e.eventId(), e.toolName(), e.toolInput()));
@@ -243,7 +258,9 @@ public class AgentService {
                 eventId, s.id());
         if (row.isEmpty()) return;
         int n = jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = 'RUNNING', updated_at = NOW() "
-                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'APPROVED'", eventId, s.id());
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ? AND agent_tool_call_status_code = 'APPROVED' "
+                + "AND agent_tool_decided_at>=NOW()-INTERVAL 15 MINUTE AND agent_approved_input_digest=SHA2(CONCAT(agent_tool_name,':',agent_tool_input_content),256) "
+                + "AND agent_tool_name=? AND agent_tool_input_content=?", eventId, s.id(), row.get(0).get("agent_tool_name"), row.get(0).get("agent_tool_input_content"));
         if (n == 0) return;   // 우리가 허락한 적이 없거나 이미 실행함
         execute(s, eventId, (String) row.get(0).get("agent_tool_name"), (String) row.get(0).get("agent_tool_input_content"), out);
     }
@@ -257,18 +274,20 @@ public class AgentService {
             JsonNode in = json.readTree(input == null ? "{}" : input);
             Object value = s.actor().kind() == Kind.CUSTOMER
                     ? customerTools.run(name, in, s.actor().memberId())
-                    : adminTools.run(name, in, s.actor().req());
+                    : adminTools.run(name, in, s.actor().req(), s.actor().adminId());
             result = json.writeValueAsString(value);
+            if (ToolAudit.sensitive(result))
+                result = json.writeValueAsString(Map.of("redacted", true, "message", "민감정보를 제외했습니다"));
         } catch (ApiException ex) {
             result = json.writeValueAsString(Map.of("error", ex.getMessage()));
             error = true;
         } catch (RuntimeException ex) {
-            log.error("AI 도구 실행 실패: {} {}", name, eventId, ex);
+            log.error("AI 도구 실행 실패: {}", ex.getClass().getSimpleName());
             result = json.writeValueAsString(Map.of("error", "처리 중 오류가 났습니다"));
             error = true;
         }
-        jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = ?, agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW() "
-                + "WHERE anthropic_event_identifier = ?", error ? "FAILED" : "DONE", result, eventId);
+        jdbc.update("UPDATE agent_tool_call SET agent_tool_call_status_code = ?, agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW(), agent_execution_actor_id=? "
+                + "WHERE anthropic_event_identifier = ?", error ? "FAILED" : "DONE", result, error ? null : ownerId(s.actor()), eventId);
         gateway.sendToolResult(s.anthropicId(), eventId, result, error);
         out.send("tool", Map.of("name", name, "status", error ? "FAILED" : "DONE"));
     }

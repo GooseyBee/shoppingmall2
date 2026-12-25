@@ -154,6 +154,43 @@ class ConcurrencyTest {
     // ───────── 시험 ─────────
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RUN_AGENT_LAB",matches="true")
+    void limitedDrop() throws Exception {
+        long v=variant(10);
+        var sessions=new ArrayList<MockHttpSession>();
+        for(int i=0;i<N;i++) sessions.add(login());
+        var active=new java.util.concurrent.atomic.AtomicInteger();
+        var peak=new java.util.concurrent.atomic.AtomicInteger();
+        var latencies=new long[1000];
+        long began=System.nanoTime();
+        try (var pool=Executors.newFixedThreadPool(N)) {
+            var jobs=new ArrayList<Future<Res>>();
+            for (int i=0;i<latencies.length;i++) {
+                int index=i;
+                String key=UUID.nameUUIDFromBytes(("lab-"+v+"-"+i).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                jobs.add(pool.submit(() -> {
+                    long start=System.nanoTime();
+                    peak.accumulateAndGet(active.incrementAndGet(),Math::max);
+                    try { return call(sessions.get(index%N),post("/api/orders"),orderJson(key,v,1,0)); }
+                    finally {
+                        active.decrementAndGet();
+                        latencies[index]=(System.nanoTime()-start)/1000;
+                    }
+                }));
+            }
+            var results=new ArrayList<Res>();
+            for(var job:jobs) results.add(job.get(120,TimeUnit.SECONDS));
+            long elapsed=System.nanoTime()-began;
+            Arrays.sort(latencies);
+            System.out.printf("MockMvc requests=%d peak=%d tps=%.1f p95us=%d p99us=%d%n",
+                    results.size(),peak.get(),1e9*results.size()/elapsed,latencies[949],latencies[989]);
+            assertThat(count(results,201)).isEqualTo(10);
+            assertThat(count(results,409)).isEqualTo(990);
+            assertThat(stock(v)).containsExactly(10,10,0);
+        }
+    }
+
+    @Test
     void 마지막_1개를_여럿이_동시에_주문하면_한_명만_된다() throws Exception {
         long v = variant(1);
         List<MockHttpSession> ss = new ArrayList<>();

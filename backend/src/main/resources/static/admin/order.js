@@ -162,3 +162,11 @@ $('#addMemo').onclick = () => act($('#addMemo'), async () => {
   $('#reason').replaceChildren(...options(D.cancelReasons));
   $('#bank').replaceChildren(...options(D.banks, '은행'));
 })().catch(e => say(e.message));
+
+$('#showTimeline').onclick = e => act(e.currentTarget, async () => {
+  const result = await api('GET', '/orders/' + encodeURIComponent(id) + '/timeline');
+  $('#timeline').replaceChildren(el('p', {className: 'note'}, result.limit),
+    el('ol', {}, result.events.map(item => el('li', {},
+      String(item.eventAt).replace('T', ' '), ' · ', item.source === 'OBSERVED' ? '관측' : '발생',
+      ' · ', actors[item.actor] || item.actor || '미기록', ' · ', item.detail))));
+});

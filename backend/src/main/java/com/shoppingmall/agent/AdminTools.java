@@ -55,6 +55,12 @@ public class AdminTools {
     private final PointService points;
     private final JdbcTemplate jdbc;
 
+    public Object run(String name, JsonNode in, HttpServletRequest req, long expectedAdmin) {
+        if (auth.require(req).adminId()!=expectedAdmin)
+            throw ApiException.conflict("ACTOR_CHANGED","로그인 계정이 변경되었습니다");
+        return run(name,in,req);
+    }
+
     public Object run(String name, JsonNode in, HttpServletRequest req) {
         return switch (name) {
             case "work_summary" -> summary(req);
@@ -62,7 +68,7 @@ public class AdminTools {
                 var r = orders.list(new AdminOrderService.Search(CustomerTools.optStr(in, "order_number"), null, null,
                         CustomerTools.optStr(in, "item_status"), CustomerTools.optStr(in, "member_login_id"), false), 1);
                 @SuppressWarnings("unchecked") var rows = (List<Map<String, Object>>) r.get("rows");
-                AdminWork.now().lookup("AI 도우미 find_orders " + in, rows.size());
+                AdminWork.now().lookup("AI 도우미 find_orders", rows.size());
                 return Map.of("total", r.get("total"), "orders", rows.stream().limit(10).map(o -> {
                     var m = new LinkedHashMap<String, Object>();
                     m.put("order_number", o.get("order_number"));

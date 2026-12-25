@@ -159,7 +159,13 @@ public class OrderPrivacyService {
      */
     @Transactional
     public boolean eraseIfDue(long orderId) {
-        if (removedAfterLock(orderId)) return false;
+        if (removedAfterLock(orderId) || !isErasureDue(orderId)) return false;
+        erase(orderId);
+        return true;
+    }
+
+    /** 운영센터에서도 동일한 보관 정책을 읽기 전용으로 검사한다. */
+    public boolean isErasureDue(long orderId) {
         LocalDateTime ended = endedAt(orderId);
         if (ended == null) return false;
         boolean due;
@@ -170,7 +176,6 @@ public class OrderPrivacyService {
         } else {
             due = ended.toLocalDate().plusYears(RETENTION_YEARS).isBefore(LocalDate.now());
         }
-        if (due) erase(orderId);
         return due;
     }
 

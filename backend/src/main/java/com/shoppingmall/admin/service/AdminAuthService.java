@@ -199,6 +199,24 @@ public class AdminAuthService {
             dropSession(req);
             throw loginRequired();
         }
+        return principal(a);
+    }
+
+    /** 요청 객체를 스레드 밖에 보관하지 않고 실행 시점의 세션과 역할을 다시 읽는다. */
+    public java.util.function.Supplier<AdminPrincipal> forBackgroundWork(HttpServletRequest req) {
+        HttpSession session = req.getSession(false);
+        Login login = session(req);
+        if (login == null || !login.passed()) throw loginRequired();
+        return () -> {
+            if (!login.equals(session.getAttribute(KEY))) throw loginRequired();
+            Row a = find("a.admin_id = ?", login.adminId(), false);
+            if (a == null || a.mustChange() || !a.status().equals("ACTIVE") || !stamp(a).equals(login.stamp()))
+                throw loginRequired();
+            return principal(a);
+        };
+    }
+
+    private AdminPrincipal principal(Row a) {
         Set<String> can = new HashSet<>(jdbc.queryForList("SELECT CONCAT(p.admin_menu_code, ':', p.admin_task_code) FROM admin_role_permission rp "
                 + "JOIN admin_permission p USING (admin_permission_id) JOIN admin_role_assignment ra USING (admin_role_id) WHERE ra.admin_id = ?", String.class, a.id()));
         var roles = jdbc.queryForList("SELECT r.admin_role_code AS code, r.admin_role_name AS name FROM admin_role_assignment ra "

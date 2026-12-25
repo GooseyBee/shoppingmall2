@@ -66,7 +66,7 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  * area는 예전 위쪽 메뉴 코드(상세 화면이 어느 메뉴에 속하는지 찾을 때만 씀)
  */
 const NAV = [
-  ['home', '홈', [['dashboard', '오늘 할 일', null], ['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]],
+  ['home', '홈', [['dashboard', '오늘 할 일', null], ['operations', 'AI 운영센터', 'ADMIN'], ['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]],
   ['truck', '주문·배송', [['orders', '주문 목록', 'ORDER'], ['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'],
     ['issues', '배송 문제', 'DELIVERY'], ['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]],
   ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
@@ -79,6 +79,7 @@ const NAV = [
 const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns', member: 'members', 'stock-item': 'stock'};
 /** 화면마다 '여기서 하는 일' 한 줄 */
 const HELP = {
+  operations: '내 실행 기록과 근거를 확인합니다. 분석은 로컬 규칙으로 실행하며 외부 AI를 호출하지 않습니다.',
   dashboard: '처리할 일이 있는 숫자는 빨갛게 보입니다. 숫자나 줄을 누르면 그 목록으로 갑니다.',
   stats: '기간을 고르면 매출·주문·많이 팔린 상품·반품·회원을 그림으로 봅니다. 막대나 점에 마우스를 올리면 숫자가 나옵니다.',
   orders: '주문을 찾고, 주문번호를 눌러 상세에서 취소·메모·결제 보류를 합니다.',

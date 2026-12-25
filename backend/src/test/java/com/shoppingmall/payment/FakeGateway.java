@@ -33,7 +33,7 @@ public class FakeGateway implements PaymentGateway {
     /** 가상계좌 취소 응답에 바로 실을 환불 상태(기본 처리중, D292 시험) */
     public String vaRefundStatus = "PENDING";
 
-    public void reset() {
+    public synchronized void reset() {
         payments.clear();
         calls.clear();
         confirmMode = Mode.CARD;
@@ -48,7 +48,7 @@ public class FakeGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResponse confirm(String paymentKey, String orderId, int amount) {
+    public synchronized GatewayResponse confirm(String paymentKey, String orderId, int amount) {
         calls.add("confirm " + paymentKey);
         String req = "POST confirm " + paymentKey + " " + orderId + " " + amount;
         if (confirmMode == Mode.ERROR)
@@ -97,7 +97,7 @@ public class FakeGateway implements PaymentGateway {
     }
 
     /** 가상계좌에 입금(토스 테스트 결제내역의 입금 처리와 같은 일) */
-    public void deposit(String paymentKey) {
+    public synchronized void deposit(String paymentKey) {
         var p = payments.get(paymentKey);
         p.put("status", "DONE");
         p.put("approvedAt", now());
@@ -107,7 +107,7 @@ public class FakeGateway implements PaymentGateway {
 
     @Override
     @SuppressWarnings("unchecked")
-    public GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
+    public synchronized GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
         calls.add("cancel " + paymentKey + " " + amount);
         lastRefundAccount = account;
         lastCancelReason = reason;
@@ -137,7 +137,7 @@ public class FakeGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResponse lookup(String paymentKey) {
+    public synchronized GatewayResponse lookup(String paymentKey) {
         calls.add("lookup " + paymentKey);
         var p = payments.get(paymentKey);
         if (p == null) return new GatewayResponse(true, 404, "GET " + paymentKey, "{\"code\":\"NOT_FOUND_PAYMENT\",\"message\":\"없음\"}");

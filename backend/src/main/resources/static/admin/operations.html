@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 운영센터 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="operations.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<div id="counts" class="op-counts"></div>
+<div class="two">
+<section class="box">
+<h2>에이전트 실행</h2>
+<div class="row"><label for="scope">거래 분석 대상</label>
+<select id="scope"><option value="shop">쇼핑몰</option><option value="twin">합성 실행</option></select>
+<input id="target" type="number" min="1" placeholder="주문 ID" aria-label="주문 또는 합성 실행 번호"></div>
+<p class="note" id="hint">정합성 검사는 입력을 비우면 오늘 주문 전체를 봅니다. 복구는 한 건씩 모의 실행합니다.</p>
+<div id="agents"></div>
+</section>
+<section class="box" id="inspect">
+<h2>실행 상세</h2>
+<div id="progress" role="status"></div>
+<div id="detail"><p class="note">에이전트를 실행하거나 아래 기록에서 결과를 선택하세요.</p></div>
+</section>
+</div>
+<section class="box">
+<div id="tabs" class="row"></div>
+<p class="note">내 실행과 사건은 각각 최근 100건까지 표시합니다. 집계도 이 범위에 해당합니다.</p>
+<div id="records" class="scroll"></div>
+</section>
+</main>
+<script src="admin.js"></script>
+<script src="operations.js"></script>
+</body>
+</html>
