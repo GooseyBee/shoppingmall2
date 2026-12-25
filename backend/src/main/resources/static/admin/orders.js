@@ -1,6 +1,8 @@
 // 관리자 주문 목록(5-11). 목록에는 이름·연락처를 넣지 않음(상세에서만)
+// 주문 상태 이름(처음 불러올 때 받아 둠)
 let statuses = null;
 
+// 조건(주문번호·기간·상태·회원 아이디·계좌 받을 환불)으로 주문을 쪽 단위로 불러와(GET /orders) 표를 그림
 async function load(page = 1) {
   const q = new URLSearchParams({page, orderNumber: $('#orderNumber').value.trim(), from: $('#from').value, to: $('#to').value,
     itemStatus: $('#itemStatus').value, memberLoginId: $('#memberLoginId').value.trim(), refundAccountNeeded: $('#refundAccountNeeded').checked});
@@ -21,6 +23,7 @@ $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find bu
   const r = await load(1);
   if ($('#orderNumber').value.trim() && r.total === 1) location.href = 'order.html?id=' + r.rows[0].order_id;
 }); });
+// 처음 열 때: 위쪽 메뉴, 내려받기 단추를 붙이고 불러옴
 (async () => {
   const me = await header('주문', 'ORDER');
   downloadButton(me, 'ORDER', '/orders');

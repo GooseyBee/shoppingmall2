@@ -10,7 +10,9 @@ PG = "TOSS_PAYMENTS"  # 대행사는 토스페이먼츠 한 곳(D179)
 X.TABLES.update({t["name"]: t for t in M.T})
 ORD = {r[0]: dict(zip([c[1] for c in X.TABLES["orders"]["cols"]], r)) for r in X.DATA["orders"]}
 ARC = {r[0]: r for r in X.DATA["order_archive"]}
+# 일시 글자 t에 n분을 더해 "YYYY-MM-DD HH:MM" 글자로 돌려준다.
 def later(t, n): return (dt.datetime.fromisoformat(t) + dt.timedelta(minutes=n)).strftime("%Y-%m-%d %H:%M")
+# 시스템 컬럼 4개 값(등록일시, 등록자, 수정일시, 수정자)을 만든다. 수정일시가 없으면 등록일시와 같게 한다.
 def sysc(a, u=N, by=N, uby=N): return [a, by, u or a, uby]
 D = {t["name"]: [] for t in M.T}
 ITEMS = {}
@@ -30,9 +32,12 @@ def pay(i, o, method, at, steps, ok=N, cancel=0, fail=(N, N), amount=N, by=N, re
     D["payment"].append([i, o, f"pr{i:02d}", PG, N if method == "VIRTUAL_ACCOUNT" and not ok and prev == "READY" else f"pk{i:02d}", method, prev, str(esc).lower(), *escrow(i, o, esc, ok, prev),
         req or ORD[o]["expected_payment_amount"], (amount or req or ORD[o]["expected_payment_amount"]) if ok else N, 0, cancel, N if not ok else str(not esc).lower(), "20" if method == "TRANSFER" else N, at, ok, when.get("FAILED"), when.get("EXPIRED"), *fail,
         f"https://pay.example.com/s/{i}" if ok else N, N, *sysc(at, steps[-1][1], N, by)])
+# 결제 상태 단계 '승인중(IN_PROGRESS)'을 고객이 바꾼 한 줄로 만든다.
 def go(at): return ("IN_PROGRESS", at, "CUSTOMER", N)
+# 결제 상태 단계 '완료(PAID)'를 시스템이 바꾼 한 줄로 만든다.
 def paid(t): return ("PAID", t, "SYSTEM", N)
 def new(i, m, ok, *more, **k):
+    """주문 i의 결제 예시 1건을 더한다. 주문일시에 준비 → 승인중 → 완료(ok 일시) 순서로 상태를 쌓고, more로 뒤 단계를 더한다."""
     at = ORD[i]["ordered_at"]; pay(i, i, m, at, [go(at), paid(ok), *more], ok, **k)
 d = "2026-11-25 "
 new(1, "CARD", d + "10:05", ("PARTIAL_CANCELED", d + "18:00", "SYSTEM", N), cancel=111200)
@@ -91,6 +96,7 @@ for i, part, kind in ((29, 63200, "CREDIT"), (33, 87200, "DEBIT"), (34, 223200, 
     D["payment_card"].append([i, "41", kind, part, f"1234-****-****-{5677 + i}", 0, "false", f"{1233 + i:08d}", *sysc(P[i][18])])
 D["payment_easy"] = [[i, a, b, *sysc(P[i][18])] for i, a, b in ((6, 0, 0), (11, 60200, 3000), (24, 0, 0), (125, 0, 0), (126, 0, 0), (127, 0, 0), (128, 0, 0), (129, 84200, 3000), (130, 0, 0), (131, 0, 3000), (30, 42000, 0), (31, 111200, 0), (32, 79000, 0), (35, 42000, 0))]   # 0 = 카드로 냄(카드 표에 금액)
 def cancel(i, p, amt, left, st, rsn, who, t, w=N, n=1, f=(N, N), txt=N):
+    """결제취소(payment_cancel) 예시 한 줄을 더한다. 상태가 DONE이면 완료 일시·키를 채우고, 아니면 비워 둔다."""
     done = t if st == "DONE" else N
     D["payment_cancel"].append([i, p, N, f"cr{i:02d}", f"ck{i:02d}" if done else N, amt, left, 0 if done else N, 0 if done else N, st, "COMPLETED" if done and P[p][5] == "VIRTUAL_ACCOUNT" else N, rsn, txt, who, w, t, done, n, *f, *sysc(t, t, w, w)])
 cancel(1, 1, 111200, 286400, "DONE", "CUSTOMER", "CUSTOMER", d + "18:00")
@@ -104,6 +110,7 @@ cancel(8, 126, 223200, 0, "DONE", "RETURN", "ADMIN", "2026-11-17 13:05", 3)
 cancel(9, 10, 111200, 0, "DONE", "FRAUD", "ADMIN", d + "18:40", 3, txt="주문자와 카드 주인이 달라 확인했으나 연락이 안 됨")
 cancel(10, 12, 87200, 0, "DONE", "CUSTOMER", "CUSTOMER", "2026-11-26 10:30")
 cancel(11, 129, 87200, N, "REQUESTED", "RETURN", "ADMIN", "2026-11-25 15:00", 3)   # 반품요청 8번: 불량, 창고 도착 뒤 환불 요청     # 반품요청 4번: 파손, 우리 책임이라 전액
+# 결제보류(payment_hold) 예시 한 줄을 더한다. b(해제일시)가 있으면 해제한 관리자도 채운다.
 def hold(i, p, a, why, b=N, rel=N): D["payment_hold"].append([i, p, a, 3, why, b, 3 if b else N, rel, *sysc(a, b, 3, 3)])
 hold(1, 12, d + "14:00", "도난 카드 의심", d + "15:00", "본인 사용 확인"); hold(2, 2, d + "10:30", "같은 카드로 잇따라 결제", d + "10:50", "고객과 통화해 확인")
 hold(3, 10, d + "13:10", "주문자와 카드 주인이 다름", d + "18:40", "결제를 취소해 보류를 끝냄"); hold(4, 2, d + "17:00", "카드사에서 확인 요청")
@@ -112,12 +119,14 @@ for i, p_, a, why, b, rel in ((5, 125, "2026-11-10 10:10", "배송지가 자주 
                               (9, 130, "2026-11-18 11:10", "새로 가입한 계정의 결제", "2026-11-18 11:30", "본인 인증 확인"), (10, 131, "2026-11-19 12:10", "고액 결제", "2026-11-19 13:00", "같은 카드로 예전에 산 기록 확인")):
     hold(i, p_, a, why, b, rel)
 def noti(i, p, typ, t, st, raw="(암호문)", n=1, fail=N, upd=N):
+    """결제대행사 알림(payment_provider_notification) 예시 한 줄을 더한다. 원문 보관기한은 받은 일시 + 90일."""
     D["payment_provider_notification"].append([i, p, PG, f"nk{i:02d}", typ, raw, t, n, st, t if st == "DONE" else N, fail, later(t, 90 * 1440), *sysc(t, upd)])
 noti(1, 1, "PAYMENT", d + "10:05", "DONE"); noti(2, 3, "PAYMENT", d + "11:05", "DONE", n=3, upd=d + "11:09")
 noti(3, 8, "DEPOSIT", P[8][18], "DONE", N, upd=ARC[8][2]); noti(4, 14, "DEPOSIT", P[14][18], "DONE", N, upd=ARC[14][2])
 noti(5, N, "PAYMENT", d + "12:30", "UNMATCHED"); noti(6, 6, "PAYMENT", d + "12:03", "DONE"); noti(7, 24, "PAYMENT", d + "12:02", "DONE")
 noti(8, 3, "PAYMENT", d + "16:00", "DONE"); noti(9, 1, "PAYMENT", d + "18:00", "FAILED", fail="서명이 맞지 않음"); noti(10, 11, "ETC", d + "18:20", "RECEIVED")
 def receipt(i, p, t, amt, tel, st="DONE", c=N, o=N, use="INCOME"):
+    """현금영수증(cash_receipt) 예시 한 줄을 더한다. o(원래 영수증)가 있으면 취소 발급, 없으면 발급으로 적는다."""
     ok = st == "DONE"
     D["cash_receipt"].append([i, p, c, o, f"cq{i:02d}", use, "CANCEL" if o else "ISSUE", tel, amt, st, f"rk{i:02d}" if ok else N, f"ta{i:02d}" if ok else N, f"https://pay.example.com/r/{i}" if ok else N, t, t if ok else N, N if ok else "INVALID_NUMBER", N if ok else "발급번호를 확인할 수 없음", *sysc(t)])
 receipt(1, 9, P[9][18], 79000, "010-****-0099"); receipt(2, 8, P[8][18], 111200, "010-****-0006")
@@ -176,6 +185,7 @@ P = {r[0]: r for r in D["payment"]}
 # 결제대행사요청(D242): 번호를 다시 붙인 뒤의 결제·취소에서 만든다. 응답 없음 1건은 재조회로 확정(조건 233)
 PR, Cx = {c: k for k, c in enumerate(cols("payment"))}, {c: k for k, c in enumerate(cols("payment_cancel"))}
 def req(p, typ, t, res, c=N, code=N, back=0):
+    """결제대행사 요청 기록(payment_provider_request) 예시 한 줄을 더한다. 보관기한이 지난 원문과 응답 없는 줄의 응답은 비운다."""
     gone = later(t, 90 * 1440) < "2026-12-04"   # 기한이 지난 원문은 비움(조건 124)
     D["payment_provider_request"].append([0, p, c, typ, N if gone else "(암호문)", N if res == "NO_RESPONSE" or gone else "(암호문)", code, res, t, N if res == "NO_RESPONSE" else later(t, back), later(t, 90 * 1440), *sysc(t)])
 ok = [r for r in D["payment"] if r[PR["payment_approved_at"]] and r[PR["payment_method_code"]] != "VIRTUAL_ACCOUNT"]
@@ -196,6 +206,7 @@ MER = [("2014-01-01 00:00", "2015-07-01 00:00"), ("2015-07-01 00:00", "2017-01-0
        ("2019-01-01 00:00", "2020-07-01 00:00"), ("2020-07-01 00:00", "2023-01-01 00:00"), ("2023-01-01 00:00", "2025-01-01 00:00"), ("2025-01-01 00:00", "2026-01-01 00:00"),
        ("2026-01-01 00:00", "2026-11-01 00:00"), ("2026-11-01 00:00", N)]
 D["payment_provider_merchant"] = [[k, PG, f"shopmid{k:02d}", a_, b_, *sysc(a_, b_, 3, 3 if b_ else N)] for k, (a_, b_) in enumerate(MER, 1)]
+# 일시 t에 쓰던 대행사 상점(MER 목록의 몇 번째인지) 번호를 찾아 돌려준다.
 def mer(t): return next(k for k, (a_, b_) in enumerate(MER, 1) if a_ <= t and (b_ is N or t < b_))
 for r in D["payment"]: r[PR["payment_provider_merchant_id"]] = mer(r[PR["payment_requested_at"]])
 for r in D["payment"]: r[PR["payment_ip_address"]] = f"203.0.113.{r[0] % 250 + 1}" if later(r[PR["payment_requested_at"]], 90 * 1440) >= "2026-12-04" else N   # 90일 지나면 비움(조건 238)
@@ -205,6 +216,7 @@ D["payment_provider_request"].sort(key=lambda r: r[8])
 for k, r in enumerate(D["payment_provider_request"], 1): r[0] = k
 
 def check():
+    """결제 예시 데이터가 설계 규칙에 맞는지 assert로 점검한다(줄 길이·필수 칸·PK 중복·FK·조건 번호별 규칙). 끝에 표마다 줄 수를 출력한다."""
     R = {}
     for t in M.T:
         cs = [c[1] for c in t["cols"]]; R[t["name"]] = rs = [dict(zip(cs, r)) for r in D[t["name"]]]
@@ -302,6 +314,7 @@ def sync(doc):
     X.DATA.update(D); SEP, ROW = "\x1f", "\x1e"
     esc = lambda x: x.replace("\\", "\\\\").replace('"', '\\"')
     def grid(ref):
+        """Numbers 표(ref)의 모든 칸 값을 AppleScript로 읽어 줄 × 칸 목록으로 돌려준다(빈칸은 빈 글자)."""
         out = X.osa(f"""tell application "Numbers"
 set t to {ref}
 set o to ""

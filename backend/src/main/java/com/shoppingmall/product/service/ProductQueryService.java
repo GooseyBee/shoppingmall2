@@ -36,18 +36,23 @@ public class ProductQueryService {
 
     // ───────────── 화면에 내려 주는 모양 ─────────────
 
+    /** 카테고리 메뉴의 한 칸(진열 묶음 ID, 이름, 아래 카테고리들). */
     public record GroupNode(long displayGroupId, String displayGroupName, List<GroupNode> children) {
     }
 
+    /** 기획전 메뉴의 한 칸(진열 묶음 ID, 이름, 노출 시작·종료 일시). */
     public record Exhibition(long displayGroupId, String displayGroupName, LocalDateTime displayStartAt, LocalDateTime displayEndAt) {
     }
 
+    /** 코드와 그 화면 이름 한 쌍. */
     public record CodeName(String code, String name) {
     }
 
+    /** 상세 경로의 한 칸(진열 묶음 ID, 이름). */
     public record PathItem(long displayGroupId, String displayGroupName) {
     }
 
+    /** 상품 목록 카드 한 장: 이름, 판매상태, 가격, 대표 이미지, 색상, 품절·구매 가능 여부, 사이즈별 품절, 후기 수, 영상 주소. */
     public record Card(long productId, String productName, String productEnglishName, String saleStatusCode,
                        Price price, String imageUrl, List<CodeName> colors, boolean soldOut, boolean purchasable, List<SizeState> sizes,
                        int reviewCount, String videoUrl) {
@@ -61,24 +66,30 @@ public class ProductQueryService {
     public record Variant(long productVariantId, CodeName color, CodeName size, boolean soldOut, boolean saleStopped) {
     }
 
+    /** 상품 이미지 한 장(순번, 주소, 색상 코드). */
     public record Image(int imageSequence, String imageUrl, String colorCode) {
     }
 
+    /** 사이즈별 실측 한 칸(사이즈, 재는 부위, 길이 cm). */
     public record Measurement(CodeName size, CodeName part, java.math.BigDecimal lengthCm) {
     }
 
+    /** 소재 한 줄(부위, 섬유, 혼용률). */
     public record Material(CodeName part, CodeName fiber, int rate) {
     }
 
+    /** 상품정보고시 품목별 항목 한 줄(항목, 내용). */
     public record NoticeItem(CodeName item, String content) {
     }
 
+    /** 상품정보고시 전체: 고시 종류, 제조사·수입자·제조국·제조연월·세탁 방법, 품목별 항목, 공통고시(품질보증기준·A/S 담당자·전화). */
     public record Notice(CodeName noticeType, String manufactureCompanyName, String importerName,
                          CodeName manufactureCountry, String manufactureYearMonth, String washingMethodContent,
                          List<NoticeItem> items, String qualityWarrantyStandardContent, String asManagerName,
                          String asPhoneNumber) {
     }
 
+    /** 상품 상세 화면에 내려 주는 모든 정보(기본 정보, 경로, 가격, 품절·구매 가능, 이미지, 단품, 실측, 소재, 고시, 함께 스타일링). */
     public record Detail(long productId, String productCode, String productName, String productEnglishName,
                          String productDescription, String videoUrl, CodeName season, String saleStatusCode, LocalDateTime saleStartAt,
                          LocalDateTime saleEndAt, List<PathItem> path, Price price, boolean soldOut, boolean purchasable,
@@ -88,9 +99,11 @@ public class ProductQueryService {
 
     // ───────────── 카테고리·기획전 ─────────────
 
+    /** 진열 묶음(카테고리·기획전) 한 줄을 DB에서 읽은 모양. */
     private record Group(long id, String name, String type, Long parentId, LocalDateTime start, LocalDateTime end, int sort) {
     }
 
+    /** 진열 묶음 전부를 정렬순번 순서로 읽어 돌려준다. */
     private List<Group> allGroups() {
         return jdbc.query("SELECT display_group_id, display_group_name, display_type_code, parent_display_group_id, "
                         + "display_start_at, display_end_at, sort_sequence FROM display_group "
@@ -105,6 +118,7 @@ public class ProductQueryService {
         return children(cats, null);
     }
 
+    /** parentId 바로 아래 카테고리들을 찾아, 그 아래까지 되풀이해 트리로 만들어 돌려준다. */
     private List<GroupNode> children(List<Group> cats, Long parentId) {
         return cats.stream().filter(g -> Objects.equals(g.parentId(), parentId))
                 .map(g -> new GroupNode(g.id(), g.name(), children(cats, g.id()))).toList();
@@ -117,6 +131,7 @@ public class ProductQueryService {
                 .map(g -> new Exhibition(g.id(), g.name(), g.start(), g.end())).toList();
     }
 
+    /** 기획전이 지금 노출 기간 안인지 돌려준다(시작·종료가 비어 있으면 그쪽 제한 없음). */
     private static boolean exhibitionOpen(Group g, LocalDateTime now) {
         return (g.start() == null || !g.start().isAfter(now)) && (g.end() == null || g.end().isAfter(now));
     }
@@ -128,6 +143,7 @@ public class ProductQueryService {
                        LocalDateTime endAt, long groupId, int displaySequence, Price price) {
     }
 
+    /** 단품 하나의 재고 모양(상품, 단품, 색상, 사이즈, 팔 수 있는 개수, 판매중지 여부). */
     private record VariantStock(long productId, long variantId, String color, String size, int sellable, boolean saleStopped) {
     }
 
@@ -182,6 +198,7 @@ public class ProductQueryService {
         return cards(picked, stocks, now);
     }
 
+    /** id와 그 아래 카테고리 전부를 메뉴 순서(앞에서부터 깊게)대로 out에 모은다. */
     private static void collect(List<Group> groups, long id, List<Long> out) {
         out.add(id);
         groups.stream().filter(g -> Objects.equals(g.parentId(), id)).forEach(g -> collect(groups, g.id(), out));
@@ -238,6 +255,7 @@ public class ProductQueryService {
         return m;
     }
 
+    /** 목록 줄들을 화면 카드로 바꾼다. 대표 이미지·영상·후기 수를 한 번에 읽고, 색상·사이즈별 품절과 구매 가능 여부를 붙인다. */
     private List<Card> cards(List<Row> rows, Map<Long, List<VariantStock>> stocks, LocalDateTime now) {
         if (rows.isEmpty()) return List.of();
         List<Long> ids = rows.stream().map(Row::productId).toList();
@@ -327,6 +345,7 @@ public class ProductQueryService {
                 images, variants, measurements, materials, notice(productId, p), stylingWith(productId, now));
     }
 
+    /** 지금 적용 중인 가격 줄로 가격을 계산해 돌려준다. 없으면 null. */
     private Price currentPrice(long productId, LocalDateTime now) {
         return jdbc.query("SELECT normal_price, discount_method_code, discount_rate, discount_price "
                         + "FROM product_price_history WHERE product_id = :id AND price_start_at <= :now "
@@ -384,10 +403,12 @@ public class ProductQueryService {
         return cards(rows, variantStocks(rows.stream().map(Row::productId).toList()), now);
     }
 
+    /** 코드와 이름 표로 CodeName을 만든다. 코드가 null이면 null. */
     private static CodeName cn(String code, Map<String, String> names) {
         return code == null ? null : new CodeName(code, names.get(code));
     }
 
+    /** DB 시각(Timestamp)을 LocalDateTime으로 바꾼다. null이면 null. */
     private static LocalDateTime ts(Timestamp t) {
         return t == null ? null : t.toLocalDateTime();
     }

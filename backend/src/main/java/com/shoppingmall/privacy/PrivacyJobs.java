@@ -52,8 +52,10 @@ public class PrivacyJobs {
 
     private final java.util.concurrent.atomic.LongAdder failures = new java.util.concurrent.atomic.LongAdder();
 
+    /** 서버가 켜진 뒤 개인정보 자동 작업이 실패한 횟수를 돌려준다(점검용). */
     public long failuresSinceStartup() { return failures.sum(); }
 
+    /** ids마다 work를 따로 실행하고, 하나가 예외로 실패해도 기록만 남기고 다음으로 넘어간다. 처리에 성공한 수를 돌려준다. */
     private int each(String what, List<Long> ids, LongPredicate work) {
         int n = 0;
         for (long id : ids) {

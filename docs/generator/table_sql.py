@@ -225,6 +225,7 @@ APP_ONLY = {
 
 
 def _pks():
+    """모든 영역의 테이블 모듈을 불러와 테이블마다 PK 칸 이름 묶음을 돌려준다(불러올 때 나오는 출력은 숨김)."""
     import contextlib, io
     with contextlib.redirect_stdout(io.StringIO()):
         import common_tables, customer_tables, product_tables, order_tables, payment_tables, delivery_tables, admin_tables
@@ -240,6 +241,7 @@ def cascade_of(t):
 
 
 def sql(t, checks, cascade, app_only=()):
+    """테이블 하나의 설계 자료로 MySQL CREATE TABLE 글을 만들어 돌려준다(칸 정의·기본값·주석, 키, CHECK, FK 등)."""
     n, cols = t["name"], t["cols"]
     kind, sub, detail = split(t)
     L = []
@@ -274,6 +276,7 @@ def sql(t, checks, cascade, app_only=()):
 
 
 def write(area, tables, checks, cascade=None, app_only=None):
+    """영역의 테이블마다 SQL 파일(NN_테이블.sql)을 쓴다. 사람이 고친 파일(내용확인 값이 다름)이면 --force 없이는 멈춘다. 쓴 파일 수를 돌려준다."""
     out = os.path.join(ROOT, area)
     sha = lambda b: hashlib.sha256(b.encode()).hexdigest()[:16]
     new = {}

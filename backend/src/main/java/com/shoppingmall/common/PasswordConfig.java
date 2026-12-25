@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+/** 비밀번호 해시 도구(PasswordEncoder)를 만드는 설정 */
 @Configuration
 public class PasswordConfig {
 

@@ -54,8 +54,11 @@ CART = ["cart", "cart_item"]
 REST = ["order_item_status_history", "order_policy", "order_archive", "order_memo"]
 PAGES = [CART, ["orders", "guest_order"], ["order_item"], ["order_address", "order_terms_agreement"], REST]
 used = set()
+# 테이블 t의 영문 컬럼 이름 목록을 돌려준다.
 def cols(t): return [c[1] for c in X.TABLES[t]["cols"]]
+# 테이블 t의 컬럼 c의 한글 이름을 돌려준다.
 def kor(t, c): return next(x[0] for x in X.TABLES[t]["cols"] if x[1] == c)
+# 테이블 t의 컬럼 c가 화면 어디에 있는지(구분, 설명)를 돌려준다. PLACE에 없으면 시스템 컬럼 설명을 쓴다.
 def info(t, c): return PLACE[t].get(c) or ("N", SYS[c])
 def pins(page, *refs):
     """번호 핀. 이 쪽의 테이블 컬럼만 그린다. 돌려주는 값: (핀 HTML, 강조 색 style)"""
@@ -70,17 +73,21 @@ won = lambda n: f"{n:,}원"
 esc = lambda v: html.escape(str(v)) if v not in (None, "") else "&nbsp;"
 PIC = '<svg class="pic" viewBox="0 0 60 72" preserveAspectRatio="none"><rect x=".7" y=".7" width="58.6" height="70.6"/><path d="M0 0L60 72M60 0L0 72"/></svg>'
 def hot(page, body, *refs, cls=""):
+    """화면 요소 글(body)을 감싸고, 연결된 컬럼(refs)이 있으면 번호 핀과 색을 붙인 HTML을 돌려준다."""
     p, c = pins(page, *refs)
     return f'<span class="el {cls}{" hot" if p else ""}" style="--c:{c}">{body}</span>' + (f'<span class="ps">{p}</span>' if p else "")
 def inp(page, v, *refs, w="", ph=""):
+    """입력칸 모양의 HTML을 만든다. 값이 없으면 밑줄과 안내 글(ph)을 보이고, 컬럼 핀을 붙인다."""
     body = esc(v) if v not in (None, "") else f'<u>{ph or "&nbsp;"}</u>'
     return f'<span class="f" style="--{w.replace("width", "w")}">' + hot(page, body, *refs, cls="inp") + '</span>'
 def frame(title, url, step, body, login):
+    """브라우저 창 틀(주소창·로고·메뉴·단계 표시) 안에 화면 본문(body)을 넣은 와이어프레임 HTML을 돌려준다."""
     st = " <i>›</i> ".join(f'<b>{x}</b>' if x == step else x for x in ("장바구니", "주문서", "주문완료"))
     return f'''<div class="wf"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">https://shop.example.com/{url}</span></div>
 <div class="top"><span class="logo">LOGO</span><span class="nav">신상품 &nbsp;&nbsp; 아우터 &nbsp;&nbsp; 상의 &nbsp;&nbsp; 하의 &nbsp;&nbsp; 기획전</span><span class="ut">검색 &nbsp; {login} &nbsp; 장바구니</span></div>
 <div class="pt"><span class="h">{title}</span><span class="st">{st}</span></div>{body}</div>'''
 def screen(page):
+    """주문서 화면(주문 상품·배송지·결제 금액·적립 예정·약관 동의) 와이어프레임 HTML을 주문 1번 예시 값으로 만든다."""
     H = lambda body, *r, cls="": hot(page, body, *r, cls=cls)
     O = dict(zip(cols("orders"), X.DATA["orders"][0])); A = dict(zip(cols("order_address"), X.DATA["order_address"][0]))
     G = dict(zip(cols("guest_order"), X.DATA["guest_order"][0]))
@@ -127,10 +134,13 @@ def screen(page):
 # 장바구니상품번호(11~)와 담은 일시는 이 그림에서만 쓰는 값
 PUT = "2026-11-25 09:30"
 def order1():
+    """예시 데이터에서 주문 1번의 주문상품 줄들을 사전 목록으로 돌려준다."""
     return [d for d in (dict(zip(cols("order_item"), r)) for r in X.DATA["order_item"]) if d["order_id"] == 1]
 def before_pay():
+    """주문 1번을 결제하기 전 장바구니상품 줄들을 주문상품에서 되살려 만든다(번호 11부터, 담은 일시는 PUT)."""
     return [[11 + n, 1, d["product_variant_id"], d["order_quantity"], PUT, None, PUT, None] for n, d in enumerate(order1())]
 def cart_screen():
+    """결제 전 장바구니 화면 와이어프레임 HTML을 만든다(상품·옵션·수량·금액 합계)."""
     H = lambda body, *r, cls="": hot(CART, body, *r, cls=cls)
     its = [dict(zip(cols("cart_item"), r)) for r in before_pay()]
     O = dict(zip(cols("orders"), X.DATA["orders"][0])); fee = O["delivery_fee_amount"]
@@ -150,6 +160,7 @@ def cart_screen():
 <div class="note">핀이 없는 값은 이 화면에서 저장하지 않음. 상품명·사진·가격은 상품에서 읽고, 금액은 볼 때 계산하며, 선택 여부는 남기지 않음(D85). 상품 1개가 <b>cart_item 1행</b>이고 ✕를 누르면 그 행을 지움. 주문 1번을 결제하기 전 모습이고, 결제를 마치면 주문한 행을 지움(D113).</div></div>'''
     return frame("장바구니", "cart", "장바구니", body, "마이페이지")
 def table(t):
+    """테이블 t의 컬럼 표 HTML을 만든다(번호·영문·한글 이름·예시 값·화면 위치). 화면에 보임/계산/없음 개수도 머리에 적는다."""
     pick, label = EX.get(t, (lambda d: True, "주문 1번"))
     hit = before_pay() if t == "cart_item" else [r for r in X.DATA[t] if pick(dict(zip(cols(t), r)))]
     if t == "cart": hit = [[PUT if c == "updated_at" else v for c, v in zip(cols(t), hit[0])]]
@@ -178,6 +189,7 @@ h1{font-size:15pt;margin:0 0 1mm}.lg{margin-bottom:3mm;color:#4b5563}.g{display:
 section h2{margin:0 0 1.5mm;font-size:13pt;color:var(--c)}section h2 small{color:#374151;font-size:9pt;font-weight:400}section{margin-bottom:6mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1d5db;padding:1mm 1.6mm;text-align:left;vertical-align:middle}th{background:#f3f4f6}td:nth-child(3){white-space:nowrap}td.ex{white-space:nowrap}.t-cart_item td.ex{white-space:normal;width:19mm}code{font:8pt Menlo,monospace}.ex{font-size:8.6pt}
 tr.N{color:#6b7280;background:#f9fafb}.no{display:inline-block;min-width:6mm;text-align:center;font-weight:700;border:1.2px solid var(--c);border-radius:1mm;color:var(--c)}.no.S{background:var(--c);color:#fff}.no.C{border-style:dashed}.no.N{border-color:#d1d5db;color:#9ca3af}'''
 def main(out):
+    """쪽마다 화면과 컬럼 표를 나란히 놓은 HTML을 만들고, 빠진 컬럼이 없는지 점검한 뒤 Chrome으로 PDF(out)를 만든다."""
     body = ""
     for n, p in enumerate(PAGES, 1):
         lead = '와이어프레임의 번호 핀 = 오른쪽 표의 No. &nbsp;<b>채운 핀</b>: 화면에 보이거나 입력 &nbsp;·&nbsp; <b>점선 핀</b>: 화면 값으로 계산·복사·해시 &nbsp;·&nbsp; <b>표의 흐린 줄</b>: 이 화면에 없음'

@@ -43,13 +43,18 @@ class ConcurrencyTest {
 
     /** 가짜 대행사를 여러 스레드가 함께 불러도 안 깨지게(목록·맵이 스레드 안전하지 않음) */
     static class SyncGateway extends FakeGateway {
+        /** 부모의 결제 승인을 한 번에 한 스레드만 부르게 함 */
         @Override public synchronized GatewayResponse confirm(String k, String o, int a) { return super.confirm(k, o, a); }
+        /** 부모의 결제 취소를 한 번에 한 스레드만 부르게 함 */
         @Override public synchronized GatewayResponse cancel(String k, String r, Integer a, String i, RefundAccount acc) { return super.cancel(k, r, a, i, acc); }
+        /** 부모의 결제 조회를 한 번에 한 스레드만 부르게 함 */
         @Override public synchronized GatewayResponse lookup(String k) { return super.lookup(k); }
     }
 
+    /** 시험 동안 진짜 결제대행사 대신 스레드 안전한 가짜(SyncGateway)를 쓰게 하는 설정 */
     @TestConfiguration
     static class Config {
+        /** 스레드 안전한 가짜 결제대행사를 만들어 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean @Primary FakeGateway fakeGateway() { return new SyncGateway(); }
     }
 
@@ -66,6 +71,7 @@ class ConcurrencyTest {
     @Autowired com.shoppingmall.order.service.OrderJobs orderJobs;
     final LocalDateTime now = LocalDateTime.now().withNano(0);
 
+    /** 시험마다 가짜 결제대행사를 처음 상태로 되돌리고, 지금 DB가 동시 시험 전용 DB인지 확인함 */
     @BeforeEach
     void setUp() {
         synchronized (toss) { toss.reset(); }
@@ -74,6 +80,7 @@ class ConcurrencyTest {
 
     // ───────── 돕는 것 ─────────
 
+    /** 손님 user05로 로그인하고 (로그인 뒤 바뀐) 세션을 돌려줌 */
     MockHttpSession login() throws Exception {
         var s = new MockHttpSession();
         var res = mvc.perform(post("/api/auth/login").session(s).contentType(MediaType.APPLICATION_JSON)
@@ -82,8 +89,10 @@ class ConcurrencyTest {
         return fresh != null ? fresh : s;
     }
 
+    /** 요청 결과의 HTTP 상태와 응답 본문을 담는 기록 */
     record Res(int status, String body) {}
 
+    /** 주어진 세션으로 요청을 보내고(JSON이 있으면 본문에 담음) 상태와 본문을 돌려줌 */
     Res call(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(s)).andReturn().getResponse();
@@ -108,6 +117,7 @@ class ConcurrencyTest {
 
     static int seq;
 
+    /** 주어진 재고로 판매 중인 30,000원짜리 시험 상품과 단품을 만들고 단품 번호를 돌려줌 */
     long variant(int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZC" + (++seq) + System.nanoTime() % 1_000_000, "동시시험" + seq, now.minusDays(1));
@@ -117,18 +127,21 @@ class ConcurrencyTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 주문 요청 JSON 글을 만들어 돌려줌(주문 요청 키·단품·수량, 적립금을 쓰면 사용 금액도 담음) */
     static String orderJson(String key, long variantId, int qty, int usedPoint) {
         return "{\"orderRequestKey\":\"" + key + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\",\"paymentMethod\":\"CARD\",\"items\":[{\"productVariantId\":"
                 + variantId + ",\"quantity\":" + qty + "}],\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}"
                 + (usedPoint > 0 ? ",\"usedPointAmount\":" + usedPoint : "") + "}";
     }
 
+    /** 그 세션으로 단품 하나를 주문하고(201이어야 함) 주문 번호를 돌려줌 */
     long order(MockHttpSession s, long variantId) throws Exception {
         var r = call(s, post("/api/orders"), orderJson(UUID.randomUUID().toString(), variantId, 1, 0));
         assertThat(r.status()).as(r.body()).isEqualTo(201);
         return ((Number) JsonPath.read(r.body(), "$.orderId")).longValue();
     }
 
+    /** 주문하고 카드 결제 승인까지 마친 주문 번호를 돌려줌 */
     long paidOrder(MockHttpSession s, long variantId) throws Exception {
         long orderId = order(s, variantId);
         var st = call(s, post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"CARD\"}");
@@ -138,21 +151,25 @@ class ConcurrencyTest {
         return orderId;
     }
 
+    /** 단품의 {재고, 잡아 둔 개수, 묶인 개수}를 돌려줌 */
     int[] stock(long v) {
         var m = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ?", v);
         return new int[] {((Number) m.get("stock_quantity")).intValue(), ((Number) m.get("reserved_quantity")).intValue(), ((Number) m.get("held_quantity")).intValue()};
     }
 
+    /** 시험 손님 user05의 회원 번호를 돌려줌 */
     long memberId() {
         return jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user05'", Long.class);
     }
 
+    /** 결과 목록에서 주어진 HTTP 상태인 것이 몇 개인지 셈 */
     static long count(List<Res> rs, int status) {
         return rs.stream().filter(r -> r.status() == status).count();
     }
 
     // ───────── 시험 ─────────
 
+    /** (RUN_AGENT_LAB=true일 때만) 재고 10개에 주문 1000건을 동시에 보내면 10건만 되고 990건은 409여야 함. 처리량·응답 시간도 찍음 */
     @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RUN_AGENT_LAB",matches="true")
     void limitedDrop() throws Exception {
@@ -190,6 +207,7 @@ class ConcurrencyTest {
         }
     }
 
+    /** 마지막 1개를 여러 명이 동시에 주문하면 한 명만 되고 나머지는 409, 잡아 둔 개수는 1을 넘지 않아야 함 */
     @Test
     void 마지막_1개를_여럿이_동시에_주문하면_한_명만_된다() throws Exception {
         long v = variant(1);
@@ -201,6 +219,7 @@ class ConcurrencyTest {
         assertThat(stock(v)).containsExactly(1, 1, 0);   // 잡아 둔 것 1개, 넘치지 않음
     }
 
+    /** 같은 주문 요청 키로 주문하기를 동시에 여러 번 눌러도 서버 오류 없이 주문은 하나만 생겨야 함 */
     @Test
     void 주문하기를_여러번_눌러도_주문은_하나() throws Exception {
         long v = variant(10);
@@ -212,6 +231,7 @@ class ConcurrencyTest {
         assertThat(stock(v)[1]).isEqualTo(1);
     }
 
+    /** 같은 결제를 동시에 여러 번 승인해도 대행사 승인 호출은 한 번, 결제 완료도 하나여야 함 */
     @Test
     void 같은_결제를_동시에_여러번_승인해도_대행사_승인은_한번() throws Exception {
         long v = variant(10);
@@ -230,6 +250,7 @@ class ConcurrencyTest {
                 + "WHERE pc.order_id = ? AND p.payment_status_code = 'PAID'", Integer.class, orderId)).isEqualTo(1);
     }
 
+    /** 결제한 주문을 동시에 여러 번 취소해도 취소는 한 번만 되고 환불·대행사 취소도 한 번, 잡아 둔 재고도 한 번만 풀려야 함 */
     @Test
     void 결제한_주문을_동시에_여러번_취소해도_환불은_한번() throws Exception {
         long v = variant(10);
@@ -245,6 +266,7 @@ class ConcurrencyTest {
         assertThat(stock(v)).containsExactly(10, 0, 0);   // 잡아 둔 개수를 한 번만 풂
     }
 
+    /** 적립금 잔액 전부를 두 주문에 동시에 쓰면 하나만 되고, 잔액은 0 아래로 안 가며 잔액이 기록 합과 같아야 함 */
     @Test
     void 적립금을_두_주문에_동시에_다_쓰면_하나만_되고_잔액은_0_아래로_안_감() throws Exception {
         long v = variant(10);
@@ -263,6 +285,7 @@ class ConcurrencyTest {
                 .isEqualTo(points.balance(mid));   // 잔액 = 기록 합
     }
 
+    /** 되돌아온 송장을 관리자 여럿이 동시에 다시 보내도 재발송은 한 번만 되고 창고 재고도 한 번만 빠져야 함 */
     @Test
     void 관리자_둘이_되돌아온_송장을_동시에_다시_보내도_한_번만() throws Exception {
         long v = variant(10);
@@ -284,6 +307,7 @@ class ConcurrencyTest {
         assertThat(stock(v)[0]).isEqualTo(9);   // 창고에서 한 번만 뺌
     }
 
+    /** 같은 번호로 인증번호를 8번 동시에 요청하면 5번만 보내고 나머지는 429여야 함 */
     @Test
     void 인증번호를_8번_동시에_요청해도_5번만_보냄() throws Exception {
         String phone = "0108" + String.format("%07d", (int) (Math.random() * 10_000_000));
@@ -295,6 +319,7 @@ class ConcurrencyTest {
     // ───────── 저절로 도는 일의 평소 길(트랜잭션 밖, 6단계 3) ─────────
     // 다른 시험은 한 트랜잭션 안에서 불러 저장점 길만 봄. 여기는 커밋하는 DB라 한 건마다 새 트랜잭션인 평소 길을 봄
 
+    /** 트랜잭션 밖에서 여러 건을 돌릴 때 한 건이 실패해도 그 건만 되돌아가고 나머지는 커밋되어야 함 */
     @Test
     void 트랜잭션_밖에서_한_건이_실패해도_나머지는_커밋된다() {
         long[] v = {variant(10), variant(10), variant(10)};
@@ -309,6 +334,7 @@ class ConcurrencyTest {
         assertThat(stock(v[2])[0]).isEqualTo(99);
     }
 
+    /** 결제기한이 지난 주문은 자동 작업이 돌면 취소되고 잡아 둔 재고가 풀려야 함 */
     @Test
     void 결제기한이_지난_주문은_일이_돌면_취소되고_재고가_풀린다() throws Exception {
         long v = variant(10);

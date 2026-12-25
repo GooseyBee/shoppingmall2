@@ -1,15 +1,21 @@
+// AI 운영센터 화면: 운영 점검 에이전트 실행, 최근 사건·실행 이력·승인 기록·평가 결과 표, 실행 한 건의 근거·승인 보기
+// opState: 고른 탭, 에이전트 목록, 탭별 기록, 지금 지켜보는 실행 연결
 const opState = {tab: 0, agents: [], records: [], watching: null};
+// 승인 상태 코드를 화면 이름으로 바꿈
 const approvalLabel = status => ({
   ASKED:'승인 대기', DONE:'모의 실행 완료', REJECTED:'거절', EXPIRED:'만료',
   INVALID:'입력 변경 · 재계획 필요', STALE:'다른 계획으로 복구됨'
 })[status] || status;
+// 위쪽 탭 이름들
 const opLabels = ['최근 사건', '실행 이력', '승인 기록', '평가 결과'];
+// opButton: 누르는 동안 막히는 단추, orderLink: 주문 상세 링크, opName: 에이전트 코드 → 이름, opTime: 시각을 '년-월-일 시:분:초'로
 const opButton = (title, fn, props = {}) => el('button', {type: 'button', ...props,
   onclick: e => act(e.currentTarget, fn)}, title);
 const orderLink = n => n ? el('a', {href: 'order.html?id=' + n}, '주문 #' + n) : null;
 const opName = code => opState.agents.find(a => a.code === code)?.name || code;
 const opTime = t => String(t || '').replace('T', ' ').slice(0,19);
 
+// 자료(객체)를 '이름 값' 줄로 펼쳐 보여 줌. 안에 묶음이 있으면 접었다 펴는 칸으로
 function opFields(data) {
   return Object.entries(data).map(([key, value]) => value && typeof value === 'object'
     ? el('details', {open: ['trial','관측','timeline','after','before'].includes(key)},
@@ -17,12 +23,14 @@ function opFields(data) {
     : el('p', {}, el('b', {}, key + '  '), String(value ?? '—')));
 }
 
+// 합성 실행 번호 n을 대상으로 고르기(대상 종류를 '합성'으로 바꾸고 번호를 넣음)
 function useTrial(n) {
   $('#scope').value = 'twin';
   $('#scope').onchange();
   $('#target').value = n;
 }
 
+// 실행 한 건을 불러와(GET /agent-runs/{id}) 오른쪽에 주문·승인·모의 복구·찾은 문제·근거를 보여 줌. 승인 대기면 승인·거절 단추
 async function inspectRun(id) {
   const run = await api('GET', '/agent-runs/' + id);
   const report = run.report;
@@ -50,6 +58,7 @@ async function inspectRun(id) {
   $('#inspect').scrollTop = 0;
 }
 
+// 고른 탭의 기록을 표로 그림. 줄 앞 '#번호'를 누르면 그 실행을 자세히 봄
 function opTable() {
   const tab = opState.tab;
   $('#tabs').replaceChildren(...opLabels.map((label,i) => opButton(label, () => {
@@ -70,6 +79,7 @@ function opTable() {
     el('tbody', {}, list.map(x => row([opButton('#' + x.id, () => inspectRun(x.id)), ...render(x)])))) : '기록이 없습니다.');
 }
 
+// 에이전트·사건·실행 이력·평가 결과를 한꺼번에 다시 불러와 숫자 칸·에이전트 목록·표를 다시 그림
 async function refreshOps() {
   const [agents, incidents, history, evaluations] = await Promise.all(
     ['/agents','/incidents','/agent-runs','/agent-evaluations'].map(path => api('GET',path)));
@@ -88,6 +98,7 @@ async function refreshOps() {
   opTable();
 }
 
+// 에이전트 실행: 대상 번호를 확인해 POST /agents/{code}/runs, 진행은 EventSource로 듣고 끝나면 결과를 보여 줌
 async function runOperation(code,scenario) {
   const body = {scenario};
   if (['RECONCILE','RECOVERY','INCIDENT'].includes(code)) {
@@ -117,10 +128,12 @@ async function runOperation(code,scenario) {
   });
   stream.onerror = () => { stream.close(); say('연결이 끊겼습니다. 실행 이력을 새로고침하세요.'); };
 }
+// 대상 종류(주문·합성)를 바꾸면 번호 칸 안내를 바꿈
 $('#scope').onchange = () => {
   const twin = $('#scope').value === 'twin';
   $('#target').value = '';
   $('#target').placeholder = twin ? '합성 실행 번호' : '주문 ID';
   $('#hint').textContent = twin ? '정합성 · 장애 분석 · 복구에 선택한 합성 주문을 사용합니다.' : '정합성 검사는 번호를 비우면 오늘 주문 전체를 봅니다.';
 };
+// 처음 열 때: 위쪽 메뉴를 그리고 기록을 불러옴
 header('AI 운영센터').then(refreshOps).catch(e => say(e.message));

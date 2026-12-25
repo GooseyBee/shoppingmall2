@@ -9,7 +9,9 @@ CSS += '''.g td,.g th{padding:.62mm 1.2mm;font-size:8.3pt}.g code{font-size:7.5p
 .opt{display:inline-block;min-width:13mm;text-align:center;border:1.1px solid #9ca3af;border-radius:1mm;line-height:6.6mm;padding:0 2mm;margin-right:1.4mm}.opt.on{border:1.8px solid #111827;font-weight:700}.opt.out{color:#9ca3af;text-decoration:line-through;background:#f3f4f6}.ttl{font-size:15pt;font-weight:700;color:#111827}.big2{font-size:15pt;font-weight:700;color:#111827}.crumb{font-size:8.8pt;color:#6b7280;margin-bottom:1.6mm}
 .side{display:grid;grid-template-columns:34mm 1fr;gap:6mm;padding:0 6mm 5mm}.side .mn{border-right:1px solid #d1d5db;line-height:2.1;font-size:9.4pt}.side .mn b{color:#111827}.gridp{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}.gridp .pic{width:100%;height:46mm}.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;border:1.2px solid #9ca3af;border-radius:1.4mm;padding:3mm 4mm;margin-bottom:4mm;line-height:1.9}.menu b{color:#111827}.row2{display:flex;align-items:center;gap:1.6mm;margin:1.6mm 0;flex-wrap:wrap}'''
 class Doc:
+    """화면·컬럼 위치 PDF 한 권. 테이블 목록(T)과 칸마다 화면 위치 설명(spec)을 담고, 와이어프레임 핀과 컬럼 표를 만든다."""
     def __init__(self, title, T, spec):
+        """spec 글을 읽어 테이블마다 칸별 (구분 S·C·N, 예시, 설명)을 만든다. 시스템 컬럼은 자동으로 채우고, 빠진 칸이 없는지 확인한다."""
         self.title, self.T, self.used, self.spec = title, {t["name"]: t for t in T}, set(), {}
         self.color = {t["name"]: COLORS[i] for i, t in enumerate(T)}
         for block in spec.strip().split("\n#"):
@@ -18,9 +20,12 @@ class Doc:
             for c, v in (("created_at", at.split(">")[0]), ("created_by", by), ("updated_at", (at.split(">") * 2)[1]), ("updated_by", by)): d[c] = ["N", v, SYS[c]]
             assert list(d) and set(d) == set(self.cols(t)), (t, set(d) ^ set(self.cols(t))); self.spec[t] = (label, d)
         assert set(self.spec) == set(self.T), set(self.spec) ^ set(self.T)
+    # 테이블 t의 영문 컬럼 이름 목록을 돌려준다.
     def cols(self, t): return [c[1] for c in self.T[t]["cols"]]
+    # "테이블.컬럼" 글 r의 예시 값을 HTML 이스케이프해서 돌려준다.
     def v(self, r): t, c = r.split("."); return html.escape(self.spec[t][1][c][1])
     def hot(self, page, body, *refs, cls=""):
+        """화면 요소 글(body)을 감싸고, 이 쪽(page)에 있는 테이블의 컬럼(refs)마다 번호 핀을 붙인다. 쓴 컬럼은 used에 적는다."""
         out, color = "", ""
         for r in refs:
             t, c = r.split(".")
@@ -30,8 +35,10 @@ class Doc:
             out += f'<span class="pin {k}" style="--c:{self.color[t]}">{self.cols(t).index(c) + 1}</span>'
         return f'<span class="el {cls}{" hot" if out else ""}" style="--c:{color}">{body}</span>' + (f'<span class="ps">{out}</span>' if out else "")
     def inp(self, page, v, *refs, w=60, ph=""):
+        """입력칸 모양의 HTML을 만든다(너비 w mm). 값이 없으면 밑줄과 안내 글(ph)을 보이고 컬럼 핀을 붙인다."""
         return f'<span class="f" style="--w:{w}mm">' + self.hot(page, html.escape(str(v)) if v else f'<u>{ph or "&nbsp;"}</u>', *refs, cls="inp") + '</span>'
     def table(self, t, rest=False):
+        """테이블 t의 컬럼 표 HTML을 만든다(번호·영문·한글 이름·예시·설명). 화면에 보임/계산/없음 개수도 머리에 적는다."""
         label, d = self.spec[t]; n = dict(S=0, C=0, N=0); rows = ""
         for i, c in enumerate(self.T[t]["cols"]):
             k, ex, note = d[c[1]]; n[k] += 1

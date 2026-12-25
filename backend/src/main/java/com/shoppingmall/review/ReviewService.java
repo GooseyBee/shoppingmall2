@@ -26,9 +26,11 @@ public class ReviewService {
 
     private final JdbcTemplate jdbc;
 
+    /** 후기 쓰기·고치기 입력: 별점(1~5)과 내용 */
     public record Write(Integer rating, String content) {
     }
 
+    /** 후기 입력 검사: 별점 1~5, 내용 10~2000자. 다듬은 내용을 돌려줌 */
     private static String checkContent(Write w) {
         Rules.check(w != null && w.rating() != null && w.rating() >= 1 && w.rating() <= 5, "INVALID_RATING", "별점은 1~5 중에서 골라 주세요");
         String c = Rules.trimToNull(w.content());
@@ -57,6 +59,7 @@ public class ReviewService {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 내가 쓴 후기 줄을 잠그고 돌려줌. 없으면 REVIEW_NOT_FOUND 오류 */
     private Map<String, Object> mine(long memberId, long reviewId) {
         var l = jdbc.queryForList("SELECT * FROM product_review WHERE product_review_id = ? AND member_id = ? FOR UPDATE", reviewId, memberId);
         if (l.isEmpty()) throw ApiException.notFound("REVIEW_NOT_FOUND", "후기를 찾을 수 없습니다");
@@ -117,6 +120,7 @@ public class ReviewService {
 
     // ───────── 관리자(상담 메뉴) ─────────
 
+    /** 관리자 후기 목록: view가 HIDDEN이면 숨긴 것, LOW면 별점 2 이하인 보이는 것. 상품으로도 거르고 최근 것부터 한 쪽씩 돌려줌 */
     @Transactional(readOnly = true)
     public Map<String, Object> adminList(String view, Long productId, int page) {
         int p = Math.max(1, page);

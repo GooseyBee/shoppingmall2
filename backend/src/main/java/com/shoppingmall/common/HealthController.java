@@ -12,10 +12,12 @@ public class HealthController {
 
     private final JdbcTemplate jdbc;
 
+    /** DB를 확인할 JdbcTemplate을 받는다 */
     public HealthController(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
+    /** MySQL 버전과 표 개수를 읽어 {status: UP, mysql, tables}로 돌려준다(DB가 안 되면 오류) */
     @GetMapping("/api/health")
     public Map<String, Object> health() {
         String version = jdbc.queryForObject("SELECT VERSION()", String.class);

@@ -42,8 +42,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class PrivacyFlowTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -67,6 +69,7 @@ class PrivacyFlowTest {
     MockHttpSession session = new MockHttpSession();
     long variant;
 
+    /** 시험마다 가짜 대행사를 처음으로 되돌리고, 시험용 상품·가격·단품(재고 100)을 새로 넣는다. */
     @BeforeEach
     void setUp() {
         toss.reset();
@@ -83,24 +86,29 @@ class PrivacyFlowTest {
 
     // ───────── 준비 ─────────
 
+    /** 방금 넣은 줄의 자동 번호를 돌려준다. */
     long lastId() {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 같은 로그인 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 주문이 없는 예시 회원 user15로 로그인한다. */
     void login() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user15\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 로그인한 회원을 탈퇴시키고, SQL로 확인할 수 있게 변경 내용을 DB에 내보낸다(flush). */
     void withdraw() throws Exception {
         call(post("/api/members/me/withdraw"), "{\"password\":\"Test12345!\"}").andExpect(status().isOk());
         em.flush();
     }
 
+    /** 시험 단품 1개를 주문하고 주문 번호를 돌려준다. guest가 참이면 약관 동의를 붙여 비회원 주문으로 만든다. */
     long order(String method, boolean guest) throws Exception {
         String g = "";
         if (guest) {
@@ -116,6 +124,7 @@ class PrivacyFlowTest {
                 .andReturn().getResponse().getContentAsString(), "$.orderId")).longValue();
     }
 
+    /** 주문을 만들고 결제 승인까지 마친 뒤 주문 번호를 돌려준다. 가상계좌면 입금과 재조회까지 한다. */
     long paid(String method, boolean guest) throws Exception {
         long id = order(method, guest);
         toss.confirmMode = method.equals("CARD") ? FakeGateway.Mode.CARD : FakeGateway.Mode.VIRTUAL_ACCOUNT;
@@ -131,10 +140,12 @@ class PrivacyFlowTest {
         return id;
     }
 
+    /** 주문의 첫 주문상품 번호를 돌려준다. */
     long item(long orderId) {
         return jdbc.queryForObject("SELECT MIN(order_item_id) FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문의 송장을 출력하고 인계·배송완료까지 처리한 뒤 배송 번호를 돌려준다. */
     long deliver(long orderId) {
         long d = delivery.print(orderId, 1, String.valueOf(800_000_000_000L + orderId), List.of(new Line(item(orderId), 1)), 3L);
         delivery.handOver(d, 3L);
@@ -142,18 +153,22 @@ class PrivacyFlowTest {
         return d;
     }
 
+    /** 주문의 첫 주문상품을 구매확정한다. */
     void confirm(long orderId) throws Exception {
         call(post("/api/orders/" + orderId + "/items/" + item(orderId) + "/confirm"), null).andExpect(status().isOk());
     }
 
+    /** SQL 결과 한 줄을 읽어 온다. */
     Map<String, Object> row(String sql, Object... args) {
         return jdbc.queryForMap(sql, args);
     }
 
+    /** 그 주문에 딸린 표의 줄 수를 센다. */
     int count(String table, long orderId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE order_id = ?", Integer.class, orderId);
     }
 
+    /** 주문의 개인정보 제거일시가 채워졌는지(비웠는지) 돌려준다. */
     boolean removed(long orderId) {
         return row("SELECT personal_data_removed_at r FROM orders WHERE order_id = ?", orderId).get("r") != null;
     }
@@ -170,6 +185,10 @@ class PrivacyFlowTest {
 
     // ───────── 탈퇴 ─────────
 
+    /**
+     * 끝난 주문만 있으면 탈퇴할 때 바로 보관 표로 옮기고 원래 줄의 개인정보를 비우며, 금액은 남는지 검사한다.
+     * 같은 번호로 다시 가입할 수 있게 회원의 휴대폰 해시도 비우는지 본다.
+     */
     @Test
     void 끝난_주문만_있으면_탈퇴할때_바로_옮기고_비움_금액은_남음() throws Exception {
         login();
@@ -210,6 +229,10 @@ class PrivacyFlowTest {
         assertThat(m.get("withdrawn_phone_hash")).isNotNull();
     }
 
+    /**
+     * 진행 중 주문이 있으면 탈퇴해도 아무것도 옮기지 않다가, 마지막 주문이 끝나면 모두 옮기는지 검사한다.
+     * 미결제 주문은 옮기지 않고 비우기만 하는지(조건 79), 원문과 IP는 탈퇴 때 바로 비우는지도 본다.
+     */
     @Test
     void 진행중_주문이_있으면_아무것도_옮기지_않고_마지막_주문이_끝나면_모두_옮김_미결제는_옮기지_않고_비움() throws Exception {
         login();
@@ -240,6 +263,7 @@ class PrivacyFlowTest {
         assertThat(row("SELECT member_name n FROM member WHERE member_id = ?", MEMBER).get("n")).isNull();
     }
 
+    /** 이름이 없는 회원의 주문은 받는 분 이름을 주문자 이름으로 보관하는지 검사한다. */
     @Test
     void 이름없는_회원은_받는분_이름으로_보관() throws Exception {
         login();
@@ -253,6 +277,7 @@ class PrivacyFlowTest {
 
     // ───────── 옮긴 뒤 불량 반품(조건 280, D315) ─────────
 
+    /** 보관으로 옮긴 주문의 불량 반품은 관리자가 받고, 끝나면 다시 비우며 보존 기한을 늘리는지 검사한다(조건 280, D315). */
     @Test
     void 옮긴_주문의_불량_반품은_관리자가_받고_끝나면_다시_비우고_기한을_늘림() throws Exception {
         login();
@@ -290,6 +315,7 @@ class PrivacyFlowTest {
 
     // ───────── 주문이 끝난 날(조건 227, ★1) ─────────
 
+    /** 환불이 끝나지 않았으면 주문이 끝난 것으로 보지 않고 기다리는지 검사한다(결제 조건 271, D287). */
     @Test
     void 환불이_끝나지_않았으면_기다림() throws Exception {
         login();
@@ -308,6 +334,7 @@ class PrivacyFlowTest {
         assertThat(privacy.endedAt(id)).isNull();
     }
 
+    /** 취소한 뒤 늦게 들어온 돈이 남아 있으면 주문이 끝난 것으로 보지 않고 기다리는지 검사한다. */
     @Test
     void 취소한_뒤_늦게_들어온_돈이_남아_있으면_기다림() throws Exception {
         login();
@@ -328,6 +355,7 @@ class PrivacyFlowTest {
         for (long id : new long[]{1, 2, 11, 25, 27}) assertThat(privacy.endedAt(id)).as("주문 " + id).isNull();
     }
 
+    /** 예시 주문을 모두 비워도 DB 제약에 걸리지 않고 개인정보가 남지 않는지 검사한다. */
     @Test
     void 예시_주문을_모두_비워도_DB제약에_걸리지_않고_개인정보가_남지_않음() {
         for (long id : jdbc.queryForList("SELECT order_id FROM orders WHERE order_id <= 35", Long.class)) {
@@ -338,6 +366,10 @@ class PrivacyFlowTest {
 
     // ───────── 비회원 동의 철회(★3) ─────────
 
+    /**
+     * 비회원이 동의를 철회하면 진행 중에는 끝날 때까지 조회되고, 끝나면 보관으로 옮겨져 더는 조회할 수 없는지 검사한다.
+     * 철회한 주문은 회원이 가져올 수 없는지도 본다.
+     */
     @Test
     void 비회원_철회는_진행중이면_끝날때까지_조회되고_끝나면_옮겨져_조회할수_없음() throws Exception {
         long id = paid("CARD", true);
@@ -373,6 +405,7 @@ class PrivacyFlowTest {
 
     // ───────── 기한 뒤 파기(조건 53·54, ★2) ─────────
 
+    /** 미결제로 취소된 주문은 직접 취소했어도 30일 뒤에 개인정보를 비우는지 검사한다. */
     @Test
     void 미결제_취소는_직접_취소했어도_30일_뒤에_비움() throws Exception {
         login();
@@ -389,6 +422,7 @@ class PrivacyFlowTest {
         assertThat(removed(recent)).isFalse();
     }
 
+    /** 끝난 주문은 5년이 지나면 비우고, 그때 탈퇴하면 보관으로 옮기지 않는지 검사한다(조건 79). */
     @Test
     void 끝난_주문은_5년이_지나면_비우고_그때_탈퇴하면_옮기지_않음() throws Exception {
         login();
@@ -409,6 +443,7 @@ class PrivacyFlowTest {
         assertThat(removed(under)).isFalse();
     }
 
+    /** 보관 기한 다음 날부터 보관 줄 3종(주문·결제·배송)을 지우고, 기한 당일 것은 남기는지 검사한다. */
     @Test
     void 보관_기한_다음날부터_보관줄_3종을_지움() throws Exception {
         login();
@@ -442,20 +477,24 @@ class PrivacyFlowTest {
     static final String PAY = "SELECT COUNT(*) FROM %s x JOIN payment p ON p.payment_id = x.payment_id "
             + "JOIN payment_collection c ON c.payment_collection_id = p.payment_collection_id WHERE c.order_id = ? AND (%s)";
 
+    /** SQL로 센 줄 수가 0인지 확인한다. 아니면 무엇이 남았는지 알려 준다. */
     void none(String what, String sql, long orderId) {
         assertThat(jdbc.queryForObject(sql, Integer.class, orderId)).as(what + " 주문 " + orderId).isZero();
     }
 
+    /** 그 주문에 결제 IP, 대행사 요청·통지 원문이 남지 않았는지 확인한다. */
     void assertNoTraces(long id) {
         none("IP", PAY.formatted("payment", "x.payment_ip_address IS NOT NULL"), id);
         none("요청 원문", PAY.formatted("payment_provider_request", "x.provider_request_raw_text IS NOT NULL OR x.provider_response_raw_text IS NOT NULL"), id);
         none("통지 원문", PAY.formatted("payment_provider_notification", "x.notification_raw_text IS NOT NULL"), id);
     }
 
+    /** 컬럼에 파기 표시가 아닌 값이 남아 있는지 찾는 SQL 조건을 만든다. */
     String left(String column) {
         return "(x." + column + " IS NOT NULL AND x." + column + " <> '" + ERASED + "')";
     }
 
+    /** 그 주문의 개인정보가 모든 표에서 비워졌는지(파기 표시만 남았는지) 한꺼번에 확인한다. */
     void assertErased(long id) {
         assertThat(removed(id)).as("제거일시 주문 " + id).isTrue();
         assertThat(count("guest_order", id)).isZero();

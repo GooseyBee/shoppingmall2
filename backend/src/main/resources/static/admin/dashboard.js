@@ -1,5 +1,6 @@
 // 관리자 첫 화면 '오늘 할 일'(◆ 설계에 없는 화면, 2026-12-20 Claude 추가). 새 규칙 없이 이미 있는 목록 API의 건수만 모아 보여 줌.
 // 맡은 메뉴(보기 권한)의 카드만 부름. 각 목록 API가 접속기록에 '찾아본 것'으로 남김
+// 화면을 열면 실행: 인사말, 메뉴별 건수 카드, 지금 처리할 일 목록, 최근 주문 8건을 그림
 (async () => {
   const me = await header('오늘 할 일', 'HOME');
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
@@ -7,6 +8,7 @@
   const hour = new Date().getHours();
   $('#today').textContent = `${hour < 12 ? '좋은 아침입니다' : hour < 18 ? '안녕하세요' : '수고 많으셨습니다'}, ${me.name}님. ${today} 기준입니다.`;
   $('#today').className = 'hello';
+  // 목록 API를 불러 전체 건수만 꺼냄
   const total = async path => (await api('GET', path)).total;
   // [메뉴, 카드 제목, [이름, API, 갈 화면, 0이 아니면 눈에 띄게]...]
   const groups = [

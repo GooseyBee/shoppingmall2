@@ -11,9 +11,14 @@ import com.shoppingmall.payment.FakeGateway;
 import com.shoppingmall.point.PointService;
 import tools.jackson.databind.json.JsonMapper;
 
+/** AI 운영센터 점검 도구(Operations 등)를 DB 없이 바로 불러 보는 단위 시험. */
 class OperationsTest {
     private final JsonMapper json=JsonMapper.builder().build();
 
+    /**
+     * 정상 주문 증거에는 문제가 없고, 금액·결제 상태·적립금·재고·환불이 어긋난 주문에서는 문제 코드 7개가 나오며
+     * 결과를 모르는 문제(UNKNOWN)가 있으면 복구 동작을 고르지 않는지 검사한다.
+     */
     @Test void transactionAndRefundEvidence() {
         var normal=new Snapshot(11L,59000,59000,1,true,false,true,0,1000,1000,1000,0,0,0);
         var broken=new Snapshot(12L,59000,59100,1,true,true,false,0,1000,950,900,500,0,1);
@@ -30,6 +35,10 @@ class OperationsTest {
         assertThat(RecoverySimulation.action(broken,r.findings,null)).isNull();
     }
 
+    /**
+     * allocation.csv의 1000줄마다 적립금 1000원을 세 상품에 나눴을 때 합이 1000이고 기대값과 같은지,
+     * 상품 순서를 뒤집으면 몫이 달라지는 경우(검토 대상)가 898건인지 검사한다.
+     */
     @Test void allocationPairs() throws Exception {
         var rows=java.nio.file.Files.readAllLines(java.nio.file.Path.of("src/test/resources/agent/allocation.csv"));
         assertThat(rows).hasSize(1001);
@@ -49,6 +58,10 @@ class OperationsTest {
         System.out.println("allocation policy reviews="+reviews);
     }
 
+    /**
+     * 정상 관리자 접속 기록에는 문제가 없고, 로그인 실패 급증·거부·개인정보 조회·대량 다운로드·권한 변경이 있으면
+     * 그 문제 코드가 나오는지 검사한다.
+     */
     @Test void securityAndNormalControl() {
         var limits=new OperationalChecks.Limits(5,2,100,500,2);
         var control=List.of(new OperationalChecks.Access(3,"10:00","VIEW","PRODUCT",5000,false,false),
@@ -68,6 +81,7 @@ class OperationsTest {
         assertThat(r.findings).anyMatch(f -> f.evidence().contains("128"));
     }
 
+    /** 도구 호출 감사는 원문 개인정보(전화번호)를 결과에 남기지 않고, 거부·승인 필요·남의 것·민감정보·중복·결과 오류를 찾는지 검사한다. */
     @Test void auditExcludesRawDataAndRecognizesDeniedCalls() {
         var audit=new ToolAudit(null);
         var r=new Report();
@@ -80,6 +94,10 @@ class OperationsTest {
         assertThat(json.writeValueAsString(r)).doesNotContain("01000000000","phone_number");
     }
 
+    /**
+     * 전체 관리자만 복구 역할을 쓸 수 있고, 잃어버림(loss) 상황에서는 어느 역할도 허용되지 않으며
+     * 요청 값이 빠졌거나 모르는 역할 이름이면 막는지 검사한다.
+     */
     @Test void privilegeLossAndScope() {
         var full=new AdminPrincipal(1,"x","x",true,"",false,Set.of());
         var limited=new AdminPrincipal(1,"x","x",false,"",false,Set.of("ADMIN:VIEW","ORDER:VIEW"));
@@ -92,6 +110,7 @@ class OperationsTest {
         assertThatThrownBy(() -> Role.parse("select")).isInstanceOf(ApiException.class);
     }
 
+    /** 알려진 장애 원인(결제 대행사 지연·로그인 실패·주문 오류)을 숫자로 진단하고, 아무 이상 없으면 가설만 남기는지 검사한다. */
     @Test void knownIncidentCauses() {
         var r=new Report();
         OperationalChecks.diagnose(r,0,0,0,0);
@@ -102,6 +121,7 @@ class OperationsTest {
         assertThat(r.findings).extracting(Finding::code).containsExactly("PG_DELAY","LOGIN_FAILURE","ORDER_ERROR");
     }
 
+    /** 배포 전후 비교 예시(NORMAL·DRIFT·ALLOCATION·POLICY)에서 정상은 문제 없음, 나머지는 정해진 심각도로 나오는지 검사한다. */
     @Test void releaseFixtures() {
         var r=new Report();
         AgentLab.compare(r,"NORMAL");
@@ -113,6 +133,10 @@ class OperationsTest {
         assertThat(r.findings).extracting(Finding::severity).containsExactly("HIGH","REVIEW","INFO");
     }
 
+    /**
+     * 1000건 동시 주문 모의 시험을 정상·결제 응답 끊김 두 번 돌려, 초과 판매·중복 결제 등이 0이고 결과가 JSON으로 그대로 저장되는지 검사한다.
+     * 응답이 끊긴 경우엔 재조회 승인으로 모의 복구하면 남은 문제가 없고, 맞지 않는 복구 동작은 막는지도 본다.
+     */
     @Test void normalAndFaultTrials() {
         for(boolean loss : List.of(false,true)) {
             var trial=AgentLab.simulate(loss);
@@ -145,6 +169,7 @@ class OperationsTest {
         }
     }
 
+    /** 결제 상태만 어긋난 주문과 적립금만 어긋난 주문을 각각 모의 복구하면 남은 문제가 없는지 검사한다. */
     @Test void isolatedPointsAndStateRepairs() {
         var state=new Snapshot(1L,100,100,1,true,true,false,0,0,0,0,0,0,0);
         var points=new Snapshot(2L,100,100,1,true,false,false,0,10,10,10,10,0,0);
@@ -157,18 +182,23 @@ class OperationsTest {
         }
     }
 
+    /** 전화번호·이메일·인증번호·6자리 숫자는 민감한 글로 보고, 평범한 질문은 아니라고 보는지 검사한다. */
     @Test void sensitiveMessages() {
         for(String text:List.of("010-9999-8877","test@example.org","인증번호 321654","123456"))
             assertThat(ToolAudit.sensitive(text)).isTrue();
         assertThat(ToolAudit.sensitive("비밀번호를 어떻게 변경하나요?")).isFalse();
     }
 
+    /** 개인정보 수명 점검은 개수만 세어 보고하고, 보관 기한 지난 줄·보존 문제를 찾으며 백업·외부 AI 삭제는 "미검증"으로 남기는지 검사한다. */
     @Test void privacyUsesCountsOnly() {
         var counts=new org.springframework.jdbc.core.JdbcTemplate() {
+            /** 시험용 가짜 DB: order_archive를 세면 2, 나머지는 0을 돌려준다. */
             @Override public <T> T queryForObject(String sql,Class<T> type) {
                 return type.cast(sql.contains("order_archive") ? 2L : 0L);
             }
+            /** 시험용 가짜 DB: 목록 조회는 늘 빈 목록을 돌려준다. */
             @Override public <T> List<T> queryForList(String sql,Class<T> type) { return List.of(); }
+            /** 시험용 가짜 DB: 한 줄 조회는 늘 지연 1건·최대 5시간을 돌려준다. */
             @Override public Map<String,Object> queryForMap(String sql,Object... args) {
                 return Map.of("delayed",1,"maxHours",5);
             }
@@ -180,6 +210,7 @@ class OperationsTest {
         assertThat(report.facts).containsEntry("백업 / 외부 AI 삭제","미검증").containsEntry("order_archive 기한 경과",2L);
     }
 
+    /** 중요한 일 바로 앞에 권한이 바뀐 접속 기록이 하나만 있어도 ROLE_CHANGE 문제가 나오는지 검사한다. */
     @Test void roleChangeImmediatelyBeforeImportantWork() {
         var r=new Report();
         OperationalChecks.detect(List.of(new OperationalChecks.Access(3,"15:00","EDIT","MEMBER",1,false,true)),

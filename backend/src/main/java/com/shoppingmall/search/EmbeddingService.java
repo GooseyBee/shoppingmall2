@@ -25,6 +25,7 @@ public class EmbeddingService {
     private final String modelName;
     private final OnnxEmbeddingModel model;
 
+    /** 모델 폴더(search.embedding.model-dir)에 model.onnx·tokenizer.json이 있으면 모델을 올리고, 없으면 꺼진 채로 둠. 모델 이름은 폴더 이름 */
     public EmbeddingService(@Value("${search.embedding.model-dir:}") String dir) {
         OnnxEmbeddingModel m = null;
         this.modelName = dir == null || dir.isBlank() ? "" : Path.of(dir).getFileName().toString();
@@ -41,10 +42,12 @@ public class EmbeddingService {
         this.model = m;
     }
 
+    /** 지금 쓰는 모델 이름(꺼져 있으면 빈 글자) */
     public String modelName() {
         return modelName;
     }
 
+    /** 임베딩 모델이 켜져 있는지(모델 파일을 올렸는지) */
     public boolean on() {
         return model != null;
     }
@@ -59,6 +62,7 @@ public class EmbeddingService {
         return embed("query: " + text);
     }
 
+    /** 글을 모델에 넣어 벡터를 돌려줌. 모델이 꺼져 있으면 오류 */
     protected float[] embed(String text) {
         if (model == null) throw new IllegalStateException("임베딩 모델이 꺼져 있습니다");
         return model.embed(text).content().vector();

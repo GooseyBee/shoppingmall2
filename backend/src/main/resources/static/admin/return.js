@@ -1,22 +1,27 @@
 // 반품·교환 상세(5-20): 신청 → 회수(받아 줌) → 도착 → 검수 → 마침, 신청일 때 거절. 상태 순서는 조건 189
+// id: 주소의 반품·교환 번호, canEdit: 처리 권한, won: 원 단위 표시, STEPS: 진행 단계 순서
 const id = new URLSearchParams(location.search).get('id');
 let canEdit = false;
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const STEPS = ['REQUESTED', 'PICKING_UP', 'ARRIVED', 'INSPECTED', 'COMPLETED'];
 
+// 진행 단계 표시(지난 단계·지금 단계, 철회·거절이면 끝에 표시)
 function steps(D) {
   const s = D.return_request_status_code, at = STEPS.indexOf(s);
   return el('ol', {className: 'steps'}, STEPS.map((x, i) => el('li', {className: i < at ? 'done' : i === at ? 'now' : ''}, D.codes.status[x])),
     ['REVOKED', 'REJECTED'].includes(s) && el('li', {className: 'now stop'}, D.codes.status[s]));
 }
 
+// 택배사 고르기 칸
 function carrierSelect(D, sid) {
   return el('select', {id: sid}, D.carriers.map(c => el('option', {value: c.carrier_id}, c.carrier_name)));
 }
 
+// 지금 상태에 맞는 처리 칸을 만듦: 신청→받아 주기·거절, 회수 중→도착, 도착→검수, 검수→마치기. 권한이 없으면 null
 function actions(D) {
   if (!canEdit) return null;
   const s = D.return_request_status_code, box = el('section', {className: 'box'}, el('h2', {}, '처리'));
+  // go: POST /returns/{id}/{path}로 처리하고 받은 결과로 다시 그림
   const go = async (path, body, good) => { render(await api('POST', `/returns/${id}/${path}`, body)); say(good, true); };
   if (s === 'REQUESTED') {
     const unpaid = D.exchange_round_trip_delivery_fee_amount > 0 && !(D.fee || []).some(f => f.collection_status_code === 'PAID');
@@ -60,6 +65,7 @@ function actions(D) {
   return box;
 }
 
+// 반품·교환 한 건(D)을 그림: 단계, 처리 칸, 신청·회수지, 상품·사진, 송장, 환불, 상태 이력
 function render(D) {
   const p = D.pickup;
   const facts1 = facts([['주문', el('a', {href: 'order.html?id=' + D.order_id}, D.order_number)], ['종류', D.codes.type[D.return_request_type_code]], ['사유', D.codes.reason[D.return_reason_code]],
@@ -89,6 +95,7 @@ function render(D) {
     el('section', {className: 'box'}, el('h2', {}, '상태 이력'), hist)].filter(Boolean));
 }
 
+// 처음 열 때: 위쪽 메뉴를 그리고 권한을 확인한 뒤 GET /returns/{id}로 불러와 그림
 (async () => {
   const me = await header('반품·교환 상세', 'RETURN');
   canEdit = me.full || me.permissions.includes('RETURN:EDIT');

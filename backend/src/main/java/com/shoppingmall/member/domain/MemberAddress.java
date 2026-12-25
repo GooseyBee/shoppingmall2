@@ -46,12 +46,14 @@ public class MemberAddress extends BaseTimeEntity {
     @Column(name = "is_fixed", nullable = false)
     private Boolean fixed;
 
+    /** 새 배송지를 만든다. 고정 배송지는 아님(false)으로 시작 */
     public MemberAddress(long memberId, boolean isDefault) {
         this.memberId = memberId;
         this.defaultAddress = isDefault;
         this.fixed = false;
     }
 
+    /** 배송지 내용(이름·받는 분·연락처·우편번호·주소·고정 여부)을 채운다 */
     public void fill(String addressName, String recipientName, String mobile, String phone, String postalCode,
                      String baseAddress, String detailAddress, boolean fixed) {
         this.addressName = addressName;
@@ -64,5 +66,6 @@ public class MemberAddress extends BaseTimeEntity {
         this.fixed = fixed;
     }
 
+    /** 기본 배송지 여부를 바꾼다 */
     public void setDefault(boolean v) { defaultAddress = v; }
 }

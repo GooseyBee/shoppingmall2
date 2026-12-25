@@ -19,9 +19,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class FaqVectorIndex {
 
+    /** 검색 결과 한 줄(FAQ 번호, 점수). */
     public record Hit(long faqId, double score) {
     }
 
+    /** 색인에 든 FAQ 하나의 벡터 두 개(순위용 rank, 통과 판정용 accept). */
     private record Entry(float[] rank, float[] accept) {
     }
 
@@ -36,11 +38,13 @@ public class FaqVectorIndex {
         put(faqId, v, v);
     }
 
+    /** FAQ 하나의 순위용·통과용 벡터를 따로 넣는다(이미 있으면 바꿈). 가운데 벡터는 다시 계산하게 비운다. */
     public void put(long faqId, float[] rank, float[] accept) {
         vectors.put(faqId, new Entry(rank, accept));
         mid = null;
     }
 
+    /** FAQ 하나를 색인에서 뺀다. 가운데 벡터는 다시 계산하게 비운다. */
     public void remove(long faqId) {
         vectors.remove(faqId);
         mid = null;
@@ -51,6 +55,7 @@ public class FaqVectorIndex {
         return new HashSet<>(vectors.keySet());
     }
 
+    /** 색인에 든 FAQ 개수를 돌려준다. */
     public int size() {
         return vectors.size();
     }
@@ -79,6 +84,7 @@ public class FaqVectorIndex {
         return out;
     }
 
+    /** FAQ 순위용 벡터들의 평균(가운데 벡터)을 돌려준다. 계산해 둔 것이 없을 때만 새로 계산해 저장한다. */
     private float[] center(Map<Long, Entry> snap) {
         float[] m = mid;
         if (m == null) {

@@ -23,11 +23,13 @@ public class ProductController {
 
     private final ProductQueryService products;
 
+    /** GET /api/categories: 손님 메뉴에 보일 카테고리 묶음 목록을 돌려준다. */
     @GetMapping("/categories")
     public List<GroupNode> categories() {
         return products.categories();
     }
 
+    /** GET /api/exhibitions: 손님 메뉴에 보일 기획전 목록을 돌려준다. */
     @GetMapping("/exhibitions")
     public List<Exhibition> exhibitions() {
         return products.exhibitions();
@@ -53,6 +55,7 @@ public class ProductController {
                 sizes == null ? List.of() : sizes, excludeSoldOut);
     }
 
+    /** GET /api/products/{productId}: 상품 상세 정보를 돌려준다. */
     @GetMapping("/products/{productId}")
     public Detail detail(@PathVariable long productId) {
         return products.detail(productId);

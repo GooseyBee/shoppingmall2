@@ -8,13 +8,17 @@ from table_builder import SYS, build
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
 T = []
 def table(name, kor, desc, cols, checks=(), idx=()):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=kor, desc=desc, cols=cols + SYS, checks=list(checks), idx=list(idx)))
 
 AUTO = "자동(AUTO_INCREMENT)"
+# 자동 증가 일련번호 PK 컬럼 한 줄을 만든다(what: 무엇을 식별하는지 설명에 넣는 말).
 def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다")
+# 작업한 관리자(admin)를 가리키는 FK 컬럼 한 줄을 만든다(nn="Y"이면 필수).
 def worker(kor, col, ds, nn=""): return (kor, col, "FK", nn, "번호", "", "admin.admin_id", ds)
 ORDER = ("주문번호", "order_id", "FK", "Y", "번호", "", "orders.order_id", "")
 def recipient(what, enc="암호화", nn="Y", tail=""):
+    """수령인 이름·전화번호·주소 컬럼 6줄을 만든다(what: 누구의 수령인인지, enc: 암호화 표시, nn: 필수 여부, tail: 설명 끝말)."""
     return [("수령인명", "recipient_name", "", nn, "암호문", "", "", f"{what} 받는 사람 이름({enc}){tail}"),
             ("수령인휴대전화번호", "recipient_mobile_phone_number", "", nn, "암호문", "", "", f"{what} 받는 사람 휴대전화번호({enc}){tail}"),
             ("수령인전화번호", "recipient_phone_number", "", "", "암호문", "", "", f"{what} 받는 사람 일반 전화번호({enc}). 없으면 비어 있다"),

@@ -27,7 +27,9 @@ DROWS = set(int(x) for x in re.findall(r"^\| D(\d+) \|", REC, re.M))
 
 out = defaultdict(list)
 L, R = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"  # 한글 조사가 붙어도 이름을 잡음(\b는 한글을 글자로 봄)
+# 점검 종류(kind)에 '문제' 한 줄을 더한다.
 def bad(kind, *msg): out[kind].append(("문제", " | ".join(map(str, msg))))
+# 점검 종류(kind)에 '확인 필요' 한 줄을 더한다.
 def check(kind, *msg): out[kind].append(("확인 필요", " | ".join(map(str, msg))))
 
 def texts(t):

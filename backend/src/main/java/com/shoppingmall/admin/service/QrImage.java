@@ -11,9 +11,11 @@ import com.google.zxing.qrcode.QRCodeWriter;
 /** 글 → QR 그림(SVG data URI). 2단계 인증 비밀값이 들어가므로 외부 QR 사이트를 쓰지 않고 서버에서 그린다 */
 final class QrImage {
 
+    /** 도구 모음이라 객체를 만들지 않는다 */
     private QrImage() {
     }
 
+    /** 글(text)을 QR 코드로 만들어 SVG 그림의 data URI("data:image/svg+xml;base64,...")로 돌려준다 */
     static String dataUri(String text) {
         try {
             BitMatrix m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0);

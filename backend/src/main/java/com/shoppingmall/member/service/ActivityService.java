@@ -26,6 +26,7 @@ public class ActivityService {
     private final JdbcTemplate jdbc;
     private final ProductQueryService products;
 
+    /** 상품 상세의 내 상태: 좋아요 눌렀는지, 좋아요 수, 위시리스트에 담았는지, 재입고 알림을 기다리는 단품 번호들 */
     public record ProductState(boolean liked, long likeCount, boolean wished, List<Long> waitingVariantIds) {
     }
 
@@ -50,6 +51,7 @@ public class ActivityService {
         return state(memberId, productId);
     }
 
+    /** 위시리스트 담기(on=true)·빼기(on=false). 이미 담겨 있으면 그대로 두고, 바뀐 내 상태를 돌려준다 */
     @Transactional
     public ProductState wish(long memberId, long productId, boolean on) {
         if (on) {
@@ -96,6 +98,7 @@ public class ActivityService {
         return state(memberId, productId);
     }
 
+    /** 재입고 알림 신청 취소: 내 신청이고 아직 알림 전·취소 전이면 취소일시를 적는다. 없으면 404 */
     @Transactional
     public void cancelRestock(long memberId, long alertId) {
         int n = jdbc.update("UPDATE restock_alert SET canceled_at = ?, updated_at = NOW() WHERE restock_alert_id = ? AND member_id = ? "
@@ -103,6 +106,7 @@ public class ActivityService {
         if (n == 0) throw ApiException.notFound("ALERT_NOT_FOUND", "기다리는 재입고 알림이 없습니다");
     }
 
+    /** 내 재입고 알림 목록(취소한 것 빼고 최근 50개): 상품·색상·사이즈 이름, 신청·알림 일시, 지금 팔 수 있는 개수 */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> restockAlerts(long memberId) {
         return jdbc.queryForList("SELECT a.restock_alert_id, a.product_variant_id, v.product_id, p.product_name, cc.code_name AS color_name, sc.code_name AS size_name, "
@@ -127,10 +131,12 @@ public class ActivityService {
         return n;
     }
 
+    /** 고객에게 보이는 상품인지 확인한다. 판매 전이거나 없는 상품이면 404 */
     private void visible(long productId) {
         products.detail(productId);   // 판매 전·없는 상품이면 404
     }
 
+    /** COUNT(*) 질의 결과가 1 이상이면 true */
     private boolean exists(String sql, Object... args) {
         Long n = jdbc.queryForObject(sql, Long.class, args);
         return n != null && n > 0;

@@ -11,7 +11,9 @@ import java.util.Map;
 public record ToolSpec(String name, String description, Map<String, Map<String, Object>> properties, List<String> required,
                        boolean needsApproval) {
 
+    /** 글(string) 입력 칸 하나의 모양을 만듦. */
     public static Map<String, Object> text(String description) { return Map.of("type", "string", "description", description); }
 
+    /** 정수(integer) 입력 칸 하나의 모양을 만듦. */
     public static Map<String, Object> integer(String description) { return Map.of("type", "integer", "description", description); }
 }

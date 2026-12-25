@@ -58,6 +58,7 @@ class ProductAdminFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 관리자 세션으로 요청을 보내고(JSON이 있으면 본문에 담음), 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(admin));
@@ -65,14 +66,17 @@ class ProductAdminFlowTest {
         return r;
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
 
+    /** 겹치지 않는 시험용 상품코드(ZT로 시작)를 만들어 돌려줌 */
     String code() {
         return "ZT" + (++seq) + System.nanoTime() % 100000;
     }
 
+    /** 상품코드와 덧붙일 JSON 칸으로 관리자 상품 등록 API를 불러(201이어야 함) 상품 번호를 돌려줌 */
     long create(String code, String extra) throws Exception {
         String json = "{\"productCode\":\"" + code + "\",\"productName\":\"관리자시험 자켓\"" + extra + "}";
         return ((Number) JsonPath.read(body(call(post("/api/admin/products"), json).andExpect(status().isCreated())), "$.productId")).longValue();
@@ -91,10 +95,12 @@ class ProductAdminFlowTest {
         return id;
     }
 
+    /** 상품의 지금 판매상태 코드를 돌려줌 */
     String saleStatus(long id) {
         return jdbc.queryForObject("SELECT sale_status_code FROM product WHERE product_id = ?", String.class, id);
     }
 
+    /** 상품의 판매상태를 바꾸는 요청을 보냄(판매 시작 시각을 주면 함께 보냄) */
     ResultActions changeStatus(long id, String to, LocalDateTime start) throws Exception {
         return call(post("/api/admin/products/" + id + "/status"), "{\"saleStatusCode\":\"" + to + "\"" + (start == null ? "" : ",\"saleStartAt\":\"" + start + "\"") + "}");
     }
@@ -120,6 +126,7 @@ class ProductAdminFlowTest {
     }
 
 
+    /** 상품을 등록하면 준비중이 되고 작업자와 함께 이력이 남으며, 상품코드 중복·소문자, 수입자 누락, 잘못된 제조연월은 막고 지우는 API는 없어야 함 */
     @Test
     void 등록하면_준비중이고_이력이_남으며_상품코드는_대문자숫자_중복불가() throws Exception {
         admin("tpa1", 2);
@@ -144,6 +151,7 @@ class ProductAdminFlowTest {
         call(delete("/api/admin/products/" + id), null).andExpect(status().is4xxClientError());
     }
 
+    /** 판매중으로 바꾸려면 고시·가격·단품·대표 이미지가 모두 있어야 하고, 판매 중에는 고시·대표 이미지·소재를 비울 수 없어야 함 */
     @Test
     void 판매중으로_바꾸려면_고시_가격_단품_대표이미지가_모두_있어야함() throws Exception {
         admin("tpa2", 2);
@@ -167,6 +175,7 @@ class ProductAdminFlowTest {
         call(put("/api/admin/products/" + ok + "/materials"), "[]").andExpect(jsonPath("$.code").value("NOT_READY_FOR_SALE"));
     }
 
+    /** 가방은 종류·소재 고시가 있어야 판매되고, 의류 소재는 고시가 아니라 소재 표에 적으며(부위별 합 100), 실측 길이는 소수 한 자리까지여야 함 */
     @Test
     void 가방은_종류와_소재_고시가_필요하고_의류의_소재는_고시에_적지_않음() throws Exception {
         admin("tpa3", 2);
@@ -194,6 +203,7 @@ class ProductAdminFlowTest {
                 .andExpect(jsonPath("$.code").value("INVALID_LENGTH"));
     }
 
+    /** 기능성·KC 인증 해당여부를 켜면 그 고시 줄이 꼭 있어야 하고, 해당하지 않는 굽높이 줄은 두지 않아야 판매중으로 바뀜(조건 275, D294) */
     @Test
     void 고시_해당여부를_켜면_그_고시줄이_꼭_있고_끄면_두지_않음() throws Exception {
         admin("tpa9", 2);
@@ -218,6 +228,7 @@ class ProductAdminFlowTest {
                 .andExpect(jsonPath("$.code").value("NOT_READY_FOR_SALE"));
     }
 
+    /** 반송도착(DLV_BACK) 재고변동은 창고 개수만 늘고 묶인 개수는 바뀌지 않아야 함(묶인 개수를 바꾸면 DB 검사에 걸림, D298·조건 242) */
     @Test
     void 반송도착_재고변동은_창고만_늘고_묶인개수는_그대로() {
         // D298, 조건 242: DLV_BACK = 창고 +, 묶인 0
@@ -228,6 +239,7 @@ class ProductAdminFlowTest {
                 + "stock_change_reason_code, stock_changed_at) VALUES (1, 1, 1, 'DLV_BACK', NOW())")).hasMessageContaining("ck_stock_change_history_sign");
     }
 
+    /** 판매예약은 미래 시각만 되고 그 시각이 되면 자동으로 판매중이 되며, 허용되지 않는 상태 바꾸기와 종료 시각이 지난 재판매는 막아야 함 */
     @Test
     void 판매예약은_미래만_되고_그때_자동으로_판매중() throws Exception {
         admin("tpa4", 2);
@@ -257,6 +269,7 @@ class ProductAdminFlowTest {
 
     // ───────── 단품·입고 ─────────
 
+    /** 색상·사이즈를 고르면 조합마다 단품이 생기고(이미 있는 조합은 건너뜀), 입고는 재고 기록으로 남으며, 단품 판매중지와 이미지 색·단품 지우기 규칙을 지켜야 함 */
     @Test
     void 색상과_사이즈를_고르면_조합마다_단품이_생기고_입고는_재고기록으로_남음() throws Exception {
         admin("tpa5", 2);
@@ -300,6 +313,7 @@ class ProductAdminFlowTest {
 
     // ───────── 가격 ─────────
 
+    /** 새 가격은 시작 시각에 앞 가격을 끝내 겹치지 않고, 지난 시각·잘못된 할인은 막으며, 시작 전 예약 가격만 지울 수 있어야 함(D80) */
     @Test
     void 새_가격은_그_시각에_앞_가격을_끝내고_예약가격은_지울수있음() throws Exception {
         admin("tpa6", 2);
@@ -334,6 +348,7 @@ class ProductAdminFlowTest {
 
     // ───────── 권한·이미지 파일 ─────────
 
+    /** 상품 권한이 없으면(상담 역할) 상품 목록을 못 보고, 상품 등록 같은 작업은 접속기록에 남아야 함 */
     @Test
     void 상품_권한이_없으면_못보고_작업은_접속기록에_남음() throws Exception {
         admin("tpa7", 3);   // 상담
@@ -349,6 +364,7 @@ class ProductAdminFlowTest {
         assertThat(codes).containsKeys("COLR", "SIZE", "NOTICE_TYPE");
     }
 
+    /** 이미지 올리기는 진짜 그림 파일만 받아 /images/product/ 주소로 열리고, 그림이 아닌 파일은 INVALID_IMAGE_FILE로 막아야 함 */
     @Test
     void 이미지는_그림파일만_올라가고_주소로_열림() throws Exception {
         admin("tpa9", 2);

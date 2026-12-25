@@ -30,6 +30,7 @@ public class JobSteps {
     private final TransactionTemplate tx;
     private final DataSource dataSource;
 
+    /** 트랜잭션 관리자와 DB 연결을 받아, 한 건마다 쓸 트랜잭션 도구를 만든다 */
     public JobSteps(PlatformTransactionManager tm, DataSource dataSource) {
         this.tx = new TransactionTemplate(tm);
         this.dataSource = dataSource;
@@ -48,6 +49,7 @@ public class JobSteps {
         return n;
     }
 
+    /** 이미 있는 트랜잭션 안에서 한 건을 DB 저장점으로 감싸 처리한다. 실패하면 그 건만 저장점까지 되돌리고 오류를 다시 던진다 */
     private <T> boolean inSavepoint(T item, Predicate<T> step) {
         Connection con = DataSourceUtils.getConnection(dataSource);   // 지금 트랜잭션의 연결
         Savepoint sp;

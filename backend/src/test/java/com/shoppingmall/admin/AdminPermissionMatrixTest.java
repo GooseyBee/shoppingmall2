@@ -44,10 +44,13 @@ class AdminPermissionMatrixTest {
     @Autowired PasswordEncoder encoder;
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mapping;
 
+    /** 관리자 API 하나의 정보(HTTP 방식·주소·권한 규칙·처리 메서드)를 담는 기록 */
     record Api(HttpMethod method, String path, AdminApi rule, HandlerMethod handler) {
+        /** "GET /api/admin/..."처럼 방식과 주소를 이어 붙인 이름을 돌려줌 */
         String name() { return method + " " + path; }
     }
 
+    /** 서버에 등록된 주소 중 @AdminApi가 붙은 /api/admin 주소를 모두 모아 이름 순으로 돌려줌 */
     List<Api> adminApis() {
         List<Api> out = new ArrayList<>();
         mapping.getHandlerMethods().forEach((info, h) -> {
@@ -64,6 +67,7 @@ class AdminPermissionMatrixTest {
         return out;
     }
 
+    /** 주어진 역할로 시험용 관리자를 만들어 로그인과 2단계 인증까지 마친 세션을 돌려줌 */
     MockHttpSession login(String id, long role) throws Exception {
         jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
                 + "VALUES (?, '권한표시험', ?, NOW(), FALSE)", id, encoder.encode("Admin12345!"));
@@ -112,11 +116,13 @@ class AdminPermissionMatrixTest {
         return b;
     }
 
+    /** 그 역할이 가진 권한을 "메뉴:일" 글자 묶음으로 DB에서 읽어 돌려줌 */
     Set<String> permissionsOf(long role) {
         return new HashSet<>(jdbc.queryForList("SELECT CONCAT(p.admin_menu_code, ':', p.admin_task_code) FROM admin_role_permission rp "
                 + "JOIN admin_permission p USING (admin_permission_id) WHERE rp.admin_role_id = ?", String.class, role));
     }
 
+    /** 역할 4개로 모든 관리자 API를 불러, 권한이 없으면 403 NO_PERMISSION, 보기 권한이 있으면 열려야 함(어긋난 것이 하나도 없어야 함) */
     @Test
     void 모든_관리자_API는_역할의_권한대로만_열린다() throws Exception {
         var apis = adminApis();
@@ -149,6 +155,7 @@ class AdminPermissionMatrixTest {
         assertThat(checked).isGreaterThan(100);
     }
 
+    /** 로그인하지 않은 세션으로 관리자 API를 부르면 모두 401이나 403으로 막혀야 함 */
     @Test
     void 손님_로그인이나_로그인_없이는_관리자_API에_못_들어간다() throws Exception {
         for (var a : adminApis()) {

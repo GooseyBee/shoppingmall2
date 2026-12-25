@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class StockFlowTest {
 
+    /** 시험 동안 진짜 결제대행사 대신 가짜(FakeGateway)를 쓰게 하는 설정 */
     @TestConfiguration
     static class FakeConfig {
+        /** 가짜 결제대행사를 만들어 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -59,22 +61,26 @@ class StockFlowTest {
     long adminId;
     int seq;
 
+    /** 시험마다 가짜 결제대행사의 기록과 설정을 처음 상태로 되돌림 */
     @BeforeEach
     void setUp() {
         toss.reset();
     }
 
+    /** 주어진 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions as(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         var r = as(admin, b, json);
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
         return r;
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
@@ -92,6 +98,7 @@ class StockFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 주어진 가격·재고로 판매 중인 시험 상품과 단품을 만들고 단품 번호를 돌려줌 */
     long variant(int price, int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZO" + (++seq) + System.nanoTime() % 100000, "주문관리시험" + seq, now.minusDays(1));
@@ -103,6 +110,7 @@ class StockFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** user05로 로그인해 단품을 수량만큼, 주어진 결제수단으로 주문하고 주문 번호를 돌려줌 */
     long order(long variantId, int qty, String method) throws Exception {
         as(customer, post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\",\"paymentMethod\":\"" + method
@@ -111,6 +119,7 @@ class StockFlowTest {
         return ((Number) JsonPath.read(body(as(customer, post("/api/orders"), json).andExpect(status().isCreated())), "$.orderId")).longValue();
     }
 
+    /** 주문의 결제를 시작하고 가짜 대행사로 승인까지 마친 뒤 {결제요청키, paymentKey}를 돌려줌 */
     String[] pay(long orderId, String method) throws Exception {
         String started = body(as(customer, post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"" + method + "\"}").andExpect(status().isCreated()));
         String key = JsonPath.read(started, "$.paymentRequestKey");
@@ -120,26 +129,33 @@ class StockFlowTest {
         return new String[] {key, pk};
     }
 
+    /** 주문의 첫 주문상품 번호를 돌려줌 */
     long itemOf(long orderId) {
         return jdbc.queryForObject("SELECT MIN(order_item_id) FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문상품의 가장 최근 상태 이력 한 줄을 돌려줌 */
     Map<String, Object> lastHistory(long itemId) {
         return jdbc.queryForMap("SELECT * FROM order_item_status_history WHERE order_item_id = ? ORDER BY status_changed_at DESC, order_item_status_history_id DESC LIMIT 1", itemId);
     }
 
+    /** 주문의 가장 최근 환불 번호를 돌려줌 */
+    /** 관리자 화면에서 단품 재고를 바꾸는 요청(입고·불량·폐기·실사 등 종류와 개수)을 보냄 */
     ResultActions stockChange(long v, String type, int q) throws Exception {
         return adm(post("/api/admin/product-variants/" + v + "/stock-changes"), "{\"type\":\"" + type + "\",\"quantity\":" + q + "}");
     }
 
+    /** 단품의 재고·잡아 둔 개수·묶인 개수를 DB에서 읽어 돌려줌 */
     Map<String, Object> variantRow(long v) {
         return jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ?", v);
     }
 
+    /** 주문상품의 지금 상태 코드를 돌려줌 */
     String itemStatus(long itemId) {
         return jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_item_id = ?", String.class, itemId);
     }
 
+    /** 불량·폐기·실사는 재고 메뉴 권한이 있어야 하고 남은·묶인 개수 안에서만 되며, 바뀐 것은 작업자와 함께 이력에 남아야 함. 재고 알림 기준도 확인 */
     @Test
     void 불량_폐기_실사는_묶인개수_안에서만_되고_작업자와_함께_이력에_남음() throws Exception {
         long v = variant(20000, 10);
@@ -165,6 +181,7 @@ class StockFlowTest {
         adm(put("/api/admin/product-variants/" + v + "/stock-alert"), "{\"quantity\":-1}").andExpect(jsonPath("$.code").value("INVALID_QUANTITY"));
     }
 
+    /** 실사로 재고가 모자라면 늦은 주문이 부족으로 잡히고, 손님이 기다리기를 고르면 재고대기가 되었다가 재입고로 충분해지면 준비중으로 돌아와야 함 */
     @Test
     void 실사로_모자라면_늦은주문이_부족이고_손님이_기다리기를_고르면_재입고때_되돌아옴() throws Exception {
         long v = variant(20000, 3);
@@ -197,6 +214,7 @@ class StockFlowTest {
         assertThat(lastHistory(i2)).containsEntry("change_actor_code", "SYSTEM").containsEntry("previous_status_code", "BACKORDERED");
     }
 
+    /** 일부만 모자라면 관리자가 모자란 만큼 나눈 줄로 재고대기를 걸고, 품절 취소는 모자란 줄에만 되어야 함 */
     @Test
     void 일부만_모자라면_관리자가_나눈줄로_재고대기하고_품절취소는_모자란것만() throws Exception {
         long v = variant(20000, 3);

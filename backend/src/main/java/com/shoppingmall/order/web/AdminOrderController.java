@@ -32,12 +32,15 @@ public class AdminOrderController {
     private final OrderService orders;
     private final PaymentService payments;
 
+    /** 관리자 취소 요청 본문(취소 사유 코드·내용, 취소할 상품·수량, 환불 계좌). */
     public record CancelRequest(String reasonCode, String reasonContent, List<CancelPart> items, RefundAccount refundAccount) {
     }
 
+    /** 주문메모 요청 본문(메모 내용). */
     public record MemoRequest(String memoContent) {
     }
 
+    /** GET /api/admin/orders: 관리자 주문 목록을 주문번호·기간·상태·회원 등으로 걸러 돌려주고 조회 조건을 기록한다. */
     @GetMapping("/orders")
     @AdminApi(menu = Menu.ORDER, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String orderNumber,
@@ -74,6 +77,7 @@ public class AdminOrderController {
                 Csv.yes("계좌 받을 환불", "refund_account_needed")), rows);
     }
 
+    /** GET /api/admin/orders/{id}: 관리자 주문 상세를 돌려주고 정보주체(주문)를 기록한다. */
     @GetMapping("/orders/{id}")
     @AdminApi(menu = Menu.ORDER, task = Task.VIEW)
     public Map<String, Object> detail(@PathVariable long id) {
@@ -108,6 +112,7 @@ public class AdminOrderController {
         return Map.of("refund", payments.submitRefundAccount(id, refundId, account, AdminWork.now().admin().adminId()));
     }
 
+    /** POST /api/admin/orders/{id}/memos: 관리자가 주문메모를 더하고 새 메모 ID를 돌려준다. */
     @PostMapping("/orders/{id}/memos")
     @ResponseStatus(HttpStatus.CREATED)
     @AdminApi(menu = Menu.ORDER, task = Task.EDIT)

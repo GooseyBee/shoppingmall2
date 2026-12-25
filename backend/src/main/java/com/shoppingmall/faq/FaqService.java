@@ -100,10 +100,12 @@ public class FaqService {
 
     // ───────── 관리자 ─────────
 
+    /** 관리자용: 숨긴 것까지 모든 FAQ를 {자리}를 채우지 않은 그대로 돌려준다. */
     public List<Faq> all() {
         return rows("", new Object[0]);
     }
 
+    /** FAQ를 새로 만든다. 입력을 확인해 저장하고 같은 뜻 다른 말도 넣은 뒤 FaqChanged 이벤트를 내고 새 ID를 돌려준다. */
     @Transactional
     public long create(Edit e, long adminId) {
         var x = valid(e);
@@ -116,6 +118,7 @@ public class FaqService {
         return id;
     }
 
+    /** FAQ를 고친다. 없으면 404. 같은 뜻 다른 말이 오면 통째로 바꾸고 FaqChanged 이벤트를 낸다. */
     @Transactional
     public void update(long faqId, Edit e, long adminId) {
         var x = valid(e);
@@ -126,6 +129,7 @@ public class FaqService {
         events.publishEvent(new FaqChanged(faqId));
     }
 
+    /** 입력을 확인하고 다듬어(앞뒤 공백 빼기, 순서 기본 0, 보이기 기본 true) 새 Edit로 돌려준다. 틀리면 400. */
     private Edit valid(Edit e) {
         if (e == null) throw ApiException.badRequest("INVALID_FAQ", "내용이 없습니다");
         String c = Rules.trimToNull(e.categoryCode());
@@ -150,6 +154,7 @@ public class FaqService {
                     faqId, t, now, adminId, now, adminId);
     }
 
+    /** 글의 앞뒤 공백을 빼고 글자 수가 min~max인지 확인해 돌려준다. 아니면 400. */
     private static String text(String s, int min, int max, String what) {
         String c = Rules.trimToNull(s);
         int n = c == null ? 0 : c.codePointCount(0, c.length());
@@ -159,6 +164,7 @@ public class FaqService {
 
     // ───────── 공통 ─────────
 
+    /** FAQ 표에서 where 조건에 맞는 줄을 분류·순서대로 읽고, 같은 뜻 다른 말을 붙여 돌려준다. */
     private List<Faq> rows(String where, Object[] args) {
         Map<Long, List<String>> similar = new HashMap<>();
         jdbc.query("SELECT faq_id, similar_question_text FROM faq_similar_question ORDER BY faq_similar_question_id",
@@ -169,6 +175,7 @@ public class FaqService {
                         similar.getOrDefault(r.getLong(1), List.of())), args);
     }
 
+    /** 답 글의 {자리}를 v의 값으로 바꾼 새 Faq를 돌려준다. 값이 없는 자리는 그대로 둔다. */
     private static Faq fill(Faq f, Map<String, String> v) {
         Matcher m = SLOT.matcher(f.answer());
         StringBuilder b = new StringBuilder();
@@ -197,11 +204,13 @@ public class FaqService {
         return v;
     }
 
+    /** sql로 첫 줄 하나를 읽어 돌려준다. 없으면 빈 Optional. */
     private Optional<Map<String, Object>> one(String sql, Object... args) {
         var l = jdbc.queryForList(sql, args);
         return l.isEmpty() ? Optional.empty() : Optional.of(l.get(0));
     }
 
+    /** 숫자를 "1,000원"처럼 쉼표 붙은 원 글로 바꾼다. null이면 "?원". */
     private static String won(Object n) {
         return n == null ? "?원" : String.format("%,d원", ((Number) n).longValue());
     }

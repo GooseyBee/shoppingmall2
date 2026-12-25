@@ -15,6 +15,7 @@ public class WithdrawnPhoneHashCleaner {
 
     private final JdbcTemplate jdbc;
 
+    /** 탈퇴한 지 30일이 지난 회원의 탈퇴휴대전화해시를 비우고 비운 건수를 돌려준다 */
     @Scheduled(cron = "0 0 3 * * *", zone = "Asia/Seoul")
     public int clean() {
         int n = jdbc.update("UPDATE member SET withdrawn_phone_hash = NULL, updated_at = NOW() "

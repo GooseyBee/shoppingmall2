@@ -1,7 +1,9 @@
 // 상품 목록(5-14, 상품 화면 PDF '상품 목록'): 정렬, 색상, 품절 빼기
+// g: 주소의 메뉴(카테고리·기획전) 번호, all: 그 메뉴의 모든 상품
 const g = Number(param('g'));
 let all = [];
 
+// 카테고리 나무(tree)에서 번호 id를 찾아 맨 위부터 그곳까지의 길을 돌려줌(없으면 null)
 function find(tree, id, path = []) {
   for (const n of tree) {
     if (n.displayGroupId === id) return [...path, n];
@@ -30,6 +32,7 @@ function spread(cards) {
   return [...out, ...vid, ...pho];
 }
 
+// 정렬·품절 빼기·색상 조건으로 상품을 불러와(GET /display-groups/{g}/products) 카드로 보여 주고 개수를 적음
 async function load() {
   const q = new URLSearchParams({sort: $('#sort').value, excludeSoldOut: $('#excludeSoldOut').checked});
   document.querySelectorAll('#colors input:checked').forEach(c => q.append('color', c.value));
@@ -41,6 +44,7 @@ async function load() {
   $('#count').textContent = `상품 ${cards.length}개`;
 }
 
+// 처음 열 때: 위쪽 메뉴, 제목, 왼쪽 하위 메뉴, 색상 고르기 칸을 그리고 조건이 바뀌면 다시 불러오게 함
 (async () => {
   const {cats, exh} = await header();
   const path = find(cats, g) || (exh.find(x => x.displayGroupId === g) ? [{displayGroupName: '기획전'}, exh.find(x => x.displayGroupId === g)] : null);

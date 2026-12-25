@@ -25,12 +25,15 @@ public class AdminMemberController {
 
     private final AdminMemberService members;
 
+    /** 정지·해제 요청: 사유 */
     public record ReasonRequest(String reason) {
     }
 
+    /** 등급 조정 요청: 바꿀 등급 번호 */
     public record GradeRequest(Long gradeId) {
     }
 
+    /** GET /api/admin/members: 회원 목록 찾기. 찾은 조건(휴대전화 번호는 빼고)과 건수를 접속기록에 남긴다 */
     @GetMapping("/members")
     @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String loginId, @RequestParam(required = false) String mobilePhone,
@@ -63,6 +66,7 @@ public class AdminMemberController {
                 Csv.col("주문 수", "order_count")), rows);
     }
 
+    /** GET /api/admin/members/{id}: 회원 상세(개인정보 포함). 접속기록에 정보주체 MEMBER를 남기고 등급 목록도 함께 돌려준다 */
     @GetMapping("/members/{id}")
     @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
     public Map<String, Object> detail(@PathVariable long id) {
@@ -72,6 +76,7 @@ public class AdminMemberController {
         return m;
     }
 
+    /** POST /api/admin/members/{id}/suspend: 회원 정지(사유 필수) */
     @PostMapping("/members/{id}/suspend")
     @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
     public Map<String, Object> suspend(@PathVariable long id, @RequestBody ReasonRequest r) {
@@ -80,6 +85,7 @@ public class AdminMemberController {
         return Map.of("statusCode", "SUSPENDED");
     }
 
+    /** POST /api/admin/members/{id}/reactivate: 정지 해제(사유는 선택) */
     @PostMapping("/members/{id}/reactivate")
     @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
     public Map<String, Object> reactivate(@PathVariable long id, @RequestBody(required = false) ReasonRequest r) {
@@ -88,6 +94,7 @@ public class AdminMemberController {
         return Map.of("statusCode", "ACTIVE");
     }
 
+    /** PUT /api/admin/members/{id}/grade: 회원 등급을 관리자가 바꾼다. 등급 번호가 없으면 400 */
     @PutMapping("/members/{id}/grade")
     @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
     public Map<String, Object> grade(@PathVariable long id, @RequestBody GradeRequest r) {

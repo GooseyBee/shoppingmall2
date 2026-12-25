@@ -122,9 +122,11 @@ changed_status_code|N|ACTIVE|바뀐 뒤 상태
 status_change_reason|N|NULL|정지할 때는 꼭 남김
 """)
 h, i = D.hot, D.inp
+# 휴대전화 입력칸(010-0000-0000) 모양 HTML을 만들고 컬럼 핀(r)을 붙인다.
 def tel(p, *r): return h(p, '<span class="sel" style="width:15mm">010</span>-<span class="el inp" style="width:15mm">0000</span>-<span class="el inp" style="width:15mm">0001</span>', *r, cls="grp")
 Q = " <q>*</q>"
 def terms_box(p):
+    """회원가입의 약관 동의 상자 HTML을 만든다(필수 3개·선택 2개, 약관·약관동의 컬럼 핀)."""
     r = ""
     for n, (req, t) in enumerate((("필수", "이용약관"), ("필수", "개인정보 수집·이용"), ("필수", "만 14세 이상 확인"), ("선택", "문자 수신"), ("선택", "이메일 수신"))):
         a = ["terms.is_required"], ["terms.terms_title", "terms.terms_type_code"], ["terms.terms_content"]
@@ -133,6 +135,7 @@ def terms_box(p):
         r += f'<div class="ck">{h(p, box, *(["member_terms_agreement.is_agreed", "member_terms_agreement.terms_id"] if s else []))}{h(p, f"[{req}]", *(a[0] if f else []))}&nbsp;{h(p, t, *(a[1] if f else []))}<span class="more">{h(p, "보기", *(a[2] if f else []))}</span></div>'
     return f'<div class="box"><div class="sh">약관 동의</div><div class="ck all"><span class="cb"></span><b>모두 동의</b></div>{r}</div>'
 def join(p):
+    """회원가입 화면 와이어프레임 HTML을 만든다(기본 정보·추가 정보·약관 동의, 회원 컬럼 핀)."""
     l = fr("아이디" + Q, i(p, "haneul01", "member_login.login_identifier", w=56)) + fr("비밀번호" + Q, i(p, "", "member_password.password_hash", w=56, ph="••••••••••"))
     l += fr("비밀번호 확인" + Q, i(p, "", w=56, ph="한 번 더 입력")) + fr("이름" + Q, i(p, "김하늘", "member.member_name", w=56))
     l += fr("주소", i(p, "06236", w=24) + '<span class="sb">우편번호 찾기</span>') + fr("", i(p, "서울 강남구 예시로 1", w=80)) + fr("", i(p, "101호", w=80))
@@ -143,6 +146,7 @@ def join(p):
     e += fr("생년월일" + Q, h(p, '<span class="el inp" style="width:17mm">2001</span>년<span class="el inp" style="width:12mm">4</span>월<span class="el inp" style="width:12mm">9</span>일', "member.birth_date", cls="grp"))
     return shop("회원가입", "member/join", f'<div class="two"><div>{sec("기본 정보", l)}{sec("추가 정보", e)}</div><div>{terms_box(p)}<div class="row2" style="display:block">{h(p, "가입하기", "member.joined_at", cls="go blk2")}</div><div class="note">주소를 넣으면 member_address에 기본 배송지로 저장(5쪽). 아이디는 member_login(2쪽), 동의는 member_terms_agreement(3쪽).</div></div></div>', "로그인")
 def login(p):
+    """로그인·아이디 찾기 화면 와이어프레임 HTML을 만든다(회원로그인·로그인이력·본인인증 컬럼 핀)."""
     a = f'<div class="box"><div class="sh">{h(p, "아이디 로그인", "member_login.login_method_code", "login_history.login_method_code")}</div>{fr("아이디", i(p, "haneul01", "member_login.login_identifier", w=50))}{fr("비밀번호", i(p, "", w=50, ph="••••••••••"))}<div class="row2">{h(p, "로그인", "login_history.login_at", cls="go blk2")}</div><div class="hint" style="text-align:center;margin:2mm 0">회원가입 &nbsp;|&nbsp; 아이디 찾기 &nbsp;|&nbsp; 비밀번호 찾기</div>'
     a += "".join(f'<div class="row2">{h(p, x + " 로그인", cls="go w blk2")}</div>' for x in ("네이버", "카카오", "구글")) + '<div class="go w blk2" style="margin:3mm 0 0">비회원 주문조회</div></div>'
     b = f'<div class="box"><div class="sh">{h(p, "아이디 찾기", "member_verification.verification_purpose_code")}</div>'
@@ -152,6 +156,7 @@ def login(p):
     return shop("로그인 · 아이디 찾기", "member/login", f'<div class="two eq"><div>{a}</div><div>{b}</div></div>', "로그인")
 MENU = lambda on: '<div class="mn">' + "<br>".join(f"<b>{x}</b>" if x == on else x for x in ("주문 조회", "적립금", "쿠폰", "관심 상품", "회원정보 수정", "배송지 관리", "로그아웃")) + "</div>"
 def modify(p):
+    """회원정보 수정 화면 와이어프레임 HTML을 만든다(회원등급·회원변경이력 컬럼 핀)."""
     g = f'<div class="box" style="font-size:10.6pt">김하늘 님은 [{h(p, "일반", "member_grade.member_grade_name")}] 회원입니다. 구매 금액의 {h(p, "1.0%", "member_grade.extra_point_rate")} 를 추가로 적립합니다.</div>'
     l = fr("아이디", '<span class="el inp" style="width:56mm;background:#f3f4f6">haneul01</span>') + fr("새 비밀번호", i(p, "", w=56, ph="바꿀 때만 입력")) + fr("비밀번호 확인", i(p, "", w=56, ph="한 번 더 입력")) + fr("이름" + Q, i(p, "김하늘", w=56))
     l += fr("휴대전화" + Q, tel(p) + '<span class="sb">인증번호 받기</span>') + fr("문자 수신", '<span class="rad" style="margin:0"><span class="ro on"></span>받음 &nbsp;&nbsp;<span class="ro"></span>받지 않음</span>')
@@ -159,6 +164,7 @@ def modify(p):
     l += fr("이메일 수신", '<span class="rad" style="margin:0"><span class="ro"></span>받음 &nbsp;&nbsp;<span class="ro on"></span>받지 않음</span>') + fr("성별", '<span class="rad" style="margin:0"><span class="ro"></span>남자 &nbsp;&nbsp;<span class="ro on"></span>여자</span>') + fr("생년월일", '<span class="el inp">2001-04-09</span>')
     return shop("회원정보 수정", "member/modify", f'<div class="side">{MENU("회원정보 수정")}<div>{g}{sec("기본 정보", l)}<div class="row2">{h(p, "수정하기", "member_change_history.changed_at", cls="go blk2")}</div><div class="hint">취소 &nbsp;|&nbsp; 회원탈퇴</div><div class="note" style="margin-top:3mm">바꾼 칸마다 한 줄. 줄을 그은 예전 값은 설명하려고 그린 것이며 실제 화면에는 새 값만 보임. 비밀번호는 바꾼 사실만 남기고 값은 비움.</div></div></div>')
 def address(p):
+    """배송지 관리 화면 와이어프레임 HTML을 만든다(배송지 목록·수정, 회원배송지 컬럼 핀)."""
     A = "member_address."
     t = f'<table><tr><th>배송지명</th><th>받는 분</th><th>휴대전화</th><th>주소</th><th></th></tr><tr><td>집 <span class="sb">기본</span></td><td>김하늘</td><td>010-0000-0001</td><td>(06236) 서울 강남구 예시로 1 101호</td><td><span class="sb">수정</span></td></tr><tr><td>회사</td><td>김하늘</td><td>010-0000-0001</td><td>(04524) 서울 중구 예시로 2 3층</td><td><span class="sb">수정</span></td></tr></table>'
     l = fr("배송지명" + Q, i(p, "집", A + "address_name", w=46)) + fr("받는 분" + Q, i(p, "김하늘", A + "recipient_name", w=46)) + fr("주소" + Q, i(p, "06236", A + "postal_code", w=26) + '<span class="sb">우편번호 찾기</span>')
@@ -166,6 +172,7 @@ def address(p):
     l += fr("", h(p, '<span class="cb on" style="vertical-align:-.5mm"></span>기본 배송지로 저장', A + "is_default")) + fr("", h(p, '<span class="cb" style="vertical-align:-.5mm"></span>주소록 고정', A + "is_fixed") + '<span class="hint">최근 배송 주소로 바뀌지 않게 함</span>')
     return shop("배송지 관리", "myshop/addr", f'<div class="side">{MENU("배송지 관리")}<div>{sec("배송지 목록", t, "10개까지")}{sec("배송지 수정", l)}<div class="go blk2">저장</div></div></div>')
 def detail(p):
+    """상품 상세 화면 가운데 고객 영역 기능(재입고 알림·좋아요·위시리스트) 와이어프레임 HTML을 만든다."""
     r = '<div class="crumb">홈 › 상의 › 후드</div><div class="ttl">레이어드 후드</div><div class="row2"><s>79,000원</s> <span class="big2">63,200원</span> 20%</div>'
     r += fr("색상", '<span class="opt on">네이비</span><span class="opt">그레이</span>') + fr("사이즈", '<span class="opt">S</span><span class="opt">M</span>' + h(p, '<span class="opt out" style="margin:0">L 품절</span>', "restock_alert.product_variant_id"))
     r += f'<div class="row2">{h(p, "재입고 알림 신청", "restock_alert.requested_at", cls="go w blk2")}</div><div class="row2"><span class="go w" style="flex:1">장바구니</span><span class="go" style="flex:1">바로구매</span></div>'

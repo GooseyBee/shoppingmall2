@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class ReturnFlowTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -60,12 +62,14 @@ class ReturnFlowTest {
     MockHttpSession session = new MockHttpSession();
     int seq;
 
+    /** 시험마다 가짜 대행사를 처음으로 되돌리고 시험 회원(user05)으로 로그인한다. */
     @BeforeEach
     void setUp() throws Exception {
         toss.reset();
         call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 30,000원짜리 시험 상품과 단품(검정·M)을 재고 수와 함께 넣고 단품 번호를 돌려준다. */
     long variant(int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZI" + (++seq) + System.nanoTime() % 100000, "문제시험" + seq, now.minusDays(1));
@@ -75,11 +79,13 @@ class ReturnFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 같은 로그인 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 응답 본문을 글자로 꺼낸다. */
     String body(ResultActions ra) throws Exception {
         return ra.andReturn().getResponse().getContentAsString();
     }
@@ -95,6 +101,7 @@ class ReturnFlowTest {
         return jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문상품을 송장 출력하고 택배사에 인계한 뒤 배송 번호를 돌려준다. */
     long sent(long itemId, int qty) {
         long orderId = jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, itemId);
         long d = delivery.print(orderId, CJ, tracking(), List.of(new Line(itemId, qty)), WORKER);
@@ -102,23 +109,28 @@ class ReturnFlowTest {
         return d;
     }
 
+    /** 시험용 12자리 송장번호를 아무렇게나 만든다. */
     String tracking() {
         return String.valueOf(800_000_000_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 99_999_999_999L));
     }
 
+    /** 단품의 [재고, 예약, 묶음(보류)] 수량을 돌려준다. */
     int[] stock(long v) {
         var m = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ?", v);
         return new int[] {((Number) m.get("stock_quantity")).intValue(), ((Number) m.get("reserved_quantity")).intValue(), ((Number) m.get("held_quantity")).intValue()};
     }
 
+    /** 배송 상태 코드를 읽어 온다. */
     String dStatus(long d) {
         return jdbc.queryForObject("SELECT delivery_status_code FROM delivery WHERE delivery_id = ?", String.class, d);
     }
 
+    /** 주문상품 상태 코드를 읽어 온다. */
     String itemStatus(long it) {
         return jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_item_id = ?", String.class, it);
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 아니면 "OK"를 돌려준다. */
     String code(Runnable r) {
         try {
             r.run();
@@ -144,22 +156,29 @@ class ReturnFlowTest {
 
     static String pickup = "{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}";
 
+    /** 반품·교환을 신청하고 반품요청 번호를 돌려준다. exchange는 교환받을 단품, images는 사진 주소 목록(JSON). */
     long ask(long orderId, String type, String reason, long it, int qty, Long exchange, String images) throws Exception {
         String json = "{\"typeCode\":\"" + type + "\",\"reasonCode\":\"" + reason + "\",\"items\":[{\"orderItemId\":" + it + ",\"quantity\":" + qty
                 + (exchange == null ? "" : ",\"exchangeProductVariantId\":" + exchange) + "}],\"pickup\":" + pickup + (images == null ? "" : ",\"imageUrls\":" + images) + "}";
         return ((Number) JsonPath.read(body(call(post("/api/orders/" + orderId + "/returns"), json).andExpect(status().isCreated())), "$.returnRequestId")).longValue();
     }
 
+    /** 반품·교환을 신청해 보고 응답의 오류 코드를 돌려준다(막혀야 하는 경우를 볼 때 씀). */
     String askCode(long orderId, String type, String reason, long it, int qty, Long exchange, String images) throws Exception {
         String json = "{\"typeCode\":\"" + type + "\",\"reasonCode\":\"" + reason + "\",\"items\":[{\"orderItemId\":" + it + ",\"quantity\":" + qty
                 + (exchange == null ? "" : ",\"exchangeProductVariantId\":" + exchange) + "}],\"pickup\":" + pickup + (images == null ? "" : ",\"imageUrls\":" + images) + "}";
         return JsonPath.read(body(call(post("/api/orders/" + orderId + "/returns"), json)), "$.code");
     }
 
+    /** 반품요청 상태 코드를 읽어 온다. */
     String rStatus(long id) {
         return jdbc.queryForObject("SELECT return_request_status_code FROM return_request WHERE return_request_id = ?", String.class, id);
     }
 
+    /**
+     * 변심으로 일부를 반품하면 반품 배송비와 처음 배송비를 빼고 돌려주는지 검사한다.
+     * 재고는 도착 때 묶였다가 검수 합격 때 풀리고, 진행 중에는 구매확정·회수 뒤 철회가 막히는지도 본다.
+     */
     @Test
     void 변심으로_일부를_반품하면_반품배송비와_처음배송비를_빼고_돌려주고_재고는_도착에_묶였다가_합격에_풀림() throws Exception {
         long v = variant(10), it = paidItem(v, 2);   // 30,000원 × 2 = 무료 배송
@@ -196,6 +215,7 @@ class ReturnFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM return_request_status_history WHERE return_request_id = ?", Integer.class, id)).isEqualTo(5);
     }
 
+    /** 사이즈 교환은 왕복 배송비를 내야 접수되고, 새 단품을 잡아 뒀다가 교환품 송장에서 빼는지 검사한다. */
     @Test
     void 사이즈_교환은_왕복배송비를_내야_받아주고_새단품을_잡아뒀다가_교환품_송장에서_뺌() throws Exception {
         long m = variant(10), it = paidItem(m, 1);
@@ -224,6 +244,7 @@ class ReturnFlowTest {
         assertThat(itemStatus(it)).isEqualTo("EXCHANGED");
     }
 
+    /** 교환품 재고가 모자라면 "기다리는 중"으로 보이고, 재입고되면 풀리는지 검사한다. */
     @Test
     void 교환품_재고가_모자라면_기다리는_중으로_보이고_재입고되면_풀림() throws Exception {
         long m = variant(10), it = paidItem(m, 1);
@@ -245,6 +266,7 @@ class ReturnFlowTest {
         assertThat(waiting.get()).isFalse();
     }
 
+    /** 반품 신청 기한·불량 사진 필수·철회·거절(사유 필수)·검수 불합격분 반송이 규칙대로 되는지 검사한다. */
     @Test
     void 기한_사진_철회_거절_불합격반송() throws Exception {
         long v = variant(10), it = paidItem(v, 2);
@@ -289,10 +311,12 @@ class ReturnFlowTest {
         return jdbc.queryForMap("SELECT * FROM refund WHERE return_request_id = ?", id);
     }
 
+    /** Map에서 숫자 값을 꺼내 int로 돌려준다. */
     static int num(Map<String, Object> m, String k) {
         return ((Number) m.get(k)).intValue();
     }
 
+    /** 나눠서 모두 반품하면 앞에서 뺀 처음 배송비를 돌려줘, 한꺼번에 반품한 것과 같은 금액이 되는지 검사한다. */
     @Test
     void 나눠서_모두_반품하면_앞에서_뺀_처음배송비를_돌려줘_한꺼번에_반품한_것과_같음() throws Exception {
         long v = variant(10);
@@ -317,6 +341,7 @@ class ReturnFlowTest {
         assertThat(num(c, "refund_amount") + num(d, "refund_amount")).isEqualTo(60000 - fee);
     }
 
+    /** 구매확정 뒤에는 불량만, 배송완료 뒤 3개월까지만 반품되는지 검사한다. */
     @Test
     void 구매확정_뒤에는_불량만_3개월까지_반품됨() throws Exception {
         long v = variant(10), it = paidItem(v, 1), orderId = delivered(it, 1);
@@ -338,10 +363,12 @@ class ReturnFlowTest {
         assertThat(jdbc.queryForObject("SELECT previous_status_code FROM order_item_status_history WHERE order_item_id = ? AND changed_status_code = 'RETURNED'", String.class, it)).isEqualTo("CONFIRMED");
     }
 
+    /** 그 주문의 적립금 이력 중 한 종류의 금액 합계를 돌려준다. */
     int pointSum(long orderId, String type) {
         return jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE order_id = ? AND point_change_type_code = ?", Integer.class, orderId, type);
     }
 
+    /** 구매확정 뒤 반품하면 확정 때 준 적립금의 그 몫을 되돌리고, 잔액이 모자라면 잔액까지만 빼는지 검사한다. */
     @Test
     void 구매확정_뒤_반품하면_확정때_준_적립금의_그_몫을_되돌리고_모자라면_잔액까지만() throws Exception {
         String photo = "[\"https://img.example.com/d.jpg\"]";
@@ -372,6 +399,7 @@ class ReturnFlowTest {
         assertThat(bal).isPositive();
     }
 
+    /** 교환 왕복 배송비를 기한까지 내지 않으면 저절로 교환이 철회되고, 새 단품에 잡아 둔 것도 풀리는지 검사한다. */
     @Test
     void 교환_왕복배송비를_기한까지_안_내면_저절로_교환이_끝나고_새단품_잡아둔것도_풀림() throws Exception {
         long m = variant(10), it = paidItem(m, 1);

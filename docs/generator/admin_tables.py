@@ -8,9 +8,11 @@ from table_builder import SYS, build
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
 T = []
 def table(name, kor, desc, cols, checks=(), idx=()):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=kor, desc=desc, cols=cols + SYS, checks=list(checks), idx=list(idx)))
 
 AUTO = "자동(AUTO_INCREMENT)"
+# 자동 증가 일련번호 PK 컬럼 한 줄을 만든다(what: 무엇을 식별하는지 설명에 넣는 말).
 def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다")
 ADMIN = "admin.admin_id"; ROLE = "admin_role.admin_role_id"
 LAW = "개인정보의 안전성 확보조치 기준"

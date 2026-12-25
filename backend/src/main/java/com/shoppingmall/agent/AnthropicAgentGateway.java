@@ -22,11 +22,13 @@ public class AnthropicAgentGateway implements AgentGateway {
     private final AnthropicClient client;
     private final String environmentId;
 
+    /** Anthropic 접속 도구와 쓸 환경 번호를 받아 둠. */
     public AnthropicAgentGateway(AnthropicClient client, String environmentId) {
         this.client = client;
         this.environmentId = environmentId;
     }
 
+    /** 에이전트 번호로 새 세션을 만들고 세션 번호를 돌려줌. */
     @Override
     public String startSession(String agentId, String title) {
         return client.beta().sessions().create(SessionCreateParams.builder()
@@ -36,6 +38,7 @@ public class AnthropicAgentGateway implements AgentGateway {
                 .build()).id();
     }
 
+    /** 세션 이벤트 스트림을 먼저 연 뒤 afterOpen을 하고, 오는 이벤트를 우리 모양으로 바꿔 onEvent에 넘김(false면 멈춤). */
     @Override
     public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
         try (var stream = client.beta().sessions().events().streamStreaming(sessionId)) {
@@ -46,6 +49,7 @@ public class AnthropicAgentGateway implements AgentGateway {
         }
     }
 
+    /** 손님·관리자가 쓴 글을 세션에 보냄. */
     @Override
     public void sendUserMessage(String sessionId, String text) {
         client.beta().sessions().events().send(sessionId, EventSendParams.builder()
@@ -53,6 +57,7 @@ public class AnthropicAgentGateway implements AgentGateway {
                 .build());
     }
 
+    /** 우리 서버에서 실행한 도구 결과(오류 여부 포함)를 세션에 보냄. */
     @Override
     public void sendToolResult(String sessionId, String toolUseEventId, String resultText, boolean isError) {
         client.beta().sessions().events().send(sessionId, EventSendParams.builder()
@@ -64,6 +69,7 @@ public class AnthropicAgentGateway implements AgentGateway {
                 .build());
     }
 
+    /** 승인을 기다리는 도구 호출에 허락·거절을 보냄. */
     @Override
     public void confirmTool(String sessionId, String toolUseEventId, boolean allow) {
         client.beta().sessions().events().send(sessionId, EventSendParams.builder()
@@ -75,6 +81,7 @@ public class AnthropicAgentGateway implements AgentGateway {
                 .build());
     }
 
+    /** Anthropic에서 세션과 그 기록을 지움. */
     @Override
     public void deleteSession(String sessionId) {
         client.beta().sessions().delete(sessionId);

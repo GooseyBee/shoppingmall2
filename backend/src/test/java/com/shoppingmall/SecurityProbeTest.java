@@ -42,6 +42,7 @@ class SecurityProbeTest {
     static final List<String> INJECTIONS = List.of("' OR '1'='1", "1; DROP TABLE member; --", "\" OR 1=1 --", "%' OR 1=1 #", "1 UNION SELECT admin_password_hash FROM admin",
             "\\'; SELECT SLEEP(5); --", "<script>alert(1)</script>");
 
+    /** 전체 관리 역할로 시험용 관리자를 만들어 로그인과 2단계 인증까지 마친 세션을 돌려줌 */
     MockHttpSession admin() throws Exception {
         String id = "secprobe" + System.nanoTime() % 100000;
         jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
@@ -57,6 +58,7 @@ class SecurityProbeTest {
         return s;
     }
 
+    /** 모든 응답에 nosniff·Referrer-Policy·CSP 보안 머리글이 붙고, 관리자 주소는 더 좁은 CSP(frame-ancestors 'none')여야 함 */
     @Test
     void 모든_응답에_보안_머리글이_붙고_관리자는_더_좁은_CSP() throws Exception {
         for (String u : List.of("/shop/index.html", "/api/categories", "/api/members/me", "/favicon.svg")) {
@@ -69,6 +71,7 @@ class SecurityProbeTest {
         assertThat(adminPage.getHeader("Content-Security-Policy")).contains("default-src 'self'").contains("frame-ancestors 'none'");
     }
 
+    /** SQL 주입 글자를 관리자 검색·로그인·비회원 주문 조회·상품 목록에 넣어도 500 오류가 없고, 다른 자료가 나오거나 표가 바뀌지 않아야 함 */
     @Test
     void SQL_주입_글자를_넣어도_서버_오류가_없고_다른_사람_자료가_안_나온다() throws Exception {
         var s = admin();
@@ -93,6 +96,7 @@ class SecurityProbeTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member", Integer.class)).isEqualTo(members);   // 표가 그대로
     }
 
+    /** HTML·SVG·실행 파일은 이름이 이미지여도 막고, 앞부분만 JPEG인 파일은 새 .jpg 이름으로 저장해 image/jpeg + nosniff로만 내보내야 함 */
     @Test
     void 이미지인_척하는_파일은_막고_앞부분만_이미지인_파일도_이미지로만_내보낸다() throws Exception {
         var s = admin();
@@ -114,10 +118,12 @@ class SecurityProbeTest {
         Files.deleteIfExists(Path.of("build/test-uploads/product").resolve(url.substring("/images/product/".length())));   // 시험이 만든 파일만 지움
     }
 
+    /** 글을 JSON 따옴표 글자로 감싸(역슬래시·따옴표는 이스케이프) 돌려줌 */
     static String quote(String s) {
         return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
+    /** 다른 사이트 Origin·Referer(또는 Origin null)로 보낸 바꾸는 요청은 CROSS_SITE_REQUEST로 거절하고, 우리 주소·읽기 요청·토스 웹훅은 막지 않아야 함 */
     @Test
     void 다른_사이트에서_보낸_바꾸는_요청은_Origin을_보고_거절() throws Exception {
         String body = "{\"loginId\":\"nobody\",\"password\":\"x\"}";

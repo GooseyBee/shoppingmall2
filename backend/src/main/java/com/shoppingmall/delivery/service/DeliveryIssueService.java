@@ -47,12 +47,14 @@ public class DeliveryIssueService {
     /** 왕복 배송비 납부기한(일). ◆ 교환 왕복 배송비와 같게(수납 납부기한 제안값 = 만든 일시 + 3일) */
     static final int RESEND_FEE_DAYS = 3;
 
+    /** 배송 문제 남기기·고치기 요청 본문: 유형, 안 일시, 책임, 처리 방법·내용, 택배사 확인 내용, 배상 청구·받은 금액·완료 일시, 해결 여부. */
     public record IssueRequest(String issueTypeCode, LocalDateTime issueFoundAt, String responsibilityCode, String handlingMethodCode,
                                String handlingContent, String carrierCheckContent, LocalDateTime compensationClaimedAt,
                                Integer compensationClaimAmount, Integer compensationReceivedAmount, LocalDateTime compensationCompletedAt,
                                Boolean resolved) {
     }
 
+    /** 되돌아온 물건 중 상한 것 한 줄(주문상품 ID, 상한 수량). */
     public record DamagedLine(Long orderItemId, Integer quantity) {
     }
 
@@ -82,10 +84,12 @@ public class DeliveryIssueService {
         return rows;
     }
 
+    /** 배송 문제 화면에 쓸 코드 이름 표(문제 유형, 책임, 처리 방법)를 돌려준다. */
     public Map<String, Map<String, String>> allCodes() {
         return Map.of("issueTypes", codes.names("ISSUE_TYPE"), "responsibilities", codes.names("RESPONSIBILITY"), "handlings", codes.names("ISSUE_HANDLING"));
     }
 
+    /** 문제 목록의 줄마다 유형·책임·처리 방법(있으면 배송상태) 코드의 화면 이름을 붙인다. */
     private void names(List<Map<String, Object>> rows) {
         var t = codes.names("ISSUE_TYPE");
         var r = codes.names("RESPONSIBILITY");
@@ -162,6 +166,7 @@ public class DeliveryIssueService {
                 resolve, workerId, workerId, issueId);
     }
 
+    /** 책임·처리 방법 코드, 글 길이(최대 TEXT_MAX자), 배상 금액(0원 이상)이 올바른지 확인한다. 틀리면 400. */
     private void check(IssueRequest r) {
         String resp = Rules.trimToNull(r.responsibilityCode()), how = Rules.trimToNull(r.handlingMethodCode());
         Rules.check(resp == null || codes.names("RESPONSIBILITY").containsKey(resp), "INVALID_RESPONSIBILITY", "책임을 다시 골라 주세요");
@@ -371,10 +376,12 @@ public class DeliveryIssueService {
         return id;
     }
 
+    /** DB 값(Boolean 또는 숫자)을 참·거짓으로 바꾼다. 둘 다 아니면 null. */
     private static Boolean asBool(Object o) {
         return o instanceof Boolean b ? b : o instanceof Number n ? n.intValue() != 0 : null;
     }
 
+    /** 글이 비어 있으면 null, 아니면 암호화한 글을 돌려준다. */
     private String encOrNull(String s) {
         return s == null || s.isBlank() ? null : crypto.encrypt(s);
     }

@@ -37,11 +37,13 @@ public class AdminWebConfig implements WebMvcConfigurer {
 
     private final Set<InetAddress> allowed;
 
+    /** 설정 admin.allowed-ips(쉼표로 나눈 IP 목록)를 읽어 허용 IP 묶음을 만든다. 비어 있으면 모든 IP 허용 */
     public AdminWebConfig(@Value("${admin.allowed-ips}") String ips) {
         this.allowed = Arrays.stream(ips.split(",")).map(String::trim).filter(s -> !s.isEmpty())
                 .map(AdminWebConfig::ip).collect(Collectors.toSet());
     }
 
+    /** IP 주소 글 하나를 InetAddress로 바꾼다. IP가 아닌 글(도메인 등)이면 서버를 켜지 않도록 오류 */
     private static InetAddress ip(String s) {
         if (!s.matches("[0-9.]+|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*")) throw new IllegalStateException("ADMIN_ALLOWED_IPS에는 IP 주소만 적으세요: " + s);
         try {
@@ -51,6 +53,7 @@ public class AdminWebConfig implements WebMvcConfigurer {
         }
     }
 
+    /** 접속한 IP가 허용 목록에 있으면 true(목록이 비었으면 늘 true) */
     boolean ipAllowed(String remote) {
         return allowed.isEmpty() || allowed.contains(ip(remote));
     }
@@ -75,9 +78,11 @@ public class AdminWebConfig implements WebMvcConfigurer {
         return new DefaultPointcutAdvisor(AnnotationMatchingPointcut.forMethodAnnotation(AdminApi.class), around);
     }
 
+    /** 관리자 주소에 들어오는 요청마다 허용 IP 확인, 보안 머리글 붙이기, @AdminApi 빠진 API 막기를 하는 검사기를 단다 */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new HandlerInterceptor() {
+            /** 요청마다 실행: 허용 안 된 IP면 403, 캐시 금지·CSP 등 머리글을 붙이고, /api/admin인데 @AdminApi가 없으면 오류 */
             @Override
             public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
                 if (!ipAllowed(req.getRemoteAddr()))
@@ -95,6 +100,7 @@ public class AdminWebConfig implements WebMvcConfigurer {
         }).addPathPatterns("/admin", "/admin/**", "/api/admin/**");
     }
 
+    /** /admin, /admin/ 으로 들어오면 관리자 로그인 화면으로 보낸다 */
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addRedirectViewController("/admin", "/admin/login.html");

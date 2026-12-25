@@ -1,24 +1,29 @@
 // 기준(정책) 관리(5-19): 배송비·추가배송비 지역 / 결제 기한 / 주문 기준. 새 줄로만 더함
+// kind: 이 화면이 다루는 기준(배송·결제·주문·반품·적립금, body의 data-policy), menu: 그 기준의 권한 메뉴, won: 원 단위 표시
 const kind = document.body.dataset.policy;
 const menu = {delivery: 'DELIVERY', payment: 'PAYMENT', order: 'ORDER', return: 'RETURN', point: 'MEMBER'}[kind];
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 let canEdit = false;
 
+// input: id 붙은 입력칸, field: 이름표+칸, tomorrow: 내일 0시(시작 일시 기본값), state: 시작 전인지 표시, delBtn: 시작 전 기준 지우기 단추
 const input = (id, props = {}) => el('input', {id, ...props});
 const field = (label, node) => [el('label', {htmlFor: node.id}, label), node];
 const tomorrow = () => { const d = new Date(Date.now() + 86400000); const two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T00:00`; };
 const state = r => r.future ? el('td', {}, '시작 전') : '적용 중·지남';
 const delBtn = (path) => canEdit && el('button', {className: 'small', onclick: e => act(e.target, async () => { render(await api('DELETE', path)); say('지웠습니다', true); })}, '지우기');
+// form: 더하기 칸(권한 있을 때만). 단추를 누르면 send로 저장하고 받은 결과로 다시 그림
 const form = (rows, button, send) => {
   if (!canEdit) return '';
   const b = el('button', {className: 'main'}, button);
   b.onclick = () => act(b, async () => { render(await send()); say('더했습니다', true); });
   return el('div', {className: 'box'}, rows.map(r => el('div', {className: 'row'}, r)), el('div', {className: 'row'}, b));
 };
+// table: 머리글·줄로 표 만들기(줄이 없으면 안내 글), num: 칸 값을 숫자로(비면 null)
 const table = (heads, rows, empty) => el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, heads.map(h => el('th', {}, h)))),
   el('tbody', {}, rows.length ? rows : el('tr', {}, el('td', {colSpan: heads.length, className: 'center'}, empty)))));
 const num = id => $('#' + id).value === '' ? null : Number($('#' + id).value);
 
+// 기준 목록 표와 새 기준 더하기 칸을 그림. kind에 따라 배송비·추가배송비 지역 / 결제 기한 / 반품·교환 / 적립금 / 주문 기준
 function render(D) {
   const box = $('#area');
   if (kind === 'delivery') {
@@ -79,6 +84,7 @@ function render(D) {
   }
 }
 
+// 처음 열 때: 위쪽 메뉴를 그리고 권한을 확인한 뒤 GET /policies/{kind}로 불러와 그림
 (async () => {
   const me = await header({delivery: '배송', payment: '결제', order: '주문', return: '반품', point: '고객'}[kind], menu);
   canEdit = me.full || me.permissions.includes(menu + ':EDIT');

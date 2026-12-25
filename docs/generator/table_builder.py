@@ -27,6 +27,7 @@ HF = PatternFill("solid", fgColor="DDE7F3"); SF = PatternFill("solid", fgColor="
 FS = 14  # 모든 표 글자 크기(사용자 지시 2026-11-27, D215)
 B = Font(bold=True, size=FS); BLUE = Font(color="1D4ED8", size=FS); thin = Side(style="thin", color="BBBBBB"); BOX = Border(top=thin, bottom=thin, left=thin, right=thin)
 def write(ws, r, vals, head=False):
+    """엑셀 시트 ws의 r번째 줄에 값들을 차례로 쓰고 테두리·줄바꿈·글꼴을 맞춘다. head이면 머리글 모양(굵게·배경색)으로 한다."""
     for c, v in enumerate(vals, 1):
         x = ws.cell(row=r, column=c, value=v); x.border = BOX
         x.alignment = Alignment(vertical="top", wrap_text=True); x.font = Font(size=FS)
@@ -48,6 +49,7 @@ def row(ws, r, cells, head=False, fill=None):
 
 def make_xlsx(T, XLSX, base=""):
     # 테이블 목록: 1행 제목, 엔티티 칸 없음, 핵심 테이블은 글자를 파란색으로(사용자 지시 2026-11-27, D215)
+    """테이블 목록 T로 xlsx 파일을 만든다. 첫 시트는 테이블 목록, 그 뒤로 테이블마다 시트 하나(컬럼·무결성·인덱스)를 두고 XLSX 경로에 저장한다."""
     wb = Workbook(); ws = wb.active; ws.title = "테이블 목록"
     write(ws, 1, [f"{base.replace('_', ' ')} 목록 ({len(T)}개)"] + [""] * 6, True)
     ws["A1"].font = Font(bold=True, size=20); ws["A1"].alignment = Alignment(vertical="center"); ws.merge_cells("A1:G1"); ws.row_dimensions[1].height = 36
@@ -88,6 +90,7 @@ def make_xlsx(T, XLSX, base=""):
 # 이 파일이 열려 있으면: 저장하지 않은 수정이 있을 때 멈추고, 없으면 같은 창 위치·탭으로 다시 연다.
 NUMBERS_APP = 'application id "com.apple.Numbers"'
 def osa(script):
+    """AppleScript 글을 osascript로 실행해 결과 글자를 돌려준다. 실패하면 Numbers 오류를 보이고 멈춘다."""
     script = script.replace('application "Numbers"', NUMBERS_APP)  # 문서를 여는 앱은 Numbers Creator Studio(com.apple.Numbers)
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=90)
     if r.returncode:
@@ -191,6 +194,7 @@ EXAMPLES = {"주문_테이블": "example_data.py", "결제_테이블": "payment_
 
 
 def add_examples(base, NUMBERS, app_path, view):
+    """영역에 예시 데이터 스크립트(EXAMPLES)가 있으면 그것을 실행해 Numbers 문서에 예시 표를 넣고 결과를 출력한다. --no-examples이면 건너뛴다."""
     if base not in EXAMPLES or "--no-examples" in sys.argv:
         return
     if view == "closed":  # 예시는 열린 문서에 넣으므로 연다(넣은 뒤에도 열어 둠)

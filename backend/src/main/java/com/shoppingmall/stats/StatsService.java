@@ -28,6 +28,7 @@ public class StatsService {
 
     /** 조회 기간과 묶음 */
     public record Range(LocalDate from, LocalDate to, String unit) {
+        /** 만들 때 기간·묶음이 올바른지 확인한다. 날짜가 없거나 순서가 틀리거나, 일별 1년·전체 10년을 넘으면 400을 던진다. */
         public Range {
             if (from == null || to == null) throw ApiException.badRequest("INVALID_RANGE", "기간을 고르세요");
             if (from.isAfter(to)) throw ApiException.badRequest("INVALID_RANGE", "시작일이 종료일보다 늦습니다");
@@ -43,6 +44,7 @@ public class StatsService {
             return new Range(from.minusDays(days), from.minusDays(1), unit);
         }
 
+        /** SQL 물음표에 넣을 값(시작일 0시, 종료일 다음 날 0시)을 돌려준다. */
         Object[] args() {
             return new Object[] {from.atStartOfDay(), to.plusDays(1).atStartOfDay()};
         }
@@ -66,6 +68,7 @@ public class StatsService {
             return out;
         }
 
+        /** 날짜 칸(column)을 묶음 칸 이름으로 바꾸는 SQL 식을 돌려준다(일·주 월요일·월). */
         String key(String column) {
             return switch (unit) {
                 case "WEEK" -> "DATE_FORMAT(DATE_SUB(DATE(" + column + "), INTERVAL WEEKDAY(" + column + ") DAY), '%Y-%m-%d')";
@@ -79,17 +82,20 @@ public class StatsService {
     private static final String PAID_ORDER = "(o.expected_payment_amount = 0 OR EXISTS (SELECT 1 FROM payment_collection pc JOIN payment p ON p.payment_collection_id = pc.payment_collection_id "
             + "WHERE pc.order_id = o.order_id AND pc.collection_reason_code = 'ORDER' AND p.payment_approved_at IS NOT NULL))";
 
+    /** 묶음 칸 이름과 숫자 두 칸을 돌려주는 sql을 실행해 칸 이름 → 숫자 표로 돌려준다. */
     private Map<String, Long> byBucket(String sql, Range r) {
         Map<String, Long> m = new HashMap<>();
         jdbc.query(sql, rs -> { m.put(rs.getString(1), rs.getLong(2)); }, r.args());
         return m;
     }
 
+    /** 숫자 하나를 돌려주는 sql을 실행해 그 값을 돌려준다(없으면 0). */
     private long one(String sql, Range r) {
         Long v = jdbc.queryForObject(sql, Long.class, r.args());
         return v == null ? 0 : v;
     }
 
+    /** 묶음 칸마다 여러 숫자 열을 한 줄로 모아 화면 그래프용 목록을 만든다. 값이 없는 칸은 0. */
     private static List<Map<String, Object>> series(Range r, Map<String, Map<String, Long>> cols) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (String b : r.buckets()) {
@@ -105,6 +111,7 @@ public class StatsService {
     private static final String PAID_SUM = "SELECT COALESCE(SUM(approved_payment_amount), 0) FROM payment WHERE payment_approved_at >= ? AND payment_approved_at < ?";
     private static final String REFUND_SUM = "SELECT COALESCE(SUM(cancel_amount), 0) FROM payment_cancel WHERE cancel_status_code = 'DONE' AND cancel_completed_at >= ? AND cancel_completed_at < ?";
 
+    /** 매출 통계: 묶음 칸별 결제·환불·순매출, 기간 합계, 앞 기간 순매출, 결제수단별 건수·금액을 돌려준다. */
     public Map<String, Object> sales(Range r) {
         Map<String, Long> paid = byBucket("SELECT " + r.key("payment_approved_at") + ", SUM(approved_payment_amount) FROM payment "
                 + "WHERE payment_approved_at >= ? AND payment_approved_at < ? GROUP BY 1", r);

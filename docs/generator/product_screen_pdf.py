@@ -115,6 +115,7 @@ is_used|N|true|쓰지 않으면 false
 """)
 h = D.hot
 def detail(p):
+    """상품 상세 화면 와이어프레임 HTML을 만든다(상품·단품·이미지·가격·실측·소재·고시 컬럼 핀)."""
     P, V, I, R, Q, A, N, C, K = (x + "." for x in ("product", "product_variant", "product_image", "product_price_history", "product_measurement", "product_material", "product_notice", "common_notice", "product_link"))
     g = f'{h(p, PIC, I + "image_url", I + "image_sequence", I + "color_code", cls="img")}<div class="ths">{PIC * 5}</div>'
     r = f'<div class="crumb">{h(p, "홈 › 상의 › 후드", P + "representative_display_group_id")}</div><div class="ttl">{h(p, "레이어드 후드", P + "product_name")}</div><div class="row2">{h(p, "LAYERED HOODIE", P + "product_english_name")} {h(p, "품번 T1", P + "product_code")}</div>'
@@ -130,9 +131,11 @@ def detail(p):
     n = "<table>" + "".join(f"<tr><th>{a}</th><td>{b}</td></tr>" for a, b in rows) + "</table>"
     return shop("상품 상세", "product/1", f'<div class="two eq"><div class="gal">{g}</div><div>{r}</div></div><div class="two eq"><div>{sec("상품 설명", l)}</div><div>{sec("상품정보 제공고시", n)}</div></div>')
 def listing(p):
+    """상품 목록 화면 와이어프레임 HTML을 만든다(카테고리 메뉴와 상품 칸, 전시그룹·전시상품 컬럼 핀)."""
     G, X = "display_group.", "display_product."
     m = [("아우터", "자켓", "집업", "코트"), ("상의", "티셔츠", "후드", "니트"), ("하의", "팬츠", "스커트", "데님"), ("기획전", "겨울 신상품", "아울렛", "&nbsp;")]
     def cell(x):
+        """메뉴 글자 x를 칸 HTML로 바꾼다. '상의'와 '후드'에는 전시그룹 컬럼 핀을 붙인다."""
         if x == "상의": return f'<b>{h(p, x, G + "parent_display_group_id")}</b>'
         if x == "후드": return h(p, x, G + "display_group_name", G + "sort_sequence")
         return x

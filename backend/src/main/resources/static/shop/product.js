@@ -1,7 +1,9 @@
 // 상품 상세(5-14, 상품 화면 PDF '상품 상세'): 색상·사이즈 고르기(품절·판매중지), 수량(최대 구매수량), 장바구니, 고시, 함께 스타일링
+// id: 주소의 상품 번호, P: 불러온 상품, color·size·qty: 고른 색·사이즈·수량, ME: 로그인한 회원, MY: 내 좋아요·위시 정보
 const id = param('id');
 let P, color = null, size = null, qty = 1, ME = null, MY = null;
 
+// variant: 고른 색·사이즈의 단품 찾기, pickable: 품절·판매중지가 아니라 고를 수 있나
 const variant = () => P.variants.find(v => v.color.code === color && v.size.code === size);
 const pickable = v => v && !v.soldOut && !v.saleStopped;
 
@@ -21,6 +23,7 @@ function showImages() {
   big.scrollLeft = 0; cnt.textContent = `1 / ${n}`; cnt.hidden = n < 2;
 }
 
+// 색상·사이즈 고르기 칸을 그림(품절·판매중지 표시). 고를 때마다 다시 그리고 장바구니·바로구매 단추를 켜거나 끔
 function showOptions() {
   const colors = [...new Map(P.variants.map(v => [v.color.code, v.color])).values()];
   // 색: 네모 색 + 이름(The Row 배치), 사이즈: 글자만, 품절은 줄(디자인 C) ◆
@@ -64,10 +67,12 @@ function showMine() {
   $('#mine').replaceChildren(like, wish, alert || '');
 }
 
+// 고른 단품을 장바구니에 담음(POST /cart/items)
 async function addToCart() {
   await api('POST', '/cart/items', {productVariantId: variant().productVariantId, quantity: qty});
 }
 
+// 처음 열 때: 위쪽 메뉴를 그리고 상품(GET /products/{id})과 내 정보를 불러와 이름·가격·사진·옵션·설명·소재·실측·고시·함께 스타일링·후기·문의를 채움
 (async () => {
   ({me: ME} = await header());
   [P, MY] = await Promise.all([api('GET', '/products/' + id), api('GET', `/products/${id}/my`).catch(() => null)]);
@@ -132,6 +137,7 @@ function qnaForm(productId) {
   $('#qnaForm').replaceChildren(el('div', {className: 'review'}, text, el('div', {}, secret, el('label', {htmlFor: 'qnaSecret'}, ' 비밀 문의(나와 관리자만 봄) '), b)));
 }
 
+// 상품 문의 목록을 쪽 단위로 불러와(GET /products/{id}/inquiries) 보여 줌. 내가 쓴 답변 전 문의는 고치기·지우기 단추
 async function showQna(productId, page = 1) {
   const r = await api('GET', `/products/${productId}/inquiries?page=${page}`);
   $('#qnaTitle').replaceChildren('상품 문의', r.total ? el('small', {}, `${r.total}개`) : '');

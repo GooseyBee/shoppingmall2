@@ -26,15 +26,19 @@ public class InquiryService {
 
     private final JdbcTemplate jdbc;
 
+    /** 상품 문의 쓰기·고치기 입력: 내용과 비밀문의 여부 */
     public record Ask(String content, Boolean secret) {
     }
 
+    /** 상담사가 적는 상담 입력: 상담방법·회원번호·주문번호(둘 다 비워도 됨)·제목·내용 */
     public record Consult(String method, Long memberId, Long orderId, String title, String content) {
     }
 
+    /** 상담 답변 입력: 답변 내용과 바꿀 상태(RECEIVED·IN_PROGRESS·DONE) */
     public record Answer(String answer, String status) {
     }
 
+    /** 글을 다듬고 글자 수(min~max)를 검사한 뒤 돌려줌. 어긋나면 code 오류 */
     static String text(String s, int min, int max, String code, String what) {
         String c = Rules.trimToNull(s);
         int n = c == null ? 0 : c.codePointCount(0, c.length());
@@ -42,10 +46,12 @@ public class InquiryService {
         return c;
     }
 
+    /** 지금 시각(나노초를 0으로 맞춤) */
     private static LocalDateTime now() {
         return LocalDateTime.now().withNano(0);
     }
 
+    /** 목록 한 쪽 응답을 만듦: 전체 개수·쪽 번호·쪽 크기·줄들 */
     private static Map<String, Object> page(Integer total, int p, List<Map<String, Object>> rows) {
         var m = new LinkedHashMap<String, Object>();
         m.put("total", total);
@@ -57,6 +63,7 @@ public class InquiryService {
 
     // ───────── 상품 문의 ─────────
 
+    /** 상품 문의 쓰기(회원만): 내용 5~1000자 검사, 상품이 있는지 확인 후 저장. 새 문의 번호를 돌려줌 */
     @Transactional
     public long ask(long memberId, long productId, Ask a) {
         String content = text(a == null ? null : a.content(), 5, 1000, "INVALID_INQUIRY_CONTENT", "문의");
@@ -68,12 +75,14 @@ public class InquiryService {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 내가 쓴 문의이고 아직 답변 전인지 확인하며 잠금. 아니면 INQUIRY_NOT_FOUND·ALREADY_ANSWERED 오류 */
     private void mineUnanswered(long memberId, long inquiryId) {
         var l = jdbc.queryForList("SELECT inquiry_answered_at FROM product_inquiry WHERE product_inquiry_id = ? AND member_id = ? FOR UPDATE", inquiryId, memberId);
         if (l.isEmpty()) throw ApiException.notFound("INQUIRY_NOT_FOUND", "문의를 찾을 수 없습니다");
         if (l.get(0).get("inquiry_answered_at") != null) throw ApiException.conflict("ALREADY_ANSWERED", "답변이 달린 문의는 고치거나 지울 수 없습니다");
     }
 
+    /** 내 상품 문의 고치기(답변 전에만): 내용과 비밀문의 여부를 바꿈 */
     @Transactional
     public void editAsk(long memberId, long inquiryId, Ask a) {
         String content = text(a == null ? null : a.content(), 5, 1000, "INVALID_INQUIRY_CONTENT", "문의");
@@ -82,6 +91,7 @@ public class InquiryService {
                 content, Boolean.TRUE.equals(a.secret()), now(), inquiryId);
     }
 
+    /** 내 상품 문의 지우기(답변 전에만) */
     @Transactional
     public void deleteAsk(long memberId, long inquiryId) {
         mineUnanswered(memberId, inquiryId);
@@ -125,6 +135,7 @@ public class InquiryService {
         return insertConsultation("BOARD", memberId, orderId, title, content, null);
     }
 
+    /** 내가 쓴 1:1 문의(게시판) 목록을 최근 것부터, 답변·이어진 주문번호와 함께 돌려줌 */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> mine(long memberId) {
         return jdbc.queryForList("SELECT c.consultation_id AS consultationId, c.consultation_title AS title, c.consultation_content AS content, "
@@ -133,6 +144,7 @@ public class InquiryService {
                 + "WHERE c.member_id = ? AND c.consultation_method_code = 'BOARD' ORDER BY c.consultation_received_at DESC, c.consultation_id DESC", memberId);
     }
 
+    /** 상담 1줄 저장 공통: 상담방법·제목(2~100자)·내용(5~2000자)을 검사하고, 회원·주문(회원이 있으면 그 회원 주문만)을 확인한 뒤 접수 상태로 넣음 */
     private long insertConsultation(String method, Long memberId, Long orderId, String title, String content, Long workerId) {
         Rules.check(method != null && METHODS.contains(method), "INVALID_METHOD", "상담방법을 골라 주세요");
         String t = text(title, 2, 100, "INVALID_TITLE", "제목");
@@ -162,6 +174,7 @@ public class InquiryService {
         return insertConsultation(c.method(), c.memberId(), c.orderId(), c.title(), c.content(), workerId);
     }
 
+    /** 관리자 상담 목록: 상태(OPEN은 완료 아닌 것)·상담방법·회원·주문으로 걸러, 완료 안 된 것·먼저 받은 것부터 한 쪽씩 돌려줌 */
     @Transactional(readOnly = true)
     public Map<String, Object> adminConsultations(String status, String method, Long memberId, Long orderId, int page) {
         int p = Math.max(1, page);
@@ -209,6 +222,7 @@ public class InquiryService {
         return l.get(0).get("member_id") instanceof Number m ? m.longValue() : null;
     }
 
+    /** 관리자 상품 문의 목록: view가 WAITING이면 답변 전 것만. 답변 전 것을 먼저, 한 쪽씩 돌려줌 */
     @Transactional(readOnly = true)
     public Map<String, Object> adminInquiries(String view, int page) {
         int p = Math.max(1, page);

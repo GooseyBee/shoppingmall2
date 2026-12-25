@@ -14,6 +14,7 @@ PW = "$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6"   # 모든 �
 
 
 def sysc(at, by=N, upd=N, uby=N):
+    """시스템 컬럼 4개 값(등록일시, 등록자, 수정일시, 수정자)을 만든다. 수정일시가 없으면 등록일시와 같게 한다."""
     return [at, by, upd or at, uby]
 
 
@@ -57,6 +58,7 @@ LIVE = [m[0] for m in M if m[6] != "WITHDRAWN"]
 
 
 def h(kind, v):
+    """해시값 자리 글자("hmac-종류-값")를 만든다. 값이 None이면 None을 돌려준다."""
     return None if v is None else f"hmac-{kind}-{v}"   # 해시 자리(앱에서 실제 HMAC으로 바꿈)
 
 

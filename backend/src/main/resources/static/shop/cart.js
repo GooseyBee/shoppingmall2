@@ -1,8 +1,10 @@
 // 장바구니(5-14): 수량·옵션 바꾸기, 빼기, 주문할 수 없는 줄 표시(주문 조건 8·32)
+// V: 불러온 장바구니, reasons: 주문할 수 없는 까닭 코드 → 안내 글
 let V;
 const reasons = {SOLD_OUT: '품절되어 주문할 수 없습니다', VARIANT_SALE_STOPPED: '판매를 멈춘 옵션이라 주문할 수 없습니다', NOT_ON_SALE: '지금 판매하지 않는 상품입니다',
   NOT_ENOUGH_STOCK: '남은 수량보다 많습니다. 수량을 줄여 주세요', OVER_MAX_PURCHASE: '한 사람이 살 수 있는 수량을 넘었습니다'};
 
+// 줄의 옵션(색·사이즈) 바꾸기 칸: 상품을 불러와(GET /products/{id}) 단품을 고르게 함(품절·판매중지는 못 고름)
 async function optionSelect(l) {
   const p = await api('GET', '/products/' + l.productId);
   const s = el('select', {'aria-label': '옵션 바꾸기'}, p.variants.map(v => el('option', {value: v.productVariantId, selected: v.productVariantId === l.productVariantId,
@@ -12,10 +14,12 @@ async function optionSelect(l) {
   return s;
 }
 
+// 줄의 수량·옵션을 바꿈(PATCH /cart/items/{번호}) 뒤 다시 그림. 실패해도 다시 그림
 async function change(l, body) {
   try { V = await api('PATCH', '/cart/items/' + l.cartItemId, body); await show(); } catch (e) { say(e.message); await show(); }
 }
 
+// 장바구니 표를 그림: 사진·이름·가격·옵션·수량(−/＋)·금액·빼기, 합계, 주문할 수 있는 줄이 있을 때만 '주문하기' 켬
 async function show() {
   refreshCartCount();
   const rows = [];
@@ -34,6 +38,7 @@ async function show() {
   $('#order').disabled = !V.lines.some(l => !l.unavailableReason);
 }
 
+// 처음 열 때: 위쪽 메뉴, 장바구니 불러오기(GET /cart), 주문하기를 누르면 주문서로 감
 (async () => {
   await header();
   V = await api('GET', '/cart');

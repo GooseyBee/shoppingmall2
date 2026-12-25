@@ -7,6 +7,7 @@ PROM = "http://127.0.0.1:9090/api/v1/alerts"
 run, n = sys.argv[1], int(sys.argv[2])
 
 def state():
+    """Prometheus 경보 목록에서 LoginFailureSpike 경보의 상태를 읽어 돌려준다. 없으면 "inactive"."""
     a = json.load(urllib.request.urlopen(PROM))["data"]["alerts"]
     s = [x["state"] for x in a if x["labels"].get("alertname") == "LoginFailureSpike"]
     return s[0] if s else "inactive"

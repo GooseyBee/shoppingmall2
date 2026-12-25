@@ -38,6 +38,7 @@ public class AdminAccountService {
     private final PasswordEncoder encoder;
     private final PermissionHistory history;
 
+    /** 계정 발급·비밀번호 초기화 결과: 관리자 번호, 아이디, 한 번만 보여 줄 임시 비밀번호 */
     public record Issued(long adminId, String loginId, String temporaryPassword) {
     }
 
@@ -45,6 +46,7 @@ public class AdminAccountService {
     private record Target(long id, String loginId, SortedMap<Long, String> roles, String status, boolean removed) {
     }
 
+    /** 관리자 계정 전체 목록을 돌려준다. 계정마다 맡은 역할·잠금 여부·2단계 인증 등록 여부·이름 지움 여부를 붙인다 */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
         var roles = new HashMap<Long, List<Map<String, Object>>>();
@@ -103,6 +105,7 @@ public class AdminAccountService {
         return changed;
     }
 
+    /** 다른 관리자 계정을 사용 중지한다. 마지막 전체 관리 관리자는 중지할 수 없고, 권한변경이력에 SUSPEND를 남긴다 */
     public void suspend(long adminId, String reason, AdminPrincipal by) {
         Target t = other(adminId, by);
         if (!t.status().equals("ACTIVE")) throw ApiException.conflict("ALREADY_SUSPENDED", "이미 중지된 계정입니다");
@@ -111,6 +114,7 @@ public class AdminAccountService {
         history.account("SUSPEND", adminId, null, reason, by.adminId());
     }
 
+    /** 중지된 계정을 다시 사용으로 바꾼다. 이름을 지운 계정이나 꺼진 역할이 있으면 거절하고, 이력에 REACTIVATE를 남긴다 */
     public void reactivate(long adminId, String reason, AdminPrincipal by) {
         Target t = other(adminId, by);
         if (t.status().equals("ACTIVE")) throw ApiException.conflict("ALREADY_ACTIVE", "이미 사용 중인 계정입니다");
@@ -140,6 +144,7 @@ public class AdminAccountService {
 
     // ───────── 도우미 ─────────
 
+    /** 바꿀 대상 관리자를 잠그고 읽는다. 자기 계정이면 거절하고, 없으면 "관리자를 찾을 수 없음" 오류 */
     private Target other(long adminId, AdminPrincipal by) {
         // FULL 역할 줄을 먼저 잠가서, 관리자 둘이 동시에 서로를 중지해도 한 명씩 차례로 처리한다
         jdbc.queryForList("SELECT admin_role_id FROM admin_role WHERE admin_role_code = 'FULL' FOR UPDATE");
@@ -152,6 +157,7 @@ public class AdminAccountService {
                 .stream().findFirst().orElseThrow(() -> ApiException.notFound("ADMIN_NOT_FOUND", "관리자를 찾을 수 없습니다"));
     }
 
+    /** 바꿀 대상이 사용 중인 계정일 때만 돌려준다(중지된 계정이면 오류) */
     private Target activeOther(long adminId, AdminPrincipal by) {
         Target t = other(adminId, by);
         if (!t.status().equals("ACTIVE")) throw ApiException.conflict("ALREADY_SUSPENDED", "중지된 계정입니다. 먼저 다시 사용으로 바꿔 주세요");
@@ -173,15 +179,18 @@ public class AdminAccountService {
         return new TreeSet<>(roleIds);
     }
 
+    /** 관리자에게 역할 하나를 맡긴다(admin_role_assignment에 한 줄 넣음) */
     private void assign(long adminId, long roleId, AdminPrincipal by) {
         jdbc.update("INSERT INTO admin_role_assignment (admin_id, admin_role_id, created_by, updated_by) VALUES (?,?,?,?)", adminId, roleId, by.adminId(), by.adminId());
     }
 
+    /** 역할이 있고 켜져 있는지 확인한다. 없거나 꺼진 역할이면 오류 */
     private void usableRole(long roleId) {
         var used = jdbc.queryForList("SELECT is_used FROM admin_role WHERE admin_role_id = ? FOR UPDATE", Boolean.class, roleId);
         Rules.check(!used.isEmpty() && used.get(0), "INVALID_ROLE", "없거나 꺼진 역할은 맡길 수 없습니다");
     }
 
+    /** 관리자 상태(ACTIVE·SUSPENDED)를 바꾼다. 중지면 중지 시각을 적고, 다시 사용이면 비운다 */
     private void status(long adminId, String status, AdminPrincipal by) {
         jdbc.update("UPDATE admin SET admin_status_code = ?, admin_suspended_at = IF(? = 'SUSPENDED', NOW(), NULL), updated_at = NOW(), updated_by = ? "
                 + "WHERE admin_id = ?", status, status, by.adminId(), adminId);

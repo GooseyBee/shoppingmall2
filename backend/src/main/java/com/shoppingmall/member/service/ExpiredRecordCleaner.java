@@ -19,6 +19,7 @@ public class ExpiredRecordCleaner {
 
     private final JdbcTemplate jdbc;
 
+    /** 매일 새벽 3시 10분: 로그인한 지 3개월이 지난 로그인이력을 지우고 지운 건수를 돌려준다 */
     @Scheduled(cron = "0 10 3 * * *", zone = "Asia/Seoul")
     public int deleteLoginHistory() {
         int n = jdbc.update("DELETE FROM login_history WHERE login_at < NOW() - INTERVAL ? MONTH", Rules.LOGIN_HISTORY_MONTHS);
@@ -26,6 +27,7 @@ public class ExpiredRecordCleaner {
         return n;
     }
 
+    /** 매일 새벽 3시 15분: 만료된 지 3개월이 지난 인증요청을 지우고 지운 건수를 돌려준다 */
     @Scheduled(cron = "0 15 3 * * *", zone = "Asia/Seoul")
     public int deleteVerifications() {
         int n = jdbc.update("DELETE FROM member_verification WHERE expires_at < NOW() - INTERVAL ? MONTH", Rules.VERIFICATION_MONTHS);

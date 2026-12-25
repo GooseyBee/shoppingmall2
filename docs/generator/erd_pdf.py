@@ -54,6 +54,7 @@ W, H, RH, HH = 1580, 1060, 24, 30
 
 
 def page(title, lead, cols, edges, rows_of, dim):
+    """관계도 한 쪽을 SVG로 그려 돌려준다. cols(열마다 테이블 이름)에 상자를 놓고 edges(FK)마다 선을 긋는다. dim에 든 테이블은 흐리게 한다."""
     n = len(cols); BW = 268 if n < 5 else 236; gap = (W - 60 - n * BW) / max(1, n - 1); gap = min(gap, 250)
     left = (W - n * BW - (n - 1) * gap) / 2
     pos, out = {}, []
@@ -64,6 +65,7 @@ def page(title, lead, cols, edges, rows_of, dim):
         y = 100 + (H - 120 - sum(hs) - sp * (len(hs) - 1)) / 2
         for t, h in zip(names, hs):
             pos[t] = (k, left + k * (BW + gap), y, h); y += h + sp
+    # 테이블 t 상자에서 컬럼 c 줄의 세로 가운데 위치(y)를 돌려준다.
     def rowy(t, c): return pos[t][2] + HH + RH * ([r[0] for r in rows_of(t)].index(c) + .5)
     # 선: 사이 공간마다 세로 자리(lane)를 따로 준다
     gut = {}
@@ -108,6 +110,7 @@ def page(title, lead, cols, edges, rows_of, dim):
 
 
 def keyrows(t, extra=()):
+    """테이블 t에서 관계도에 보일 줄(PK·FK 칸, extra 칸)을 (칸 이름, 키 종류)로 모아 돌려준다. 시스템 컬럼은 뺀다."""
     r = []
     for c in TB[t]["cols"]:
         k = [x for x in ("PK", "FK") if x in c[2]]
@@ -119,10 +122,12 @@ LEGEND = "부모 쪽 | 필수 ○ 선택(점선) · 자식 쪽 까마귀발 = �
 
 
 def main(out):
+    """전체 관계도 쪽들(영역을 잇는 관계 1쪽 + 영역마다 1쪽)을 SVG로 그리고, 빠진 테이블·FK가 없는지 확인한 뒤 PDF(out)로 만든다."""
     svgs, drawn = [], []
     used = {t for f in CROSS for t in (f["child"], f["parent"])}
     assert sorted(used) == sorted(t for c in OVER for t in c), used ^ {t for c in OVER for t in c}
     def over_rows(t):
+        """영역을 잇는 관계도에서 테이블 t에 보일 줄(다른 영역과 잇는 FK 칸과 그 FK가 가리키는 칸)만 돌려준다."""
         need = {f["col"] for f in CROSS if f["child"] == t} | {f["pcol"] for f in CROSS if f["parent"] == t}
         return [r for r in keyrows(t) if r[0] in need]
     key = " · ".join(f'<tspan fill="{a[2]}" font-weight="700">{a[1]}</tspan> {sum(v == a[0] for v in AREA.values())}개' for a in AREAS)
@@ -134,6 +139,7 @@ def main(out):
         ext = set(names) - set(own)
         assert ext == {f["parent"] for f in edges} - set(own), (a, ext)
         def rows(t, ext=ext, edges=edges):
+            """영역 관계도에서 테이블 t에 보일 줄을 돌려준다. 다른 영역 테이블(ext)이면 이 영역에서 가리키는 칸만 남긴다."""
             r = keyrows(t)
             return [x for x in r if x[0] in {f["pcol"] for f in edges if f["parent"] == t}] if t in ext else r
         lead = LEGEND

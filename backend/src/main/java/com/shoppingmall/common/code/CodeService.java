@@ -17,6 +17,7 @@ public class CodeService {
 
     private final JdbcTemplate jdbc;
 
+    /** code 표의 그룹(group)에 사용 중인 코드(code)가 있으면 true */
     public boolean exists(String group, String code) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM code WHERE code_group_code = ? AND code = ? AND is_used = TRUE",
                 Integer.class, group, code);

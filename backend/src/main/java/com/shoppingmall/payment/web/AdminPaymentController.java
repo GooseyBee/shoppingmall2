@@ -25,12 +25,15 @@ public class AdminPaymentController {
     private final AdminPaymentService admin;
     private final PaymentService payments;
 
+    /** 결제취소 다시 시도 요청: 실패 원인을 확인한 내용 */
     public record RetryRequest(String checkContent) {
     }
 
+    /** 결제보류·해제 요청: 사유 */
     public record ReasonRequest(String reasonContent) {
     }
 
+    /** GET /api/admin/refunds: 환불 처리 목록(view로 실패·처리중·계좌 필요·기한 지남·완료를 고름). 접속기록에 조회조건을 남김 */
     @GetMapping("/refunds")
     @AdminApi(menu = Menu.PAYMENT, task = Task.VIEW)
     public Map<String, Object> refunds(@RequestParam(required = false) String view, @RequestParam(defaultValue = "1") int page) {
@@ -65,6 +68,7 @@ public class AdminPaymentController {
         return Map.of("refundStatusCode", status);
     }
 
+    /** POST /api/admin/orders/{orderId}/holds: 주문의 완료된 결제를 결제보류(사유 필수). 새 보류 번호를 돌려줌 */
     @PostMapping("/orders/{orderId}/holds")
     @ResponseStatus(HttpStatus.CREATED)
     @AdminApi(menu = Menu.PAYMENT, task = Task.EDIT)
@@ -74,6 +78,7 @@ public class AdminPaymentController {
         return Map.of("paymentHoldId", id);
     }
 
+    /** POST /api/admin/payment-holds/{holdId}/release: 결제보류 해제(사유 필수). 접속기록에 그 주문을 남김 */
     @PostMapping("/payment-holds/{holdId}/release")
     @AdminApi(menu = Menu.PAYMENT, task = Task.EDIT)
     public Map<String, Object> release(@PathVariable long holdId, @RequestBody ReasonRequest r) {

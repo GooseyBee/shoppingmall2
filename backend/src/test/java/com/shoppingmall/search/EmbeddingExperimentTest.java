@@ -24,25 +24,30 @@ class EmbeddingExperimentTest {
     @Autowired EmbeddingService e;
     @Autowired FaqService faqs;
 
+    /** 시험 세트의 한 줄: 나눔(dev/test), 정답 FAQ 질문들(비면 상관없는 말), 손님 말. */
     record Q(String split, Set<String> expect, String text) {
     }
 
     /** 방법 하나: FAQ들로 준비 → 손님 말마다 FAQ별 점수 */
     interface Method {
+        /** 손님 말 하나에 대해 FAQ마다 점수를 매겨 배열로 돌려준다. */
         double[] scores(String q);
     }
 
     List<Faq> list;
     Map<String, float[]> cache = new HashMap<>();
 
+    /** 손님 말(query)의 임베딩 벡터를 돌려준다. 한 번 만든 것은 저장해 두고 다시 쓴다. */
     float[] qv(String t) {
         return cache.computeIfAbsent("q:" + t, k -> e.query(t));
     }
 
+    /** 글(passage)의 임베딩 벡터를 돌려준다. 한 번 만든 것은 저장해 두고 다시 쓴다. */
     float[] pv(String t) {
         return cache.computeIfAbsent("p:" + t, k -> e.passage(t));
     }
 
+    /** 시험 세트를 읽고 여러 유사 검색 방법(A~Q2)을 만들어, 방법마다 dev·test 점수를 표로 출력하는 실험. */
     @Test
     void run() throws IOException {
         list = faqs.shown(null);
@@ -88,6 +93,7 @@ class EmbeddingExperimentTest {
         for (var m : methods.entrySet()) report(m.getKey(), m.getValue(), qs);
     }
 
+    /** FAQ의 질문과 다른 말(비슷한 질문)들의 벡터 목록을 돌려준다. */
     List<float[]> all(Faq f) {
         List<float[]> l = new ArrayList<>();
         l.add(qv(f.question()));
@@ -110,6 +116,7 @@ class EmbeddingExperimentTest {
         };
     }
 
+    /** 벡터 a에서 b를 빼고 길이를 1로 맞춘 새 벡터를 돌려준다. */
     static float[] sub(float[] a, float[] b) {
         float[] r = new float[a.length];
         double n = 0;
@@ -267,6 +274,7 @@ class EmbeddingExperimentTest {
         };
     }
 
+    /** 두 벡터의 내적을 돌려준다. */
     static double dot(float[] a, float[] b) {
         double d = 0;
         for (int i = 0; i < a.length; i++) d += a[i] * b[i];
@@ -300,6 +308,7 @@ class EmbeddingExperimentTest {
         };
     }
 
+    /** 글에서 한글·영문·숫자만 남겨 두 글자씩 끊은 묶음(2-gram)을 돌려준다. */
     static Set<String> bigrams(String t) {
         String x = t.replaceAll("[^가-힣A-Za-z0-9]", "");
         Set<String> r = new HashSet<>();
@@ -307,9 +316,11 @@ class EmbeddingExperimentTest {
         return r;
     }
 
+    /** 손님 말 하나의 결과: 1위 FAQ 번호와 그 점수. */
     record Row(Q q, int best, double score) {
     }
 
+    /** 방법 하나로 모든 손님 말을 채점하고, dev에서 고른 기준으로 test 결과와 1위 틀린 것들을 출력한다. */
     void report(String name, Method m, List<Q> qs) {
         List<Row> rows = new ArrayList<>();
         for (Q q : qs) {
@@ -343,10 +354,12 @@ class EmbeddingExperimentTest {
         System.out.println("[실험]     1위 틀림: " + wrong);
     }
 
+    /** 1위로 고른 FAQ가 정답 목록에 있는지 돌려준다. */
     boolean right(Row r) {
         return r.q().expect().contains(list.get(r.best()).question());
     }
 
+    /** 주어진 나눔(dev/test)에서 기준 t로 맞힘+거름이 몇 개인지 센다. */
     int good(List<Row> rows, String split, double t) {
         int g = 0;
         for (Row r : rows) {

@@ -22,6 +22,7 @@ public class FaqController {
     private final FaqService faqs;
     private final FaqSearchService search;
 
+    /** GET /api/faqs: 손님에게 보이는 FAQ 목록(category로 거를 수 있음)과 분류 목록 */
     @GetMapping("/api/faqs")
     public Map<String, Object> shown(@RequestParam(required = false) String category) {
         return Map.of("categories", FaqService.CATEGORIES, "faqs", faqs.shown(category));
@@ -33,6 +34,7 @@ public class FaqController {
         return search.search(q, 3);
     }
 
+    /** GET /api/admin/faqs: 관리자 FAQ 전체 목록(숨긴 것 포함)과 분류·정책 값. 접속기록에 남김 */
     @GetMapping("/api/admin/faqs")
     @AdminApi(menu = Menu.INQUIRY, task = Task.VIEW)
     public Map<String, Object> all() {
@@ -41,6 +43,7 @@ public class FaqController {
         return Map.of("categories", FaqService.CATEGORIES, "slots", faqs.policyValues(), "faqs", l);
     }
 
+    /** POST /api/admin/faqs: FAQ 새로 쓰기. 새 FAQ 번호를 돌려줌 */
     @PostMapping("/api/admin/faqs")
     @AdminApi(menu = Menu.INQUIRY, task = Task.EDIT)
     @ResponseStatus(HttpStatus.CREATED)
@@ -48,6 +51,7 @@ public class FaqController {
         return Map.of("faqId", faqs.create(e, AdminWork.now().admin().adminId()));
     }
 
+    /** PUT /api/admin/faqs/{faqId}: FAQ 고치기 */
     @PutMapping("/api/admin/faqs/{faqId}")
     @AdminApi(menu = Menu.INQUIRY, task = Task.EDIT)
     public Map<String, Object> update(@PathVariable long faqId, @RequestBody Edit e) {

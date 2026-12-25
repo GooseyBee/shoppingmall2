@@ -1,8 +1,11 @@
+// 관리자 계정 화면: 계정 발급, 역할 바꾸기, 중지·다시 사용, 비밀번호·2단계 인증 초기화
+// me: 로그인한 나, roles: 모든 역할 목록
 let me, roles;
 
 /** 역할 체크 칸. 꺼진 역할은 이미 맡은 것만 보임(빼기만 할 수 있음) */
 const roleBoxes = mine => roles.filter(r => r.used || mine.includes(r.roleId)).map(r =>
   el('label', {className: 'check'}, el('input', {type: 'checkbox', value: r.roleId, checked: mine.includes(r.roleId)}), ' ' + r.name + ' '));
+// 체크 칸 묶음에서 고른 역할 번호들
 const picked = box => [...box.querySelectorAll('input:checked')].map(i => Number(i.value));
 
 /** 역할 고르는 창. 취소하면 null */
@@ -23,11 +26,13 @@ function askRoles(a, mine) {
   });
 }
 
+// 계정 목록을 불러와(GET /accounts) 표를 그림. 줄마다 상태에 맞는 단추(역할 바꾸기·중지·비밀번호 초기화·2단계 인증 초기화·다시 사용)
 async function load() {
   const list = await api('GET', '/accounts');
   $('#count').textContent = list.length + '명';
   $('#rows').replaceChildren(...list.map(a => {
     const active = a.statusCode === 'ACTIVE', self = a.adminId === me.adminId;
+    // button: 누르면 work를 하고(false를 돌려주면 그만둠) 목록을 다시 불러오는 단추
     const button = (text, work) => { const b = el('button', {className: 'small', onclick: () => act(b, async () => { if (await work() !== false) await load(); })}, text); return b; };
     const names = a.roles.map(r => r.name).join(', ');
     const change = active && !self && button('바꾸기', async () => {
@@ -62,6 +67,7 @@ async function load() {
   }));
 }
 
+// 발급·초기화한 임시 비밀번호를 한 번만 보여 주는 칸
 function issued(r, text) {
   const box = $('#issued');
   box.hidden = false;
@@ -70,6 +76,7 @@ function issued(r, text) {
   box.scrollIntoView({block: 'center'});
 }
 
+// 계정 발급: 아이디·이름·역할로 POST /accounts 뒤 임시 비밀번호를 보여 줌
 $('#issue').addEventListener('submit', e => {
   e.preventDefault();
   act($('#issue button'), async () => {
@@ -81,6 +88,7 @@ $('#issue').addEventListener('submit', e => {
   }).then(() => $('#msg').textContent && $('#msg').scrollIntoView({block: 'center'}));
 });
 
+// 처음 열 때: 위쪽 메뉴를 그리고 역할 목록을 불러와 발급 칸·계정 목록을 채움
 (async () => {
   me = await header('관리자 계정');
   roles = (await api('GET', '/roles')).roles;

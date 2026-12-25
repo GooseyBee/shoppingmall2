@@ -33,6 +33,7 @@ public class FirstAdmin implements ApplicationRunner {
     @Value("${admin.init-password}")
     private String password;
 
+    /** 서버가 켜진 뒤 한 번: 관리자가 없고 ADMIN_INIT_LOGIN_ID가 있으면, 아이디·비밀번호를 확인하고 전체 관리 역할의 첫 관리자를 만든다 */
     @Override
     @Transactional
     public void run(ApplicationArguments args) {

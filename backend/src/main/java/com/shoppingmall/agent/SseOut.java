@@ -20,10 +20,12 @@ final class SseOut implements AgentService.Sink {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final PrintWriter w;
 
+    /** 응답에 글을 쓰는 통로를 받아 둠(open으로만 만듦). */
     private SseOut(PrintWriter w) {
         this.w = w;
     }
 
+    /** 응답을 text/event-stream으로 설정하고(저장·모아 두기 막음) 흘려보내기 통로를 만듦. */
     static SseOut open(HttpServletResponse res) throws IOException {
         res.setContentType("text/event-stream");
         res.setCharacterEncoding("UTF-8");
@@ -32,6 +34,7 @@ final class SseOut implements AgentService.Sink {
         return new SseOut(res.getWriter());
     }
 
+    /** 이벤트 이름과 데이터(JSON)를 한 덩어리로 써서 바로 화면에 보냄. */
     @Override
     public void send(String event, Object data) {
         w.write("event: " + event + "\ndata: " + JSON.writeValueAsString(data) + "\n\n");

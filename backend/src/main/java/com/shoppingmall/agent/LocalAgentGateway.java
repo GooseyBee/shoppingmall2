@@ -27,6 +27,7 @@ public class LocalAgentGateway implements AgentGateway {
     private static final Pattern ORDER_NUMBER = Pattern.compile("\\d{8}-[A-Z0-9]{6}");
     private static final Pattern LOGIN_AND_AMOUNT = Pattern.compile("([a-z][a-z0-9_]{2,19})\\D{0,20}?(-?\\d[\\d,]*)\\s*원");
 
+    /** 연습용 세션 하나: 보낼 일을 쌓는 줄, 호출 번호별 도구 이름, 어느 에이전트로 열었는지 */
     private record Session(Deque<AgentEvent> queue, Map<String, String> toolNames, String agentId) {
     }
 
@@ -42,6 +43,7 @@ public class LocalAgentGateway implements AgentGateway {
         this.adminAgentId = adminAgentId;
     }
 
+    /** 연습용 세션 번호(sesn_local_…)를 새로 만들어 빈 세션을 넣고 그 번호를 돌려줌 */
     @Override
     public String startSession(String agentId, String title) {
         String id = "sesn_local_" + UUID.randomUUID().toString().replace("-", "");
@@ -54,6 +56,7 @@ public class LocalAgentGateway implements AgentGateway {
         return sessions.computeIfAbsent(id, k -> new Session(new ArrayDeque<>(), new ConcurrentHashMap<>(), null));
     }
 
+    /** afterOpen(말·결과 보내기)을 먼저 하고, 줄에 쌓인 일을 하나씩 onEvent에 넘김. 줄이 비거나 onEvent가 false면 멈춤 */
     @Override
     public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
         Session s = session(sessionId);
@@ -67,6 +70,10 @@ public class LocalAgentGateway implements AgentGateway {
         }
     }
 
+    /**
+     * 손님·관리자 말을 낱말 규칙으로 보고 쓸 도구를 고름. 고르지 못하면 안내 글로 끝내고,
+     * 고르면 안내 글 → 도구 호출(바꾸는 도구는 ask) → requires_action 멈춤 순서로 줄에 쌓음
+     */
     @Override
     public void sendUserMessage(String sessionId, String text) {
         Session s = session(sessionId);
@@ -89,6 +96,10 @@ public class LocalAgentGateway implements AgentGateway {
         push(s, AgentEvent.idle(id(), "requires_action"));
     }
 
+    /**
+     * 도구 결과를 받아 정리 글을 줄에 쌓고 end_turn으로 끝냄.
+     * 주문번호 없이 배송을 물었으면 최근 주문의 배송 조회(order_status)를 한 번 더 이어 감
+     */
     @Override
     public void sendToolResult(String sessionId, String toolUseEventId, String resultText, boolean isError) {
         Session s = session(sessionId);
@@ -106,6 +117,7 @@ public class LocalAgentGateway implements AgentGateway {
         push(s, AgentEvent.idle(id(), "end_turn"));
     }
 
+    /** 승인 답을 받으면 '처리된 승인' 메아리를 쌓음. 거절이면 '진행하지 않았습니다' 글로 끝냄 */
     @Override
     public void confirmTool(String sessionId, String toolUseEventId, boolean allow) {
         Session s = session(sessionId);
@@ -116,6 +128,7 @@ public class LocalAgentGateway implements AgentGateway {
         }
     }
 
+    /** 세션을 기억에서 지움 */
     @Override
     public void deleteSession(String sessionId) {
         sessions.remove(sessionId);
@@ -123,9 +136,14 @@ public class LocalAgentGateway implements AgentGateway {
 
     // ───────── 고르기 ─────────
 
+    /** 고른 도구 이름과 그 도구에 넣을 입력 */
     record Plan(String tool, ObjectNode input) {
     }
 
+    /**
+     * 손님 말에서 도구를 고름: 주문번호(+취소), 적립금, 반품·교환, 문의, 주문·배송, 상품 찾기 순으로 봄.
+     * 어디에도 안 맞고 4글자 이상이면 FAQ 찾기, 아니면 null
+     */
     Plan customerPlan(String text) {
         String t = text.strip();
         Matcher on = ORDER_NUMBER.matcher(t);
@@ -145,6 +163,7 @@ public class LocalAgentGateway implements AgentGateway {
         return t.codePointCount(0, t.length()) >= 4 ? plan("faq_search", "question", t) : null;   // 모르는 말은 FAQ에서 뜻이 비슷한 것을 찾아 봄
     }
 
+    /** 관리자 말에서 도구를 고름: 아이디+금액 적립금 조정, 재고, 주문번호, 입금 전 주문, 오늘 할 일 순. 안 맞으면 null */
     Plan adminPlan(String text) {
         String t = text.strip();
         Matcher la = LOGIN_AND_AMOUNT.matcher(t);
@@ -169,6 +188,7 @@ public class LocalAgentGateway implements AgentGateway {
         return m.find() ? m.group(1) : null;
     }
 
+    /** 도구 이름과 "이름, 값, 이름, 값…" 짝을 받아 입력 JSON을 만들어 Plan으로 돌려줌 */
     private Plan plan(String tool, String... kv) {
         ObjectNode in = json.createObjectNode();
         for (int i = 0; i + 1 < kv.length; i += 2) in.put(kv[i], kv[i + 1]);
@@ -186,12 +206,14 @@ public class LocalAgentGateway implements AgentGateway {
 
     // ───────── 정리 글 ─────────
 
+    /** 오류 결과에서 error 설명을 꺼냄. 없으면 '처리하지 못했습니다' */
     private String errorText(String result) {
         JsonNode n = read(result);
         String why = n.path("error").asString("");
         return why.isBlank() ? "처리하지 못했습니다." : why;
     }
 
+    /** 도구 이름과 결과 JSON을 받아, 도구마다 사람이 읽을 정리 글을 만들어 돌려줌. 민감정보를 가린 결과면 숨겼다고 알림 */
     String summary(String tool, String result) {
         JsonNode n = read(result);
         if (n.path("redacted").asBoolean(false)) return "도구 실행 후 민감정보가 포함된 결과를 숨겼습니다. 상세 화면에서 확인하세요.";
@@ -274,16 +296,19 @@ public class LocalAgentGateway implements AgentGateway {
         return b.toString();
     }
 
+    /** 결과에 그 칸이 있을 때만 "- 이름: 값" 한 줄을 더함 */
     private static void label(StringBuilder b, JsonNode n, String key, String name) {
         if (n.has(key)) b.append("\n- ").append(name).append(": ").append(n.get(key).asString());
     }
 
+    /** 숫자를 "1,000원"처럼 바꿈. 값이 없으면 "?원" */
     private static String won(JsonNode v) {
         if (v == null || v.isMissingNode() || v.isNull()) return "?원";
         if (!v.canConvertToLong()) return v.asString() + "원";
         return String.format("%,d원", v.asLong());
     }
 
+    /** 글을 JSON으로 읽음. 읽지 못하면 빈 JSON */
     private JsonNode read(String s) {
         try {
             return json.readTree(s == null ? "{}" : s);
@@ -292,12 +317,14 @@ public class LocalAgentGateway implements AgentGateway {
         }
     }
 
+    /** 세션 줄 끝에 일 하나를 쌓음(여러 곳에서 동시에 쌓아도 안전하게) */
     private void push(Session s, AgentEvent e) {
         synchronized (s) {
             s.queue().add(e);
         }
     }
 
+    /** 연습용 이벤트 번호(sevt_local_…)를 새로 만듦 */
     private String id() {
         return "sevt_local_" + UUID.randomUUID().toString().substring(0, 8) + "_" + seq.incrementAndGet();
     }
@@ -308,6 +335,7 @@ public class LocalAgentGateway implements AgentGateway {
         return s == null ? 0 : s.queue().size();
     }
 
+    /** 연습용 상담에서 물어볼 수 있는 예시 말 목록 */
     static List<String> examples() {
         return List.of("내 주문", "코트 찾아줘", "적립금", "반품 기준", "구매 확정은 언제 돼요", "오늘 할 일");
     }

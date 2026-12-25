@@ -7,10 +7,12 @@ from table_builder import SYS, build
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
 T = []
 def table(name, kor, ent, desc, cols, checks, idx):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
 
 AUTO = "자동(AUTO_INCREMENT)"
 OID = "orders.order_id"
+# 자동 증가 일련번호 PK 컬럼 한 줄을 만든다(what: 무엇을 식별하는지 설명에 넣는 말).
 def pk(kor, col, what): return (kor, col, "PK", "Y", "번호", AUTO, "", f"{what} 식별하는 일련번호. DB가 자동으로 부여한다(D104)")
 KEEP = "거래 기록이므로 삭제 금지(RESTRICT, 조건 42)"
 CODE = "code 테이블 해당 그룹에 등록된 값만 허용(애플리케이션에서 검증, 조건 43)"
@@ -159,6 +161,7 @@ table("order_item_status_history", "주문상품상태이력", "주문상품상�
   [("idx_order_item_status_history", "order_item_id, status_changed_at", "주문상품의 상태 변화를 일시순으로 조회")])
 
 def person(prefix_desc):
+    """수령인 이름·전화번호·주소 컬럼 6줄을 만든다(prefix_desc: 수령인명 설명 뒤에 붙일 말)."""
     return [("수령인명", "recipient_name", "", "Y", "암호문", "", "", f"받는 사람 이름(암호화). {prefix_desc}"),
     ("수령인휴대전화번호", "recipient_mobile_phone_number", "", "Y", "암호문", "", "", "받는 사람 휴대전화 번호(암호화). 필수(D91)"),
     ("수령인전화번호", "recipient_phone_number", "", "", "암호문", "", "", "받는 사람 일반전화 번호(암호화). 선택 입력이며 입력하지 않으면 비어 있다(D91)"),

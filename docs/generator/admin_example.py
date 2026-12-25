@@ -11,6 +11,7 @@ import sys
 N = None
 PW = "$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6"   # 시험 비밀번호 Test12345!
 ENC = lambda k: f"enc:v1:otp{k:02d}…"                                  # 암호화된 2단계 인증 비밀값(자리만)
+# 시스템 컬럼 4개 값(등록일시, 등록자, 수정일시, 수정자)을 만든다. 수정일시가 없으면 등록일시와 같게 한다.
 def sysc(at, by=N, upd=N, uby=N): return [at, by, upd or at, uby]
 
 D = {}
@@ -111,6 +112,7 @@ DATA = D
 
 
 def check():
+    """관리자 예시 데이터가 설계(admin_tables)에 맞는지 assert로 점검한다(줄 길이, 필수 칸 등)."""
     import contextlib, io
     with contextlib.redirect_stdout(io.StringIO()):
         import admin_tables as AT

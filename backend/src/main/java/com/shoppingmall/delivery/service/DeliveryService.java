@@ -44,6 +44,7 @@ public class DeliveryService {
     public record Line(Long orderItemId, Integer quantity) {
     }
 
+    /** 송장에 담긴 상품 한 줄(주문상품 번호·상품명·색상·사이즈·수량) */
     public record DeliveryItemView(long orderItemId, String productName, String colorName, String sizeName, int quantity) {
     }
 
@@ -244,6 +245,7 @@ public class DeliveryService {
         each(ids, id -> handOver(id, workerId));
     }
 
+    /** 여러 장을 한꺼번에 배송완료로 바꿈. 수령장소는 한 장일 때만 적을 수 있고, 하나라도 안 되면 모두 되돌린다 */
     @Transactional
     public void completeAll(List<Long> ids, LocalDateTime completedAt, String receivePlace, Long workerId) {
         Rules.check(Rules.trimToNull(receivePlace) == null || ids != null && ids.size() == 1, "RECEIVE_PLACE_ONE", "수령장소는 송장 하나를 처리할 때만 적을 수 있습니다");
@@ -342,16 +344,19 @@ public class DeliveryService {
         return d;
     }
 
+    /** 주문 줄을 FOR UPDATE로 잠금. 주문이 없으면 ORDER_NOT_FOUND 오류 */
     void lockOrder(long orderId) {
         if (jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId).isEmpty())
             throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
     }
 
+    /** 송장에 담긴 주문상품 줄들을 주문상품 번호 순으로 읽음 */
     private List<Map<String, Object>> deliveryItems(long deliveryId) {
         return jdbc.queryForList("SELECT oi.* FROM delivery_item di JOIN order_item oi ON oi.order_item_id = di.order_item_id "
                 + "WHERE di.delivery_id = ? ORDER BY oi.order_item_id", deliveryId);
     }
 
+    /** 주문상품 상태를 바꾸고 주문상품상태이력에 1줄(이전·바뀐 상태, 변경주체, 작업자)을 남김 */
     private void setItemStatus(long itemId, String from, String to, String actor, Long workerId) {
         jdbc.update("UPDATE order_item SET order_item_status_code = ?, updated_at = NOW(), updated_by = ? WHERE order_item_id = ?",
                 to, workerId, itemId);
@@ -360,16 +365,19 @@ public class DeliveryService {
                 + "VALUES (?,?,?,NOW(6),?,?,NOW(),?,NOW(),?)", itemId, from, to, actor, workerId, workerId, workerId);
     }
 
+    /** 재고변동이력에 1줄을 남김(변동 수량·사유코드·주문·작업자). 잡아 둔 개수 변동은 0 */
     void stockChange(long variantId, int qty, String reason, long orderId, Long workerId) {
         jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, "
                 + "stock_change_reason_code, stock_changed_at, order_id, worker_id, created_at, created_by, updated_at, updated_by) "
                 + "VALUES (?,?,0,?,NOW(),?,?,NOW(),?,NOW(),?)", variantId, qty, reason, orderId, workerId, workerId, workerId);
     }
 
+    /** DB 값(true/false 또는 1/0 숫자)을 Boolean으로 바꿈. 알 수 없으면 null */
     private static Boolean asBool(Object o) {
         return o instanceof Boolean b ? b : o instanceof Number n ? n.intValue() != 0 : null;
     }
 
+    /** DB 조회 결과 Map에서 k 칸의 숫자를 long으로 읽음 */
     private static long num(Map<String, Object> m, String k) {
         return ((Number) m.get(k)).longValue();
     }

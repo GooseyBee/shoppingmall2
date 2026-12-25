@@ -29,11 +29,13 @@ public class CryptoService {
     private final SecretKeySpec hmacKey;
     private final SecureRandom random = new SecureRandom();
 
+    /** .env의 두 키(base64)를 읽어 AES 키와 HMAC 키를 만든다 */
     public CryptoService(@Value("${CRYPTO_AES_KEY}") String aesKey, @Value("${CRYPTO_HMAC_KEY}") String hmacKey) {
         this.aesKey = new SecretKeySpec(key32(aesKey, "CRYPTO_AES_KEY"), "AES");
         this.hmacKey = new SecretKeySpec(key32(hmacKey, "CRYPTO_HMAC_KEY"), "HmacSHA256");
     }
 
+    /** base64 키 글을 32바이트로 풀고, base64가 아니거나 32바이트가 아니면 서버를 켜지 않도록 오류 */
     private static byte[] key32(String base64, String name) {
         byte[] k;
         try {
@@ -45,6 +47,7 @@ public class CryptoService {
         return k;
     }
 
+    /** 평문을 AES-GCM으로 암호화해 "v1:..." 글로 돌려준다. null이면 null */
     public String encrypt(String plain) {
         if (plain == null) return null;
         try {
@@ -62,6 +65,7 @@ public class CryptoService {
         }
     }
 
+    /** "v1:..." 암호문을 풀어 평문으로 돌려준다. 암호화 안 된 값이거나 키가 다르면 오류 */
     public String decrypt(String stored) {
         if (stored == null) return null;
         if (!stored.startsWith(PREFIX)) throw new IllegalStateException("암호화되지 않은 값이 DB에 있습니다");
@@ -75,6 +79,7 @@ public class CryptoService {
         }
     }
 
+    /** 값이 "v1:"로 시작하는 암호문이면 true */
     public boolean isEncrypted(String stored) {
         return stored != null && stored.startsWith(PREFIX);
     }
@@ -91,10 +96,12 @@ public class CryptoService {
         }
     }
 
+    /** 전화번호 검색용 해시("tel:" + 번호) */
     public String phoneHash(String phone) {
         return phone == null ? null : hmac("tel:" + phone);
     }
 
+    /** 이메일 검색용 해시("mail:" + 소문자 이메일) */
     public String emailHash(String email) {
         return email == null ? null : hmac("mail:" + email.toLowerCase());
     }

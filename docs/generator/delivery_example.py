@@ -26,6 +26,7 @@ def put(t, **kw):
     assert set(kw) == set(cols(t)), (t, set(kw) ^ set(cols(t)))
     D[t].append([kw[c] for c in cols(t)])
 REC = ("recipient_name", "recipient_mobile_phone_number", "recipient_phone_number", "postal_code", "base_address", "detail_address")
+# 원본 줄(src)에서 수령인 칸(REC)들의 값을 뽑아 사전으로 돌려준다(pre: 칸 이름 앞말). src가 없으면 모두 비운다.
 def rec(src, pre=""): return {k: src[pre + k] if src else N for k in REC}
 
 # 택배사(코드는 예시, 원문 확인 안 함). 쓰지 않는 택배사는 사용여부만 끔
@@ -39,6 +40,7 @@ for i, (name, code, used, at) in enumerate((("CJ대한통운", "CJ", "true", "20
 # 반품요청(번호는 신청 시간순). 회수지는 처음에 주문배송지를 보여 주고 고객이 고칠 수 있음(조건 205). 분리보관한 주문은 회수지를 비움
 S, A_, CU = "SYSTEM", "ADMIN", "CUSTOMER"
 def flow(pick, hand, arr, insp, done, done_rsn=N):
+    """배송 상태 단계 목록(집화 → 도착 → 검수 → 완료)을 만든다. 검수·완료 일시가 없으면 그 단계는 뺀다."""
     return [("PICKING_UP", pick, S), ("ARRIVED", arr, S)] + ([("INSPECTED", insp, A_)] if insp else []) + ([("COMPLETED", done, S, done_rsn)] if done else [])
 RR = [
     dict(order=13, item=16, type="RETURN", rsn="NOT_AS_DESCRIBED", txt="사진과 색이 달라요", resp="SELLER", at="2026-09-25 10:00", imgs=2,
@@ -101,6 +103,7 @@ def ship(o):
     return [h for h in HIST if OI[h["order_item_id"]]["order_id"] == o]
 DL = []
 def dl(key, o, items, why, printed, hand=N, done=N, st=N, origin=N, rr=N, carrier=1, to=N, place=N, cancel=N, worker=3, up=N):
+    """배송 예시 1건의 정보를 DL 목록에 더한다. 상태를 주지 않으면 취소·배송완료·배송중·출력 중에서 일시를 보고 정한다."""
     st = st or ("CANCELED" if cancel else "DELIVERED" if done else "IN_TRANSIT" if hand else "PRINTED")
     DL.append(dict(key=key, o=o, items=items, why=why, printed=printed, hand=hand, done=done, st=st, origin=origin, rr=rr, carrier=carrier, to=to, place=place, cancel=cancel, worker=worker, up=up))
 for o in sorted(set(ARC) | {9}):
@@ -198,6 +201,7 @@ for day, name, kind in (("2026-01-01", "신정", "PUBLIC"), ("2026-03-01", "삼�
 
 
 def check():
+    """배송 예시 데이터가 설계 규칙에 맞는지 assert로 점검한다(줄 길이, PK 중복, 필수 칸, FK, 조건 번호별 규칙)."""
     R = {t: [dict(zip(cols(t), r)) for r in D[t]] for t in D}
     for t in D:
         assert all(len(r) == len(cols(t)) for r in D[t]), t

@@ -95,6 +95,7 @@ DESC = {'OUTER': '계절 사이에 걸치기 좋은 아우터. 어깨에 여유�
 
 
 def type_of(keys):
+    """분류 키 목록을 보고 상품 종류(TYPE_OF_KEY의 값)를 정해 돌려준다. 맞는 것이 없으면 'TOP'."""
     for word, t in TYPE_OF_KEY:
         if any(k.split('_', 1)[1].startswith(word) for k in keys if not k.endswith('ALL')):
             return t
@@ -102,6 +103,7 @@ def type_of(keys):
 
 
 def main(src, dst):
+    """분류별 상품 번호 JSON(src)을 읽어 카테고리·상품·단품·재고·가격·진열 등 예시 INSERT SQL을 만들어 dst 파일에 쓴다."""
     cats = json.load(open(src))
     view_keys = [k for k in cats if not any(x in k for x in ('NEW', 'RESTOCK', 'ALL'))]
     order = []   # 앤더슨벨에서 처음 나온 순서
@@ -169,6 +171,7 @@ def main(src, dst):
     first = {44: 0, 43: 1}   # 사진 있는 상품을 앞에
 
     def place(g, pid, rank):
+        """진열 그룹 g에 상품 pid를 순서값 rank와 함께 넣어 둔다."""
         seq_in.setdefault(g, []).append((rank, pid))
 
     for no in order:
@@ -282,6 +285,7 @@ def main(src, dst):
         img.append(f"  (44, {i}, '/shop/img/P02/P02_{i}.jpg', NULL, '{T}', 1, '{T}', NULL)")
 
     def block(head, rows):
+        """INSERT 머리글(head)과 값 줄들(rows)로 INSERT 문 하나를 out에 더한다. 줄이 없으면 아무것도 안 한다."""
         if rows:
             out.append(head + " VALUES")
             out.append(",\n".join(rows) + ";\n")

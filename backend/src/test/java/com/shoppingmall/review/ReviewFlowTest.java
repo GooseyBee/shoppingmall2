@@ -33,17 +33,20 @@ class ReviewFlowTest {
 
     final LocalDateTime now = LocalDateTime.now().withNano(0);
 
+    /** 주어진 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions call(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 주어진 아이디로 손님 로그인한 세션을 돌려줌 */
     MockHttpSession login(String id) throws Exception {
         var s = new MockHttpSession();
         call(s, post("/api/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         return s;
     }
 
+    /** 시험 상품을 만들어 그 손님 세션으로 하나 주문하고 {상품 번호, 주문 번호, 주문상품 번호}를 돌려줌 */
     long[] orderOne(MockHttpSession s) throws Exception {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
                 + "VALUES (?, '후기시험', 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZR" + System.nanoTime() % 1000000, now.minusDays(1));
@@ -59,10 +62,12 @@ class ReviewFlowTest {
         return new long[] {p, orderId, item};
     }
 
+    /** 별점과 내용으로 후기 요청 JSON 글을 만들어 돌려줌 */
     String review(int rating, String text) {
         return "{\"rating\":" + rating + ",\"content\":\"" + text + "\"}";
     }
 
+    /** 후기는 구매확정한 상품에만 하나 쓸 수 있고(별점·글 길이·남의 주문·중복 검사), 상품 화면에 가린 아이디로 보이며 고치기·지우기는 본인만 되어야 함 */
     @Test
     void 구매확정한_상품에만_하나_쓰고_상품화면에_가린_아이디로_보임() throws Exception {
         var me = login("user01");
@@ -89,6 +94,7 @@ class ReviewFlowTest {
         call(new MockHttpSession(), get("/api/products/" + o[0] + "/reviews"), null).andExpect(jsonPath("$.count").value(0));
     }
 
+    /** 관리자가 후기를 숨길 때는 사유가 필요하고, 숨기면 상품 화면에서 빠졌다가 다시 보이게 하면 돌아와야 함. 아이디 가리기도 확인 */
     @Test
     void 관리자가_숨기면_상품화면에서_빠지고_사유가_필요함() throws Exception {
         var me = login("user01");
@@ -106,6 +112,7 @@ class ReviewFlowTest {
         assertThat(ReviewService.mask(null)).isEqualTo("회원");
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 문제없으면 null을 돌려주는 도우미 */
     static String code(Runnable r) {
         try {
             r.run();

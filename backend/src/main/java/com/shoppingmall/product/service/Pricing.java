@@ -12,12 +12,15 @@ import java.math.RoundingMode;
  */
 public final class Pricing {
 
+    /** 계산 도구만 모은 클래스라 객체를 만들지 못하게 막음 */
     private Pricing() {
     }
 
+    /** 계산한 가격: 정상가·할인가·화면 할인율·할인방법 */
     public record Price(int normalPrice, int salePrice, int discountRate, String discountMethodCode) {
     }
 
+    /** 정상가와 할인방법(NONE·RATE·PRICE)·할인율·지정 할인가로 할인가와 화면 할인율을 계산해 돌려줌 */
     public static Price of(int normalPrice, String method, Integer rate, Integer discountPrice) {
         int sale = switch (method) {
             case "RATE" -> (int) ((long) normalPrice * (100 - rate) / 1000 * 10);

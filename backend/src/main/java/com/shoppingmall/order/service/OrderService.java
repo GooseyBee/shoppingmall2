@@ -53,36 +53,45 @@ public class OrderService {
 
     // ───────── 요청·응답 모양 ─────────
 
+    /** 주문할 상품 한 줄(단품 ID, 수량). */
     public record Item(Long productVariantId, Integer quantity) {
     }
 
+    /** 받는 분과 배송지(이름, 휴대전화, 일반전화, 우편번호, 주소, 나머지 주소, 배송메시지). */
     public record Recipient(String name, String mobilePhone, String phone, String postalCode, String baseAddress,
                             String detailAddress, String deliveryMessage) {
     }
 
+    /** 비회원 주문 정보(이메일, 조회 비밀번호, 동의한 약관 ID들). */
     public record Guest(String email, String password, List<Long> agreedTermsIds) {
     }
 
+    /** 주문하기 요청 본문: 주문요청키, 주문경로·출처, 결제수단, 상품 목록, 받는 분, 비회원 정보, 쓸 적립금. */
     public record PlaceRequest(String orderRequestKey, String orderChannel, String orderSource, String paymentMethod,
                                List<Item> items, Recipient recipient, Guest guest, Integer usedPointAmount) {
     }
 
+    /** 주문하기 결과(주문 ID, 주문번호, 결제예정금액, 결제기한). */
     public record Placed(long orderId, String orderNumber, int expectedPaymentAmount, LocalDateTime paymentExpiresAt) {
     }
 
+    /** 주문 상세의 주문상품 한 줄: 상품·옵션, 수량, 정상가·판매가·할인·결제 금액, 상태, 반품 진행 중 여부. */
     public record ItemView(long orderItemId, long productVariantId, String productName, String colorName, String sizeName,
                            String productVariantCode, int quantity, int normalUnitPrice, int saleUnitPrice,
                            int productDiscountAmount, int paymentAmount, String statusCode, String statusName,
                            boolean returnInProgress) {
     }
 
+    /** 주문 상세의 배송지(복호화한 받는 분·연락처·주소·배송메시지). */
     public record AddressView(String recipientName, String mobilePhone, String phone, String postalCode,
                               String baseAddress, String detailAddress, String deliveryMessage) {
     }
 
+    /** 주문자(이름, 휴대전화, 이메일). */
     public record Orderer(String name, String mobilePhone, String email) {
     }
 
+    /** 주문 상세 화면 전체: 금액들, 주문자, 배송지, 주문상품, 취소·배송지 변경 가능 여부, 결제 정보, 송장 목록. */
     public record OrderView(long orderId, String orderNumber, LocalDateTime orderedAt, String orderChannel,
                             LocalDateTime paymentExpiresAt, int normalTotalAmount, int productDiscountTotalAmount,
                             int couponDiscountTotalAmount, int deliveryFeeAmount, int extraDeliveryFeeAmount,
@@ -97,6 +106,7 @@ public class OrderService {
                               LocalDateTime depositExpiresAt) {
     }
 
+    /** 주문 목록 한 줄: 주문번호, 주문일시, 금액, 첫 상품 이름, 상품 줄 수, 상태 코드들과 상태 글. */
     public record Summary(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount, int totalPaymentAmount,
                           String firstProductName, int itemCount, List<String> statusCodes, String statusLabel) {
     }
@@ -111,6 +121,7 @@ public class OrderService {
                 .map(e -> names.getOrDefault(e.getKey(), e.getKey()) + " " + e.getValue() + unit).toList());
     }
 
+    /** 회원이 가져올 수 있는 비회원 주문 후보 한 줄(주문 ID, 주문번호, 주문일시, 결제예정금액). */
     public record Candidate(long orderId, String orderNumber, LocalDateTime orderedAt, int expectedPaymentAmount) {
     }
 
@@ -143,6 +154,7 @@ public class OrderService {
         }
     }
 
+    /** place의 실제 주문 처리. 요청키 중복 확인, 입력 검사, 구매 가능·최대 수량 확인, 재고 잡기, 금액 계산, 주문·주문상품·배송지(비회원이면 비회원주문·약관동의)를 저장하고 결과를 돌려준다. */
     private Placed placeNow(Long memberId, PlaceRequest r) {
         String key = Rules.trimToNull(r.orderRequestKey());
         Rules.check(key != null && key.length() <= 64, "INVALID_REQUEST_KEY", "주문 요청 키가 올바르지 않습니다");
@@ -297,6 +309,7 @@ public class OrderService {
         return u;
     }
 
+    /** 주문서 금액 미리 보기 결과: 정상가·할인·상품 금액, 배송비·추가배송비, 결제예정금액, 쓸 적립금, 적립금 잔액·적립 예정, 최소·최대 사용 금액. */
     public record Quote(int normalTotalAmount, int productDiscountTotalAmount, int productAmount, int deliveryFeeAmount,
                         int extraDeliveryFeeAmount, int expectedPaymentAmount, int usedPointAmount, Integer pointBalance, int expectedPointAmount,
                         Integer minUsePointAmount, Integer maxUsePointAmount) {
@@ -311,6 +324,7 @@ public class OrderService {
         return quote(memberId, items, postalCode, 0);
     }
 
+    /** 주문서 금액을 미리 계산한다(재고는 잡지 않음). 구매 가능·재고·최대 수량을 확인하고 배송비·추가배송비·적립금 사용·적립 예정을 셈해 돌려준다. */
     @Transactional(readOnly = true)
     public Quote quote(Long memberId, List<Item> items, String postalCode, Integer usedPointAmount) {
         Rules.check(items != null && !items.isEmpty(), "EMPTY_ORDER", "주문할 상품을 골라 주세요");
@@ -370,6 +384,7 @@ public class OrderService {
         return out;
     }
 
+    /** 받는 분 정보(이름·휴대전화·일반전화·우편번호·주소·배송메시지 100자)를 확인하고 다듬은 Recipient를 돌려준다. 틀리면 400. */
     private Recipient checkRecipient(Recipient r) {
         Rules.check(r != null, "INVALID_RECIPIENT", "받는 분 정보를 입력해 주세요");
         String name = Rules.requiredEncrypted(r.name(), "INVALID_RECIPIENT_NAME", "받는 분 이름");
@@ -420,6 +435,7 @@ public class OrderService {
         throw new IllegalStateException("주문번호를 만들지 못했습니다");
     }
 
+    /** 글이 null이면 null, 아니면 암호화한 글을 돌려준다. */
     private String enc(String s) {
         return s == null ? null : crypto.encrypt(s);
     }
@@ -523,6 +539,7 @@ public class OrderService {
         return orderId;
     }
 
+    /** 주문 상세(OrderView)를 만든다. 주문상품, 복호화한 배송지·주문자, 취소·배송지 변경 가능 여부, 총 결제액, 결제 정보, 송장 목록을 모은다. */
     public OrderView view(long orderId) {
         var o = jdbc.queryForMap("SELECT * FROM orders WHERE order_id = ?", orderId);
         Map<String, String> statusN = codes.names("ORDER_ITEM_STATUS");
@@ -571,10 +588,12 @@ public class OrderService {
     public static final String TOTAL_PAYMENT = "(o.expected_payment_amount + (SELECT COALESCE(SUM(t.collection_amount),0) "
             + "FROM payment_collection t WHERE t.order_id = o.order_id AND t.collection_reason_code <> 'ORDER' AND t.collection_status_code = 'PAID'))";
 
+    /** 주문의 총 결제액(결제예정금액 + 완료된 추가 수납 합)을 돌려준다. */
     public int totalPayment(long orderId) {
         return jdbc.queryForObject("SELECT " + TOTAL_PAYMENT + " FROM orders o WHERE o.order_id = ?", Integer.class, orderId);
     }
 
+    /** 주문 결제 수납(ORDER)의 가장 최근 결제 정보를 돌려준다. 가상계좌면 은행·계좌번호·입금기한도 담는다. 없으면 null. */
     private PaymentInfo paymentInfo(long orderId) {
         Map<String, String> statusN = codes.names("PAY_STATUS"), bankN = codes.names("BANK");
         return jdbc.query("SELECT p.payment_method_code, p.payment_status_code, p.approved_payment_amount, p.canceled_total_amount, "
@@ -587,10 +606,12 @@ public class OrderService {
                         rs.getObject(7, LocalDateTime.class)), orderId).stream().findFirst().orElse(null);
     }
 
+    /** 글이 null이면 null, 아니면 복호화한 글을 돌려준다. */
     private String dec(String s) {
         return s == null ? null : crypto.decrypt(s);
     }
 
+    /** 표 한 줄에서 k 칸 값을 정수로 꺼낸다. */
     private static int num(Map<String, Object> m, String k) {
         return ((Number) m.get(k)).intValue();
     }
@@ -665,6 +686,7 @@ public class OrderService {
         return cancelPending(orderId, actor, reasonCode, content, strict, null);
     }
 
+    /** cancelPending의 실제 처리. workerId는 관리자가 취소할 때 상태이력에 남길 작업자 번호(없으면 null). */
     boolean cancelPending(long orderId, String actor, String reasonCode, String content, boolean strict, Long workerId) {
         jdbc.queryForList("SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE", orderId);   // 결제와 겹치면 먼저 잠근 쪽(결제 조건 96)
         Integer inProgress = jdbc.queryForObject("SELECT COUNT(*) FROM payment p JOIN payment_collection pc "
@@ -807,6 +829,7 @@ public class OrderService {
         return n != null && n > 0;
     }
 
+    /** 이 주문의 '비회원 개인정보' 약관 동의를 철회했는지 돌려준다. */
     private boolean consentRevoked(long orderId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM order_terms_agreement a JOIN terms t ON t.terms_id = a.terms_id "
                 + "WHERE a.order_id = ? AND t.terms_type_code = 'GUEST_PRIVACY' AND a.revoked_at IS NOT NULL", Integer.class, orderId);

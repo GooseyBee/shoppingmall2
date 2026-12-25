@@ -23,12 +23,14 @@ public abstract class BaseTimeEntity {
     @Column(name = "updated_by")
     private Long updatedBy;
 
+    /** 처음 저장할 때 JPA가 부른다: 등록 시각과 수정 시각을 지금(초 아래 버림)으로 넣는다 */
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now().withNano(0);
         updatedAt = createdAt;
     }
 
+    /** 고쳐 저장할 때 JPA가 부른다: 수정 시각을 지금으로 바꾼다 */
     @PreUpdate
     void onUpdate() {
         updatedAt = LocalDateTime.now().withNano(0);

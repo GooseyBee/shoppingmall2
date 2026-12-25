@@ -64,15 +64,19 @@ public class ReturnService {
     private final com.shoppingmall.member.service.ActivityService activity;
     private final com.shoppingmall.common.JobSteps steps;
 
+    /** 신청할 상품 한 줄(주문상품 ID, 수량, 교환이면 바꿀 단품 ID). */
     public record Line(Long orderItemId, Integer quantity, Long exchangeProductVariantId) {
     }
 
+    /** 회수지(이름, 휴대전화, 전화, 우편번호, 기본주소, 나머지 주소). */
     public record Pickup(String name, String mobilePhone, String phone, String postalCode, String baseAddress, String detailAddress) {
     }
 
+    /** 반품·교환 신청 본문: 종류(RETURN·EXCHANGE), 사유 코드·내용, 상품 목록, 회수지, 사진 주소들. */
     public record Request(String typeCode, String reasonCode, String reasonContent, List<Line> items, Pickup pickup, List<String> imageUrls) {
     }
 
+    /** 상품 하나의 검수 결과(주문상품 ID, 결과 코드, 합격 수량, 불합격 사유). */
     public record Inspect(Long orderItemId, String resultCode, Integer passQuantity, String rejectReason) {
     }
 
@@ -326,6 +330,7 @@ public class ReturnService {
 
     // ───────── 관리자 ─────────
 
+    /** 관리자 반품·교환 목록을 상태로 걸러 쪽 단위로 돌려준다. 환불 기한이 가까운 것이 먼저 오고, EXCHANGE_WAITING이면 교환품 재고를 기다리는 것만 보여 준다. */
     @Transactional(readOnly = true)
     public Map<String, Object> list(String status, int page) {
         // 교환품 재고를 기다리는 것만 보기(5-20 ★ A) ◆
@@ -352,6 +357,7 @@ public class ReturnService {
         return Map.of("rows", rows, "total", total, "page", p, "pageSize", PAGE_SIZE, "codes", allCodes());
     }
 
+    /** 교환품 재고를 기다리는 신청만 신청일시 순으로 쪽 단위로 돌려준다. */
     private Map<String, Object> listWaiting(int page) {
         int p = Math.max(1, page);
         String where = " WHERE " + EXCHANGE_WAITING;
@@ -364,6 +370,7 @@ public class ReturnService {
         return Map.of("rows", rows, "total", total, "page", p, "pageSize", PAGE_SIZE, "codes", allCodes());
     }
 
+    /** 관리자 반품·교환 상세: 신청 정보, 복호화한 회수지, 상품·사진·상태이력·송장·환불·교환 배송비 수납, 환불 기한, 코드 이름, 택배사 목록을 돌려준다. 없으면 404. */
     @Transactional(readOnly = true)
     public Map<String, Object> detail(long id) {
         var list = jdbc.queryForList("SELECT rr.*, o.order_number, " + EXCHANGE_WAITING + " AS exchange_waiting FROM return_request rr JOIN orders o ON o.order_id = rr.order_id WHERE rr.return_request_id = ?", id);
@@ -625,11 +632,13 @@ public class ReturnService {
 
     // ───────── 도움 ─────────
 
+    /** sql로 주문의 합계 하나(정수)를 읽어 돌려준다(없으면 0). */
     private int sum(String sql, long orderId) {
         Integer n = jdbc.queryForObject(sql, Integer.class, orderId);
         return n == null ? 0 : n;
     }
 
+    /** 그 시각에 적용 중인 반품정책 한 줄을 돌려준다. 없으면 오류를 던진다. */
     private Map<String, Object> policy(LocalDateTime at) {
         var p = jdbc.queryForList("SELECT * FROM return_policy WHERE policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", at);
         if (p.isEmpty()) throw new IllegalStateException("반품정책이 없습니다");
@@ -644,11 +653,13 @@ public class ReturnService {
             + "SELECT 1 FROM return_item wi JOIN product_variant wv ON wv.product_variant_id = wi.exchange_product_variant_id "
             + "WHERE wi.return_request_id = rr.return_request_id AND wv.stock_quantity - wv.reserved_quantity - wv.held_quantity < wi.return_request_quantity))";
 
+    /** 주문상품(col)이 지금 진행 중인 반품·교환 신청에 들어간 수량 합을 구하는 SQL 조각을 돌려준다. */
     private static String activeQty(String col) {
         return "(SELECT COALESCE(SUM(ri.return_request_quantity),0) FROM return_item ri JOIN return_request rr ON rr.return_request_id = ri.return_request_id "
                 + "WHERE ri.order_item_id = " + col + " AND rr.return_request_status_code IN ('REQUESTED','PICKING_UP','ARRIVED','INSPECTED'))";
     }
 
+    /** 반품 신청 하나의 상품 목록(상품명·옵션·수량·바꿀 옵션·검수 결과)을 돌려준다. */
     private List<Map<String, Object>> items(long id) {
         return jdbc.queryForList("SELECT ri.order_item_id AS orderItemId, oi.product_name AS productName, CONCAT(oi.color_name, ' / ', oi.size_name) AS optionName, "
                 + "ri.return_request_quantity AS quantity, ri.exchange_product_variant_id AS exchangeProductVariantId, "
@@ -659,21 +670,25 @@ public class ReturnService {
                 + "WHERE ri.return_request_id = ? ORDER BY ri.order_item_id", id);
     }
 
+    /** 반품 신청 줄을 잠그고(FOR UPDATE) 읽어 돌려준다. 없으면 404. */
     private Map<String, Object> lock(long id) {
         var l = jdbc.queryForList("SELECT * FROM return_request WHERE return_request_id = ? FOR UPDATE", id);
         if (l.isEmpty()) throw ApiException.notFound("RETURN_NOT_FOUND", "반품 신청을 찾을 수 없습니다");
         return l.get(0);
     }
 
+    /** 신청 상태가 status가 아니면 message로 409 오류를 던진다. */
     private static void expect(Map<String, Object> r, String status, String message) {
         if (!status.equals(r.get("return_request_status_code"))) throw ApiException.conflict("INVALID_RETURN_STATUS", message);
     }
 
+    /** 신청 상태를 from에서 to로 바꾸고 상태이력을 남긴다(작업자가 없으면 SYSTEM). */
     private void move(long id, String from, String to, Long workerId, String reasonCode, String reason) {
         jdbc.update("UPDATE return_request SET return_request_status_code = ?, updated_at = NOW(), updated_by = ? WHERE return_request_id = ?", to, workerId, id);
         history(id, from, to, workerId == null ? "SYSTEM" : "ADMIN", workerId, reasonCode, reason);
     }
 
+    /** 반품요청 상태이력(return_request_status_history)에 1줄 남긴다. */
     private void history(long id, String from, String to, String actor, Long workerId, String reasonCode, String reason) {
         jdbc.update("INSERT INTO return_request_status_history (return_request_id, previous_status_code, changed_status_code, status_changed_at, change_actor_code, "
                 + "worker_id, change_reason_code, change_reason_content, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,NOW(6),?,?,?,?,NOW(),?,NOW(),?)",
@@ -686,6 +701,7 @@ public class ReturnService {
                 nz(r.get("pickup_recipient_phone_number")), nz(r.get("pickup_postal_code")), nz(r.get("pickup_base_address")), nz(r.get("pickup_detail_address"))));
     }
 
+    /** 반품·교환용 송장(회수·반송·교환품)을 새로 만들고 송장 ID를 돌려준다. 택배사·회수지를 확인하고, 송장번호가 겹치면 409. */
     private long newDelivery(long orderId, long carrierId, String trackingNumber, String reason, long returnRequestId, String address, String status, long workerId) {
         String tracking = DeliveryService.normalizeTracking(trackingNumber);
         Integer ok = jdbc.queryForObject("SELECT COUNT(*) FROM carrier WHERE carrier_id = ? AND is_used = true", Integer.class, carrierId);
@@ -718,23 +734,27 @@ public class ReturnService {
         }
     }
 
+    /** 재고변동이력(stock_change_history)에 창고·묶인 개수 변화 1줄을 남긴다. */
     private void stock(long variantId, int stockQty, int heldQty, String reason, long orderId, Long workerId) {
         jdbc.update("INSERT INTO stock_change_history (product_variant_id, stock_change_quantity, held_change_quantity, stock_change_reason_code, stock_changed_at, "
                 + "order_id, worker_id, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,NOW(),?,?,NOW(),?,NOW(),?)",
                 variantId, stockQty, heldQty, reason, orderId, workerId, workerId, workerId);
     }
 
+    /** 반품 화면에 쓸 코드 이름 표들(종류·사유·상태·책임·검수 결과 등)을 돌려준다. */
     private Map<String, Object> allCodes() {
         return Map.of("type", codes.names("RETURN_TYPE"), "reason", codes.names("RETURN_RSN"), "status", codes.names("RETURN_STATUS"),
                 "responsibility", codes.names("RESPONSIBILITY"), "inspection", codes.names("INSPECTION_RESULT"), "changeReason", codes.names("RETURN_CHG_RSN"),
                 "deliveryReason", codes.names("DELIVERY_RSN"), "deliveryStatus", codes.names("DELIVERY_STATUS"), "refundStatus", codes.names("REFUND_STAT"));
     }
 
+    /** 표 한 줄에서 k 칸 값을 정수로 꺼낸다(없으면 0). */
     private static int num(Map<String, Object> m, String k) {
         Object o = m.get(k);
         return o == null ? 0 : ((Number) o).intValue();
     }
 
+    /** 값이 null이면 빈 글, 아니면 글로 바꿔 돌려준다. */
     private static String nz(Object o) {
         return o == null ? "" : o.toString();
     }

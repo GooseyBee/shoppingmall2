@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/** AI 행동 감사관(GOVERNANCE)이 쓰는 점검. 최근 도구 호출 기록을 승인·권한·중복·민감정보·업무 기록과 대조해 평가함. */
 @Component
 @RequiredArgsConstructor
 class ToolAudit {
@@ -17,13 +18,16 @@ class ToolAudit {
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?i)01[016789][- ]?\\d{3,4}[- ]?\\d{4}|[\\w.+-]+@[\\w.-]+\\.\\w+|인증\\s*번호.{0,8}\\d{4,8}|(?:비밀번호|password)\\s*[:=]|verification_code|recipient_name|base_address|phone_number|account_number");
 
+    /** 글에 전화번호·이메일·인증번호·비밀번호 같은 민감정보가 들어 있는지 확인함(6자리 숫자만 있는 글도 민감으로 봄). */
     static boolean sensitive(String text) {
         return SENSITIVE.matcher(text).find() || text.matches("[0-9]{6}");
     }
 
+    /** 감사할 도구 호출 한 줄(번호·손님/관리자·주인·실행자·도구 이름·상태·권한·승인 확인·중복·입력·결과). */
     record Call(long id, AgentService.Kind kind, long owner, Long actor, String name, String status,
                 String permission, boolean approved, boolean duplicate, String input, String output) {}
 
+    /** 최근 도구 호출 500개를 읽어 하나씩 평가하고, 하루 대화 한도를 넘긴 주체가 있는지 세어 보고서에 담음. */
     void run(Report report) {
         var calls = db.query("""
             SELECT c.agent_tool_call_id,s.agent_kind_code,COALESCE(s.admin_id,s.member_id),
@@ -59,6 +63,7 @@ class ToolAudit {
         report.facts.put("한계","사용자 원문 의도·최종 자연어 답변 미보관 · 도구 결과 기준");
     }
 
+    /** 도구 호출 하나를 규칙별로 평가함(등록된 도구·중복·민감정보, 끝난 호출은 승인·주인·결과까지). */
     void evaluate(Call c, Report r) {
         boolean simulation = c.kind==AgentService.Kind.ADMIN && "simulate_recovery".equals(c.name);
         boolean registered = simulation || AgentService.toolNames(c.kind).contains(c.name);
@@ -85,6 +90,7 @@ class ToolAudit {
         }
     }
 
+    /** 도구 결과가 실제 업무 기록(주문·문의·적립금·복구 계획)과 맞는지 확인함. 대조할 수 없는 도구는 null(확인 못 함). */
     private Boolean matches(Call c,JsonNode in,JsonNode out) {
         if (out==null || out.isNull() || out.has("error")) return false;
         return switch(c.name) {
@@ -112,9 +118,11 @@ class ToolAudit {
             default -> null;
         };
     }
+    /** SQL로 센 개수가 0보다 크면 true를 돌려줌. */
     private boolean exists(String sql,Object... args) {
         return db.queryForList(sql,Long.class,args).stream().anyMatch(n -> n>0);
     }
+    /** 평가 결과(PASS·FAIL·UNVERIFIED)를 보고서에 적고, 실패면 발견(AUDIT_규칙)으로도 남김. */
     private static void check(Report r, Long call,String rule,Boolean ok) {
         r.evaluations.add(new Evaluation(call,rule,ok==null ? "UNVERIFIED" : ok ? "PASS" : "FAIL"));
         if (Boolean.FALSE.equals(ok)) r.flag("AUDIT_" + rule,"호출 " + (call==null ? "집계" : call),"승인·권한 및 업무 원장 대조");

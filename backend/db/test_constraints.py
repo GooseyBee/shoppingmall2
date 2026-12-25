@@ -36,6 +36,7 @@ TESTS = [
 
 
 def run(sql):
+    """SQL 하나를 트랜잭션 안에서 실행하고 되돌린다. 오류가 나면 (오류 번호, 오류 글), 아니면 (OK, 바뀐 줄 수)를 돌려준다."""
     script = f"SET NAMES utf8mb4; START TRANSACTION; {sql}; SELECT ROW_COUNT(); ROLLBACK;"
     p = subprocess.run(["docker", "exec", "-i", "shoppingmall2-impl-mysql", "sh", "-c",
                         'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" -N ' + DB],
@@ -47,6 +48,7 @@ def run(sql):
 
 
 def main():
+    """시험(TESTS)을 모두 돌려 기대한 결과(오류 번호 또는 성공)와 같은지 출력하고, 실패가 있으면 종료 코드 1로 끝낸다."""
     fails = 0
     for name, want, sql in TESTS:
         got, msg = run(sql)

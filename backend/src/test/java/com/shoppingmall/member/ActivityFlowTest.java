@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class ActivityFlowTest {
 
+    /** 시험 동안 진짜 결제대행사 대신 가짜(FakeGateway)를 쓰게 하는 설정 */
     @TestConfiguration
     static class FakeConfig {
+        /** 가짜 결제대행사를 만들어 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -59,22 +61,26 @@ class ActivityFlowTest {
     long adminId;
     int seq;
 
+    /** 시험마다 가짜 결제대행사의 기록과 설정을 처음 상태로 되돌림 */
     @BeforeEach
     void setUp() {
         toss.reset();
     }
 
+    /** 주어진 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions as(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         var r = as(admin, b, json);
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
         return r;
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
@@ -92,6 +98,7 @@ class ActivityFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 주어진 가격·재고로 판매 중인 시험 상품과 단품을 만들고 단품 번호를 돌려줌 */
     long variant(int price, int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZO" + (++seq) + System.nanoTime() % 100000, "주문관리시험" + seq, now.minusDays(1));
@@ -103,10 +110,12 @@ class ActivityFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 손님 user05로 로그인함 */
     void login() throws Exception {
         as(customer, post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 좋아요는 로그인해야 되고 다시 누르면 취소되며, 위시리스트는 두 번 담아도 한 줄이고 판매하지 않는 상품은 못 담아야 함 */
     @Test
     void likeAndWishlist() throws Exception {
         long v = variant(30000, 5);
@@ -124,6 +133,7 @@ class ActivityFlowTest {
         as(customer, put("/api/members/me/wishlist/" + p), null).andExpect(status().isNotFound());
     }
 
+    /** 재입고 알림은 품절 단품만 신청되고(재고 있으면 IN_STOCK) 중복 없이 하나이며, 취소 뒤 다시 신청할 수 있고 입고되면 알림일시가 채워져야 함 */
     @Test
     void restockAlert() throws Exception {
         admin("act" + System.nanoTime() % 100000, 1);

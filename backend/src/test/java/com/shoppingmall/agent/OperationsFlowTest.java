@@ -31,6 +31,7 @@ class OperationsFlowTest {
     @Autowired PasswordEncoder encoder;
     private MockHttpSession session;
 
+    /** 전체 권한 등의 역할을 가진 시험 관리자를 만들고 로그인·2단계 인증까지 마친 세션을 돌려준다. */
     MockHttpSession admin(String loginId, long role) throws Exception {
         jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
                 + "VALUES (?, 'AI시험', ?, NOW(), FALSE)", loginId, encoder.encode("Admin12345!"));
@@ -46,6 +47,7 @@ class OperationsFlowTest {
         return s;
     }
 
+    /** 에이전트 하나(role)를 실행시키고 끝날 때까지(최대 약 30초) 기다린 뒤 실행 번호를 돌려준다. 완료(DONE)가 아니면 실패로 본다. */
     private long run(String role,String input) throws Exception {
         var response=mvc.perform(post("/api/admin/agents/"+role+"/runs").session(session)
                 .contentType(MediaType.APPLICATION_JSON).content(input)).andExpect(status().isOk()).andReturn().getResponse();
@@ -63,6 +65,7 @@ class OperationsFlowTest {
         throw new AssertionError("실행 시간 초과 "+role);
     }
 
+    /** 그 실행에서 아직 결과가 없는 복구 계획의 승인 주소를 찾아 돌려준다. */
     private String approvalPath(long run) {
         return "/api/admin/agent/calls/"+jdbc.queryForObject("""
             SELECT c.anthropic_event_identifier FROM recovery_plan p JOIN agent_tool_call c USING(agent_tool_call_id)
@@ -70,12 +73,17 @@ class OperationsFlowTest {
             """,String.class,run);
     }
 
+    /** 복구 계획 승인 주소로 허용을 보내고, 모의 복구 결과가 담긴 응답 글을 돌려준다. */
     private String approve(String path) throws Exception {
         return mvc.perform(post(path).session(session).contentType(MediaType.APPLICATION_JSON).content("{\"allow\":true}"))
                 .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("simulationMicros")))
                 .andReturn().getResponse().getContentAsString();
     }
 
+    /**
+     * 전용 DB에서 주문 타임머신(TWIN)부터 대조·장애·복구·감독·개인정보·보안·배포 점검 에이전트까지 실제로 돌려 보는 흐름 시험.
+     * 복구 승인은 거절·만료·다른 관리자·권한 잃음이면 막히고, 동시에 4번 눌러도 한 번만 반영되는지 검사한다.
+     */
     @Test void approvedOnceWithFreshPermissions() throws Exception {
         assertThat(jdbc.queryForObject("SELECT DATABASE()",String.class)).isEqualTo("shoppingmall_agent_lab");
         String login="lab"+Long.toString(System.nanoTime(),36);

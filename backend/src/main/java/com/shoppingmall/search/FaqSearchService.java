@@ -34,6 +34,7 @@ public class FaqSearchService {
 
     private static final Logger log = LoggerFactory.getLogger(FaqSearchService.class);
 
+    /** 검색 결과: 쓴 방법(VECTOR 또는 KEYWORD)과 찾은 FAQ 목록(FAQ, 점수). */
     public record Result(String mode, List<Map<String, Object>> hits) {
     }
 
@@ -53,6 +54,7 @@ public class FaqSearchService {
     /** 지금 검색 방법(9차, 정확도 기록표에 적힘). 방법을 바꾸면 이것도 바꿈 */
     static final String METHOD = "평균(질문+다른 말)";
 
+    /** "비슷한 답 없음" 기준 점수를 돌려준다. 설정 값이 있으면 그것을, 없으면 모델별 값(모르는 모델은 0.9)을 쓴다. */
     public double minScore() {
         if (minScoreSetting != null && !minScoreSetting.isBlank()) return Double.parseDouble(minScoreSetting.strip());
         return MIN_SCORE_BY_MODEL.getOrDefault(embeddings.modelName(), 0.9);
@@ -63,6 +65,7 @@ public class FaqSearchService {
         return embeddings.modelName().replace("multilingual-", "") + " / " + METHOD;
     }
 
+    /** 묻는 말 q로 비슷한 FAQ를 k개까지 찾는다. 임베딩이 꺼져 있거나, 낱말 하나로 물어 벡터로 못 찾으면 낱말 검색으로 대신한다. */
     public Result search(String q, int k) {
         String t = q == null ? "" : q.strip();
         if (t.isEmpty()) return new Result(mode(), List.of());
@@ -82,10 +85,12 @@ public class FaqSearchService {
         return new Result("VECTOR", hits);
     }
 
+    /** 지금 검색 방법을 돌려준다(임베딩이 켜져 있으면 VECTOR, 아니면 KEYWORD). */
     public String mode() {
         return embeddings.on() ? "VECTOR" : "KEYWORD";
     }
 
+    /** FAQ와 점수를 화면에 보낼 한 줄(faq, score)로 묶는다. */
     private static Map<String, Object> hit(Faq f, Double score) {
         var m = new LinkedHashMap<String, Object>();
         m.put("faq", f);
@@ -95,6 +100,7 @@ public class FaqSearchService {
 
     // ───────── 색인 맞추기 ─────────
 
+    /** 서버가 켜지면 보이는 FAQ 전부의 색인을 맞추고, 숨겼거나 없어진 FAQ는 색인에서 뺀다. 지금 "바뀜 표시"도 기억해 둔다. */
     @EventListener(ApplicationReadyEvent.class)
     public void syncAll() {
         if (!embeddings.on()) return;
@@ -190,6 +196,7 @@ public class FaqSearchService {
         return made;
     }
 
+    /** 글을 SHA-256 해시(16진수 글)로 바꿔 돌려준다. 글이 바뀌었는지 알아보는 데 쓴다. */
     static String sha256(String s) {
         try {
             byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));

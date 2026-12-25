@@ -35,21 +35,25 @@ class MemberAdminFlowTest {
 
     MockHttpSession admin;
 
+    /** 주어진 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions as(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         var r = as(admin, b, json);
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
         return r;
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
 
+    /** 주어진 역할로 시험용 관리자를 만들어 로그인과 2단계 인증까지 마침 */
     void admin(String id, long role) throws Exception {
         jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
                 + "VALUES (?, '회원시험관리자', ?, NOW(), FALSE)", id, encoder.encode("Admin12345!"));
@@ -61,10 +65,12 @@ class MemberAdminFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 시험 손님 user05의 회원 번호를 DB에서 찾아 돌려줌 */
     long user05() {
         return jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user05'", Long.class);
     }
 
+    /** 회원을 찾고 상세를 보면 열람 기록이 남고, 사유 없이 정지는 거절, 정지하면 로그인이 막히고 있던 세션도 끊기며, 해제하면 다시 로그인되고 상태 이력이 2줄 남아야 함 */
     @Test
     void 정지하면_로그인이_막히고_해제하면_다시_된다() throws Exception {
         admin("memberadm01", 1);
@@ -99,6 +105,7 @@ class MemberAdminFlowTest {
         assertThat(h.get(1).get("changed_status_code")).isEqualTo("ACTIVE");
     }
 
+    /** 지금과 같은 등급으로는 못 바꾸고, 다른 등급으로 조정하면 MANUAL 이력이 생기며 앞 이력의 끝과 새 이력의 시작이 이어져야 함 */
     @Test
     void 등급을_조정하면_이력이_선분으로_이어진다() throws Exception {
         admin("memberadm02", 1);
@@ -121,6 +128,7 @@ class MemberAdminFlowTest {
         assertThat(joined).isEqualTo(1);   // 앞 줄의 끝 = 새 줄의 시작
     }
 
+    /** 회원 메뉴 권한이 없는 관리자(상품 담당)는 회원 목록을 못 봐야 함(403) */
     @Test
     void 회원_권한이_없으면_못_본다() throws Exception {
         admin("memberadm03", 2);   // 상품 담당

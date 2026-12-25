@@ -20,6 +20,7 @@ public class ShopMetrics {
 
     private final MeterRegistry registry;
 
+    /** 지표 저장소를 받고, 쓸 카운터·타이머를 값 0으로 미리 만들어 둔다 */
     public ShopMetrics(MeterRegistry registry) {
         this.registry = registry;
         // 서버가 켜질 때 0으로 미리 만듦(2026-12-24 측정에서 찾음): 첫 실패 때 처음 생긴 줄은 Prometheus가 '0에서 30으로 늘었다'가 아니라
@@ -59,14 +60,17 @@ public class ShopMetrics {
         count("shop.order.place", "주문하기 결과", "result", result);
     }
 
+    /** 지표(name, 꼬리표 tag=value)를 1 늘린다 */
     private void count(String name, String description, String tag, String value) {
         counter(name, description, tag, value).increment();
     }
 
+    /** 이름·설명·꼬리표로 카운터를 찾거나 새로 만든다 */
     private Counter counter(String name, String description, String tag, String value) {
         return Counter.builder(name).description(description).tag(tag, value).register(registry);
     }
 
+    /** 결제대행사 호출 시간 타이머를 종류(type)·결과(result)별로 찾거나 새로 만든다 */
     private Timer timer(String type, String result) {
         return Timer.builder("shop.payment.gateway").description("결제대행사 호출 시간")
                 .tag("type", type).tag("result", result).publishPercentileHistogram().register(registry);

@@ -56,6 +56,7 @@ def read_note(note, only=None):
 
 
 def text(slide, x, y, w, h, value, size=14, bold=False, color=INK, align=None, anchor=MSO_ANCHOR.TOP):
+    """슬라이드에 글상자를 하나 놓고 글(value)을 줄마다 넣는다(위치·크기는 인치, 글자 크기·굵기·색·정렬을 정함)."""
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.word_wrap, tf.vertical_anchor = True, anchor
@@ -95,12 +96,14 @@ def table(slide, x, y, widths, rows, size=12, row_h=0.5, hl=()):
 
 
 def header(slide, kicker, title):
+    """슬라이드 위쪽에 작은 머리말(kicker)과 큰 제목(title)을 놓는다."""
     text(slide, 0.6, 0.35, 12, 0.35, kicker, 13, True, ACCENT)
     text(slide, 0.6, 0.68, 12.1, 0.7, title, 28, True)
 
 
 
 def build(path, area, note, only=None):
+    """설계방법 노트(note)를 읽어 영역(area)의 설계방법 슬라이드를 만들고 path에 pptx로 저장한다. 만든 슬라이드 수를 돌려준다."""
     topics, src, over, day = read_note(note, only)
     total = sum(len(m) for _, m in topics)
     prs = Presentation()
@@ -143,6 +146,7 @@ def build(path, area, note, only=None):
 
 
 def osa(script):
+    """AppleScript 글을 osascript로 실행해 결과 글자를 돌려준다. 실패하면 오류를 보이고 멈춘다."""
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=120)
     if r.returncode:
         sys.exit(r.stderr.strip())
@@ -150,6 +154,7 @@ def osa(script):
 
 
 def to_key(pptx, key):
+    """pptx 파일을 Keynote로 열어 key 파일로 저장한다. 같은 이름 문서가 이미 열려 있으면 멈춘다."""
     name = os.path.splitext(os.path.basename(pptx))[0]
     app = 'tell application "/Applications/Keynote.app"'
     if osa(f'{app} to count (documents whose name is "{name}")') != "0":
@@ -168,6 +173,7 @@ end tell''')
 
 
 def main(area, note=None, only=None):
+    """명령줄 인자로 받은 pptx 경로(와 key 경로)가 아직 없는지 확인하고, 슬라이드를 만든 뒤 key 경로가 있으면 Keynote 파일로도 저장한다."""
     if len(sys.argv) not in (2, 3) or any(os.path.exists(a) for a in sys.argv[1:]):
         sys.exit("아직 없는 pptx 경로(와 key 경로)를 지정하세요. 이미 있는 파일은 덮어쓰지 않습니다.")
     print(build(sys.argv[1], area, note or area, only), "slides")

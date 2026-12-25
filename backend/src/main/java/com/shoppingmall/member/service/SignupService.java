@@ -43,20 +43,24 @@ public class SignupService {
     private final PasswordEncoder encoder;
     private final CodeService codes;
 
+    /** 회원가입 요청: 아이디·비밀번호·이름·휴대전화·인증 요청 번호·이메일·생년월일·성별·동의한 약관 번호들·(선택) 배송지 */
     public record SignupCommand(String loginId, String password, String name, String mobilePhone,
                                 Long verificationId, String email, LocalDate birthDate, String gender,
                                 Set<Long> agreedTermsIds, AddressService.AddressInput address) {
     }
 
+    /** 가입 화면에 보여 줄 지금 약관 목록(JOIN_TERMS 유형) */
     public List<Terms> joinTerms() {
         return terms.findCurrent(JOIN_TERMS, LocalDateTime.now());
     }
 
+    /** 아이디를 쓸 수 있는지: 형식(영문 소문자·숫자 4~16자)이 맞고 아직 아무도 안 쓰면 true */
     public boolean loginIdAvailable(String loginId) {
         return loginId != null && Rules.LOGIN_ID.matcher(loginId).matches()
                 && !logins.existsByLoginMethodCodeAndLoginIdentifier(MemberLogin.ID, loginId);
     }
 
+    /** 회원가입: 입력·약관·중복·휴대전화 인증을 확인한 뒤 회원과 관련 줄을 모두 저장하고 새 회원번호를 돌려준다 */
     @Transactional
     public long signup(SignupCommand c) {
         LocalDateTime now = LocalDateTime.now().withNano(0);

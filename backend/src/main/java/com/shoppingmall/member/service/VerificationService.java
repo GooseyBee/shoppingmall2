@@ -30,6 +30,7 @@ public class VerificationService {
     private final JdbcTemplate jdbc;
     private final SecureRandom random = new SecureRandom();
 
+    /** 인증번호 보내기: 같은 번호·같은 목적은 10분에 5번까지만 허용하고, 새 인증 요청을 만들어 문자를 보낸다 */
     @Transactional
     public MemberVerification send(String purpose, String phone, Long memberId) {
         Rules.mobile(phone);
@@ -40,6 +41,7 @@ public class VerificationService {
         if (got == null || got != 1) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TRY_AGAIN", "잠시 뒤에 다시 시도해 주세요");
         // 커밋한 뒤에 풀어야 다음 요청이 이 줄을 셈(READ COMMITTED). 끝난 뒤에도 같은 연결이라 여기서 풂
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** 트랜잭션이 끝난 뒤 번호별 DB 잠금을 푼다 */
             @Override
             public void afterCompletion(int status) {
                 jdbc.queryForObject("SELECT RELEASE_LOCK(?)", Integer.class, lock);
@@ -54,6 +56,7 @@ public class VerificationService {
         return issue(purpose, phone, memberId);
     }
 
+    /** 6자리 인증번호를 만들어 해시만 저장(만료 일시 포함)하고 문자로 보낸다. 만든 인증 요청을 돌려준다 */
     private MemberVerification issue(String purpose, String phone, Long memberId) {
         String code = String.format("%06d", random.nextInt(1_000_000));
         LocalDateTime now = LocalDateTime.now().withNano(0);

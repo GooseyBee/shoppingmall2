@@ -1,11 +1,14 @@
 // 관리자 회원 상세(5-17): 보기, 정지·해제, 등급 조정, 로그인 기록
+// id: 주소의 회원 번호, won: 원 단위 표시, genders: 성별 코드 이름, canEdit: 수정 권한
 const id = new URLSearchParams(location.search).get('id');
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const genders = {F: '여자', M: '남자'};
 let canEdit = false;
 
+// 표가 비어 있으면 안내 줄 하나를 넣음
 const empty = (body, cols, text) => { if (!body.children.length) body.append(el('tr', {}, el('td', {colSpan: cols, className: 'center'}, text))); };
 
+// 회원 한 명을 불러와(GET /members/{id}) 요약·개인정보·적립금·등급·로그인 수단·이력·주문·로그인 기록 칸을 다시 채움
 async function load() {
   const D = await api('GET', '/members/' + id);
   document.title = '회원 ' + id + ' - 관리자';
@@ -47,6 +50,7 @@ async function load() {
   empty($('#loginHistory'), 5, '기록이 없습니다');
 }
 
+// 회원 정지(사유 필수, POST .../suspend)
 $('#suspend').addEventListener('click', e => act(e.target, async () => {
   const reason = $('#suspendReason').value.trim();
   if (!reason) { say('정지 사유를 적어 주세요'); return; }
@@ -55,18 +59,21 @@ $('#suspend').addEventListener('click', e => act(e.target, async () => {
   say('정지했습니다', true);
   await load();
 }));
+// 정지 풀기(POST .../reactivate)
 $('#reactivate').addEventListener('click', e => act(e.target, async () => {
   await api('POST', `/members/${id}/reactivate`, {reason: $('#reactivateReason').value.trim()});
   $('#reactivateReason').value = '';
   say('정지를 풀었습니다', true);
   await load();
 }));
+// 등급 바꾸기(PUT .../grade)
 $('#changeGrade').addEventListener('click', e => act(e.target, async () => {
   await api('PUT', `/members/${id}/grade`, {gradeId: Number($('#grade').value)});
   say('등급을 바꿨습니다', true);
   await load();
 }));
 
+// 적립금 더하기·빼기(POST .../points, 사유 함께)
 $('#pointAdjust').addEventListener('click', () => act($('#pointAdjust'), async () => {
   const amount = Math.trunc(Number($('#pointAmount').value));
   if (!amount) throw new Error('더하거나 뺄 금액을 적어 주세요');
@@ -76,6 +83,7 @@ $('#pointAdjust').addEventListener('click', () => act($('#pointAdjust'), async (
   await load();
 }));
 
+// 처음 열 때: 위쪽 메뉴를 그리고 권한을 확인한 뒤 회원을 불러옴
 (async () => {
   const me = await header('회원 상세', 'MEMBER');
   canEdit = me.full || me.permissions.includes('MEMBER:EDIT');

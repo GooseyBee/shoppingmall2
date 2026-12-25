@@ -6,6 +6,7 @@ import java.nio.ByteOrder;
 /** 벡터 계산과 저장 형식(◆). DB에는 float32를 리틀 엔디언으로 이은 바이트(BLOB)로 둠 */
 public final class Vectors {
 
+    /** 계산 도구만 모은 클래스라 객체를 만들지 못하게 막음 */
     private Vectors() {
     }
 
@@ -24,12 +25,14 @@ public final class Vectors {
         return na == 0 || nb == 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
     }
 
+    /** 벡터를 DB에 둘 바이트(float32 리틀 엔디언)로 바꿈 */
     public static byte[] toBytes(float[] v) {
         ByteBuffer b = ByteBuffer.allocate(v.length * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (float f : v) b.putFloat(f);
         return b.array();
     }
 
+    /** DB 바이트(float32 리틀 엔디언)를 벡터로 되돌림 */
     public static float[] fromBytes(byte[] bytes) {
         ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         float[] v = new float[bytes.length / 4];

@@ -31,6 +31,7 @@ class FaqIndexUpdateModelTest {
     Long faqId;
     Long policyId;
 
+    /** 시험마다 끝나면 만든 FAQ·배송비 정책 줄을 지우고 검색 색인을 DB와 다시 맞춘다. */
     @AfterEach
     void clean() {
         if (faqId != null) jdbc.update("DELETE FROM faq WHERE faq_id = ?", faqId);   // faq_embedding·다른 말은 CASCADE
@@ -38,15 +39,18 @@ class FaqIndexUpdateModelTest {
         search.syncAll();
     }
 
+    /** 가장 앞 번호 관리자의 번호를 돌려준다(FAQ 작성자로 씀). */
     long owner() {
         return jdbc.queryForObject("SELECT admin_id FROM admin ORDER BY admin_id LIMIT 1", Long.class);
     }
 
+    /** 손님 말로 검색해 1위 FAQ 번호를 돌려준다. 결과가 없으면 0. */
     long top(String q) {
         var hits = search.search(q, 1).hits();
         return hits.isEmpty() ? 0 : ((Faq) hits.get(0).get("faq")).faqId();
     }
 
+    /** FAQ를 새로 쓰면 색인에 들어가 1위로 나오고, 다른 말을 고치면 임베딩 줄이 바뀌며, 숨기면 색인에서 빠지는지 검사한다. */
     @Test
     void 쓰고_고치고_숨기면_검색이_따라감() {
         search.syncAll();
@@ -69,6 +73,7 @@ class FaqIndexUpdateModelTest {
         assertThat(top(q)).isNotEqualTo(faqId);
     }
 
+    /** 화면을 거치지 않고 SQL로 다른 말을 넣어도, 1분마다 도는 확인(syncIfChanged)에서 색인을 맞추는지 검사한다. */
     @Test
     void 화면_밖에서_DB로_다른_말이_바뀌어도_1분_확인에서_색인을_맞춤() {
         search.syncAll();
@@ -81,6 +86,7 @@ class FaqIndexUpdateModelTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM faq_embedding WHERE faq_id = ?", Integer.class, faqId)).isEqualTo(before + 1);
     }
 
+    /** 답에 채워 넣는 정책 값(기본 배송비)이 바뀌면 답 벡터를 다시 만드는지 검사한다. */
     @Test
     void 정책_값이_바뀌면_답_벡터를_다시_만듦() {
         search.syncAll();

@@ -33,10 +33,12 @@ q = lambda x: "'" + x.replace("\\", "\\\\").replace("'", "''").replace("\n", " "
 
 
 def default(df):
+    """설계의 기본값 글(now(), now(6))을 MySQL 글(CURRENT_TIMESTAMP)로 바꾼다."""
     return df.replace("now(6)", "CURRENT_TIMESTAMP(6)").replace("now()", "CURRENT_TIMESTAMP")
 
 
 def create(t):
+    """테이블 하나의 설계 자료로 CREATE TABLE 글을 만든다(칸·기본값·주석, PK, 인덱스 등). FK는 따로 붙인다."""
     n, cols = t["name"], t["cols"]
     L = []
     for lg, ph, k, nn, dm, df, ref, ds in cols:
@@ -83,6 +85,7 @@ def fks(t, pk):
 
 
 def main():
+    """모든 영역의 테이블을 CREATE TABLE로 만들고, FK는 끝에 ALTER TABLE로 붙여 schema.sql 한 파일로 쓴다."""
     parts = ["-- 자동 생성: backend/db/generate_schema.py (손으로 고치지 말 것)",
              "-- 원본: docs/generator/*_tables.py / MySQL 8.4, utf8mb4_0900_as_cs", "",
              "SET NAMES utf8mb4;", "SET FOREIGN_KEY_CHECKS = 0;", ""]

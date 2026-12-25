@@ -35,20 +35,25 @@ public class AdminDeliveryController {
     private final CarrierService carriers;
     private final CodeService codes;
 
+    /** 송장 뽑기 요청: 주문·택배사·송장번호와 담을 주문상품·수량 */
     public record PrintRequest(Long orderId, Long carrierId, String trackingNumber, List<DeliveryService.Line> items) {
     }
 
+    /** 송장 취소 요청: 취소 사유 */
     public record CancelRequest(String reasonContent) {
     }
 
+    /** 택배사에 넘김 요청: 넘길 송장 번호들 */
     public record HandOverRequest(List<Long> deliveryIds) {
     }
 
+    /** 배송완료 요청: 송장 번호들, 실제 도착 일시(비우면 지금), 수령장소 */
     public record CompleteRequest(List<Long> deliveryIds, LocalDateTime completedAt, String receivePlace) {
     }
 
     // ───────── 출고 대상 ─────────
 
+    /** GET /api/admin/shippable-orders: 출고 대상 주문 목록(출고 기한 이른 순). 결제보류로 빠진 주문 수와 휴일 표가 빈 해도 함께 줌 */
     @GetMapping("/shippable-orders")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> shippable(@RequestParam(required = false) String orderNumber, @RequestParam(defaultValue = "1") int page) {
@@ -58,6 +63,7 @@ public class AdminDeliveryController {
         return m;
     }
 
+    /** GET /api/admin/shippable-orders/{orderId}: 송장을 뽑을 주문 하나(남은 상품·받는 곳). 접속기록에 그 주문을 남김 */
     @GetMapping("/shippable-orders/{orderId}")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> forPrint(@PathVariable long orderId) {
@@ -68,6 +74,7 @@ public class AdminDeliveryController {
 
     // ───────── 송장 ─────────
 
+    /** POST /api/admin/deliveries: 처음 보냄 송장 뽑기. 새 송장 번호를 돌려줌 */
     @PostMapping("/deliveries")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> print(@RequestBody PrintRequest r) {
@@ -76,6 +83,7 @@ public class AdminDeliveryController {
         return Map.of("deliveryId", id);
     }
 
+    /** GET /api/admin/deliveries: 송장 목록(상태·출력일 기간·송장번호·주문번호로 거름). 상태·구분 이름표도 함께 줌 */
     @GetMapping("/deliveries")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String status, @RequestParam(required = false) LocalDate from,
@@ -108,6 +116,7 @@ public class AdminDeliveryController {
                 Csv.col("도착", "completedAt")), rows);
     }
 
+    /** GET /api/admin/deliveries/{id}: 송장 1장 상세. 상태·구분 이름을 붙이고 접속기록에 그 주문을 남김 */
     @GetMapping("/deliveries/{id}")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> detail(@PathVariable long id) {
@@ -118,6 +127,7 @@ public class AdminDeliveryController {
         return d;
     }
 
+    /** POST /api/admin/deliveries/{id}/cancel: 택배사에 넘기기 전 송장 취소(사유 필수) */
     @PostMapping("/deliveries/{id}/cancel")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> cancel(@PathVariable long id, @RequestBody(required = false) CancelRequest r) {
@@ -126,6 +136,7 @@ public class AdminDeliveryController {
         return Map.of("canceled", 1);
     }
 
+    /** POST /api/admin/deliveries/hand-over: 여러 송장을 택배사에 넘김. 넘긴 장 수를 돌려줌 */
     @PostMapping("/deliveries/hand-over")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> handOver(@RequestBody HandOverRequest r) {
@@ -133,6 +144,7 @@ public class AdminDeliveryController {
         return Map.of("handedOver", record(r.deliveryIds(), "택배사에 넘김"));
     }
 
+    /** POST /api/admin/deliveries/complete: 여러 송장을 배송완료로 바꿈. 처리한 장 수를 돌려줌 */
     @PostMapping("/deliveries/complete")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> complete(@RequestBody CompleteRequest r) {
@@ -142,18 +154,21 @@ public class AdminDeliveryController {
 
     // ───────── 택배사 ─────────
 
+    /** GET /api/admin/carriers: 택배사 목록 */
     @GetMapping("/carriers")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public List<Map<String, Object>> carriers() {
         return carriers.list();
     }
 
+    /** POST /api/admin/carriers: 택배사 더하기. 새 택배사 번호를 돌려줌 */
     @PostMapping("/carriers")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> addCarrier(@RequestBody Carrier c) {
         return Map.of("carrierId", carriers.add(c, AdminWork.now().admin().adminId()));
     }
 
+    /** PUT /api/admin/carriers/{id}: 택배사 정보 고치기 */
     @PutMapping("/carriers/{id}")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> changeCarrier(@PathVariable long id, @RequestBody Carrier c) {
@@ -172,6 +187,7 @@ public class AdminDeliveryController {
         return ids.size();
     }
 
+    /** 조회 결과를 접속기록에 남기고(조회조건·줄 수) 목록 응답(전체 수·쪽·쪽 크기·줄들)으로 바꿈 */
     private static Map<String, Object> found(Found f) {
         AdminWork.now().lookup(f.condition(), f.rows().size());
         var m = new LinkedHashMap<String, Object>();

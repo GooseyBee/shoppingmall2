@@ -34,6 +34,7 @@ class FaqFlowTest {
 
     MockHttpSession admin;
 
+    /** 관리자 세션으로 요청을 보내고(JSON이 있으면 본문에 담음), 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(admin));
@@ -53,6 +54,7 @@ class FaqFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 손님 FAQ 목록은 {배송비} 같은 정책 자리를 지금 값으로 채워 보여 주고, 분류로 거르며 없는 분류는 오류여야 함 */
     @Test
     void 손님_FAQ는_정책_자리를_지금_값으로_채워_보여_줌() throws Exception {
         String out = mvc.perform(get("/api/faqs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -95,6 +97,7 @@ class FaqFlowTest {
                 .andExpect(jsonPath("$.code").value("INVALID_FAQ_SIMILAR"));
     }
 
+    /** 상담 권한이 없는 관리자(상품 역할)는 FAQ를 쓰거나 목록을 볼 수 없어야 함(403) */
     @Test
     void 상담_권한이_없으면_FAQ를_못_고침() throws Exception {
         admin("faqpd" + System.nanoTime() % 100000, 2);
@@ -102,6 +105,7 @@ class FaqFlowTest {
         adm(get("/api/admin/faqs"), null).andExpect(status().isForbidden());
     }
 
+    /** 임베딩 모델이 없으면 찾기가 낱말 검색(KEYWORD)으로 대신하고, 빈 검색어면 결과가 비어야 함 */
     @Test
     void 찾기는_모델이_없으면_낱말_검색으로_대신함() throws Exception {
         mvc.perform(get("/api/faqs/search").param("q", "적립금")).andExpect(jsonPath("$.mode").value("KEYWORD"))

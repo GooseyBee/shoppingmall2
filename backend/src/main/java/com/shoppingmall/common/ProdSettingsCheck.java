@@ -19,16 +19,19 @@ public class ProdSettingsCheck {
 
     private final Environment env;
 
+    /** 설정 값을 읽을 Environment를 받는다 */
     public ProdSettingsCheck(Environment env) {
         this.env = env;
     }
 
+    /** 서버가 켜질 때 한 번: 문제가 하나라도 있으면 모두 모아 오류를 던져 서버를 켜지 않는다 */
     @PostConstruct
     void check() {
         List<String> problems = problems(env);
         if (!problems.isEmpty()) throw new IllegalStateException("운영 설정이 모자랍니다: " + String.join(" / ", problems));
     }
 
+    /** 운영 설정 문제 목록을 만든다: 허용 IP·2단계 인증·쿠키·프록시·지표 포트·AI 상담 키·사진 폴더·토스 키를 확인 */
     static List<String> problems(Environment env) {
         List<String> p = new ArrayList<>();
         if (blank(env.getProperty("admin.allowed-ips"))) p.add("ADMIN_ALLOWED_IPS가 비어 있음(비우면 모든 IP가 관리자 화면에 들어옴)");
@@ -57,6 +60,7 @@ public class ProdSettingsCheck {
         return p;
     }
 
+    /** null이거나 빈 글이면 true */
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }

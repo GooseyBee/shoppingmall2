@@ -1,4 +1,5 @@
 // 적립금(5-22 ◆): 지금 잔액과 바뀐 이력. 구매확정 때 적립, 주문에 쓰면 빠지고 취소·반품하면 돌려받음
+// 적립금 잔액과 이력을 쪽 단위로 불러와(GET /members/me/points) 보여 줌
 async function show(page = 1) {
   const r = await api('GET', '/members/me/points?page=' + page);
   $('#balance').replaceChildren(el('span', {}, '쓸 수 있는 적립금'), el('span', {}, won(r.balance)));
@@ -11,6 +12,7 @@ async function show(page = 1) {
     el('button', {disabled: page >= last, onclick: () => show(page + 1)}, '다음')) : '');
 }
 
+// 처음 열 때: 로그인을 확인하고 적립금을 보여 줌
 (async () => {
   const {me} = await header();
   if (!me) { location.href = 'login.html?next=' + encodeURIComponent(location.pathname); return; }

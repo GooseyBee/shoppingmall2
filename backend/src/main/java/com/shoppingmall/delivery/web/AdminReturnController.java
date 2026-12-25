@@ -24,25 +24,32 @@ public class AdminReturnController {
 
     private final ReturnService returns;
 
+    /** 회수 접수 요청 본문(택배사 ID, 회수 송장번호). */
     public record AcceptRequest(Long carrierId, String trackingNumber) {
     }
 
+    /** 거절 요청 본문(거절 사유). */
     public record RejectRequest(String reason) {
     }
 
+    /** 물건 도착 요청 본문(도착 일시, 비우면 서비스가 정함). */
     public record ArrivedRequest(LocalDateTime arrivedAt) {
     }
 
+    /** 검수 결과 요청 본문(상품별 검수 결과 목록). */
     public record InspectRequest(List<Inspect> items) {
     }
 
+    /** 마침 요청 본문(택배사 ID, 교환품 송장번호, 되돌려 보내는 물건 송장번호). */
     public record CompleteRequest(Long carrierId, String exchangeTrackingNumber, String backTrackingNumber) {
     }
 
+    /** 지금 로그인한 관리자 ID를 돌려준다. */
     private static long me() {
         return AdminWork.now().admin().adminId();
     }
 
+    /** GET /api/admin/returns: 반품·교환 목록을 상태로 걸러 쪽 단위로 돌려주고 조회 기록을 남긴다. */
     @GetMapping("/returns")
     @AdminApi(menu = Menu.RETURN, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String status, @RequestParam(defaultValue = "1") int page) {
@@ -95,6 +102,7 @@ public class AdminReturnController {
         return Map.of("returnRequestId", returns.request(orderId, r, "ADMIN", me()));
     }
 
+    /** POST /api/admin/returns/{id}/accept: 택배사·송장번호로 회수를 접수하고 바뀐 상세를 돌려준다. 택배사가 없으면 400. */
     @PostMapping("/returns/{id}/accept")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> accept(@PathVariable long id, @RequestBody AcceptRequest r) {
@@ -103,6 +111,7 @@ public class AdminReturnController {
         return returns.detail(id);
     }
 
+    /** POST /api/admin/returns/{id}/reject: 반품·교환 신청을 사유와 함께 거절하고 바뀐 상세를 돌려준다. */
     @PostMapping("/returns/{id}/reject")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> reject(@PathVariable long id, @RequestBody RejectRequest r) {
@@ -110,6 +119,7 @@ public class AdminReturnController {
         return returns.detail(id);
     }
 
+    /** POST /api/admin/returns/{id}/arrived: 회수한 물건이 도착했다고 적고 바뀐 상세를 돌려준다. */
     @PostMapping("/returns/{id}/arrived")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> arrived(@PathVariable long id, @RequestBody(required = false) ArrivedRequest r) {
@@ -117,6 +127,7 @@ public class AdminReturnController {
         return returns.detail(id);
     }
 
+    /** POST /api/admin/returns/{id}/inspect: 상품별 검수 결과를 적고 바뀐 상세를 돌려준다. */
     @PostMapping("/returns/{id}/inspect")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> inspect(@PathVariable long id, @RequestBody InspectRequest r) {
@@ -124,6 +135,7 @@ public class AdminReturnController {
         return returns.detail(id);
     }
 
+    /** POST /api/admin/returns/{id}/complete: 반품·교환을 마치고(교환품·되돌려 보낼 송장 포함) 상세와 처리 결과를 함께 돌려준다. */
     @PostMapping("/returns/{id}/complete")
     @AdminApi(menu = Menu.RETURN, task = Task.EDIT)
     public Map<String, Object> complete(@PathVariable long id, @RequestBody CompleteRequest r) {

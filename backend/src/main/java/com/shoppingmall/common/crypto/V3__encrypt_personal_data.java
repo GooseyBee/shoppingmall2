@@ -35,10 +35,12 @@ public class V3__encrypt_personal_data extends BaseJavaMigration {
 
     private final CryptoService crypto;
 
+    /** 암호화·해시에 쓸 CryptoService를 받는다 */
     public V3__encrypt_personal_data(CryptoService crypto) {
         this.crypto = crypto;
     }
 
+    /** Flyway가 한 번 부르는 본체: 전화·이메일 해시를 평문에서 다시 계산하고, 탈퇴 회원 해시를 고친 뒤, 목록의 칸을 암호화한다 */
     @Override
     public void migrate(Context context) throws Exception {
         Connection con = context.getConnection();
@@ -63,6 +65,7 @@ public class V3__encrypt_personal_data extends BaseJavaMigration {
         }
     }
 
+    /** table의 col 값마다 f로 계산한 값을 구해 sql(UPDATE)로 넣는다(값이 같은 줄을 한 번에 바꿈) */
     private void update(Connection con, String sql, String col, String table, java.util.function.UnaryOperator<String> f) throws Exception {
         try (PreparedStatement s = con.prepareStatement(sql);
              ResultSet r = con.createStatement().executeQuery(
@@ -75,6 +78,7 @@ public class V3__encrypt_personal_data extends BaseJavaMigration {
         }
     }
 
+    /** 표 하나에서 기본키로 줄을 찾아, 아직 암호화 안 된 칸(cols)만 암호화해 다시 저장한다 */
     private void encryptTable(Connection con, String table, List<String> cols) throws Exception {
         List<String> pk = new ArrayList<>();
         try (PreparedStatement s = con.prepareStatement(

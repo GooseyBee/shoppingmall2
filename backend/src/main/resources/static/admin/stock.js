@@ -1,6 +1,8 @@
 // 관리자 재고 목록(5-13 ★4 A)
+// 지금 쪽 번호
 let page = 1;
 
+// 보기 조건·찾는 말로 단품 재고를 쪽 단위로 불러와(GET /stock) 표를 그림(모자람·재고대기·알림 기준 이하 등 표시)
 async function load(p = 1) {
   page = p;
   const q = new URLSearchParams({page: p});
@@ -16,7 +18,9 @@ async function load(p = 1) {
   pager($('#pages'), r, load);
 }
 
+// 찾기: 첫 쪽부터 다시 불러옴
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
+// 처음 열 때: 위쪽 메뉴, 내려받기 단추, 주소에 ?view=가 있으면 그 조건으로 불러옴
 (async () => {
   const me = await header('재고', 'STOCK');
   downloadButton(me, 'STOCK', '/stock');

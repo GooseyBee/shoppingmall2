@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
+/** AI 운영 에이전트 화면용 API. 에이전트 목록·실행 요청·실행 기록·진행 상황·발견 목록·행동 평가·주문 사건 순서를 돌려줌. */
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
@@ -22,8 +23,10 @@ public class OperationsController {
     private final JdbcTemplate db;
     private final JsonMapper json=JsonMapper.builder().build();
 
+    /** 지금 요청을 보낸 관리자 정보를 돌려줌. */
     private AdminPrincipal me() { return AdminWork.now().admin(); }
 
+    /** 운영 에이전트 종류마다 이름·지금 관리자가 쓸 수 있는지·실험용인지를 목록으로 돌려줌. */
     @GetMapping("/agents")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object agents() {
@@ -31,6 +34,7 @@ public class OperationsController {
                 "enabled",role.allowed(me(),runner.prod()),"experiment",role.experiment())).toList();
     }
 
+    /** 에이전트 종류(code)로 실행을 하나 맡기고 실행 번호를 돌려줌. 요청 내용이 없으면 빈 요청으로 실행함. */
     @PostMapping("/agents/{code}/runs")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object submit(@PathVariable String code,@RequestBody(required=false) OperationsRunner.Request request,HttpServletRequest req) {
@@ -57,21 +61,25 @@ public class OperationsController {
         LEFT JOIN agent_tool_call c USING(agent_tool_call_id) WHERE r.created_by=?
         """;
 
+    /** 실행 기록 한 줄을 지금 관리자가 볼 수 있는지 확인함(권한이 맞고, 운영 환경에서는 디지털 트윈 실행이 아닌 것만). */
     private boolean visible(Map<String,Object> row) {
         return Role.parse((String)row.get("code")).allowed(me(),runner.prod()) && (!runner.prod() || row.get("twinRunId")==null);
     }
 
+    /** 지금 관리자가 맡긴 실행 기록을 최근 100개까지, 볼 수 있는 것만 돌려줌. */
     @GetMapping("/agent-runs")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object history() {
         return db.queryForList(LIST+" ORDER BY r.agent_run_id DESC LIMIT 100",me().adminId()).stream().filter(this::visible).toList();
     }
 
+    /** 실행 번호로 지금 관리자가 볼 수 있는 실행 한 줄을 찾음. 없으면 404 오류를 냄. */
     private Map<String,Object> row(long id) {
         return db.queryForList(LIST+" AND r.agent_run_id=?",me().adminId(),id).stream().filter(this::visible).findFirst()
                 .orElseThrow(() -> ApiException.notFound("RUN_NOT_FOUND","볼 수 있는 실행이 없습니다"));
     }
 
+    /** 실행 하나의 자세한 내용(목록 칸 + 보고서·복구 결과 JSON)을 돌려줌. */
     @GetMapping("/agent-runs/{id}")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object detail(@PathVariable long id) {
@@ -84,12 +92,14 @@ public class OperationsController {
         return result;
     }
 
+    /** 실행 하나의 진행 상황을 화면으로 흘려보내는 통로(SSE)를 엶. */
     @GetMapping(value="/agent-runs/{id}/events",produces="text/event-stream")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public SseEmitter events(@PathVariable long id) {
         return runner.progress(id,(String)row(id).get("status"));
     }
 
+    /** 지금 관리자가 맡긴 실행에서 나온 발견(문제) 목록을 최근 100개까지 돌려줌. */
     @GetMapping("/incidents")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object incidents() {
@@ -102,6 +112,7 @@ public class OperationsController {
             """,me().adminId()).stream().filter(this::visible).toList();
     }
 
+    /** AI 행동 감사 평가 결과를 실행·규칙·결과별 개수로 묶어 돌려줌. AI 행동 감사관 권한이 있어야 함. */
     @GetMapping("/agent-evaluations")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object evaluations() {
@@ -113,6 +124,7 @@ public class OperationsController {
             """,me().adminId());
     }
 
+    /** 주문 하나의 사건 순서를 돌려줌. 관리자 권한에 맞는 사건만 남기고, 복원할 수 없는 부분은 안내 글로 알림. */
     @GetMapping("/orders/{id}/timeline")
     @AdminApi(menu=Menu.ORDER,task=Task.VIEW)
     public Object timeline(@PathVariable long id) {

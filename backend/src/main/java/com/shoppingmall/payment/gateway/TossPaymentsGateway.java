@@ -30,10 +30,12 @@ public class TossPaymentsGateway implements PaymentGateway {
     private final JsonMapper json = JsonMapper.builder().build();
     private final String authorization;
 
+    /** 시크릿 키로 토스 API에 보낼 Basic 인증 헤더 값을 만들어 둠 */
     public TossPaymentsGateway(@Value("${TOSS_SECRET_KEY:}") String secretKey) {
         this.authorization = "Basic " + Base64.getEncoder().encodeToString((secretKey + ":").getBytes(StandardCharsets.UTF_8));
     }
 
+    /** 결제 승인 요청(POST /v1/payments/confirm): paymentKey·orderId·금액을 보냄 */
     @Override
     public GatewayResponse confirm(String paymentKey, String orderId, int amount) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -43,6 +45,7 @@ public class TossPaymentsGateway implements PaymentGateway {
         return post(BASE + "/confirm", body, null);
     }
 
+    /** 결제 취소 요청(POST /v1/payments/{paymentKey}/cancel): 사유·금액(비우면 전체)·환불 계좌를 보내고 멱등키를 헤더에 붙임 */
     @Override
     public GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -54,6 +57,7 @@ public class TossPaymentsGateway implements PaymentGateway {
         return post(BASE + "/" + enc(paymentKey) + "/cancel", body, idempotencyKey);
     }
 
+    /** 결제 조회 요청(GET /v1/payments/{paymentKey}) */
     @Override
     public GatewayResponse lookup(String paymentKey) {
         String url = BASE + "/" + enc(paymentKey);
@@ -62,6 +66,7 @@ public class TossPaymentsGateway implements PaymentGateway {
         return send(req, "GET " + url);
     }
 
+    /** JSON 본문으로 POST 요청을 만들어 보냄. 멱등키가 있으면 Idempotency-Key 헤더에 넣음 */
     private GatewayResponse post(String url, Map<String, Object> body, String idempotencyKey) {
         String text = json.writeValueAsString(body);
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30))
@@ -71,6 +76,7 @@ public class TossPaymentsGateway implements PaymentGateway {
         return send(b.build(), "POST " + url + "\n" + text);
     }
 
+    /** 요청을 보내고 응답(상태 코드·본문)을 GatewayResponse로 돌려줌. 연결 오류·중단이면 '응답 없음'으로 돌려줌 */
     private GatewayResponse send(HttpRequest req, String requestText) {
         try {
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -83,6 +89,7 @@ public class TossPaymentsGateway implements PaymentGateway {
         }
     }
 
+    /** 주소에 넣을 값을 URL 인코딩함 */
     private static String enc(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }

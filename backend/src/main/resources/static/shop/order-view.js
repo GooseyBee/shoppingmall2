@@ -1,7 +1,9 @@
 // 손님 주문 상세(5-16, 회원·비회원 함께): 상품·상태, 결제·가상계좌, 다시 결제, 취소(전체·일부, 가상계좌는 환불 계좌), 배송지 변경(추가배송비 결제),
 // 재고 부족(기다리기·품절 취소, 조건 241), 환불 계좌 넣기(늦은 입금), 구매확정, 송장
+// 이 결제 상태면 결제 대신 '입금 확인' 단추를 보임
 const ACTIVE_PAY = ['WAITING_DEPOSIT'];
 
+// 주문 한 건(o)을 box에 그림: 상품·결제·취소·반품교환·환불·배송·배송지 칸. 환불·재고 부족·반품·후기 정보를 함께 불러오고, 처리 뒤에는 reload로 다시 그림
 async function renderOrder(o, box, reload) {
   const [refunds, shortages, returns, retOpt, reviews] = await Promise.all([api('GET', `/orders/${o.orderId}/refunds`).catch(() => []), api('GET', `/orders/${o.orderId}/shortages`).catch(() => []),
     api('GET', `/orders/${o.orderId}/returns`).catch(() => []), api('GET', `/orders/${o.orderId}/return-options`).catch(() => null),
@@ -10,6 +12,7 @@ async function renderOrder(o, box, reload) {
   const live = o.items.filter(i => i.statusCode !== 'CANCELED');
   const beforePayment = live.length > 0 && live.every(i => i.statusCode === 'PENDING');
   const p = o.payment, va = p && p.paymentMethodCode === 'VIRTUAL_ACCOUNT';
+  // run: 단추 작업 뒤 알림을 띄우고 다시 그림, short: 그 상품의 재고 부족 정보 찾기
   const run = (b, work, good) => act(b, async () => { await work(); if (good) say(good, true); await reload(); });
   const short = id => shortages.find(s => s.orderItemId === id);
 
@@ -145,6 +148,7 @@ function returnSection(o, returns, opt, run) {
       return {i, c, q, ex, tr: el('tr', {}, el('td', {}, c), el('td', {}, i.productName), el('td', {}, i.option), el('td', {}, q), el('td', {className: 'exCol'}, ex),
         el('td', {className: 'note'}, i.confirmed ? '구매확정: 불량·오배송 등만. 확정 때 받은 적립금은 반품한 만큼 다시 빠짐' : i.changeOfMindUntil ? `변심 ${time(i.changeOfMindUntil).slice(0, 10)}까지` : ''))};
     });
+    // sync: 고른 종류(교환·반품)와 사유에 맞춰 교환 칸·고를 수 있는 상품·사진 칸·배송비 안내를 바꿈
     const sync = () => {
       const exchange = type.value === 'EXCHANGE';
       rows.forEach(r => r.ex.disabled = !exchange);

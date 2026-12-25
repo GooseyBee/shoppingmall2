@@ -33,6 +33,7 @@ public class MemberStatusHistory extends BaseTimeEntity {
     @Column(name = "status_change_reason", columnDefinition = "text")
     private String statusChangeReason;
 
+    /** 상태 이력 한 줄을 만든다: 회원, 바뀐 일시, 이전 상태, 바뀐 상태, 사유 */
     public MemberStatusHistory(long memberId, LocalDateTime at, String before, String after, String reason) {
         this.memberId = memberId;
         this.statusChangedAt = at;
@@ -41,6 +42,7 @@ public class MemberStatusHistory extends BaseTimeEntity {
         this.statusChangeReason = reason;
     }
 
+    /** 상태 이력의 키(회원번호 + 상태변경일시)를 담는 클래스(JPA 복합키용) */
     @NoArgsConstructor
     @EqualsAndHashCode
     public static class Key implements Serializable {

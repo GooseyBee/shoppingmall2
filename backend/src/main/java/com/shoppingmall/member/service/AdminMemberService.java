@@ -30,6 +30,7 @@ public class AdminMemberService {
     private final CodeService codes;
     private final CryptoService crypto;
 
+    /** 관리자 회원 목록의 찾기 조건: 아이디(앞부분), 휴대전화(전체), 상태, 등급, 가입일 범위 */
     public record Search(String loginId, String mobilePhone, String status, Long gradeId, LocalDate joinedFrom, LocalDate joinedTo) {
     }
 
@@ -135,6 +136,7 @@ public class AdminMemberService {
         return out;
     }
 
+    /** DB에 암호문으로 저장된 값을 풀어서 돌려준다. 비어 있으면 null */
     private String dec(Object stored) {
         return stored == null ? null : crypto.decrypt((String) stored);
     }
@@ -156,6 +158,7 @@ public class AdminMemberService {
         changeStatus(id, "SUSPENDED", "ACTIVE", r, by);
     }
 
+    /** 회원 상태를 from에서 to로 바꾸고 상태 이력에 한 줄 남긴다. 지금 상태가 from이 아니면(이미 정지, 탈퇴 등) 오류 */
     private void changeStatus(long id, String from, String to, String reason, long by) {
         String now = lockStatus(id);
         if (!from.equals(now)) {
@@ -168,6 +171,7 @@ public class AdminMemberService {
                 + "VALUES (?, NOW(6), ?, ?, ?, ?, ?)", id, from, to, reason, by, by);
     }
 
+    /** 회원 줄을 잠그고(FOR UPDATE) 지금 회원 상태 코드를 읽는다. 회원이 없으면 404 */
     private String lockStatus(long id) {
         return jdbc.query("SELECT member_status_code FROM member WHERE member_id = ? FOR UPDATE", (rs, i) -> rs.getString(1), id)
                 .stream().findFirst().orElseThrow(() -> ApiException.notFound("MEMBER_NOT_FOUND", "회원을 찾을 수 없습니다"));

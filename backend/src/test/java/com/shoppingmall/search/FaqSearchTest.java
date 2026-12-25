@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 /** 유사 검색의 계산 부분(모델 없이): 코사인, 저장 형식, 가까운 순 고르기 */
 class FaqSearchTest {
 
+    /** 코사인 값이 같은 방향이면 1, 직각이면 0, 반대면 -1, 0 벡터면 0이 나와야 함 */
     @Test
     void 코사인은_같은_방향_1_직각_0_반대_마이너스1() {
         assertThat(Vectors.cosine(new float[]{1, 2, 3}, new float[]{2, 4, 6})).isCloseTo(1.0, within(1e-9));
@@ -18,6 +19,7 @@ class FaqSearchTest {
         assertThat(Vectors.cosine(new float[]{0, 0}, new float[]{1, 0})).isEqualTo(0.0);
     }
 
+    /** 벡터를 바이트로 바꿔 저장했다가 다시 읽으면 처음 값과 똑같아야 함 */
     @Test
     void 벡터를_바이트로_저장했다_되읽으면_같음() {
         float[] v = {0.125f, -3.5f, 1e-7f, 42f};
@@ -26,6 +28,7 @@ class FaqSearchTest {
         assertThat(Vectors.fromBytes(b)).containsExactly(v);
     }
 
+    /** 가장 가까운 FAQ를 k개까지 가까운 순으로 고르고, 점수 기준보다 낮은 것은 빼야 함. 지우면 목록에서도 빠짐 */
     @Test
     void 가까운_순으로_k개_점수_기준_아래는_뺌() {
         var idx = new FaqVectorIndex();
@@ -39,6 +42,7 @@ class FaqSearchTest {
         assertThat(idx.ids()).containsExactlyInAnyOrder(2L, 3L);
     }
 
+    /** FAQ 글이 한 글자라도 바뀌면 해시가 달라져(64자리) 벡터를 다시 만들게 되는지 확인 */
     @Test
     void 글이_바뀌면_해시가_달라져_다시_만듦() {
         assertThat(FaqSearchService.sha256("배송비는 얼마인가요?")).hasSize(64)

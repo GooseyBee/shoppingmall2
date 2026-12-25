@@ -22,9 +22,11 @@ public class AuthController {
     private final AuthService auth;
     private final CartService cart;
 
+    /** 로그인 요청: 아이디와 비밀번호 */
     public record LoginRequest(String loginId, String password) {
     }
 
+    /** POST /api/auth/login: 아이디 로그인. 성공하면 세션을 만들고, 비회원 장바구니가 있으면 회원 장바구니에 합친다 */
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody LoginRequest r, HttpServletRequest req, HttpServletResponse res) {
         long id = auth.login(r.loginId(), r.password(), req.getRemoteAddr(), req.getHeader("User-Agent"));
@@ -38,6 +40,7 @@ public class AuthController {
         return Map.of("memberId", id);
     }
 
+    /** POST /api/auth/logout: 로그아웃(세션을 끝낸다) */
     @PostMapping("/logout")
     public Map<String, Object> logout(HttpServletRequest req) {
         LoginSession.logout(req);

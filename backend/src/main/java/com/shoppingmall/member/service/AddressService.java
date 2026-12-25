@@ -18,19 +18,23 @@ public class AddressService {
 
     private final MemberAddressRepository addresses;
 
+    /** 배송지 추가·고치기 요청. fixed = 고정 배송지, makeDefault = 기본 배송지로 할지 */
     public record AddressInput(String addressName, String recipientName, String recipientMobilePhone,
                                String recipientPhone, String postalCode, String baseAddress, String detailAddress,
                                Boolean fixed, Boolean makeDefault) {
+        /** 배송지 이름만 바꾸고 기본 배송지로 하는 복사본을 만든다(가입 때 "기본 배송지"로 저장할 때 씀) */
         AddressInput withName(String name) {
             return new AddressInput(name, recipientName, recipientMobilePhone, recipientPhone, postalCode,
                     baseAddress, detailAddress, fixed, true);
         }
     }
 
+    /** 회원의 배송지 목록. 기본 배송지 먼저, 그다음 최근 등록 순 */
     public List<MemberAddress> list(long memberId) {
         return addresses.findByMemberIdOrderByDefaultAddressDescMemberAddressIdDesc(memberId);
     }
 
+    /** 배송지 추가: 10개가 넘으면 오류. 첫 배송지이거나 기본으로 고르면 기본 배송지로 저장한다 */
     @Transactional
     public MemberAddress add(long memberId, AddressInput in) {
         long count = addresses.countByMemberId(memberId);
@@ -43,6 +47,7 @@ public class AddressService {
         return addresses.save(a);
     }
 
+    /** 배송지 고치기: 내 배송지인지 확인하고 내용을 바꾼다. 기본으로 고르면 기본 배송지로 바꾼다 */
     @Transactional
     public MemberAddress update(long memberId, long addressId, AddressInput in) {
         MemberAddress a = find(memberId, addressId);
@@ -51,12 +56,14 @@ public class AddressService {
         return a;
     }
 
+    /** 이 배송지를 기본 배송지로 한다(이미 기본이면 그대로) */
     @Transactional
     public void setDefault(long memberId, long addressId) {
         MemberAddress a = find(memberId, addressId);
         if (!a.getDefaultAddress()) makeDefault(memberId, a);
     }
 
+    /** 배송지 지우기: 기본 배송지를 지우면 남은 것 중 가장 최근 배송지를 기본으로 한다 */
     @Transactional
     public void delete(long memberId, long addressId) {
         MemberAddress a = find(memberId, addressId);
@@ -73,6 +80,7 @@ public class AddressService {
         addresses.deleteAll(list(memberId));
     }
 
+    /** 지금 기본 배송지를 끄고 이 배송지를 기본으로 한다 */
     private void makeDefault(long memberId, MemberAddress a) {
         clearDefault(memberId);
         a.setDefault(true);
@@ -86,11 +94,13 @@ public class AddressService {
         });
     }
 
+    /** 회원의 배송지 한 건을 찾는다. 없거나 남의 배송지면 404 */
     private MemberAddress find(long memberId, long addressId) {
         return addresses.findByMemberAddressIdAndMemberId(addressId, memberId)   // 남의 배송지는 없는 것처럼
                 .orElseThrow(() -> ApiException.notFound("ADDRESS_NOT_FOUND", "배송지가 없습니다"));
     }
 
+    /** 요청 값을 확인(이름·받는 분·연락처·우편번호·주소)하고 배송지에 채운다. 틀리면 400 */
     private static void fill(MemberAddress a, AddressInput in) {
         String name = Rules.trimToNull(in.addressName());
         String recipient = Rules.trimToNull(in.recipientName());

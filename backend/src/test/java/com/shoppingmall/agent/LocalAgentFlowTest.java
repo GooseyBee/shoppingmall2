@@ -29,17 +29,20 @@ class LocalAgentFlowTest {
 
     MockHttpSession session = new MockHttpSession();
 
+    /** 예시 회원 user01로 로그인하고 바뀐 세션을 이어서 쓴다. */
     void login() throws Exception {
         var r = mvc.perform(post("/api/auth/login").session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"loginId\":\"user01\",\"password\":\"Test12345!\"}")).andExpect(status().isOk());
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession now) session = now;
     }
 
+    /** 상담 에이전트에게 손님 말을 보내고(개인정보 동의 포함) 응답 글(이벤트 흐름)을 돌려준다. */
     String say(String text) throws Exception {
         return mvc.perform(post("/api/agent/messages").session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"" + text + "\",\"consent\":true}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
+    /** 연습용(local)으로 켜면 바깥 창구가 아닌 LocalAgentGateway가 쓰이고, 상태 API도 연습용이라고 알려 주는지 검사한다. */
     @Test
     void 연습용으로_켜면_바깥_창구가_아님() throws Exception {
         assertThat(gateway).isInstanceOf(LocalAgentGateway.class);
@@ -47,6 +50,7 @@ class LocalAgentFlowTest {
         mvc.perform(get("/api/agent/status").session(session)).andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.local").value(true));
     }
 
+    /** 조회(적립금·반품 기준)는 바로 답하고, 바꾸는 일(주문 취소)은 승인 카드에서 멈추며, 거절하면 진행하지 않는지 검사한다. */
     @Test
     void 조회는_바로_답하고_바꾸는_일은_승인_카드에서_멈추고_거절하면_안_함() throws Exception {
         login();
@@ -69,6 +73,7 @@ class LocalAgentFlowTest {
         assertThat(jdbc.queryForObject("SELECT agent_tool_call_status_code FROM agent_tool_call WHERE anthropic_event_identifier = ?", String.class, eventId)).isEqualTo("REJECTED");
     }
 
+    /** 주문번호 없이 배송을 물으면 주문 목록 뒤에 최근 주문의 배송까지 조회하고, 배송을 묻지 않으면 목록만 보여 주는지 검사한다. */
     @Test
     void 주문번호_없이_배송을_물으면_목록_뒤에_최근_주문의_배송까지_조회함() throws Exception {
         login();
@@ -82,6 +87,7 @@ class LocalAgentFlowTest {
         assertThat(plain).contains("최근 주문입니다").doesNotContain("의 배송을 확인해 볼게요");
     }
 
+    /** 주문 조회 답에 결제 상태·배송 사유가 들어가고, 결제 상태에 따라 알맞은 취소 방법을 알려 주는지 검사한다. */
     @Test
     void 주문_조회_답은_결제_상태와_배송_사유와_취소_길을_알려_줌() {
         var g = new LocalAgentGateway("local_admin");
@@ -92,6 +98,7 @@ class LocalAgentFlowTest {
         assertThat(unpaid).contains("상담에서 바로 취소").contains("아직 송장이 없습니다");
     }
 
+    /** 정해진 말이 아니면 FAQ에서 찾아 답하는지 검사한다. */
     @Test
     void 정해진_말이_아니면_FAQ에서_찾아_답함() throws Exception {
         login();
@@ -99,6 +106,7 @@ class LocalAgentFlowTest {
         assertThat(out).contains("faq_search").contains("FAQ에서 찾은 답입니다").contains("구매 확정은 언제 되나요?");
     }
 
+    /** 최근 진행 중 주문을 고를 때 모두 취소된 주문은 건너뛰고, 일부만 취소된 주문은 건너뛰지 않는지 검사한다. */
     @Test
     void 최근_주문은_취소된_것을_건너뜀() {
         var g = new LocalAgentGateway("local_admin");
@@ -108,6 +116,7 @@ class LocalAgentFlowTest {
         assertThat(g.latestOpenOrder("[{\"order_number\":\"C\",\"status\":\"배송중 1개 · 취소 1개\"}]")).isEqualTo("C");   // 일부 취소는 건너뛰지 않음
     }
 
+    /** 모르는 인사말은 도구를 부르지 않고, 손님·관리자 말에 따라 알맞은 도구와 입력 값(키워드·금액)을 고르는지 검사한다. */
     @Test
     void 모르는_말은_도구를_부르지_않고_예시를_알려_줌() {
         var g = new LocalAgentGateway("local_admin");

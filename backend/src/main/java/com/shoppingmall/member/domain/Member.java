@@ -61,6 +61,7 @@ public class Member extends BaseTimeEntity {
     @Column(name = "personal_data_removed_at")
     private LocalDateTime personalDataRemovedAt;
 
+    /** 새 회원을 만든다(가입). 상태는 ACTIVE, 가입일시는 now */
     public static Member join(String name, String phone, String phoneHash, LocalDateTime phoneVerifiedAt,
                               String email, String emailHash, LocalDate birthDate, String genderCode,
                               long gradeId, LocalDateTime now) {
@@ -79,22 +80,29 @@ public class Member extends BaseTimeEntity {
         return m;
     }
 
+    /** 정상(ACTIVE) 회원인지 */
     public boolean isActive() {
         return ACTIVE.equals(memberStatusCode);
     }
 
+    /** 마지막 로그인 일시를 적는다 */
     public void loggedIn(LocalDateTime now) {
         lastLoginAt = now;
     }
 
+    /** 이름을 바꾼다 */
     public void changeName(String v) { memberName = v; }
 
+    /** 이메일과 이메일 해시를 바꾼다 */
     public void changeEmail(String v, String hash) { email = v; emailHash = hash; }
 
+    /** 생년월일을 바꾼다 */
     public void changeBirthDate(LocalDate v) { birthDate = v; }
 
+    /** 성별 코드를 바꾼다 */
     public void changeGender(String v) { genderCode = v; }
 
+    /** 휴대전화 번호·해시·인증 일시를 바꾼다 */
     public void changePhone(String v, String hash, LocalDateTime verifiedAt) {
         mobilePhoneNumber = v;
         mobilePhoneHash = hash;

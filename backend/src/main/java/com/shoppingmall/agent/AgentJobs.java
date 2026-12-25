@@ -28,6 +28,7 @@ public class AgentJobs {
     private final JobSteps steps;
     private final JdbcTemplate jdbc;
 
+    /** 매일 새벽 4시 50분에 보관 기간(30일)이 지난 AI 대화 세션을 골라 하나씩 지우고, 지운 개수를 돌려줌. */
     @Scheduled(cron = "0 50 4 * * *", zone = "Asia/Seoul")
     public int purgeOld() {
         LocalDateTime before = LocalDateTime.now().minusDays(KEEP_DAYS);
@@ -39,6 +40,10 @@ public class AgentJobs {
         return n;
     }
 
+    /**
+     * 세션 하나를 지움: Anthropic 세션을 지우고(ops- 세션은 건너뜀) 우리 도구 호출 줄을 지운 뒤 지운 시각을 남김.
+     * 그사이 다시 썼거나 이미 지웠거나 스위치가 꺼져 있으면 false.
+     */
     boolean purge(long id, LocalDateTime before) {
         var row = jdbc.queryForList("SELECT anthropic_session_identifier FROM agent_session WHERE agent_session_id = ? "
                 + "AND agent_session_deleted_at IS NULL AND agent_session_last_used_at < ? FOR UPDATE", id, before);

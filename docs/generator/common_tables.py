@@ -6,6 +6,7 @@ from table_builder import SYS, build
 
 T = []
 def table(name, kor, ent, desc, cols, checks, idx):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
 
 table("code_group", "코드그룹", "코드 사전", "핵심(유형·분류).\n코드를 종류별로 묶는 이름표(예: SALE_STAT 판매상태, COLR 색상).\n상품·고객·주문 등 모든 영역이 함께 쓴다.\n생김: 관리자가 미리 등록할 때.\n쓰지 않으면 지우지 않고 사용여부를 끈다.\n코드가 있는 그룹은 삭제 거부(D45)", [

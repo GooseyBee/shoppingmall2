@@ -10,14 +10,17 @@ import org.w3c.dom.*;
 
 /** 이 구조도에서 쓰는 SVG 도형과 텍스트를 고해상도 PNG로 출력한다. */
 class Render {
+    /** SVG 요소 e의 숫자 속성 key 값을 정수로 돌려준다(없으면 0). */
     static int n(Element e,String key) {
         var v=e.getAttribute(key);
         return v.isEmpty()?0:Integer.parseInt(v);
     }
+    /** SVG 요소 e의 색 속성 key에서 #rrggbb 색을 찾아 돌려준다(없으면 거의 검정 #1a1a1a). */
     static Color color(Element e,String key) {
         var match=Pattern.compile("#[a-f0-9]{6}").matcher(e.getAttribute(key));
         return match.find()?Color.decode(match.group()):new Color(0x1a1a1a);
     }
+    /** AI_운영센터_전체구조.svg를 읽어 사각형·선·글자를 args[0]배 크기로 그려 args[1] 이름의 PNG로 저장한다. */
     public static void main(String[] args) throws Exception {
         var factory=DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);

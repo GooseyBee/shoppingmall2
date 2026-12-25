@@ -33,6 +33,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class AdminTools {
 
+    /** 관리자 도우미 에이전트에 알려 주는 도구 목록(이름, 설명, 입력 칸, 꼭 넣을 칸, 사람 승인 필요 여부) */
     public static final List<ToolSpec> SPECS = List.of(
             new ToolSpec("work_summary", "오늘 처리할 일의 건수(오늘 들어온 주문, 새 반품·교환 신청, 검수할 반품, 주문보다 모자란 단품, 알림 수량 아래 단품)를 봅니다. 권한 있는 메뉴만 셉니다.",
                     Map.of(), List.of(), false),
@@ -55,12 +56,17 @@ public class AdminTools {
     private final PointService points;
     private final JdbcTemplate jdbc;
 
+    /** 지금 로그인한 관리자가 상담을 연 관리자와 같은지 먼저 확인하고(다르면 충돌 오류) 도구를 실행함 */
     public Object run(String name, JsonNode in, HttpServletRequest req, long expectedAdmin) {
         if (auth.require(req).adminId()!=expectedAdmin)
             throw ApiException.conflict("ACTOR_CHANGED","로그인 계정이 변경되었습니다");
         return run(name,in,req);
     }
 
+    /**
+     * 도구 이름에 따라 실행함: 오늘 할 일, 주문 찾기(최대 10건), 재고 확인(최대 10건), 적립금 조정.
+     * 각 도구는 맞는 메뉴·작업 권한 문(AdminGate)을 지나야 함. 결과는 JSON으로 바꿀 값(Map)
+     */
     public Object run(String name, JsonNode in, HttpServletRequest req) {
         return switch (name) {
             case "work_summary" -> summary(req);
@@ -126,6 +132,7 @@ public class AdminTools {
         return out;
     }
 
+    /** 그 메뉴 보기 권한이 있을 때만 숫자를 세어 결과에 넣음. 문에서 거절되면 '권한 없음'을 넣음 */
     private void tryGated(Map<String, Object> out, String key, Menu menu, HttpServletRequest req, Supplier<Object> work) {
         // 맡지 않은 메뉴는 묻지 않음(첫 화면처럼). 권한이 없는데 부르면 거절 기록만 쌓이므로 ◆
         if (!auth.require(req).can(menu, Task.VIEW)) return;
@@ -136,6 +143,7 @@ public class AdminTools {
         }
     }
 
+    /** 메뉴·작업 권한 문(AdminGate)을 지나 일을 하고 그 결과를 돌려줌 */
     private Object gated(Menu menu, Task task, HttpServletRequest req, Supplier<Object> work) {
         return gate.run(menu, task, false, req, work);
     }

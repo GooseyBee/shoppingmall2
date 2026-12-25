@@ -37,25 +37,30 @@ public class CartService {
 
     /** 장바구니 주인: 회원번호 또는 비회원 쿠키 값(둘 중 하나) */
     public record Owner(Long memberId, String guestToken) {
+        /** 회원번호가 없으면 비회원 장바구니(true) */
         public boolean guest() {
             return memberId == null;
         }
     }
 
+    /** 장바구니 화면의 한 줄: 상품·옵션·이미지·수량·가격·줄 금액, 지금 살 수 없으면 그 이유(unavailableReason) */
     public record Line(long cartItemId, long productVariantId, long productId, String productName, String colorName,
                        String sizeName, String imageUrl, int quantity, Price price, Integer lineAmount,
                        String unavailableReason) {
     }
 
+    /** 장바구니 화면 응답: 줄 목록과 지금 주문할 수 있는 줄의 상품금액 합 */
     public record CartView(List<Line> lines, int orderableProductAmount) {
     }
 
+    /** 비회원 쿠키 값을 HMAC 해시로 바꿈(DB에는 이 해시만 저장) */
     public String guestTokenHash(String token) {
         return crypto.hmac("cart:" + token);
     }
 
     // ───────── 보기 ─────────
 
+    /** 장바구니 보기: 줄마다 지금 가격·재고·최대 구매 수량을 확인해 살 수 없는 이유를 붙이고, 살 수 있는 줄의 금액 합을 함께 돌려줌 */
     @Transactional(readOnly = true)
     public CartView view(Owner owner) {
         Long cartId = findCart(owner);
@@ -83,6 +88,7 @@ public class CartService {
         return new CartView(lines, total);
     }
 
+    /** 같은 상품의 담은 수량 + 회원이 이미 산 수량이 최대 구매 수량을 넘는지 확인 */
     static boolean overMax(VariantInfo v, int qtyOfProduct, Map<Long, Integer> bought) {
         return v.maxPurchaseQuantity() != null
                 && qtyOfProduct + bought.getOrDefault(v.productId(), 0) > v.maxPurchaseQuantity();
@@ -90,6 +96,7 @@ public class CartService {
 
     // ───────── 담기·바꾸기·빼기 ─────────
 
+    /** 장바구니에 단품 담기: 이미 담긴 단품이면 수량을 더하고(조건 4), 없으면 새 줄. 담기 전에 재고·최대 구매 수량을 검사 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void add(Owner owner, long variantId, int quantity) {
         checkQuantity(quantity);
@@ -106,6 +113,7 @@ public class CartService {
         touch(owner, cartId);
     }
 
+    /** 장바구니 줄의 수량 바꾸기: 1개 이상인지, 재고·최대 구매 수량 안인지 검사한 뒤 저장 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeQuantity(Owner owner, long cartItemId, int quantity) {
         checkQuantity(quantity);
@@ -141,6 +149,7 @@ public class CartService {
         touch(owner, cartId);
     }
 
+    /** 장바구니 줄 하나 빼기(내 장바구니의 줄인지 먼저 확인) */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void remove(Owner owner, long cartItemId) {
         long cartId = cartForWrite(owner);
@@ -174,6 +183,7 @@ public class CartService {
 
     // ───────── 안쪽 ─────────
 
+    /** 수량이 1개 이상인지 검사 */
     private void checkQuantity(int q) {
         if (q < 1) throw ApiException.badRequest("INVALID_QUANTITY", "수량은 1개 이상이어야 합니다");
     }
@@ -200,10 +210,12 @@ public class CartService {
         }
     }
 
+    /** 잠그지 않고 주인의 장바구니 번호를 찾음(없으면 null) */
     private Long findCart(Owner owner) {
         return findCart(owner, "");
     }
 
+    /** 주인의 장바구니 번호를 찾음. 비회원은 만료되지 않은 것만. lock에 " FOR UPDATE"를 주면 잠금 */
     private Long findCart(Owner owner, String lock) {
         return owner.guest()
                 ? (owner.guestToken() == null ? null : jdbc.query("SELECT cart_id FROM cart WHERE guest_token_hash = ? "
@@ -212,6 +224,7 @@ public class CartService {
                         .stream().findFirst().orElse(null);
     }
 
+    /** 바꿀 장바구니 번호를 잠가서 돌려줌. 비회원 장바구니가 만료됐으면 지우고, 없으면 새로 만듦 */
     private long cartForWrite(Owner owner) {
         if (owner.guest() && owner.guestToken() == null) throw new IllegalStateException("비회원 쿠키가 없습니다");
         // 만료됐지만 아직 정리 작업이 지우지 않은 비회원 장바구니는 지우고 새로 만든다(조건 11)
@@ -246,6 +259,7 @@ public class CartService {
         else jdbc.update("UPDATE cart SET updated_at = ? WHERE cart_id = ?", now, cartId);
     }
 
+    /** 장바구니 줄이 이 장바구니 것인지 확인하고 잠근 뒤 그 줄의 단품 번호를 돌려줌. 없으면 CART_ITEM_NOT_FOUND 오류 */
     private long itemVariant(long cartId, long cartItemId) {
         return jdbc.query("SELECT product_variant_id FROM cart_item WHERE cart_item_id = ? AND cart_id = ? FOR UPDATE",
                 (rs, i) -> rs.getLong(1), cartItemId, cartId).stream().findFirst()

@@ -41,9 +41,11 @@ public final class AgentSetup {
             - 개인정보(이름·전화·주소)는 다루지 않습니다. 필요하면 관리자 화면에서 보라고 안내합니다.
             """;
 
+    /** 객체를 만들지 않음(main만 쓰는 준비 프로그램). */
     private AgentSetup() {
     }
 
+    /** 환경 1개와 손님용·관리자용 에이전트를 만들고, .env에 넣을 번호를 화면에 찍음. */
     public static void main(String[] args) {
         AnthropicClient client = AnthropicOkHttpClient.fromEnv();
         var env = client.beta().environments().create(EnvironmentCreateParams.builder()
@@ -61,6 +63,7 @@ public final class AgentSetup {
         System.out.println("AGENT_ENABLED=true");
     }
 
+    /** 에이전트 하나를 이름·설명·시스템 지시·도구 목록으로 만들고 에이전트 번호를 돌려줌. */
     static String create(AnthropicClient client, String name, String description, String system, List<ToolSpec> tools) {
         var b = AgentCreateParams.builder().name(name).description(description).system(system)
                 .model(BetaManagedAgentsModelConfigParams.builder().id(MODEL).build());
@@ -68,6 +71,7 @@ public final class AgentSetup {
         return client.beta().agents().create(b.build()).id();
     }
 
+    /** 우리 도구 정의(ToolSpec)를 SDK 도구 모양으로 바꿈. 승인이 필요한 도구는 always_ask, 나머지는 always_allow. */
     static BetaManagedAgentsCustomToolParams toParams(ToolSpec t) {
         var props = BetaManagedAgentsCustomToolInputSchema.Properties.builder();
         t.properties().forEach((k, v) -> props.putAdditionalProperty(k, JsonValue.from(v)));

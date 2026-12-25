@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway.Mode;
 @Transactional
 class AdminOrderFlowTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -59,22 +61,26 @@ class AdminOrderFlowTest {
     long adminId;
     int seq;
 
+    /** 시험마다 가짜 대행사의 상태와 호출 기록을 처음으로 되돌린다. */
     @BeforeEach
     void setUp() {
         toss.reset();
     }
 
+    /** 주어진 세션(손님 또는 관리자)으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions as(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 세션이 새로 바뀌었으면 그것으로 갈아 끼운다. */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         var r = as(admin, b, json);
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
         return r;
     }
 
+    /** 응답 본문을 글자로 꺼낸다. */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
@@ -92,6 +98,7 @@ class AdminOrderFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 가격·재고를 받아 시험 상품·가격 이력·단품을 넣고 단품 번호를 돌려준다. */
     long variant(int price, int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZO" + (++seq) + System.nanoTime() % 100000, "주문관리시험" + seq, now.minusDays(1));
@@ -103,6 +110,7 @@ class AdminOrderFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 손님(user05)으로 로그인해 바로구매 주문을 만들고 주문 번호를 돌려준다. */
     long order(long variantId, int qty, String method) throws Exception {
         as(customer, post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\",\"paymentMethod\":\"" + method
@@ -111,6 +119,7 @@ class AdminOrderFlowTest {
         return ((Number) JsonPath.read(body(as(customer, post("/api/orders"), json).andExpect(status().isCreated())), "$.orderId")).longValue();
     }
 
+    /** 손님이 결제하기 → 가짜 결제창 → 승인까지 하고 [결제요청키, paymentKey]를 돌려준다. */
     String[] pay(long orderId, String method) throws Exception {
         String started = body(as(customer, post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"" + method + "\"}").andExpect(status().isCreated()));
         String key = JsonPath.read(started, "$.paymentRequestKey");
@@ -120,14 +129,17 @@ class AdminOrderFlowTest {
         return new String[] {key, pk};
     }
 
+    /** 주문의 첫 주문상품 번호를 돌려준다. */
     long itemOf(long orderId) {
         return jdbc.queryForObject("SELECT MIN(order_item_id) FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문상품의 가장 최근 상태 이력 한 줄을 읽어 온다. */
     Map<String, Object> lastHistory(long itemId) {
         return jdbc.queryForMap("SELECT * FROM order_item_status_history WHERE order_item_id = ? ORDER BY status_changed_at DESC, order_item_status_history_id DESC LIMIT 1", itemId);
     }
 
+    /** 관리자가 주문을 찾고 상세를 보면 정보주체(주문)가 접속 기록에 남고, 메모는 빈 글 없이 추가만 되는지 검사한다. */
     @Test
     void 주문을_찾고_보면_정보주체가_접속기록에_남고_메모는_추가만() throws Exception {
         long id = order(variant(20000, 10), 1, "CARD");
@@ -150,6 +162,10 @@ class AdminOrderFlowTest {
                 .andExpect(jsonPath("$.memos[0].memo_writer_id").value(adminId));
     }
 
+    /**
+     * 관리자가 품절로 일부를 취소하면 처음 배송비를 빼지 않고, 환불·결제취소·상태 이력에 작업자가 남는지 검사한다.
+     * 맞지 않는 사유나 사유 글 없는 기타는 막는지도 본다.
+     */
     @Test
     void 관리자가_품절로_일부를_취소하면_처음배송비를_빼지않고_작업자가_남음() throws Exception {
         long id = order(variant(30000, 10), 2, "CARD");   // 60,000원 무료 배송
@@ -171,10 +187,12 @@ class AdminOrderFlowTest {
         assertThat(payment(k[0]).get("payment_status_code")).isEqualTo("PARTIAL_CANCELED");
     }
 
+    /** 결제요청키로 결제 줄 하나를 읽어 온다. */
     Map<String, Object> payment(String requestKey) {
         return jdbc.queryForMap("SELECT * FROM payment WHERE payment_request_key = ?", requestKey);
     }
 
+    /** 관리자가 단순 변심으로 일부를 취소하면 손님 취소처럼 처음 배송비를 빼는지 검사한다. */
     @Test
     void 관리자_단순변심_일부취소는_손님취소처럼_처음배송비를_뺌() throws Exception {
         long id = order(variant(30000, 10), 2, "CARD");
@@ -186,6 +204,7 @@ class AdminOrderFlowTest {
         assertThat(jdbc.queryForObject("SELECT refund_reason_code FROM refund WHERE order_id = ?", String.class, id)).isEqualTo("CUSTOMER");
     }
 
+    /** 관리자가 입금 전 주문을 취소하면 가상계좌를 닫고, 가상계좌로 결제된 뒤에는 환불계좌가 필요한지 검사한다. */
     @Test
     void 관리자가_입금전_주문을_취소하면_가상계좌를_닫고_가상계좌_결제뒤에는_계좌가_필요함() throws Exception {
         long id = order(variant(20000, 10), 1, "VIRTUAL_ACCOUNT");
@@ -207,6 +226,7 @@ class AdminOrderFlowTest {
         adm(get("/api/admin/orders/" + id2), null).andExpect(jsonPath("$.refunds[0].refund_bank_code").value("88"));
     }
 
+    /** 주문 권한이 없는 관리자는 주문을 못 보고, 출고된 상품은 취소할 수 없는지 검사한다. */
     @Test
     void 주문_권한이_없으면_못보고_출고된_상품은_못취소() throws Exception {
         long id = order(variant(20000, 10), 1, "CARD");

@@ -43,10 +43,12 @@ public class AdminAuthService {
     record Login(long adminId, String stamp, boolean passed, String newSecret) implements Serializable {
     }
 
+    /** DB admin 표에서 읽은 관리자 한 명의 로그인 관련 값(아이디·비밀번호 해시·실패 횟수·잠금 시각·2단계 인증 값 등) */
     record Row(long id, String loginId, String name, String hash, boolean mustChange, String status, int failures,
                LocalDateTime lockedUntil, String secret, Long usedStep) {
     }
 
+    /** 로그인 다음에 화면이 할 일: 2단계 인증 등록, 2단계 인증 번호 넣기, 비밀번호 변경, 끝 */
     public enum Next { SETUP_TWO_FACTOR, TWO_FACTOR, CHANGE_PASSWORD, DONE }
 
     private final JdbcTemplate jdbc;
@@ -64,6 +66,7 @@ public class AdminAuthService {
     @Value("${admin.two-factor-dev-code:}")
     private String devCode;
 
+    /** 개발용 2단계 인증 번호(devCode)가 설정되어 있으면 true */
     private boolean devCodeOn() { return devCode != null && !devCode.isBlank(); }
 
     @Value("${admin.allowed-ips:}")
@@ -82,6 +85,7 @@ public class AdminAuthService {
 
     // ───────── 1. 비밀번호 ─────────
 
+    /** 1단계: 아이디·비밀번호를 확인한다. 틀리면 실패 횟수를 늘리고, 맞으면 세션에 기록한 뒤 다음 할 일(Next)을 돌려준다 */
     @Transactional(noRollbackFor = ApiException.class)
     public Next login(String loginId, String password, HttpServletRequest req) {
         String id = Rules.trimToNull(loginId);
@@ -121,6 +125,7 @@ public class AdminAuthService {
         return Map.of("secret", s.newSecret(), "qrImage", QrImage.dataUri(uri));
     }
 
+    /** 2단계: 인증 앱 번호(또는 개발용 번호)를 확인한다. 처음 등록이면 비밀 값을 암호화해 저장하고, 맞으면 로그인 성공 처리 */
     @Transactional(noRollbackFor = ApiException.class)
     public Next twoFactor(String code, HttpServletRequest req) {
         Login s = session(req);
@@ -156,6 +161,7 @@ public class AdminAuthService {
 
     // ───────── 3. 첫 로그인 비밀번호 변경 ─────────
 
+    /** 첫 로그인 때 받은 임시 비밀번호를 새 비밀번호로 바꾼다. 받은 비밀번호와 같으면 거절하고, 바꾼 일을 접속기록에 남긴다 */
     @Transactional
     public Next changePassword(String newPassword, HttpServletRequest req) {
         AdminPrincipal p = loggedIn(req);
@@ -171,6 +177,7 @@ public class AdminAuthService {
         return Next.DONE;
     }
 
+    /** 로그아웃: 로그인을 끝낸 관리자면 접속기록에 남기고 세션을 버린다 */
     @Transactional
     public void logout(HttpServletRequest req) {
         Login s = session(req);
@@ -191,6 +198,7 @@ public class AdminAuthService {
         return p;
     }
 
+    /** 비밀번호·2단계 인증까지 끝낸 관리자를 돌려준다(비밀번호 변경 전이어도 됨). 계정이 중지됐거나 비밀번호가 초기화됐으면 세션을 버리고 오류 */
     public AdminPrincipal loggedIn(HttpServletRequest req) {
         Login s = session(req);
         if (s == null || !s.passed()) throw loginRequired();
@@ -216,6 +224,7 @@ public class AdminAuthService {
         };
     }
 
+    /** 관리자 한 명의 역할과 권한(메뉴:업무 목록)을 DB에서 읽어 AdminPrincipal로 만든다 */
     private AdminPrincipal principal(Row a) {
         Set<String> can = new HashSet<>(jdbc.queryForList("SELECT CONCAT(p.admin_menu_code, ':', p.admin_task_code) FROM admin_role_permission rp "
                 + "JOIN admin_permission p USING (admin_permission_id) JOIN admin_role_assignment ra USING (admin_role_id) WHERE ra.admin_id = ?", String.class, a.id()));
@@ -227,6 +236,7 @@ public class AdminAuthService {
 
     // ───────── 도우미 ─────────
 
+    /** 조건(where)에 맞는 관리자 한 명을 읽는다. lock이 true면 같은 줄을 다른 처리가 못 바꾸게 잠그고 읽는다. 없으면 null */
     private Row find(String where, Object arg, boolean lock) {
         var rows = jdbc.query("SELECT a.* FROM admin a WHERE " + where
                         + (lock ? " FOR UPDATE" : ""),
@@ -237,12 +247,14 @@ public class AdminAuthService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    /** 잠금 시각이 아직 안 지났으면 실패를 접속기록에 남기고 잠금 오류를 던진다 */
     private void checkLock(Row a, String enteredId, LocalDateTime now, HttpServletRequest req) {
         if (a.lockedUntil() == null || !a.lockedUntil().isAfter(now)) return;
         accessLog.login(a.id(), enteredId, req.getRemoteAddr(), Task.LOGIN_FAIL);
         throw locked(a.lockedUntil());
     }
 
+    /** 로그인 실패 처리: 실패 횟수를 1 늘리고 5번째면 잠금 시각을 정한다. 잠기면 잠금 오류, 아니면 받은 오류(otherwise)를 돌려준다 */
     private ApiException failed(Row a, LocalDateTime now, HttpServletRequest req, ApiException otherwise) {
         int n = (a.lockedUntil() != null ? 0 : a.failures()) + 1;   // 여기까지 왔는데 잠금 값이 있으면 이미 끝난 잠금
         LocalDateTime until = n >= Rules.LOGIN_MAX_FAILURES ? now.plusMinutes(Rules.LOGIN_LOCK_MINUTES) : null;
@@ -252,23 +264,28 @@ public class AdminAuthService {
         return until == null ? otherwise : locked(until);
     }
 
+    /** "몇 시까지 로그인할 수 없다"는 잠금 오류를 만든다 */
     private static ApiException locked(LocalDateTime until) {
         return new ApiException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "5번 틀려 "
                 + until.format(DateTimeFormatter.ofPattern("HH:mm")) + "까지 로그인할 수 없습니다");
     }
 
+    /** 아이디나 비밀번호가 틀렸을 때의 오류(어느 쪽이 틀렸는지는 알려 주지 않음) */
     private static ApiException wrong() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_FAILED", "아이디 또는 비밀번호가 맞지 않습니다");
     }
 
+    /** 관리자 로그인이 필요하다는 오류 */
     private static ApiException loginRequired() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "ADMIN_LOGIN_REQUIRED", "관리자 로그인이 필요합니다");
     }
 
+    /** 지금 시각(초 아래는 버림) */
     private static LocalDateTime now() {
         return LocalDateTime.now().withNano(0);
     }
 
+    /** 비밀번호 해시와 2단계 인증 값을 합친 SHA-256 지문. 둘 중 하나가 바뀌면 지문도 바뀌어 옛 로그인이 풀린다 */
     private static String stamp(Row a) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -278,11 +295,13 @@ public class AdminAuthService {
         }
     }
 
+    /** 세션에 저장된 로그인 정보(Login)를 꺼낸다. 세션이 없으면 null */
     private static Login session(HttpServletRequest req) {
         HttpSession s = req.getSession(false);
         return s == null ? null : (Login) s.getAttribute(KEY);
     }
 
+    /** 로그인 정보(Login)를 세션에 저장한다(세션이 없으면 새로 만든다) */
     private static void save(HttpServletRequest req, Login l) {
         req.getSession(true).setAttribute(KEY, l);
     }

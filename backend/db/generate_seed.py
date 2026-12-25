@@ -25,6 +25,7 @@ BASE = "2020-01-01 00:00"
 
 
 def collect():
+    """INSERT로 넣을 예시 데이터를 모은다(코드 사전, 주문·결제·배송 예시, 고객·상품 예시). 설계 CHECK에 걸리는 줄은 보정한다."""
     data = {}
     data["code_group"] = [[g, n, True, BASE, None, BASE, None] for g, n in code_data.groups]
     data["code"] = [[g, c, n, s, True, BASE, None, BASE, None] for g, c, n, s in code_data.codes + CP.EXTRA_CODES]
@@ -54,6 +55,7 @@ def order(names):
 
 
 def lit(v, dom=None):
+    """파이썬 값 v를 SQL 글자(NULL, TRUE/FALSE, 숫자, 따옴표 글)로 바꾼다. dom이 '여부'이면 "true"·"Y" 글자도 참/거짓으로 본다."""
     if dom == "여부" and v in ("true", "false", "Y", "N"):   # 설계 예시는 참/거짓을 글자로 적음
         v = v in ("true", "Y")
     if v is None:
@@ -66,6 +68,7 @@ def lit(v, dom=None):
 
 
 def main():
+    """모은 예시 데이터를 FK 순서대로 INSERT 문으로 만들어 seed.sql에 쓴다."""
     data = collect()
     missing = [n for n in SCHEMA if n not in data]
     lines = ["-- 자동 생성: backend/db/generate_seed.py (손으로 고치지 말 것)", "SET NAMES utf8mb4;", ""]

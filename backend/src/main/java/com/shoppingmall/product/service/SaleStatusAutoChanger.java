@@ -25,9 +25,11 @@ public class SaleStatusAutoChanger {
 
     private final JdbcTemplate jdbc;
 
+    /** 상태를 바꿀 상품 하나(상품 ID, 바꾸기 전 판매상태). */
     private record Target(long productId, String from) {
     }
 
+    /** 1분마다 도는 작업. 시작일시가 된 READY 상품은 ON_SALE로, 종료일시가 된 ON_SALE·PAUSE 상품은 END로 바꾸고 바꾼 건수를 돌려준다. */
     @Scheduled(fixedDelay = 60_000, initialDelay = 10_000)
     @Transactional
     public int run() {
@@ -40,6 +42,7 @@ public class SaleStatusAutoChanger {
         return n;
     }
 
+    /** select로 고른 상품들의 판매상태를 to로 바꾸고 판매상태이력에 1줄씩 남긴다. 바꾼 건수를 돌려준다. */
     private int change(String select, String to) {
         List<Target> targets = jdbc.query(select, (rs, i) -> new Target(rs.getLong(1), rs.getString(2)));
         for (Target t : targets) {

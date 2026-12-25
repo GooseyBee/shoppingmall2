@@ -40,11 +40,16 @@ class OtherMemberAccessTest {
     /** 누구나 쓰는 번호(상품·전시·본인인증)뿐인 경로는 남의 것이 아님 */
     static final Set<String> PUBLIC_VARS = Set.of("productId", "displayGroupId");
 
+    /** SQL 결과의 첫 번호를 돌려준다. 결과가 없으면 null. */
     Long one(String sql, Object... args) {
         var l = jdbc.queryForList(sql, Long.class, args);
         return l.isEmpty() ? null : l.get(0);
     }
 
+    /**
+     * 손님 B(user05)가 손님 A의 주문·환불·반품·배송지 등 번호로 손님 API를 모두 불러도, 로그인 없이 불러도,
+     * 남의 비회원 주문 번호로 불러도 보거나 바꾸지 못하는지(403/404/빈 목록) 검사한다.
+     */
     @Test
     void 다른_손님의_번호로는_보지도_바꾸지도_못한다() throws Exception {
         long b = one("SELECT member_id FROM member_login WHERE login_identifier = 'user05'");

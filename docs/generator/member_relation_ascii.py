@@ -14,10 +14,12 @@ CONT = None  # 넓은 글자의 둘째 칸
 
 
 def wide(ch):
+    """글자 ch가 화면에서 2칸을 차지하는 넓은 글자(한글 등)인지 돌려준다."""
     return unicodedata.east_asian_width(ch) in ("W", "F")
 
 
 def put(x, y, s):
+    """격자 grid의 (x, y)부터 글 s를 한 글자씩 찍는다. 넓은 글자는 다음 칸을 CONT로 채운다. 다음 x 위치를 돌려준다."""
     for ch in s:
         grid[y][x] = ch
         if wide(ch):
@@ -29,10 +31,12 @@ def put(x, y, s):
 
 
 def dw(s):
+    """글 s가 차지하는 칸 수(넓은 글자는 2칸)를 돌려준다."""
     return sum(2 if wide(c) else 1 for c in s)
 
 
 def box(x, y, w, lines):
+    """(x, y)에 너비 w인 상자를 그리고 안에 lines를 한 줄씩 적는다."""
     put(x, y, "┌" + "─" * (w - 2) + "┐")
     for i, s in enumerate(lines):
         assert dw(s) <= w - 4, s
@@ -41,11 +45,13 @@ def box(x, y, w, lines):
 
 
 def hline(x1, x2, y):
+    """y줄의 x1부터 x2까지 가로선(─)을 긋는다."""
     for x in range(x1, x2 + 1):
         grid[y][x] = "─"
 
 
 def vline(x, y1, y2):
+    """x칸의 y1부터 y2까지 세로선(│)을 긋는다."""
     for y in range(y1, y2 + 1):
         grid[y][x] = "│"
 

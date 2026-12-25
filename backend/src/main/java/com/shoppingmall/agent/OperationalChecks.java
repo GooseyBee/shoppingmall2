@@ -11,6 +11,7 @@ import com.shoppingmall.privacy.*;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 
+/** 운영 점검 모음: 관리자 접속기록 이상 탐지(보안), 개인정보 보관·파기 상태(수명), 서버 지표로 장애 가설 세우기(장애) */
 @Component
 @RequiredArgsConstructor
 class OperationalChecks {
@@ -21,13 +22,17 @@ class OperationalChecks {
     private final OrderPrivacyService privacy;
     private final SmsSender sms;
 
+    /** 관리자 접속기록 한 줄: 누가, 언제, 무슨 작업, 어느 메뉴, 몇 건, 거절됐는지, 직전에 권한이 바뀌었는지 */
     record Access(long actor, String at, String task, String menu, int quantity, boolean denied, boolean changed) {}
+    /** 이상 탐지 기준: 몇 분 동안 볼지, 로그인 실패·개인정보 조회·다운로드·거절 횟수 기준 */
     record Limits(int minutes, int failures, int views, int downloads, int denials) {}
 
+    /** 설정(operations.security.이름)에서 기준값을 읽음. 없으면 기본값, 1보다 작으면 1 */
     private int limit(String key, int fallback) {
         return Math.max(1,env.getProperty("operations.security." + key,Integer.class,fallback));
     }
 
+    /** 기준값을 읽고 최근 몇 분의 관리자 접속기록을 불러와 이상 탐지(detect)를 돌림 */
     void security(Report r) {
         var limits = new Limits(limit("minutes",5),limit("failures",10),limit("views",100),
                 limit("downloads",500),limit("denials",5));
@@ -44,6 +49,10 @@ class OperationalChecks {
         detect(events,limits,r);
     }
 
+    /**
+     * 접속기록을 관리자마다 묶어 로그인 실패 급증, 거절 반복, 개인정보 대량 조회, 대량 다운로드, 권한 변경 직후 작업을 찾아
+     * 보고서에 발견으로 적음. 발견이 있으면 그 관리자의 최근 기록 30줄도 붙임
+     */
     static void detect(List<Access> events, Limits limits, Report r) {
         r.facts.put("탐지 기준",limits);
         r.facts.put("접속 기록 수",events.size());
@@ -72,6 +81,10 @@ class OperationalChecks {
         }
     }
 
+    /**
+     * 개인정보 수명 점검: 보관 기한이 지난 분리보관 줄, 파기가 늦은 주문, 탈퇴·상담 삭제 현황, 결제 원문 파기 지연,
+     * 분리·파기 작업 실패 수를 세어 보고서에 적고, 지연·실패가 있으면 RETENTION 발견을 남김
+     */
     void lifecycle(Report r) {
         for (var table : List.of("order_archive","payment_archive","delivery_archive")) {
             long overdue = count("SELECT COUNT(*) FROM " + table + " WHERE retention_until_date<CURDATE()");
@@ -103,8 +116,10 @@ class OperationalChecks {
         r.facts.put("SQL 바인딩 로그",org.slf4j.LoggerFactory.getLogger("org.hibernate.orm.jdbc.bind").isTraceEnabled());
     }
 
+    /** 숫자 하나를 돌려주는 SQL을 돌려 그 수를 돌려줌 */
     private long count(String sql) { return db.queryForObject(sql,Long.class); }
 
+    /** 서버 지표(HTTP·결제 대기·로그인·주문·DB 연결)를 모아 보고서에 적고 장애 가설(diagnose)을 세움 */
     void incident(Report r) {
         var gateway = metrics.find("shop.payment.gateway").timers();
         var http = metrics.find("http.server.requests").timers();
@@ -125,10 +140,12 @@ class OperationalChecks {
         diagnose(r,pg,lost,failures,orders);
     }
 
+    /** 이름과 결과 태그가 맞는 카운터의 합계를 돌려줌 */
     private long counter(String name,String result) {
         return metrics.find(name).tag("result",result).counters().stream().mapToLong(c -> (long)c.count()).sum();
     }
 
+    /** 결제 지연·미응답, 로그인 실패, 주문 오류 숫자를 보고 기준을 넘으면 가설 발견을 남김. 없으면 '판단 불가'로 적음 */
     static void diagnose(Report r,double pg,long lost,long login,long errors) {
         r.facts.put("관측",Map.of("PG 최대 ms",pg,"미응답",lost,"로그인 실패",login,"주문 오류",errors));
         if (pg>=2000 || lost>0) r.flag("PG_DELAY","가설 · 결제 응답 지연 또는 유실","미응답 결제와 DB 대기 시간 확인");

@@ -105,6 +105,7 @@ public class OrderPrivacyService {
         return true;
     }
 
+    /** 주문자·받는 분, 가상계좌 번호·입금자명, 배송 받는 곳을 보관 표(order_archive·payment_archive·delivery_archive)로 복사한다. 보존기한은 until. */
     private void copyToArchive(long orderId, String reason, LocalDate until) {
         // 이름 없는 회원은 받는 분 이름(조건 47). 배송메시지는 옮기지 않음(D227)
         int n = jdbc.update("INSERT INTO order_archive (order_id, archive_reason_code, retention_until_date, orderer_name, "
@@ -123,6 +124,7 @@ public class OrderPrivacyService {
         archiveDeliveries(orderId, reason, until);
     }
 
+    /** 이 주문의 배송 받는 곳(받는 분이 적힌 송장만)을 delivery_archive 보관 표로 복사한다. */
     private void archiveDeliveries(long orderId, String reason, LocalDate until) {
         jdbc.update("INSERT INTO delivery_archive (delivery_id, archive_reason_code, retention_until_date, recipient_name, "
                 + "recipient_mobile_phone_number, recipient_phone_number, postal_code, base_address, detail_address) "
@@ -196,6 +198,7 @@ public class OrderPrivacyService {
                 .get("personal_data_removed_at") != null;
     }
 
+    /** 주문에 딸린 개인정보를 비운다: 비회원주문·주문배송지 줄 삭제, 결제·배송·반품의 개인정보 칸 비우기, 사람이 쓴 글 바꾸기, 끝에 개인정보 제거일시 적기. */
     void erase(long orderId) {
         // 주문: 비회원주문·주문배송지 줄 삭제(조건 41·67·226)
         jdbc.update("DELETE FROM guest_order WHERE order_id = ?", orderId);

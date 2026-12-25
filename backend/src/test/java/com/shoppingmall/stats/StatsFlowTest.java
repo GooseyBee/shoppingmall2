@@ -45,6 +45,7 @@ class StatsFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 관리자 세션으로 요청을 보내고(JSON이 있으면 본문에 담음), 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(admin));
@@ -52,10 +53,12 @@ class StatsFlowTest {
         return r;
     }
 
+    /** SQL로 숫자 하나(개수·합계)를 세어 돌려주는 도우미 */
     long count(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
     }
 
+    /** 매출은 승인 금액에서 환불 금액을 뺀 값이어야 하고, 일·월·주 단위 칸이 빈칸 없이 채워져야 함. 상품·반품 통계도 열려야 함 */
     @Test
     void 매출은_승인금액에서_돌려준금액을_빼고_기간칸을_빈칸없이_채운다() throws Exception {
         admin("stat01", 1);
@@ -78,6 +81,7 @@ class StatsFlowTest {
                 .andExpect(jsonPath("$.requests").value(count("SELECT COUNT(*) FROM return_request WHERE return_request_status_code <> 'REVOKED'")));
     }
 
+    /** 적립금으로 모두 내서 결제 승인이 없는 주문도 주문 수와 결제된 주문 수에 1씩 더해져야 함 */
     @Test
     void 적립금으로만_낸_주문도_결제된_주문으로_센다() throws Exception {
         admin("stat04", 1);
@@ -91,6 +95,7 @@ class StatsFlowTest {
         call(get("/api/admin/stats/returns" + q), null).andExpect(jsonPath("$.paidOrders").value(before + 1));
     }
 
+    /** 시작일이 끝일보다 늦거나, 일별로 1년을 넘거나, 없는 단위(YEAR)를 주면 400으로 막아야 함 */
     @Test
     void 기간이_뒤집히거나_일별로_1년을_넘으면_막는다() throws Exception {
         admin("stat02", 1);
@@ -99,6 +104,7 @@ class StatsFlowTest {
         call(get("/api/admin/stats/orders?from=2026-01-01&to=2026-02-01&unit=YEAR"), null).andExpect(status().isBadRequest());
     }
 
+    /** 상품 관리자(역할 2)처럼 그 통계 메뉴의 보기 권한이 없으면 403으로 못 봐야 함 */
     @Test
     void 그_메뉴의_보기_권한이_없으면_못_본다() throws Exception {
         admin("stat03", 2);

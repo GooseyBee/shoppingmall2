@@ -12,6 +12,7 @@ import com.shoppingmall.common.web.ApiException;
  */
 public final class Rules {
 
+    /** 규칙만 모은 곳이라 객체를 만들지 못하게 막는다 */
     private Rules() {
     }
 
@@ -37,6 +38,7 @@ public final class Rules {
     public static final int MAX_ADDRESSES = 10;   // D77
     public static final int MIN_AGE = 14;         // D77 14세 미만 가입 불가
 
+    /** ok가 false면 code·message로 400 오류를 낸다(입력 확인에 두루 씀) */
     public static void check(boolean ok, String code, String message) {
         if (!ok) throw ApiException.badRequest(code, message);
     }
@@ -64,21 +66,25 @@ public final class Rules {
         return v;
     }
 
+    /** 이메일: 앞뒤 공백을 지우고 비었는지·형식·칸 크기를 확인한 뒤 정리한 값을 돌려준다 */
     public static String email(String s) {
         String v = trimToNull(s);
         check(v != null && fitsEncrypted(v) && v.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"), "INVALID_EMAIL", "이메일을 확인해 주세요");
         return v;
     }
 
+    /** 휴대전화: 하이픈 없이 01로 시작하는 10~11자리인지 확인한다 */
     public static void mobile(String phone) {
         check(phone != null && MOBILE.matcher(phone).matches(), "INVALID_MOBILE", "휴대전화 번호를 숫자만 정확히 입력해 주세요");
     }
 
+    /** 생년월일: 오늘 전 날짜인지, 만 14세 이상인지 확인한다 */
     public static void birthDate(LocalDate birth, LocalDate today) {
         check(birth != null && birth.isBefore(today), "INVALID_BIRTH_DATE", "생년월일을 확인해 주세요");
         check(Period.between(birth, today).getYears() >= MIN_AGE, "UNDER_14", "만 14세 미만은 가입할 수 없습니다");
     }
 
+    /** 앞뒤 공백을 지우고, 비었으면 null을 돌려준다 */
     public static String trimToNull(String s) {
         if (s == null) return null;
         s = s.trim();

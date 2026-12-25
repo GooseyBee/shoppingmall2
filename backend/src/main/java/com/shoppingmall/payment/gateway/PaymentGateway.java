@@ -18,6 +18,7 @@ public interface PaymentGateway {
     /** 결과 재조회(토스 GET /v1/payments/{paymentKey}) */
     GatewayResponse lookup(String paymentKey);
 
+    /** 가상계좌 환불 때 돈을 돌려받을 계좌(은행코드·계좌번호·예금주)를 담는 묶음. */
     record RefundAccount(String bankCode, String accountNumber, String holderName) {
     }
 }

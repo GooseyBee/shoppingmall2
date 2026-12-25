@@ -7,6 +7,7 @@ from table_builder import SYS, build
 # 컬럼: (논리, 물리, 키, 필수, 도메인, 기본값, 참조, 설명)
 T = []
 def table(name, kor, ent, desc, cols, checks, idx):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
 
 MID = ("회원번호", "member_id", "FK", "Y", "번호", "", "member.member_id")

@@ -25,6 +25,7 @@ SCENES = [
 # 칸: (장면, 테이블) → (동작, 근거, 비우는 칸들)  비우는 칸: "행"이면 줄을 지움
 C = {}
 def put(s, t, op, src, cols=()):
+    """장면 s에서 테이블 t에 하는 일(op: C·R·U·D·X)과 근거(src), 관련 칸(cols)을 CRUD 표 C에 적는다."""
     assert t in TB, t; C[(s, t)] = (op, src, tuple(cols))
 
 # ── 흐름 ──
@@ -120,12 +121,14 @@ MASTER = {"code_group", "code", "holiday", "member_grade", "terms", "product", "
 PD_DOM = {"암호문", "해시값", "전화번호", "IP주소", "긴암호문", "가린번호", "URL"}
 NOT_PD = {"sales_slip_url", "cash_receipt_url", "admin_password_hash"}  # 영수증 주소는 개인정보로 보지 않음(D236, 출처 없음). 퇴사 관리자의 비밀번호 해시는 이름을 지운 뒤 사람을 알아볼 수 없고 계정이 남아 비울 수 없음(D281, 출처 없음(Claude 생각))
 def personal(t):
+    """테이블 t에서 개인정보로 보는 칸 이름 목록을 돌려준다(개인정보 도메인, _content·_name으로 끝나는 칸 등)."""
     return [c[1] for c in TB[t]["cols"] if c[1] not in NOT_PD and (c[4] in PD_DOM or c[1].endswith("_content") or c[1].endswith("_name") and c[4] != "코드")]
 ARCH = {"order_archive", "delivery_archive", "payment_archive"}
 MEMBER_ONLY = {"member", "member_login", "member_password", "member_address", "member_verification", "member_change_history",
                "login_history", "product_like", "wishlist", "restock_alert"}
 
 def covered(t, path):
+    """테이블 t의 칸 가운데, 길(path)이나 '둘' 모두에 속한 장면에서 다룬 칸들을 모아 돌려준다."""
     got = set()
     for (s, tt), (op, src, cols) in C.items():
         if tt != t: continue

@@ -20,9 +20,11 @@ public final class GuestCartCookie {
     public static final String NAME = "GUEST_CART";
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** 쿠키 도구만 모은 클래스라 객체를 만들지 못하게 막음 */
     private GuestCartCookie() {
     }
 
+    /** 요청의 비회원 장바구니 쿠키 값을 읽음. 없거나 모양(43자 URL용 Base64)이 틀리면 null */
     public static String read(HttpServletRequest req) {
         if (req.getCookies() == null) return null;
         return Arrays.stream(req.getCookies()).filter(c -> NAME.equals(c.getName())).map(c -> c.getValue())
@@ -40,10 +42,12 @@ public final class GuestCartCookie {
         return v;
     }
 
+    /** 비회원 장바구니 쿠키를 지움(빈 값, 수명 0) */
     public static void clear(HttpServletResponse res) {
         set(res, "", Duration.ZERO);
     }
 
+    /** 비회원 장바구니 쿠키를 응답에 심음(HttpOnly, SameSite=Lax, 경로 /) */
     private static void set(HttpServletResponse res, String value, Duration maxAge) {
         res.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(NAME, value).httpOnly(true).sameSite("Lax").path("/")
                 .maxAge(maxAge).build().toString());

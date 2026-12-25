@@ -30,6 +30,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CustomerTools {
 
+    /** 손님 상담 에이전트에 알려 주는 도구 목록(이름, 설명, 입력 칸, 꼭 넣을 칸, 사람 승인 필요 여부) */
     public static final List<ToolSpec> SPECS = List.of(
             new ToolSpec("my_orders", "로그인한 손님의 최근 주문 10건(주문번호, 주문일, 상태, 결제 금액, 첫 상품명)을 봅니다.",
                     Map.of(), List.of(), false),
@@ -110,6 +111,7 @@ public class CustomerTools {
         };
     }
 
+    /** 내 주문 하나의 상품별 상태, 결제 상태, 배송 정보, 취소 가능 여부를 모아 돌려줌 */
     private Map<String, Object> orderStatus(long memberId, String orderNumber) {
         var v = orders.memberOrder(memberId, myOrderId(memberId, orderNumber));
         var m = new LinkedHashMap<String, Object>();
@@ -134,6 +136,7 @@ public class CustomerTools {
         return m;
     }
 
+    /** 판매 중인 상품을 이름 낱말로 최대 5개 찾아 가격, 품절 여부, 옵션, 상품 화면 주소를 돌려줌. 판매 기간이 아닌 상품은 뺌 */
     private List<Map<String, Object>> search(String keyword) {
         String k = keyword.strip();
         if (k.isEmpty() || k.length() > 50) throw ApiException.badRequest("INVALID_KEYWORD", "찾을 낱말을 50자 안으로 적어 주세요");
@@ -162,6 +165,7 @@ public class CustomerTools {
         return out;
     }
 
+    /** 지금 적용 중인 배송비 정책과 반품·교환 정책을 DB에서 읽어 돌려줌 */
     private Map<String, Object> policies() {
         LocalDateTime now = LocalDateTime.now();
         var m = new LinkedHashMap<String, Object>();
@@ -182,6 +186,7 @@ public class CustomerTools {
         return m;
     }
 
+    /** 입금 전 주문만 전체 취소하고 가상계좌를 무효로 함. 입금된 주문이면 오류 */
     private Map<String, Object> cancel(long memberId, String orderNumber, String reason) {
         long orderId = myOrderId(memberId, orderNumber);
         boolean beforePayment = orders.view(orderId).items().stream()
@@ -201,12 +206,14 @@ public class CustomerTools {
         return id.get(0);
     }
 
+    /** 입력 JSON에서 글 값을 꺼냄. 비어 있으면 '값이 필요합니다' 오류 */
     static String str(JsonNode in, String field) {
         String v = optStr(in, field);
         if (v == null) throw ApiException.badRequest("TOOL_INPUT_MISSING", field + " 값이 필요합니다");
         return v;
     }
 
+    /** 입력 JSON에서 글 값을 꺼냄. 없거나 비어 있으면 null */
     static String optStr(JsonNode in, String field) {
         JsonNode n = in == null ? null : in.get(field);
         if (n == null || n.isNull()) return null;

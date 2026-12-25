@@ -1,11 +1,14 @@
 // 통계(◆ 설계에 없는 화면, 2026-12-21 사용자 "통계도 있으면 좋을 것 같아 최대한 비주얼적으로 직관적이게").
 // 새 표 없이 있는 자료를 세어 그림으로 보여 줌. 맡은 메뉴(보기 권한)의 그림만 부름. 그림은 SVG로 직접 그림(외부 라이브러리 없음, CSP 'self').
 // 그림 규칙(dataviz): 한 그림에 축 하나, 막대 24px 이하·끝 4px 둥글게, 선 2px, 격자선은 흐리게, 마우스를 올리면 숫자, 표로 보기.
+// 화면을 열면 실행: 위쪽 메뉴를 그리고 기간 단추·그림 함수를 준비한 뒤 처음 통계를 불러옴
 (async () => {
   const me = await header('통계', 'HOME');
+  // can: 그 메뉴 보기 권한이 있나, svg: SVG 요소 만들기
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const NS = 'http://www.w3.org/2000/svg';
   const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids.flat().filter(Boolean)); return e; };
+  // won: 원 표시, num: 천 단위 쉼표, short: 억·만 단위로 줄임, iso: 날짜를 '년-월-일'로, UNIT: 묶는 단위 이름
   const won = n => Number(n).toLocaleString('ko-KR') + '원';
   const num = n => Number(n).toLocaleString('ko-KR');
   const short = n => { const a = Math.abs(n); return a >= 1e8 ? (n / 1e8).toFixed(a >= 1e9 ? 0 : 1) + '억' : a >= 1e4 ? Math.round(n / 1e4).toLocaleString('ko-KR') + '만' : num(n); };
@@ -14,9 +17,11 @@
 
   // ── 기간 고르기 ──
   const today = new Date();
+  // back: 오늘부터 days일 전 날짜, unitFor: 기간 길이로 일·주·월 단위 고르기, setRange: 기간 칸 채우기
   const back = days => { const d = new Date(today); d.setDate(d.getDate() - days + 1); return iso(d); };
   const unitFor = (from, to) => { const days = (new Date(to) - new Date(from)) / 864e5 + 1; return days <= 45 ? 'DAY' : days <= 200 ? 'WEEK' : 'MONTH'; };
   const setRange = (from, unit) => { $('#from').value = from; $('#to').value = iso(today); $('#unit').value = unit || unitFor(from, iso(today)); };
+  // 빠른 기간 단추: 누르면 기간을 넣고 바로 불러옴
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.days) setRange(back(+b.dataset.days));
     else if (b.dataset.months) { const d = new Date(today); d.setMonth(d.getMonth() - 11, 1); setRange(iso(d), 'MONTH'); }
@@ -24,11 +29,14 @@
     document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
     load();
   }));
+  // 날짜를 직접 바꾸면 빠른 단추 표시를 끄고 단위를 다시 고름
   ['#from', '#to'].forEach(s => $(s).addEventListener('change', () => { document.querySelectorAll('.seg button').forEach(x => x.classList.remove('on')); $('#unit').value = unitFor($('#from').value, $('#to').value); }));
+  // 기간 폼을 보내면 다시 불러옴
   $('#range').addEventListener('submit', e => { e.preventDefault(); load(); });
 
   // ── 말풍선(마우스를 올리면 숫자) ──
   const tip = $('#tip');
+  // showTip: 마우스 옆에 말풍선(이름·숫자) 띄우기, hideTip: 말풍선 숨기기
   const showTip = (ev, lines) => {
     tip.replaceChildren(...lines.map(([k, v], i) => el('div', {className: i ? '' : 'tt'}, k, v !== undefined && el('b', {}, v))));
     tip.hidden = false;
@@ -84,6 +92,7 @@
     });
     box.replaceChildren(g);
   }
+  // unitNow: 지금 묶는 단위, label: x축에 쓸 짧은 기간 이름, fullLabel: 말풍선·표에 쓸 긴 기간 이름
   let unitNow = 'DAY';
   const label = p => unitNow === 'MONTH' ? (p.endsWith('-01') ? p.slice(0, 4) + '.1' : String(+p.slice(5))) + '월' : `${+p.slice(5, 7)}/${+p.slice(8)}`;
   const fullLabel = p => unitNow === 'MONTH' ? `${p.slice(0, 4)}년 ${+p.slice(5)}월` : unitNow === 'WEEK' ? `${p} 주` : p;
@@ -111,14 +120,17 @@
     el('tbody', {}, rows.map(r => el('tr', {}, r.map(c => el('td', {}, c)))))));
 
   // ── 요약 숫자 칸 ──
+  // delta: 앞 기간보다 몇 % 늘거나 줄었는지 표시(좋은 쪽이면 good, 아니면 bad 색)
   const delta = (now, prev, goodUp = true) => {
     if (!prev) return el('span', {className: 'delta flat'}, now ? '앞 기간 자료 없음' : '');
     const p = (now - prev) / Math.abs(prev) * 100;
     const up = p > 0, good = up === goodUp;
     return el('span', {className: 'delta ' + (Math.abs(p) < .5 ? 'flat' : good ? 'good' : 'bad')}, `${Math.abs(p) < .5 ? '–' : up ? '▲' : '▼'} ${Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0)}%`, el('small', {}, ' 앞 기간보다'));
   };
+  // kpi: 요약 숫자 칸 하나(이름·값·비교 글)
   const kpi = (name, value, extra, hint) => el('div', {className: 'kpi', title: hint || ''}, el('span', {className: 'k'}, name), el('b', {}, value), extra);
 
+  // 고른 기간의 매출·주문·상품·반품·회원 통계를 권한 있는 것만 불러와(GET /stats/...) 요약 칸·그림·표를 다시 그림
   async function load() {
     const from = $('#from').value, to = $('#to').value, unit = $('#unit').value;
     if (!from || !to) return;
@@ -128,6 +140,7 @@
     const pt = new Date(from); pt.setDate(pt.getDate() - 1);
     $('#compare').textContent = `${UNIT[unit]} · 앞 기간(${iso(pf)} ~ ${iso(pt)})과 비교`;
     const q = `from=${from}&to=${to}`;
+    // 권한 있는 메뉴만 부르고, 실패하면 안내 후 null
     const get = (m, path) => can(m) ? api('GET', path).catch(e => { say(e.message); return null; }) : Promise.resolve(null);
     $('#msg').textContent = ''; hideTip();
     const [sales, orders, products, returns, members] = await Promise.all([
@@ -179,5 +192,6 @@
 
   // 처음: 최근 12개월(자료가 적어 30일은 비어 보일 수 있음)
   $('.seg button[data-months]').click();
+  // 창 크기가 바뀌면 잠깐 기다렸다 다시 그림
   let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(load, 250); });
 })();

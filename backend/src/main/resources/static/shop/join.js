@@ -1,4 +1,5 @@
 // 회원가입(5-16, 고객 화면 PDF '회원가입'): 약관, 아이디 중복, 휴대전화 인증(JOIN), 비밀번호, 이름·이메일·생년월일(아이디 가입 필수)·성별(선택)
+// 화면을 열면 실행: 약관(GET /terms/join)과 입력 칸을 그리고, 가입하기를 누르면 POST /members 뒤 바로 로그인해 마이페이지로 감
 (async () => {
   await header();
   const terms = await api('GET', '/terms/join');

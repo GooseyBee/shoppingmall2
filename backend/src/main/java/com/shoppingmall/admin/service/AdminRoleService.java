@@ -23,6 +23,7 @@ public class AdminRoleService {
     private final CodeService codes;
     private final PermissionHistory history;
 
+    /** 역할 전체(역할마다 켜진 권한 번호 포함)와 메뉴·작업 이름표, 권한 전체 목록을 돌려준다 */
     @Transactional(readOnly = true)
     public Map<String, Object> all() {
         var roles = jdbc.queryForList("SELECT admin_role_id AS roleId, admin_role_code AS code, admin_role_name AS name, "
@@ -72,6 +73,7 @@ public class AdminRoleService {
         jdbc.update("UPDATE admin_role SET is_used = ?, updated_at = NOW(), updated_by = ? WHERE admin_role_id = ?", used, by.adminId(), roleId);
     }
 
+    /** 역할을 잠그고 읽는다. 없으면 "역할을 찾을 수 없음", 전체 관리 역할이면 바꿀 수 없다는 오류 */
     private void lockEditable(long roleId) {
         var code = jdbc.queryForList("SELECT admin_role_code FROM admin_role WHERE admin_role_id = ? FOR UPDATE", String.class, roleId);
         if (code.isEmpty()) throw ApiException.notFound("ROLE_NOT_FOUND", "역할을 찾을 수 없습니다");

@@ -43,9 +43,11 @@ public class OrderController {
     public record CancelRequest(String reasonCode, String reasonContent, List<CancelPart> items, RefundAccount refundAccount) {
     }
 
+    /** 비회원 주문 조회·동의 철회·가져오기 요청 본문(주문번호, 주문 비밀번호). */
     public record GuestPasswordRequest(String orderNumber, String password) {
     }
 
+    /** POST /api/orders: 주문을 만든다. 같은 주문요청키로 겹쳐 눌러 실패하면 앞서 만든 주문을 돌려주고, 비회원이면 이 브라우저에 주문을 허락한다. */
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public Placed place(@RequestBody PlaceRequest r, HttpServletRequest req) {
@@ -61,6 +63,7 @@ public class OrderController {
         return p;
     }
 
+    /** 주문서 금액 미리 보기 요청 본문(상품 목록, 우편번호, 쓸 적립금). */
     public record QuoteRequest(List<OrderService.Item> items, String postalCode, Integer usedPointAmount) {
     }
 
@@ -70,21 +73,25 @@ public class OrderController {
         return orders.quote(LoginSession.memberIdOrNull(req), r.items(), r.postalCode(), r.usedPointAmount());
     }
 
+    /** GET /api/terms/guest-order: 비회원 주문 때 보여 줄 약관 목록을 돌려준다. */
     @GetMapping("/terms/guest-order")
     public List<Map<String, Object>> guestTerms() {
         return orders.guestTermsView();
     }
 
+    /** GET /api/members/me/orders: 로그인한 회원의 주문 목록을 돌려준다. */
     @GetMapping("/members/me/orders")
     public List<Summary> myOrders(HttpServletRequest req) {
         return orders.myOrders(LoginSession.requireMemberId(req));
     }
 
+    /** GET /api/members/me/orders/{orderId}: 로그인한 회원의 주문 상세를 돌려준다. */
     @GetMapping("/members/me/orders/{orderId}")
     public OrderView myOrder(@PathVariable long orderId, HttpServletRequest req) {
         return orders.memberOrder(LoginSession.requireMemberId(req), orderId);
     }
 
+    /** POST /api/guest-orders/lookup: 주문번호·비밀번호로 비회원 주문을 찾아 돌려주고, 이 브라우저에 그 주문을 허락한다. */
     @PostMapping("/guest-orders/lookup")
     public OrderView guestLookup(@RequestBody GuestPasswordRequest r, HttpServletRequest req) {
         OrderView v = orders.guestLookup(r.orderNumber(), r.password());
@@ -98,6 +105,7 @@ public class OrderController {
         return Map.of("revoked", true, "archived", orders.revokeGuestConsent(r.orderNumber(), r.password()));
     }
 
+    /** POST /api/orders/{orderId}/cancel: 주문을 취소한다. 입금 전이면 주문 전체만 취소하고 가상계좌를 닫으며, 결제 뒤면 고른 상품·수량을 취소하고 환불 정보를 돌려준다. */
     @PostMapping("/orders/{orderId}/cancel")
     public Map<String, Object> cancel(@PathVariable long orderId, @RequestBody CancelRequest r, HttpServletRequest req) {
         access.check(req, orderId);
@@ -132,6 +140,7 @@ public class OrderController {
     /** 배송지 변경. 결제 뒤 추가배송비가 줄면 차액을 돌려주며 바꿈(가상계좌로 냈으면 refundAccount 필수) */
     public record AddressRequest(String name, String mobilePhone, String phone, String postalCode, String baseAddress,
                                  String detailAddress, String deliveryMessage, RefundAccount refundAccount, String paymentMethod) {
+        /** 요청의 받는 분·주소 칸으로 Recipient를 만든다. */
         Recipient recipient() {
             return new Recipient(name, mobilePhone, phone, postalCode, baseAddress, detailAddress, deliveryMessage);
         }
@@ -169,6 +178,7 @@ public class OrderController {
         return payments.refunds(orderId);
     }
 
+    /** POST /api/orders/{orderId}/refunds/{refundId}/account: 손님이 환불받을 계좌를 적는다. */
     @PostMapping("/orders/{orderId}/refunds/{refundId}/account")
     public RefundSummary refundAccount(@PathVariable long orderId, @PathVariable long refundId, @RequestBody RefundAccount a, HttpServletRequest req) {
         access.check(req, orderId);
@@ -183,11 +193,13 @@ public class OrderController {
         return orders.view(orderId);
     }
 
+    /** GET /api/members/me/guest-orders/candidates: 로그인한 회원이 가져올 수 있는 비회원 주문 후보 목록을 돌려준다. */
     @GetMapping("/members/me/guest-orders/candidates")
     public List<Candidate> linkCandidates(HttpServletRequest req) {
         return orders.linkCandidates(LoginSession.requireMemberId(req));
     }
 
+    /** POST /api/members/me/guest-orders/link: 주문번호·비밀번호가 맞는 비회원 주문을 로그인한 회원 주문으로 가져오고 주문 ID를 돌려준다. */
     @PostMapping("/members/me/guest-orders/link")
     public Map<String, Object> link(@RequestBody GuestPasswordRequest r, HttpServletRequest req) {
         return Map.of("orderId", orders.link(LoginSession.requireMemberId(req), r.orderNumber(), r.password()));

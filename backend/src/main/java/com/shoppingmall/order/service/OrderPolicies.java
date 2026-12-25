@@ -22,6 +22,7 @@ public class OrderPolicies {
 
     private final JdbcTemplate jdbc;
 
+    /** 그 시각에 적용 중인 주문정책의 비회원 장바구니 보관 일수를 돌려준다. */
     public int guestCartKeepDays(LocalDateTime at) {
         return one("SELECT guest_cart_keep_day_count FROM order_policy WHERE policy_start_at <= ? "
                 + "ORDER BY policy_start_at DESC LIMIT 1", at, "주문정책");
@@ -64,6 +65,7 @@ public class OrderPolicies {
         return list.get(0);
     }
 
+    /** sql로 그 시각의 정책 값 하나(정수)를 읽어 돌려준다. 정책 줄이 없으면 오류를 던진다. */
     private int one(String sql, LocalDateTime at, String what) {
         var list = jdbc.queryForList(sql, Integer.class, at);
         if (list.isEmpty()) throw new IllegalStateException(what + "이 없습니다");

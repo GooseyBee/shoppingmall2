@@ -41,6 +41,7 @@ public class MemberVerification extends BaseTimeEntity {
     @Column(name = "verified_at")
     private LocalDateTime verifiedAt;
 
+    /** 새 인증 요청을 만든다. 시도 횟수 0으로 시작 */
     public MemberVerification(Long memberId, String purpose, String channel, String target, String hash,
                               LocalDateTime expiresAt) {
         this.memberId = memberId;
@@ -52,9 +53,12 @@ public class MemberVerification extends BaseTimeEntity {
         this.expiresAt = expiresAt;
     }
 
+    /** 인증번호를 틀렸을 때 시도 횟수를 1 올린다 */
     public void wrong() { attemptCount++; }
 
+    /** 인증을 마친 일시를 적는다 */
     public void verified(LocalDateTime now) { verifiedAt = now; }
 
+    /** 이 인증을 쓴 회원번호를 적는다(같은 인증을 두 번 못 쓰게) */
     public void usedBy(long memberId) { this.memberId = memberId; }
 }

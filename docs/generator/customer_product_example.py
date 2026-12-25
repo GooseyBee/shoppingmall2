@@ -14,6 +14,7 @@ PW = "$2y$10$kfMM1zcWT2HTbsQJmoFECOZdk2caJBES3oFC7xaTJV7dDLb4jNwo6"   # 모든 �
 
 
 def sysc(at, by=N, upd=N, uby=N):
+    """시스템 컬럼 4개 값(등록일시, 등록자, 수정일시, 수정자)을 만든다. 수정일시가 없으면 등록일시와 같게 한다."""
     return [at, by, upd or at, uby]
 
 
@@ -57,6 +58,7 @@ LIVE = [m[0] for m in M if m[6] != "WITHDRAWN"]
 
 
 def h(kind, v):
+    """해시값 자리 글자("hmac-종류-값")를 만든다. 값이 None이면 None을 돌려준다."""
     return None if v is None else f"hmac-{kind}-{v}"   # 해시 자리(앱에서 실제 HMAC으로 바꿈)
 
 
@@ -313,6 +315,7 @@ for r in X.DATA["order_item"]:
         RESERVED[o["product_variant_id"]] = RESERVED.get(o["product_variant_id"], 0) + o["order_quantity"]
 WANT = {r[0]: r[5] for r in D["product_variant"]}          # 구현 예시의 창고 개수(바라는 값)
 SH = D["stock_change_history"]
+# 재고변동이력(SH)에서 단품 v의 col번째 칸 값을 더한 합계를 돌려준다(col이 2이면 입고(IN) 줄은 뺀다).
 def moved(v, col): return sum(r[col] for r in SH if r[1] == v and not (col == 2 and r[4] == "IN"))
 for r in D["product_variant"]:
     v = r[0]
@@ -328,6 +331,7 @@ for k, h in enumerate(SH, 1): h[0] = k
 
 
 def clean(v):
+    """값을 표에 보이는 글자 모양으로 바꾼다(True/False → "true"/"false", 일시 끝의 ":00.000000"은 잘라 냄)."""
     if v is True: return "true"
     if v is False: return "false"
     if isinstance(v, str) and v.endswith(":00.000000"): return v[:-10]
@@ -338,6 +342,7 @@ DATA = {t: [[clean(v) for v in r] for r in rows] for t, rows in D.items()}
 
 
 def check():
+    """고객·상품 예시 데이터가 설계에 맞는지 assert로 점검한다(줄 길이, 필수 칸, 재고 조건 등)."""
     for t, rows in DATA.items():
         cols = X.TABLES[t]["cols"]
         assert all(len(r) == len(cols) for r in rows), (t, len(cols), {len(r) for r in rows})

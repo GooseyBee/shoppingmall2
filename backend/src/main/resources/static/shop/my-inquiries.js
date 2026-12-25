@@ -1,8 +1,10 @@
 // 1:1 문의(5-24 ◆, 상담 CSQ-01·02의 게시판): 쓰기, 내 문의와 답변 보기. 보낸 뒤에는 고치지 않음
+// 문의 상태 코드 → 이름
 const STATUS = {RECEIVED: '접수', IN_PROGRESS: '처리중', DONE: '답변완료'};
 
 // 제목을 쓰는 동안 비슷한 FAQ 3개를 먼저 보여 줌(◆ FAQ 유사 검색 계획 ②: 답이 FAQ에 있으면 문의를 안 써도 되게). 멈춘 뒤 0.4초, 4자 이상일 때만
 let suggestTimer, suggestSeq = 0;
+// 제목을 칠 때마다 부름: 잠깐 멈추면 GET /faqs/search로 비슷한 FAQ를 찾아 제목 아래에 보여 줌
 function suggest() {
   clearTimeout(suggestTimer);
   const q = $('#title').value.trim();
@@ -20,6 +22,7 @@ function suggest() {
   }, 400);
 }
 
+// 내가 보낸 문의와 답변을 불러와(GET /members/me/consultations) 목록으로 보여 줌
 async function show() {
   const list = await api('GET', '/members/me/consultations');
   $('#rows').replaceChildren(...(list.length ? list.map(c => el('div', {className: 'review-item'},
@@ -27,6 +30,7 @@ async function show() {
     el('p', {}, c.content), c.answer ? el('p', {className: 'note'}, `↳ 답변(${time(c.answeredAt)}): ${c.answer}`) : '')) : [el('p', {className: 'note'}, '보낸 문의가 없습니다.')]));
 }
 
+// 처음 열 때: 로그인을 확인하고 내 주문 고르기 칸을 채운 뒤, '보내기'를 붙이고(POST /members/me/consultations) 목록을 보여 줌
 (async () => {
   const {me} = await header();
   if (!me) { location.href = 'login.html?next=' + encodeURIComponent(location.pathname); return; }

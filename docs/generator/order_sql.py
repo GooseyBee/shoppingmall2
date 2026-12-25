@@ -42,6 +42,7 @@ UK_NO = {"uk_cart_member": "2", "uk_cart_guest": "2", "uk_cart_item_variant": "4
 FK_NO = {("cart_item", "cart_id"): "11", ("cart_item", "product_variant_id"): "46", ("orders", "member_id"): "60", ("order_item", "product_variant_id"): "60", ("order_terms_agreement", "terms_id"): "72"}
 CASCADE = {("cart_item", "cart_id")}
 def main():
+    """주문 테이블마다 SQL 파일을 쓰고 쓴 파일 수를 출력한다."""
     print(write("주문", O.T, CHECKS, CASCADE), "files")
 
 

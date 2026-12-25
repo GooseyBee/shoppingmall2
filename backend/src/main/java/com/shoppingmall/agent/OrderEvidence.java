@@ -7,6 +7,10 @@ import org.springframework.stereotype.Component;
 import com.shoppingmall.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * 주문 증거 모으기: 주문마다 결제·상품·적립금·출고 숫자를 따로 모아 서로 맞는지 대조하고(inspect),
+ * 주문 하나에 생긴 일을 시간 순으로 보여 줌(timeline)
+ */
 @Component
 @RequiredArgsConstructor
 class OrderEvidence {
@@ -16,6 +20,10 @@ class OrderEvidence {
     record Snapshot(Long id, long expected, long approved, int approvals, boolean collected,
                     boolean pending, boolean fulfilled, int inFlight, long points, long allocated,
                     long used, long due, long restored, int stockDifferences) {
+        /**
+         * 이 주문의 숫자를 대조해 어긋난 것을 보고서에 발견으로 적음: 결제 응답 모름, 중복 승인, 금액, 결제·상품 상태,
+         * 적립금 합계, 적립금 돌려주기, 출고 수량
+         */
         void inspect(Report report) {
             if (inFlight > 0) add(report,"PAYMENT_UNKNOWN","UNKNOWN","승인중 " + inFlight, "대행사 응답 유실 가능 · PaymentJobs 재조회 결과 확인");
             if (approvals > 1) add(report,"MULTIPLE_APPROVALS","HIGH","승인 " + approvals,"중복 승인과 취소 이력 대조");
@@ -30,6 +38,7 @@ class OrderEvidence {
             if (stockDifferences > 0)
                 add(report,"STOCK","HIGH","출고 불일치 단품 " + stockDifferences,"유효 송장 수량과 순출고 이력 대조");
         }
+        /** 이 주문 번호로 발견 한 줄(코드, 심각도, 근거, 할 일)을 보고서에 더함 */
         private void add(Report r, String code, String severity, String evidence, String advice) {
             r.findings.add(new Finding(id, code, severity, evidence, advice));
         }
@@ -65,6 +74,10 @@ class OrderEvidence {
           LEFT JOIN points p USING(order_id) ORDER BY s.order_id
         """;
 
+    /**
+     * 주문 번호가 없으면 오늘 주문 전부, 있으면 그 주문의 숫자 모음(Snapshot)을 만들어 대조하고, 환불도 대조함.
+     * 고른 주문이 없으면 '찾지 못함' 오류. 숫자 모음 목록을 돌려줌
+     */
     List<Snapshot> inspect(Long id, Report report) {
         var rows = db.query(SNAPSHOTS, (r,n) -> new Snapshot(r.getLong("order_id"), r.getLong("expected_payment_amount"),
                 r.getLong("approved"),r.getInt("approvals"),r.getBoolean("collected"),r.getBoolean("pending"),
@@ -86,6 +99,7 @@ class OrderEvidence {
         return rows;
     }
 
+    /** 환불 한 건의 금액과 결제 취소 합계를 대조해 넘치거나 모자라면 REFUND_AMOUNT, 처리 중·실패·대기면 REFUND_UNKNOWN 발견을 남김 */
     static void refund(Report r, long order, long refund, String status, long amount, long canceled, int waiting) {
         String evidence = "환불 #" + refund + " " + status + " " + amount + " / 취소완료 " + canceled;
         if (canceled > amount || "DONE".equals(status) && amount != canceled && waiting == 0)
@@ -94,6 +108,10 @@ class OrderEvidence {
             r.findings.add(new Finding(order,"REFUND_UNKNOWN","UNKNOWN",evidence,"재환불 전 대행사 처리 결과 확인"));
     }
 
+    /**
+     * 주문 타임머신: 주문 하나의 주문·상품 상태·재고·적립금·결제·배송·반품·환불 기록과, 내가 돌린 AI 점검·모의 복구 기록을
+     * 시간 순으로 모아 돌려줌. 복구 기록은 includeRecovery가 참일 때만 넣음
+     */
     List<Map<String,Object>> timeline(long id, long owner, boolean includeRecovery) {
         // Do not project payloads, names, notes, identifiers from the gateway, or shipping addresses.
         var params = new ArrayList<Object>();

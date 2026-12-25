@@ -32,6 +32,7 @@ public class AdminOrderService {
     private final com.shoppingmall.payment.service.AdminPaymentService payments;
     private final com.shoppingmall.stock.service.StockService stock;
 
+    /** 관리자 주문 찾기 조건: 주문번호(앞부분)·주문일 기간·주문상품 상태·회원 아이디·환불 계좌가 필요한 주문만 */
     public record Search(String orderNumber, LocalDate from, LocalDate to, String itemStatus, String memberLoginId, boolean refundAccountNeeded) {
     }
 
@@ -132,6 +133,7 @@ public class AdminOrderService {
         return m;
     }
 
+    /** 주문메모 목록: 쓴 관리자 이름과 함께 최근 것부터 */
     public List<Map<String, Object>> memos(long orderId) {
         return jdbc.queryForList("SELECT m.order_memo_id, m.memo_content, m.created_at, m.memo_writer_id, a.admin_name AS writer_name "
                 + "FROM order_memo m JOIN admin a ON a.admin_id = m.memo_writer_id WHERE m.order_id = ? ORDER BY m.order_memo_id DESC", orderId);

@@ -53,6 +53,7 @@ public class PointService {
                 ((Number) m.get("max_use_point_rate")).intValue(), ((Number) m.get("point_expire_month_count")).intValue());
     }
 
+    /** 회원의 지금 적립금 잔액을 돌려준다(없으면 0). */
     public int balance(long memberId) {
         Integer b = jdbc.queryForObject("SELECT point_balance_amount FROM member WHERE member_id = ?", Integer.class, memberId);
         return b == null ? 0 : b;
@@ -102,6 +103,7 @@ public class PointService {
         return BigDecimal.valueOf(paymentAmount).multiply(rate).divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN).intValue();
     }
 
+    /** 회원 등급의 추가 적립률(%)을 돌려준다. */
     public BigDecimal gradeRate(long memberId) {
         return jdbc.queryForObject("SELECT g.extra_point_rate FROM member m JOIN member_grade g ON g.member_grade_id = m.member_grade_id WHERE m.member_id = ?",
                 BigDecimal.class, memberId);
@@ -120,6 +122,7 @@ public class PointService {
         }
     }
 
+    /** 구매확정·교환완료된 주문상품의 적립예정 금액을 회원에게 적립(EARN)한다. 비회원·탈퇴 회원·금액 0·이미 적립한 줄은 건너뛴다. */
     private void earn(long orderItemId) {
         var r = jdbc.queryForMap("SELECT o.order_id, o.member_id, m.member_status_code, "
                 + "oi.expected_product_point_amount + oi.expected_member_point_amount + oi.expected_coupon_point_amount AS amount, "

@@ -16,28 +16,38 @@ package com.shoppingmall.agent;
 public record AgentEvent(Kind kind, String eventId, String text, String toolName, String toolInput, String permission,
                          String targetId, boolean processed) {
 
+    /** 이벤트 종류(글·도구 호출·승인·멈춤·오류·종료·그 밖). */
     public enum Kind { MESSAGE, TOOL_USE, CONFIRMATION, IDLE, ERROR, TERMINATED, OTHER }
 
+    /** 에이전트가 쓴 글 이벤트를 만듦. */
     public static AgentEvent message(String id, String text) { return new AgentEvent(Kind.MESSAGE, id, text, null, null, null, null, true); }
 
+    /** 도구 호출 이벤트를 만듦(도구 이름·입력·권한). */
     public static AgentEvent toolUse(String id, String name, String input, String permission) {
         return new AgentEvent(Kind.TOOL_USE, id, null, name, input, permission, null, true);
     }
 
+    /** 승인 결과 이벤트를 만듦(어느 도구 호출에 대한 허락·거절인지, 서버가 처리했는지). */
     public static AgentEvent confirmation(String id, String toolUseId, boolean allow, boolean processed) {
         return new AgentEvent(Kind.CONFIRMATION, id, allow ? "allow" : "deny", null, null, null, toolUseId, processed);
     }
 
+    /** 멈춤 이벤트를 만듦(멈춘 까닭 포함). */
     public static AgentEvent idle(String id, String why) { return new AgentEvent(Kind.IDLE, id, why, null, null, null, null, true); }
 
+    /** 오류 이벤트를 만듦. */
     public static AgentEvent error(String id, String text) { return new AgentEvent(Kind.ERROR, id, text, null, null, null, null, true); }
 
+    /** 세션 종료 이벤트를 만듦. */
     public static AgentEvent terminated(String id) { return new AgentEvent(Kind.TERMINATED, id, null, null, null, null, null, true); }
 
+    /** 우리가 쓰지 않는 종류의 이벤트를 만듦. */
     public static AgentEvent other() { return new AgentEvent(Kind.OTHER, null, null, null, null, null, null, true); }
 
+    /** 사람 승인이 필요한 도구 호출(ask)이면 true. */
     public boolean needsConfirmation() { return kind == Kind.TOOL_USE && "ask".equals(permission); }
 
+    /** 실행하면 안 되는 도구 호출(deny)이면 true. */
     public boolean denied() { return kind == Kind.TOOL_USE && "deny".equals(permission); }
 
     /** 멈췄지만 우리 답(도구 결과·승인)을 기다리는 중이면 true */

@@ -70,16 +70,19 @@ CSS_NAV = ("주문", "결제", "배송", "반품", "상품", "전시", "재고",
 
 
 def adm(title, url, body, on="관리자"):
+    """관리자 화면 틀(주소창·ADMIN 로고·메뉴, on 메뉴는 굵게) 안에 본문(body)을 넣은 와이어프레임 HTML을 돌려준다."""
     nav = " &nbsp; ".join(f"<b>{x}</b>" if x == on else x for x in CSS_NAV)
     return f'''<div class="wf"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">https://admin.shop.example.com/{url}</span></div>
 <div class="top"><span class="logo">ADMIN</span><span class="nav">{nav}</span><span class="ut">서운영(전체 관리) &nbsp; 로그아웃</span></div>
 <div class="pt"><span class="h">{title}</span></div>{body}</div>'''
 
 
+# 표 머리 칸(<th>) HTML을 만든다. 컬럼(r)을 주면 핀을 붙인다.
 def th(p, label, *r): return "<th>" + (h(p, label, *r) if r else label) + "</th>"
 
 
 def account(p):
+    """관리자 로그인(2단계 인증·비밀번호 변경)과 관리자 목록·등록 화면 와이어프레임 HTML을 만든다(admin 컬럼 핀)."""
     A = "admin."
     lg = f'<div class="box"><div class="sh">관리자 로그인</div>{fr("아이디", i(p, "product11", A + "admin_login_identifier", w=50))}{fr("비밀번호", i(p, "", A + "admin_password_hash", w=50, ph="••••••••••"))}'
     lg += f'<div class="row2" style="display:block"><span class="go blk2">로그인</span></div><div class="hint">' + h(p, "5번 틀리면 30분 잠김 · 12:30에 풀림", A + "login_failure_count", A + "locked_until_at") + '</div>'
@@ -100,6 +103,7 @@ def account(p):
 
 
 def roles(p):
+    """역할·권한 화면 와이어프레임 HTML을 만든다(역할 목록, 메뉴 × 작업 권한 표)."""
     R, P, RP = "admin_role.", "admin_permission.", "admin_role_permission."
     rl = "<table><tr>" + th(p, "코드", R + "admin_role_code") + th(p, "이름", R + "admin_role_name") + th(p, "설명", R + "admin_role_description") + th(p, "사용", R + "is_used") + "</tr>"
     rl += "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>✓</td></tr>" for a, b, c in (("FULL", "전체 관리", "모든 메뉴"), ("PRODUCT", "상품", "상품·전시·재고"), ("CS", "상담", "회원·주문 상담"), ("SHIPPING", "출고", "송장·출고·검수"))) + "</table>"
@@ -115,6 +119,7 @@ def roles(p):
 
 
 def history(p):
+    """권한변경이력 조회 화면 와이어프레임 HTML을 만든다(조회 조건과 이력 표)."""
     H = "admin_permission_change_history."
     head = "<tr>" + th(p, "일시", H + "permission_changed_at") + th(p, "유형", H + "permission_change_type_code") + th(p, "대상 관리자", H + "target_admin_id") + th(p, "대상 역할", H + "target_admin_role_id")
     head += th(p, "권한", H + "admin_permission_id") + th(p, "사유", H + "permission_change_reason") + th(p, "바꾼 사람", H + "worker_id") + "</tr>"
@@ -127,6 +132,7 @@ def history(p):
 
 
 def access(p):
+    """접속기록 조회 화면 와이어프레임 HTML을 만든다(조회 조건과 접속기록 표)."""
     L = "admin_access_log."
     cond = fr("기간", i(p, "2026-12-16 ~ 2026-12-16", L + "accessed_at", w=60)) + fr("작업", h(p, '<span class="sel" style="width:40mm">전체 ▾</span>', L + "admin_task_code"))
     cond += fr("누구의 정보", h(p, '<span class="sel" style="width:30mm">분리보관 ▾</span>', L + "data_subject_type_code") + i(p, "8", L + "data_subject_id", w=20)) + fr("거부만", "☐")

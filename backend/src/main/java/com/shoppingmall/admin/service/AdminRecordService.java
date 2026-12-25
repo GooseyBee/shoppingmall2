@@ -27,22 +27,26 @@ public class AdminRecordService {
     public record Found(String condition, long total, int page, List<Map<String, Object>> rows) {
     }
 
+    /** 검색 조건을 모으는 도우미: SQL 조건, 접속기록에 남길 조건 글, ? 자리에 넣을 값을 함께 쌓는다 */
     private static final class Where {
         final List<String> sql = new ArrayList<>(), text = new ArrayList<>();
         final List<Object> args = new ArrayList<>();
 
+        /** 조건 하나를 더한다: SQL 조각(s), 조건 이름(what)과 보여 줄 값(show), ? 자리 값(a) */
         void add(String s, String what, Object show, Object... a) {
             sql.add(s);
             text.add(what + " " + show);
             args.addAll(Arrays.asList(a));
         }
 
+        /** 기간 조건을 더한다. from~to 하루 끝까지 포함하고, 기간이 잘못되면 오류 */
         void period(String column, LocalDate from, LocalDate to) {
             Rules.check(from != null && to != null && !from.isAfter(to), "INVALID_PERIOD", "기간을 확인해 주세요");
             add(column + " >= ? AND " + column + " < ?", "기간", from + "~" + to, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         }
     }
 
+    /** 기간·대상 관리자 아이디로 권한변경이력을 최근 것부터 찾는다(누가 누구의 어떤 역할·권한을 바꿨는지) */
     public Found permissionHistory(LocalDate from, LocalDate to, String targetLoginId, int page) {
         Where w = new Where();
         w.period("h.permission_changed_at", from, to);
@@ -57,6 +61,7 @@ public class AdminRecordService {
                 "h.permission_changed_at DESC, h.admin_permission_change_history_id DESC");
     }
 
+    /** 기간·작업·관리자·대상 종류·대상 번호·거부만 조건으로 관리자 접속기록을 최근 것부터 찾는다. 없는 코드면 오류 */
     public Found accessLogs(LocalDate from, LocalDate to, String task, String adminLoginId, String subjectType, Long subjectId, boolean deniedOnly, int page) {
         Where w = new Where();
         w.period("l.accessed_at", from, to);
@@ -77,6 +82,7 @@ public class AdminRecordService {
                 "admin_access_log l LEFT JOIN admin a ON a.admin_id = l.admin_id", "l.accessed_at DESC, l.admin_access_log_id DESC");
     }
 
+    /** 모은 조건으로 전체 건수를 세고, 그 쪽의 50줄을 읽어 Found로 돌려준다. 쪽 번호가 잘못되면 오류 */
     private Found find(Where w, int page, String columns, String from, String order) {
         Rules.check(page >= 1 && page <= 1_000_000, "INVALID_PAGE", "쪽 번호를 확인해 주세요");
         String where = " FROM " + from + " WHERE " + String.join(" AND ", w.sql);

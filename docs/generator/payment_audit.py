@@ -13,10 +13,13 @@ with contextlib.redirect_stdout(io.StringIO()):
     import delivery_tables as DT
 ALL = dict(X.TABLES); ALL.update({t["name"]: t for t in DT.T}); ALL.update({t["name"]: t for t in M.T})
 R = []   # (점검, 결과, 대상, 내용)
+# 점검 결과 한 줄(점검 항목, 통과/확인 필요/문제, 위치, 내용)을 결과 목록 R에 더한다.
 def add(chk, ok, where="", what=""): R.append((chk, "통과" if ok is True else ("확인 필요" if ok == "warn" else "문제"), where, what))
 
 def section(title):
+    """설계 기록(LOG)에서 "### 제목" 절의 본문을 찾아 돌려준다. 없으면 빈 글자."""
     m = re.search(rf"^### {re.escape(title)}\n(.*?)(?=^### )", LOG, re.M | re.S); return m.group(1) if m else ""
+# 마크다운 표 글에서 머리 구분줄(|---)을 뺀 줄마다 칸 글자 목록을 만들어 돌려준다.
 def rows(text): return [[c.strip() for c in l.strip().strip("|").split("|")] for l in text.split("\n") if l.startswith("|") and not l.startswith("|---")]
 
 # ---------- A. 구조 ----------
@@ -172,6 +175,7 @@ GROUP = {"A": ("구조", "테이블 하나하나의 모양: 시스템 컬럼, PK
          "F": ("기록 상태", "결제 질문 중 아직 승인받지 않은 것")}
 cnt = {k: sum(r[1] == k for r in R) for k in ("문제", "확인 필요", "통과")}
 CLS = {"문제": "bad", "확인 필요": "warn", "통과": "ok"}
+# 값을 글자로 바꾸고 HTML 특수문자를 이스케이프한다.
 def esc(x): return H.escape(str(x))
 cards = []
 for g, (gn, gd) in GROUP.items():

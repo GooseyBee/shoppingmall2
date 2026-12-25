@@ -21,16 +21,19 @@ public class TableGrants implements Callback {
 
     static final Set<String> RECORDS = Set.of("admin_access_log", "admin_permission_change_history");
 
+    /** Flyway 이벤트 중 표 만들기(마이그레이션)가 끝난 뒤에만 실행한다 */
     @Override
     public boolean supports(Event event, Context context) {
         return event == Event.AFTER_MIGRATE;
     }
 
+    /** 트랜잭션 밖에서 실행한다(GRANT·REVOKE는 트랜잭션으로 묶이지 않음) */
     @Override
     public boolean canHandleInTransaction(Event event, Context context) {
         return false;
     }
 
+    /** 모든 표에 shop 계정 권한을 준다. 기록 표 2개는 보기·더하기만 주고, 삭제는 shop_cleaner 계정에만 준다 */
     @Override
     public void handle(Event event, Context context) {
         try (Statement s = context.getConnection().createStatement()) {
@@ -53,6 +56,7 @@ public class TableGrants implements Callback {
         }
     }
 
+    /** Flyway에 알려 줄 이 콜백의 이름 */
     @Override
     public String getCallbackName() {
         return "tableGrants";

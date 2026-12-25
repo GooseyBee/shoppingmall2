@@ -36,8 +36,10 @@ import com.shoppingmall.payment.service.PaymentJobs;
 @Transactional
 class ScheduledJobsTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean @Primary FakeGateway fakeGateway() { return new FakeGateway(); }
     }
 
@@ -49,6 +51,7 @@ class ScheduledJobsTest {
     @Autowired com.shoppingmall.common.JobSteps steps;
     final LocalDateTime now = LocalDateTime.now().withNano(0);
 
+    /** 30,000원짜리 시험 상품과 단품(검정·M, 재고 10)을 넣고 단품 번호를 돌려준다. */
     long variant() {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZJ" + System.nanoTime() % 1_000_000, "일시험", now.minusDays(1));
@@ -58,6 +61,7 @@ class ScheduledJobsTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 기한이 지난 비회원 장바구니만 담은 상품과 함께 지우고, 기한 전 장바구니와 회원 장바구니는 남기는지 검사한다. */
     @Test
     void 만료된_비회원_장바구니만_담은_상품과_함께_지운다() throws Exception {
         long v = variant();
@@ -79,6 +83,7 @@ class ScheduledJobsTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart WHERE member_id IS NOT NULL AND expires_at IS NOT NULL", Integer.class)).isZero();
     }
 
+    /** 결제 IP·환불 계좌는 90일, 대행사 요청 원문은 파기예정일이 지난 것만 비우고, 기한 전 것은 그대로 두는지 검사한다. */
     @Test
     void 결제_개인정보는_기한이_지난_것만_비운다() throws Exception {
         long v = variant();
@@ -126,6 +131,7 @@ class ScheduledJobsTest {
         assertThat(jdbc.queryForObject("SELECT refund_account_number FROM refund WHERE refund_id = ?", String.class, refunds[1])).isEqualTo("enc-acct");
     }
 
+    /** 탈퇴 회원의 휴대전화 해시는 탈퇴 뒤 30일이 지난 것만 비우는지 검사한다. */
     @Test
     void 탈퇴휴대전화해시는_30일이_지난_것만_비운다() {
         var ids = jdbc.queryForList("SELECT member_id FROM member WHERE member_status_code = 'WITHDRAWN' ORDER BY member_id LIMIT 2", Long.class);
@@ -137,6 +143,7 @@ class ScheduledJobsTest {
         assertThat(jdbc.queryForObject("SELECT withdrawn_phone_hash FROM member WHERE member_id = ?", String.class, ids.get(1))).isEqualTo("hash-new");
     }
 
+    /** 여러 건을 처리하다 한 건이 실패해도 그 건의 변경만 되돌리고 나머지는 처리하는지 검사한다. */
     @Test
     void 한_건이_실패해도_그_건만_되돌리고_나머지는_처리한다() {
         long[] v = {variant(), variant(), variant()};

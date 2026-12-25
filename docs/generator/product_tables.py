@@ -6,6 +6,7 @@ from table_builder import SYS, build
 
 T = []
 def table(name, kor, ent, desc, cols, checks, idx):
+    """테이블 하나를 목록 T에 더한다. 컬럼 끝에 시스템 컬럼(SYS)을 붙이고, 무결성 조건·인덱스도 함께 담는다."""
     T.append(dict(name=name, kor=kor, ent=ent, desc=desc, cols=cols + SYS, checks=checks, idx=idx))
 
 table("product", "상품", "상품", "핵심(대상).\n옷 한 모델.\n색상·사이즈가 달라도 상품은 하나다(D3).\n상품명, 설명, 시즌, 판매 상태와 기간, 최대 구매 수량, 상품정보고시를 담는다.\n가격은 상품가격이력에, 재고는 단품에 둔다.\n생김: 관리자가 등록할 때.\n처음은 준비중(D7).\n지우지 않고 판매종료로 바꾼다(D33)", [

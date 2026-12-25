@@ -53,6 +53,7 @@ class DisplayAdminFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 세션이 새로 바뀌었으면 그것으로 갈아 끼운다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(admin));
@@ -60,10 +61,12 @@ class DisplayAdminFlowTest {
         return r;
     }
 
+    /** 응답 본문을 글자로 꺼낸다. */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
 
+    /** 판매 준비(READY) 상태의 시험 상품을 넣고 상품 번호를 돌려준다. */
     long product() {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, notice_type_code, manufacture_company_name, "
                 + "manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?, '전시시험', 'READY', 'CLOTHING', '시험', 'KR', '손세탁', '202601')",
@@ -71,14 +74,20 @@ class DisplayAdminFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 관리자 API로 전시 그룹(카테고리·기획전)을 만들고 그 번호를 돌려준다. */
     long group(String json) throws Exception {
         return ((Number) JsonPath.read(body(call(post("/api/admin/display-groups"), json).andExpect(status().isCreated())), "$.displayGroupId")).longValue();
     }
 
+    /** 전시 그룹 한 줄을 읽어 온다. */
     Map<String, Object> row(long groupId) {
         return jdbc.queryForMap("SELECT * FROM display_group WHERE display_group_id = ?", groupId);
     }
 
+    /**
+     * 카테고리는 3단계까지, 기획전은 맨 위에만 만들고, 유형은 못 바꾸며, 상위는 3단계 안에서만 옮겨지는지 검사한다.
+     * 순서 바꾸기와 아래가 있으면 못 지우는 것도 본다.
+     */
     @Test
     void 카테고리는_3단계까지_기획전은_맨위만_유형은_못바꾸고_상위는_3단계안에서_옮김() throws Exception {
         admin("disp01", 2);
@@ -123,6 +132,10 @@ class DisplayAdminFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM display_group WHERE display_group_id = ?", Integer.class, c)).isZero();
     }
 
+    /**
+     * 상품을 여러 곳에 진열하고 순서를 바꿀 수 있으며, 대표 카테고리인 진열은 뺄 수 없는지 검사한다.
+     * 대표 카테고리는 진열된 카테고리만 되고, 손님 상세 경로에 그대로 보이는지도 본다.
+     */
     @Test
     void 상품을_여러곳에_진열하고_순서를_바꾸고_대표카테고리인_진열은_못뺌() throws Exception {
         admin("disp02", 2);
@@ -166,6 +179,7 @@ class DisplayAdminFlowTest {
         call(delete("/api/admin/display-groups/" + cat), null).andExpect(jsonPath("$.code").value("HAS_PRODUCTS"));
     }
 
+    /** 함께 스타일링(상품 연결)은 한 방향으로 순서대로 저장하고, 자기 자신·중복 연결은 거절하는지 검사한다. */
     @Test
     void 함께_스타일링은_한방향으로_순서대로_저장하고_자기자신과_중복은_거절() throws Exception {
         admin("disp03", 2);
@@ -185,6 +199,7 @@ class DisplayAdminFlowTest {
                 .andExpect(jsonPath("$.code").value("DUPLICATE_LINK"));
     }
 
+    /** 전시 권한이 없는 관리자(상담 역할)는 전시 그룹을 보거나 만들 수 없는지 검사한다. */
     @Test
     void 전시_권한이_없으면_못함() throws Exception {
         admin("disp04", 3);

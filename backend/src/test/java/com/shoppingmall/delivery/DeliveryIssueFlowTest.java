@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class DeliveryIssueFlowTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -62,12 +64,14 @@ class DeliveryIssueFlowTest {
     MockHttpSession session = new MockHttpSession();
     int seq;
 
+    /** 시험마다 가짜 대행사를 처음으로 되돌리고 시험 회원(user05)으로 로그인한다. */
     @BeforeEach
     void setUp() throws Exception {
         toss.reset();
         call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 30,000원짜리 시험 상품과 단품(검정·M)을 재고 수와 함께 넣고 단품 번호를 돌려준다. */
     long variant(int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZI" + (++seq) + System.nanoTime() % 100000, "문제시험" + seq, now.minusDays(1));
@@ -77,11 +81,13 @@ class DeliveryIssueFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 같은 로그인 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 응답 본문을 글자로 꺼낸다. */
     String body(ResultActions ra) throws Exception {
         return ra.andReturn().getResponse().getContentAsString();
     }
@@ -97,6 +103,7 @@ class DeliveryIssueFlowTest {
         return jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문상품을 송장 출력하고 택배사에 인계한 뒤 배송 번호를 돌려준다. */
     long sent(long itemId, int qty) {
         long orderId = jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, itemId);
         long d = delivery.print(orderId, CJ, tracking(), List.of(new Line(itemId, qty)), WORKER);
@@ -104,27 +111,33 @@ class DeliveryIssueFlowTest {
         return d;
     }
 
+    /** 시험용 12자리 송장번호를 아무렇게나 만든다. */
     String tracking() {
         return String.valueOf(800_000_000_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 99_999_999_999L));
     }
 
+    /** 단품의 [재고, 예약, 묶음(보류)] 수량을 돌려준다. */
     int[] stock(long v) {
         var m = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity, held_quantity FROM product_variant WHERE product_variant_id = ?", v);
         return new int[] {((Number) m.get("stock_quantity")).intValue(), ((Number) m.get("reserved_quantity")).intValue(), ((Number) m.get("held_quantity")).intValue()};
     }
 
+    /** 배송 상태 코드를 읽어 온다. */
     String dStatus(long d) {
         return jdbc.queryForObject("SELECT delivery_status_code FROM delivery WHERE delivery_id = ?", String.class, d);
     }
 
+    /** 주문상품 상태 코드를 읽어 온다. */
     String itemStatus(long it) {
         return jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_item_id = ?", String.class, it);
     }
 
+    /** 문제 종류만 채운 배송 문제 요청을 만든다. */
     static IssueRequest issue(String type) {
         return new IssueRequest(type, null, null, null, null, null, null, null, null, null, null);
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 아니면 "OK"를 돌려준다. */
     String code(Runnable r) {
         try {
             r.run();
@@ -134,6 +147,10 @@ class DeliveryIssueFlowTest {
         return "OK";
     }
 
+    /**
+     * 배송이 되돌아오면 창고에 더하고 상한 것은 묶으며, 다시 보내면 창고에서만 빼고 도착하면 배송완료가 되는지 검사한다.
+     * 출력 상태에서는 되돌아옴 처리가 막히고, 같은 송장을 두 번 다시 보낼 수 없는지도 본다.
+     */
     @Test
     void 되돌아오면_창고에_더하고_상한것은_묶고_다시보내면_팔수있는개수에서_빼고_도착하면_배송완료() throws Exception {
         long v = variant(10), it = paidItem(v, 2);
@@ -162,6 +179,7 @@ class DeliveryIssueFlowTest {
         assertThat(itemStatus(it)).isEqualTo("DELIVERED");
     }
 
+    /** 분실은 문제를 남기고 분실로 확정해야 다시 보낼 수 있고, 다시 보냄 송장을 취소하면 창고 수만 되돌리는지 검사한다(D306). */
     @Test
     void 분실은_문제를_남겨야_다시보낼수있고_다시보냄_송장을_취소하면_창고만_되돌림() throws Exception {
         long v = variant(10), it = paidItem(v, 1);
@@ -180,6 +198,7 @@ class DeliveryIssueFlowTest {
         assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();   // 취소했으니 다시 보낼 수 있음
     }
 
+    /** 배송 문제 고치기 규칙(배상 청구가 먼저, 해결하려면 처리 방법 필요, 해결 뒤에는 못 고침)을 검사한다. */
     @Test
     void 문제_고치기_규칙_청구먼저_해결엔_처리방법_해결뒤엔_못고침() throws Exception {
         long v = variant(10), it = paidItem(v, 1);
@@ -195,6 +214,7 @@ class DeliveryIssueFlowTest {
         assertThat(code(() -> issues.update(i, issue("DAMAGED"), WORKER))).isEqualTo("ISSUE_RESOLVED");
     }
 
+    /** 택배사 책임으로 처리 방법을 적은 배송 문제 수정 요청을 만든다. resolved가 참이면 해결로 적는다. */
     static IssueRequest handled(String how, boolean resolved) {
         return new IssueRequest(null, null, "CARRIER", how, "처리함", "못 찾는다고 함", null, null, null, null, resolved);
     }
@@ -204,6 +224,7 @@ class DeliveryIssueFlowTest {
         assertThat(stock(v)[0]).isEqualTo(10 + jdbc.queryForObject("SELECT COALESCE(SUM(stock_change_quantity),0) FROM stock_change_history WHERE product_variant_id = ?", Integer.class, v));
     }
 
+    /** 분실한 상자가 다시 보낸 뒤 창고로 돌아오면 되돌아옴이 되고, 또 다시 보낼 수는 없는지 검사한다. */
     @Test
     void 분실한_상자가_다시보낸_뒤_창고로_돌아오면_되돌아옴이_되고_또_보낼수는_없음() throws Exception {
         long v = variant(10), it = paidItem(v, 2), d = sent(it, 2);
@@ -220,6 +241,7 @@ class DeliveryIssueFlowTest {
         assertThat(dStatus(r)).isEqualTo("PRINTED");
     }
 
+    /** 분실한 상자가 뒤늦게 고객에게 가서 그냥 드리면 배송완료가 되고 창고 수는 그대로인지 검사한다. */
     @Test
     void 분실한_상자가_뒤늦게_고객에게_가서_그냥_드리면_배송완료_창고는_그대로() throws Exception {
         long v = variant(10), it = paidItem(v, 2), d = sent(it, 1);   // 2개 가운데 1개만 보냄
@@ -240,6 +262,7 @@ class DeliveryIssueFlowTest {
         assertThat(itemStatus(it)).isEqualTo("SHIPPING");   // 같은 1개를 두 번 받은 것이라 나머지 1개는 아직
     }
 
+    /** 배송완료인데 못 받았다고 해서 분실로 적으면 상태는 그대로 두고 다시 보내며, 상자가 돌아오면 창고에 한 번만 더하는지 검사한다(조건 181). */
     @Test
     void 배송완료인데_못받아_분실로_적으면_상태는_그대로_다시보내고_상자가_돌아오면_한번만_더함() throws Exception {
         long v = variant(10), it = paidItem(v, 1), d = sent(it, 1);
@@ -262,6 +285,7 @@ class DeliveryIssueFlowTest {
         sameAsHistory(v);
     }
 
+    /** 다시 보냄으로 적고 보내기 전에 그냥 드리면, 그 뒤에는 다시 보낼 수 없는지 검사한다. */
     @Test
     void 다시_보냄으로_적고_보내기_전에_그냥_드리면_그_뒤에는_다시_보낼수_없음() throws Exception {
         long v = variant(10), it = paidItem(v, 1), d = sent(it, 1);
@@ -275,6 +299,7 @@ class DeliveryIssueFlowTest {
         assertThat(code(() -> issues.resend(d, CJ, tracking(), WORKER))).isEqualTo("NOT_RESENDABLE");
     }
 
+    /** 주소 오류로 다시 보낼 때 받는 곳을 고칠 수 있고, 주문 배송지는 그대로인지 검사한다. */
     @Test
     void 주소_오류로_다시_보낼때_받는_곳을_고칠수있고_주문배송지는_그대로() throws Exception {
         long v = variant(10), it = paidItem(v, 1);
@@ -296,6 +321,7 @@ class DeliveryIssueFlowTest {
         assertThat(jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId)).isEqualTo(beforePostal);
     }
 
+    /** 주소 오류로 되돌아오면 손님이 왕복 배송비(기준 배송비 × 2)를 낸 뒤에만 다시 보내는지 검사한다(조건 182). */
     @Test
     void 주소오류로_되돌아오면_손님이_왕복_배송비를_낸_뒤에만_다시_보낸다() throws Exception {
         long v = variant(10), it = paidItem(v, 1);
@@ -326,6 +352,7 @@ class DeliveryIssueFlowTest {
         assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();
     }
 
+    /** 파손처럼 손님 탓이 아닌 문제는 왕복 배송비를 받지 않고 바로 다시 보내는지 검사한다. */
     @Test
     void 파손처럼_손님_탓이_아닌_문제는_왕복_배송비를_받지_않는다() throws Exception {
         long v = variant(10), it = paidItem(v, 1);
@@ -336,6 +363,10 @@ class DeliveryIssueFlowTest {
         assertThat(issues.resend(d, CJ, tracking(), WORKER)).isPositive();
     }
 
+    /**
+     * 왕복 배송비를 기한까지 내지 않으면 관리자가 왕복 배송비를 빼고 환불로 끝내는지 검사한다.
+     * 끝낸 뒤에는 다시 보내거나 또 끝내거나 다시 청구할 수 없는지도 본다.
+     */
     @Test
     void 왕복_배송비를_기한까지_안_내면_관리자가_왕복_배송비를_빼고_환불로_끝낸다() throws Exception {
         long v = variant(10), it = paidItem(v, 1);

@@ -20,15 +20,18 @@ public class MemberStatusCheck implements WebMvcConfigurer, HandlerInterceptor {
 
     private final JdbcTemplate jdbc;
 
+    /** 회원 상태를 읽을 DB 도구를 받는다 */
     public MemberStatusCheck(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
+    /** 이 검사를 /api/** 요청에 건다(관리자 주소 /api/admin/** 는 뺀다) */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns("/api/**").excludePathPatterns("/api/admin/**");
     }
 
+    /** 요청마다 로그인한 회원의 상태를 읽어 ACTIVE가 아니면 로그아웃시킨다. 요청은 막지 않고 계속 보낸다(true) */
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
         Long id = LoginSession.memberIdOrNull(req);

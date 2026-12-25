@@ -38,6 +38,7 @@ public class MemberChangeHistory extends BaseTimeEntity {
     @Column(name = "changed_at", nullable = false)
     private LocalDateTime changedAt;
 
+    /** 변경 이력 한 줄을 만든다: 회원, 바뀐 항목, 이전 값, 이후 값, 바뀐 일시 */
     public MemberChangeHistory(long memberId, String item, String before, String after, LocalDateTime at) {
         this.memberId = memberId;
         this.changedItemCode = item;

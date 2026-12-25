@@ -19,6 +19,7 @@ with contextlib.redirect_stdout(io.StringIO()):
             rows += [dict(table=t["name"], kind=g, target=tg, rule=r) for g, tg, r in t["checks"]]
 
 def db(sql):
+    """개발용 MySQL 컨테이너에서 SQL을 실행하고, 결과를 줄마다 칸(탭) 목록으로 나눠 돌려준다."""
     out = subprocess.run(["docker", "exec", "shoppingmall2-impl-mysql", "sh", "-c",
                           f'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" shoppingmall -N -B -e "{sql}"'],
                          capture_output=True, text=True).stdout
@@ -60,6 +61,7 @@ for r in rows:
             need = {x.strip() for x in part.split(",") if x.strip() and "(" not in x}
             conditional = "(" in part or "함수 인덱스" in r["rule"]
             def has(u):
+                """DB의 UK 하나(칸 목록 u)가 설계가 요구한 칸(need)을 갖췄는지 본다. 조건부 UK는 함수 인덱스 식 안의 칸 이름으로 판단."""
                 plain = {x for x in u if not x.startswith("식:")}
                 if not conditional: return need == plain
                 text = " ".join(u)   # 함수 인덱스는 식 안에 칸 이름이 있음

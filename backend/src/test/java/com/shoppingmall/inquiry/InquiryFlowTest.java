@@ -31,17 +31,20 @@ class InquiryFlowTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired InquiryService inquiries;
 
+    /** 주어진 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 예시 회원 아이디로 로그인한 새 세션을 돌려준다. */
     MockHttpSession login(String id) throws Exception {
         var s = new MockHttpSession();
         call(s, post("/api/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         return s;
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 아니면 null을 돌려준다. */
     static String code(Runnable r) {
         try {
             r.run();
@@ -51,6 +54,7 @@ class InquiryFlowTest {
         }
     }
 
+    /** 상품 문의는 로그인해야 쓰고, 비밀 문의는 남에게 내용을 가리며, 답변이 달린 뒤에는 고치거나 지울 수 없는지 검사한다. */
     @Test
     void 상품문의_비밀문의는_남에게_가리고_답변뒤에는_못고침() throws Exception {
         var me = login("user01");
@@ -78,6 +82,7 @@ class InquiryFlowTest {
         call(me, delete("/api/members/me/inquiries/" + id), null).andExpect(jsonPath("$.code").value("ALREADY_ANSWERED"));
     }
 
+    /** 1:1 문의는 내 주문만 이을 수 있고, 상담사가 답하면(완료는 답변 필요) 손님이 볼 수 있으며 남에게는 안 보이는지 검사한다. */
     @Test
     void 일대일문의는_내주문만_잇고_상담사가_답하면_손님이_봄() throws Exception {
         var me = login("user01");
@@ -97,6 +102,10 @@ class InquiryFlowTest {
         call(login("user05"), get("/api/members/me/consultations"), null).andExpect(jsonPath("$[?(@.consultationId == " + id + ")]").isEmpty());
     }
 
+    /**
+     * 상담사는 전화 상담을 기록할 수 있지만 게시판 방식으로는 못 적고, 회원 없이도 적을 수 있는지 검사한다.
+     * 회원과 주문이 맞지 않으면 막는지도 본다.
+     */
     @Test
     void 상담사는_전화를_적고_게시판은_못적음_회원없이도_됨() {
         assertThat(code(() -> inquiries.record(new Consult("BOARD", 1L, null, "게시판", "상담사가 게시판으로 적기"), 5))).isEqualTo("INVALID_METHOD");

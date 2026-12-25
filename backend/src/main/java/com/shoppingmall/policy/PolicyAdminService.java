@@ -31,6 +31,7 @@ public class PolicyAdminService {
 
     // ───────── 보기 ─────────
 
+    /** 배송 기준 보기: 배송비 정책 목록(최근 시작부터)과 추가배송비 지역 목록(지금 쓰는 것 먼저). future는 아직 시작 전, live는 끝나지 않은 지역 */
     public Map<String, Object> delivery() {
         return Map.of("feePolicies", jdbc.queryForList("SELECT delivery_fee_policy_id, policy_start_at, free_delivery_standard_amount, base_delivery_fee_amount, "
                         + "policy_start_at > NOW() AS future FROM delivery_fee_policy ORDER BY policy_start_at DESC"),
@@ -39,12 +40,14 @@ public class PolicyAdminService {
                         + "ORDER BY (area_end_at IS NULL OR area_end_at > NOW()) DESC, start_postal_code, area_start_at DESC"));
     }
 
+    /** 결제 기한 기준 보기: 결제수단별 결제정책 목록과 결제수단 이름표 */
     public Map<String, Object> payment() {
         return Map.of("policies", jdbc.queryForList("SELECT payment_policy_id, payment_method_code, policy_start_at, payment_limit_minute_count, deposit_limit_minute_count, "
                         + "policy_start_at > NOW() AS future FROM payment_policy ORDER BY payment_method_code, policy_start_at DESC"),
                 "methods", codes.names("PAY_METHOD"));
     }
 
+    /** 주문 기준 보기: 주문정책 목록(자동 구매확정 일수·비회원 장바구니 보관 일수·미결제 주문 보관 일수) */
     public Map<String, Object> order() {
         return Map.of("policies", jdbc.queryForList("SELECT order_policy_id, policy_start_at, auto_confirm_day_count, guest_cart_keep_day_count, unpaid_order_keep_day_count, "
                 + "policy_start_at > NOW() AS future FROM order_policy ORDER BY policy_start_at DESC"));
@@ -64,6 +67,7 @@ public class PolicyAdminService {
 
     // ───────── 새 기준 ─────────
 
+    /** 시작 일시를 검사해 돌려줌: 꼭 있어야 하고 지금보다 뒤여야 함(나노초는 0으로) */
     private static LocalDateTime future(LocalDateTime start) {
         Rules.check(start != null, "START_REQUIRED", "적용을 시작할 일시를 적어 주세요");
         LocalDateTime s = start.withNano(0);
@@ -71,11 +75,13 @@ public class PolicyAdminService {
         return s;
     }
 
+    /** 금액이 min원 이상 1천만 원 이하인지 검사해 돌려줌 */
     private static int amount(Integer n, int min, String what) {
         Rules.check(n != null && n >= min && n <= AMOUNT_MAX, "INVALID_AMOUNT", what + "을(를) " + min + "원 이상으로 적어 주세요");
         return n;
     }
 
+    /** 새 배송비 정책 더하기: 시작 일시(미래)·무료 배송 기준 금액·기본 배송비 */
     @Transactional
     public void addDeliveryFee(LocalDateTime start, Integer freeStandard, Integer baseFee, long by) {
         LocalDateTime s = future(start);
@@ -83,6 +89,7 @@ public class PolicyAdminService {
         insert("INSERT INTO delivery_fee_policy (policy_start_at, free_delivery_standard_amount, base_delivery_fee_amount, created_by, updated_by) VALUES (?,?,?,?,?)", s, f, b, by, by);
     }
 
+    /** 새 결제 기한 정책 더하기: 결제수단·시작 일시(미래)·결제 기한(분). 입금 기한(분)은 가상계좌만 적음 */
     @Transactional
     public void addPayment(String method, LocalDateTime start, Integer limitMinutes, Integer depositMinutes, long by) {
         Rules.check(method != null && codes.names("PAY_METHOD").containsKey(method), "INVALID_METHOD", "결제수단을 골라 주세요");   // 조건 133
@@ -95,6 +102,7 @@ public class PolicyAdminService {
                 method, s, limitMinutes, depositMinutes, by, by);
     }
 
+    /** 새 주문 기준 더하기: 시작 일시(미래)·자동 구매확정 일수·비회원 장바구니 보관 일수·미결제 주문 보관 일수(각 1~3650일) */
     @Transactional
     public void addOrder(LocalDateTime start, Integer autoConfirmDays, Integer guestCartDays, Integer unpaidKeepDays, long by) {
         LocalDateTime s = future(start);
@@ -127,6 +135,7 @@ public class PolicyAdminService {
                 + "VALUES (?,?,?,?,?,?,?)", s, baseRate, m, maxRate, months, by, by);
     }
 
+    /** 기준 1줄을 넣음. 같은 시작 일시가 이미 있으면 SAME_START 오류 */
     private void insert(String sql, Object... args) {
         try {
             jdbc.update(sql, args);
@@ -187,6 +196,7 @@ public class PolicyAdminService {
         jdbc.update("UPDATE extra_delivery_fee_area SET area_end_at = ?, updated_at = NOW(), updated_by = ? WHERE extra_delivery_fee_area_id = ?", e, by, id);
     }
 
+    /** 같은 때에 우편번호 범위가 겹치는 지역이 있으면 AREA_OVERLAP 오류(except는 검사에서 뺄 지역 번호) */
     private void overlap(String from, String to, LocalDateTime s, LocalDateTime e, Long except) {
         var hit = jdbc.queryForList("SELECT area_name, start_postal_code, end_postal_code FROM extra_delivery_fee_area "
                 + "WHERE start_postal_code <= ? AND end_postal_code >= ? AND (area_end_at IS NULL OR area_end_at > ?) AND (? IS NULL OR area_start_at < ?) "

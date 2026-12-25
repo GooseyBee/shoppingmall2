@@ -10,6 +10,7 @@ N = None
 TABLES = {t["name"]: t for t in CM.T + P.T + C.T + O.T}
 AREA = 24  # 본 표와 예시 표 사이 간격
 
+# 예시 사람 i의 이름·휴대전화번호·해시·이메일 4칸 목록을 만든다(지어낸 값).
 def who(i, name): return [name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com"]
 NOBODY = [N, N, N, N]
 CHANNEL = ["PC", "MOBILE", "MOBILE", "APP", "PC", "MOBILE", "PC", "MOBILE", "PC", "MOBILE", "APP", "MOBILE"]
@@ -30,13 +31,16 @@ CAP = ["볼캡", "블랙", "프리", "T4BK00F"]
 KNIT = ["니트", "아이보리", "프리", "T6IV00F"]
 ANORAK = ["플리스 아노락", "핑크", "프리", "T5PK00F"]
 def item(i, order_id, variant, origin, name, qty, normal, sale, coupon, point, earn, status, at, updated):
+    """주문상품(order_item) 예시 한 줄을 만든다. 할인금액·결제금액은 정상가·판매가·수량·쿠폰·적립금으로 계산해 넣는다."""
     return [i, order_id, variant, origin, *name, qty, normal, sale, (normal - sale) * qty, coupon, point, sale * qty - coupon - point, *earn, status, at, N, updated, N]
 
 def hist(i, item_id, prev, now, at, actor, reason=N, content=N, by=N):
+    """주문상품 상태이력(order_item_status_history) 한 줄을 만든다(이전 상태 → 바뀐 상태, 일시, 주체)."""
     return [i, item_id, prev, now, at, actor, by, reason, content, at[:16], by, at[:16], by]
 
 C, SY, AD = "CUSTOMER", "SYSTEM", "ADMIN"
 def chain(items):
+    """주문상품마다 상태 단계 목록을 받아, 이전 상태를 이어 붙인 상태이력 줄들을 번호 순서대로 만들어 돌려준다."""
     out = []
     for item_id, steps in items:
         prev = N
@@ -45,6 +49,7 @@ def chain(items):
             out.append(hist(len(out) + 1, item_id, prev, now, at, actor, st[3] if len(st) > 3 else N, st[4] if len(st) > 4 else N, by=3 if actor == AD else N)); prev = now
     return out
 def addr(order_id, i, name, tel, post, base, detail, msg, at, updated=N):
+    """주문배송지(order_address) 예시 한 줄을 만든다."""
     return [order_id, name, f"0100000{i:04d}", tel, post, base, detail, msg, at, N, updated or at, N]
 
 DATA = {
@@ -138,14 +143,17 @@ OLD = [(13, 6, "2026-09-10", "2026-09-20 14:00", "2026-11-10 21:00", "송여섯"
        (19, N, "2026-07-07", "2026-07-17 14:00", "2026-08-01 15:00", "표손님"), (20, 12, "2024-06-01", "2024-06-11 14:00", "2026-01-15 13:00", "하열둘"),
        (21, 12, "2025-02-02", "2025-02-12 14:00", "2026-01-15 13:00", "하열둘")]
 def arch(order_id, member, i, name, end, at, post, base):
+    """분리보관 주문(order_archive) 예시 한 줄을 만든다. 회원이면 탈퇴(WITHDRAWN), 아니면 동의 철회로 적고, 보존기한은 끝난 날 + 5년."""
     return [order_id, "WITHDRAWN" if member else "CONSENT_REVOKED", at, f"{int(end[:4]) + 5}{end[4:10]}", name, f"0100000{i:04d}", f"mh{i:02d}", f"user{i:02d}@example.com",
             name, f"0100000{i:04d}", N, post, base, N, at, N, at, N]
 def plus_days(d, n):
+    """날짜 글자 d에 n일을 더한 날짜 글자를 돌려준다."""
     import datetime
     return str(datetime.date.fromisoformat(d) + datetime.timedelta(days=n))
 # 주문이 끝난 날(조건 227)이 반품 거절일인 주문: 보존기한은 이날 + 5년(설계에_알릴것 35)
 RR_END = {13: "2026-09-26 10:00"}
 def add_old():
+    """분리보관 예시용 옛 주문(OLD 목록)의 주문·주문상품·상태이력·약관동의·분리보관 줄을 DATA에 더한다."""
     steps = []
     DATA["order_archive"] = [arch(8, 6, 6, "송여섯", "2026-10-20 11:00", "2026-11-10 21:00", "06236", "서울 강남구 예시로 8")]
     for o, m, day, end, at, name in OLD:
@@ -214,6 +222,7 @@ NEWG = [(29, "20261126-G2K7MA", "윤가람", "2026-11-26 10:", HOOD, 1, (79000, 
         (34, "20261201-G9B2VF", "구나래", "2026-12-01 13:", JACKET, 3, (279000, 55800, 0, 0, 0, 223200), 223200, "61475", "광주 동구 예시로 34", 0, N, N),
         (35, "20261202-G4D8WG", "엄이슬", "2026-12-02 16:", CAP, 6, (39000, 0, 0, 3000, 0, 42000), 39000, "48058", "부산 해운대구 예시로 35", 0, N, N)]
 def add_guests():
+    """비회원 주문 예시(NEWG 목록)의 주문·주문상품·상태이력·배송지·약관동의 줄을 DATA에 더한다."""
     CHANNEL.extend(["MOBILE", "PC", "MOBILE", "APP", "MOBILE", "PC", "MOBILE"])
     steps = []
     for o, no, name, t, prod, var, money, sale, post, base, fail, lock, gup in NEWG:
@@ -237,6 +246,7 @@ DATA["order_policy"] = [[i, at, d, k, 30, w, 3, w, 3] for i, at, d, k, w in [
 
 NUMBERS_APP = 'application id "com.apple.Numbers"'
 def osa(s):
+    """AppleScript 글을 osascript로 실행하고 결과 글자를 돌려준다. 실패하면 오류를 보이고 멈춘다."""
     s = s.replace('application "Numbers"', NUMBERS_APP)  # 문서를 여는 앱은 Numbers Creator Studio(com.apple.Numbers)
     r = subprocess.run(["osascript", "-e", s], capture_output=True, text=True, timeout=280)
     if r.returncode: sys.exit("오류 " + r.stderr)
@@ -270,6 +280,7 @@ def view(name, rows, cols):
     idx = {t: {r[0]: r[names(t).index(c)] for r in d.get(t, [])} for t, c in up.items() if t in tb}
     pay = {r[0]: idx.get("payment_collection", {}).get(r[names("payment").index("payment_collection_id")]) for r in d.get("payment", [])} if "payment" in tb else {}
     def oid(t, r):
+        """표 t의 줄 r이 어느 주문에 속하는지 주문번호를 찾는다(주문번호 칸이 없으면 주문상품·배송·결제 등을 거쳐 찾음). 못 찾으면 None."""
         c = names(t)
         if "order_id" in c: return r[c.index("order_id")]
         for k, m in (("order_item_id", idx.get("order_item")), ("delivery_id", idx.get("delivery")), ("return_request_id", idx.get("return_request")),
@@ -295,6 +306,7 @@ def view(name, rows, cols):
 
 
 def add(doc, name):
+    """열린 Numbers 문서 doc의 테이블 name 시트에 예시 데이터 표(제목·영문 칸 이름·한글 칸 이름·데이터 줄)를 만들어 넣는다."""
     t = TABLES[name]; cols = t["cols"]; full = DATA[name]
     assert all(len(r) == len(cols) for r in full)
     rows = view(name, full, cols)

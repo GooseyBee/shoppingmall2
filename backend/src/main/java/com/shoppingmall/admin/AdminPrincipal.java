@@ -8,6 +8,7 @@ public record AdminPrincipal(long adminId, String loginId, String name, boolean 
 
     public static final String FULL = "FULL";
 
+    /** 이 메뉴에서 이 작업을 할 권한이 있으면 true(FULL이면 늘 true) */
     public boolean can(Menu menu, Task task) {
         return full || permissions.contains(menu + ":" + task);   // FULL은 모든 권한(조건 255)
     }

@@ -30,10 +30,12 @@ public class AdminAgentController {
     private final RecoverySimulation recovery;
     private final AdminAuthService auth;
 
+    /** 로그인한 관리자를 AI 대화의 주체(관리자 종류)로 만듦. 로그인하지 않았으면 오류. */
     private AgentService.Actor me(HttpServletRequest req) {
         return new AgentService.Actor(AgentService.Kind.ADMIN, null, auth.require(req).adminId(), req);
     }
 
+    /** 관리자 AI 도우미 상태(켜짐 여부·연습용 여부·하루 한도·승인 기다리는 호출)를 돌려줌. */
     @GetMapping("/status")
     public Map<String, Object> status(HttpServletRequest req) {
         var a = me(req);
@@ -45,6 +47,7 @@ public class AdminAgentController {
         return m;
     }
 
+    /** 관리자가 쓴 글을 에이전트에 보내고, 답을 화면으로 흘려보냄. */
     @PostMapping("/messages")
     public void message(@RequestBody AgentController.Message body, HttpServletRequest req, HttpServletResponse res) throws IOException {
         var s = agent.begin(me(req), body.text(), Boolean.TRUE.equals(body.consent()));
@@ -52,6 +55,7 @@ public class AdminAgentController {
         out.run(() -> agent.converse(s, body.text(), out));
     }
 
+    /** 승인을 기다리는 호출에 허락·거절을 보냄. 번호가 ops-로 시작하면 운영 복구 모의 실행의 승인으로 처리함. */
     @PostMapping("/calls/{eventId}")
     public void decide(@PathVariable String eventId, @RequestBody AgentController.Decision body, HttpServletRequest req, HttpServletResponse res) throws IOException {
         boolean allow = Boolean.TRUE.equals(body.allow());
@@ -65,6 +69,7 @@ public class AdminAgentController {
         out.run(() -> agent.followDecision(s, eventId, allow, out));
     }
 
+    /** 지금 관리자의 AI 대화를 끝냄. */
     @PostMapping("/end")
     public Map<String, Object> end(HttpServletRequest req) {
         agent.end(me(req));

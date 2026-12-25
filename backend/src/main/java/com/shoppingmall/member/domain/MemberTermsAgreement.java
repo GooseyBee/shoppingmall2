@@ -34,6 +34,7 @@ public class MemberTermsAgreement extends BaseTimeEntity {
     @Column(name = "reconfirmed_at")
     private LocalDateTime reconfirmedAt;
 
+    /** 약관 동의 이력 한 줄을 만든다: 회원, 약관, 동의 여부, 동의 변경 일시 */
     public MemberTermsAgreement(long memberId, long termsId, boolean agreed, LocalDateTime at) {
         this.memberId = memberId;
         this.termsId = termsId;

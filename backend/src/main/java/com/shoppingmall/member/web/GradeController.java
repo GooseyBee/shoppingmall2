@@ -22,6 +22,7 @@ public class GradeController {
 
     private final GradeService grades;
 
+    /** GET /api/admin/member-grades: 등급 목록(등급마다 회원 수). 건수를 접속기록에 남긴다 */
     @GetMapping("/member-grades")
     @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
     public List<Map<String, Object>> list() {
@@ -30,12 +31,14 @@ public class GradeController {
         return l;
     }
 
+    /** POST /api/admin/member-grades: 등급 추가. 새 등급 번호를 돌려준다 */
     @PostMapping("/member-grades")
     @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
     public Map<String, Object> add(@RequestBody GradeEdit e) {
         return Map.of("gradeId", grades.save(null, e, AdminWork.now().admin().adminId()));
     }
 
+    /** PUT /api/admin/member-grades/{id}: 등급 고치기 */
     @PutMapping("/member-grades/{id}")
     @AdminApi(menu = Menu.MEMBER, task = Task.EDIT)
     public Map<String, Object> edit(@PathVariable long id, @RequestBody GradeEdit e) {
@@ -49,6 +52,7 @@ public class GradeController {
         return grades.calculate(LocalDateTime.now().withNano(0));
     }
 
+    /** GET /api/admin/members/{id}/grade-check: 회원 한 명의 지금 기준 등급 산정 결과. 접속기록에 정보주체 MEMBER를 남긴다 */
     @GetMapping("/members/{id}/grade-check")
     @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
     public Map<String, Object> check(@PathVariable long id) {

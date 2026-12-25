@@ -42,8 +42,10 @@ import com.shoppingmall.payment.FakeGateway;
 @Transactional
 class DeliveryFlowTest {
 
+    /** 시험 동안 진짜 결제대행사 대신 가짜(FakeGateway)를 쓰게 하는 설정 */
     @TestConfiguration
     static class FakeConfig {
+        /** 가짜 결제대행사를 만들어 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -63,6 +65,7 @@ class DeliveryFlowTest {
     MockHttpSession session = new MockHttpSession();
     int seq = 0;
 
+    /** 시험마다 가짜 결제대행사의 기록과 설정을 처음 상태로 되돌림 */
     @BeforeEach
     void setUp() {
         toss.reset();
@@ -70,6 +73,7 @@ class DeliveryFlowTest {
 
     // ───────── 준비 ─────────
 
+    /** 주어진 가격·재고로 판매 중인 시험 상품과 단품을 만들고 단품 번호를 돌려줌 */
     long variant(int price, int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZD" + (++seq) + System.nanoTime() % 100000, "배송시험" + seq, now.minusDays(1));
@@ -81,23 +85,28 @@ class DeliveryFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 손님 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     String body(ResultActions ra) throws Exception {
         return ra.andReturn().getResponse().getContentAsString();
     }
 
+    /** 손님 user05로 로그인함 */
     void login() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 받는 분 정보 JSON 글을 돌려줌 */
     String recipient() {
         return "{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}";
     }
 
+    /** 단품을 수량만큼 카드 결제로 주문하고(201이어야 함) 주문 번호를 돌려줌 */
     long order(long variantId, int qty) throws Exception {
         String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\""
                 + ",\"paymentMethod\":\"CARD\",\"items\":[{\"productVariantId\":" + variantId + ",\"quantity\":" + qty + "}]"
@@ -105,6 +114,7 @@ class DeliveryFlowTest {
         return ((Number) JsonPath.read(body(call(post("/api/orders"), json).andExpect(status().isCreated())), "$.orderId")).longValue();
     }
 
+    /** 주문의 카드 결제를 시작하고 가짜 대행사로 승인까지 마침 */
     void pay(long orderId) throws Exception {
         String started = body(call(post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"CARD\"}")
                 .andExpect(status().isCreated()));
@@ -121,31 +131,38 @@ class DeliveryFlowTest {
         return item(id);
     }
 
+    /** 주문의 첫 주문상품 번호를 돌려줌 */
     long item(long orderId) {
         return jdbc.queryForObject("SELECT order_item_id FROM order_item WHERE order_id = ? ORDER BY order_item_id LIMIT 1", Long.class, orderId);
     }
 
+    /** 주문상품이 속한 주문 번호를 돌려줌 */
     long orderOf(long itemId) {
         return jdbc.queryForObject("SELECT order_id FROM order_item WHERE order_item_id = ?", Long.class, itemId);
     }
 
+    /** 주문상품의 지금 상태 코드를 돌려줌 */
     String itemStatus(long itemId) {
         return jdbc.queryForObject("SELECT order_item_status_code FROM order_item WHERE order_item_id = ?", String.class, itemId);
     }
 
+    /** 단품의 {재고, 잡아 둔 개수}를 돌려줌 */
     int[] stockAndReserved(long variantId) {
         var m = jdbc.queryForMap("SELECT stock_quantity, reserved_quantity FROM product_variant WHERE product_variant_id = ?", variantId);
         return new int[] {((Number) m.get("stock_quantity")).intValue(), ((Number) m.get("reserved_quantity")).intValue()};
     }
 
+    /** 겹치지 않는 숫자 12자리 시험용 송장번호를 만들어 돌려줌 */
     String tracking() {
         return String.valueOf(900_000_000_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 99_999_999_999L));
     }
 
+    /** 주문상품을 수량만큼 CJ 택배로 송장 출력하고 배송 번호를 돌려줌 */
     long print(long itemId, int qty) {
         return delivery.print(orderOf(itemId), CJ, tracking(), List.of(new Line(itemId, qty)), WORKER);
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 문제없으면 "OK"를 돌려주는 도우미 */
     String code(Runnable r) {
         try {
             r.run();
@@ -157,6 +174,7 @@ class DeliveryFlowTest {
 
     // ───────── 송장 출력(조건 157·165·167·174·175·243) ─────────
 
+    /** 송장을 뽑으면 재고와 잡아 둔 개수가 빠지고, 받는 곳을 주문 주소에서 복사하며(송장번호는 숫자만), 출고 재고 기록이 남고 주문상품은 배송준비중 그대로여야 함. 고객 화면에도 송장이 보임 */
     @Test
     void 송장을_뽑으면_재고와_잡아둔개수를_빼고_받는곳을_복사하며_주문상품은_배송준비중_그대로() throws Exception {
         login();
@@ -193,6 +211,7 @@ class DeliveryFlowTest {
                 .andExpect(jsonPath("$.deliveries[0].items[0].quantity").value(2));
     }
 
+    /** 결제 전 주문·주문 수량 초과·사용하지 않는 택배사·숫자 아닌 송장번호·중복 송장번호·결제보류(조건 120)면 송장 출력을 막아야 함 */
     @Test
     void 송장출력_막는_경우_결제전_주문수량초과_사용안하는택배사_숫자아닌송장번호_중복송장번호_결제보류() throws Exception {
         login();
@@ -220,6 +239,7 @@ class DeliveryFlowTest {
 
     // ───────── 송장 뽑은 뒤·인계 전의 고객 취소·배송지 변경(5-5 ★3) ─────────
 
+    /** 송장을 뽑은 상품은 고객 취소·배송지 변경을 막고, 송장을 취소하면 재고가 돌아오고 사유가 남으며 다시 뽑거나 고객이 취소할 수 있어야 함(D299) */
     @Test
     void 송장을_뽑은_상품은_고객취소와_배송지변경을_막고_송장을_취소하면_되돌리고_다시_취소할수_있음() throws Exception {
         login();
@@ -258,6 +278,7 @@ class DeliveryFlowTest {
 
     // ───────── 인계·배송완료(조건 160·164·168·170, DLV-07·19) ─────────
 
+    /** 나눠 보낼 때 하나라도 넘기면 배송중, 모든 수량이 도착해야 배송완료가 되고, 넘긴 송장은 바로 취소할 수 없으며 상태 이력은 한 번씩만 남아야 함 */
     @Test
     void 나눠_보내면_하나라도_넘기면_배송중_모든수량이_도착해야_배송완료() throws Exception {
         login();
@@ -291,6 +312,7 @@ class DeliveryFlowTest {
         call(get("/api/members/me/orders/" + orderId), null).andExpect(jsonPath("$.deliveries", hasSize(2)));
     }
 
+    /** 배송 상태 순서를 지켜야 함: 출력 상태에서 바로 배송완료 안 됨, 배송중을 다시 넘길 수 없음, 배송완료를 다시 할 수 없음 */
     @Test
     void 상태순서를_지킴_출력상태에서_배송완료_안됨_배송중을_다시_넘길수_없음() throws Exception {
         login();
@@ -310,6 +332,7 @@ class DeliveryFlowTest {
 
     // ───────── 구매확정(조건 39·83·191, ORD-09, 5-5 ★4·★5) ─────────
 
+    /** 결제·송장 출력·인계·배송완료까지 마친 주문상품 번호를 돌려줌 */
     long delivered(long v) throws Exception {
         long it = paidItem(v, 1);
         long d = print(it, 1);
@@ -318,6 +341,7 @@ class DeliveryFlowTest {
         return it;
     }
 
+    /** 손님은 배송완료된 상품만 직접 구매확정할 수 있고(이력에 CUSTOMER), 다른 사람 주문은 404여야 함 */
     @Test
     void 손님이_직접_구매확정_배송완료된_상품만() throws Exception {
         login();
@@ -337,6 +361,7 @@ class DeliveryFlowTest {
         call(post("/api/orders/" + orderOf(it) + "/items/" + it + "/confirm"), null).andExpect(status().isNotFound());
     }
 
+    /** 배송완료 뒤 정책 일수(7일)가 지나면 자동 구매확정되고, 반품 중이거나 기한 전이면 그대로이며, 반품을 철회하면 다음 작업 때 확정되어야 함 */
     @Test
     void 배송완료_뒤_정책일수가_지나면_자동_구매확정_반품중이거나_기한전이면_그대로() throws Exception {
         login();
@@ -386,6 +411,7 @@ class DeliveryFlowTest {
                 com.shoppingmall.admin.service.Totp.step(java.time.Instant.now().getEpochSecond())) + "\"}").andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 관리자 세션으로 요청을 보내고(JSON이 있으면 본문에 담음), 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions asAdmin(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         var r = mvc.perform(b.session(admin));
@@ -393,29 +419,35 @@ class DeliveryFlowTest {
         return r;
     }
 
+    /** 관리자 출고대상 목록을 그 주문의 주문번호로 찾아 부름(200이어야 함) */
     ResultActions shippable(long orderId) throws Exception {
         return asAdmin(get("/api/admin/shippable-orders?orderNumber=" + jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = ?", String.class, orderId)), null)
                 .andExpect(status().isOk());
     }
 
+    /** 관리자 화면 API로 주문상품을 수량만큼 송장 출력하는 요청을 보냄 */
     ResultActions print(long orderId, long itemId, int qty, String tracking) throws Exception {
         return asAdmin(post("/api/admin/deliveries"), "{\"orderId\":" + orderId + ",\"carrierId\":1,\"trackingNumber\":\"" + tracking
                 + "\",\"items\":[{\"orderItemId\":" + itemId + ",\"quantity\":" + qty + "}]}");
     }
 
+    /** 배송의 지금 상태 코드를 돌려줌 */
     String deliveryStatus(long d) {
         return jdbc.queryForObject("SELECT delivery_status_code FROM delivery WHERE delivery_id = ?", String.class, d);
     }
 
+    /** 지금 시험 관리자의 가장 최근 접속기록 한 줄을 돌려줌 */
     java.util.Map<String, Object> lastLog() {
         return jdbc.queryForMap("SELECT * FROM admin_access_log WHERE admin_id = ? ORDER BY admin_access_log_id DESC LIMIT 1", adminId);
     }
 
+    /** 주문 결제의 요청·승인 일시를 주어진 시각으로 바꿈 */
     void paidAt(long orderId, String at) {
         jdbc.update("UPDATE payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
                 + "SET p.payment_requested_at = ?, p.payment_approved_at = ? WHERE pc.order_id = ?", at, at, orderId);
     }
 
+    /** 관리자 출고대상에는 보낼 것이 남은 결제된 주문만 결제일부터 3영업일 기한과 함께 보이고, 결제보류·재고대기는 빠지며 다 보내면 사라져야 함(D257) */
     @Test
     void 관리자_출고대상은_보낼것이_남은_주문만_결제일부터_3영업일_기한과_함께_보임() throws Exception {
         login();
@@ -453,6 +485,7 @@ class DeliveryFlowTest {
         shippable(o).andExpect(jsonPath("$.total").value(0));
     }
 
+    /** 관리자가 송장을 뽑고 넘기고 도착일시를 적으면 작업자와 접속기록이 남고, 목록은 이름을 가리며, 앞날·넘기기 전 도착일시는 막아야 함 */
     @Test
     void 관리자가_송장을_뽑고_넘기고_도착일시를_적으면_작업자와_접속기록이_남음() throws Exception {
         login();
@@ -490,6 +523,7 @@ class DeliveryFlowTest {
                 Boolean.class, it)).isTrue();
     }
 
+    /** 택배사에 넘긴 바로 그 분(같은 분)을 도착일시로 적어도 배송완료가 되어야 함 */
     @Test
     void 넘긴_바로_그_분을_도착일시로_적어도_됨() throws Exception {
         login();
@@ -499,6 +533,7 @@ class DeliveryFlowTest {
         assertThat(deliveryStatus(d)).isEqualTo("DELIVERED");
     }
 
+    /** 여러 장을 한 번에 처리할 때 하나라도 안 되면 모두 안 되고 어느 송장인지 알려 주며, 받는 곳 한 개 제한·개수 초과·빈 목록·없는 송장도 막아야 함 */
     @Test
     void 여러장은_하나라도_안되면_모두_안되고_어느_송장인지_알려줌() throws Exception {
         login();
@@ -519,6 +554,7 @@ class DeliveryFlowTest {
         assertThat(code(() -> delivery.handOverAll(List.of(-1L), WORKER))).isEqualTo("DELIVERY_NOT_FOUND");
     }
 
+    /** 회수 송장은 여기서 배송완료 처리를 못 하고, 창고 개수가 모자라거나 잡아 둔 개수가 맞지 않으면 송장 출력을 막아야 함 */
     @Test
     void 회수송장은_여기서_처리_못하고_창고개수가_모자라면_안내함() throws Exception {
         assertThat(code(() -> delivery.complete(26, null, null, WORKER))).isEqualTo("NOT_FIRST_DELIVERY");   // 예시: 배송중인 회수 송장
@@ -533,6 +569,7 @@ class DeliveryFlowTest {
         assertThat(code(() -> print(it2, 2))).isEqualTo("RESERVED_MISMATCH");
     }
 
+    /** 송장 취소는 사유를 꼭 적어야 하고 상세에 보이며, 취소가 아닐 때 사유·취소일시를 넣거나 취소인데 사유를 비우면 DB 검사로 막아야 함(조건 160, D299) */
     @Test
     void 송장_취소는_사유를_꼭_적어야_하고_상세에_보임() throws Exception {
         login();
@@ -552,6 +589,7 @@ class DeliveryFlowTest {
         assertThatThrownBy(() -> jdbc.update("UPDATE delivery SET delivery_canceled_at = NOW() WHERE delivery_id = ?", d2)).hasMessageContaining("ck_delivery_status_dates");
     }
 
+    /** 배송 권한이 보기뿐이면(상담) 넘기기·취소를 못 하고, 권한이 없으면(상품) 보지도 못하며 거절 기록이 남고, 손님은 401이어야 함 */
     @Test
     void 배송_권한이_보기뿐이면_처리_못하고_없으면_보지도_못함() throws Exception {
         login();
@@ -567,6 +605,7 @@ class DeliveryFlowTest {
         call(get("/api/admin/deliveries"), null).andExpect(status().isUnauthorized());   // 손님
     }
 
+    /** 택배사를 등록할 때 같은 코드·잘못된 조회 주소는 막고, 사용을 끄면 새 송장에 그 택배사를 못 골라야 함 */
     @Test
     void 택배사를_등록하고_사용을_끄면_새_송장에_못_고름() throws Exception {
         admin("tship", 4);

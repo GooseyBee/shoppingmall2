@@ -1,5 +1,8 @@
+// 관리자 출고 대상 화면: 보낼 주문 목록(출고 기한), 주문을 열어 보낼 수량·택배사·송장번호로 송장 뽑기
+// canEdit: 배송 수정 권한, carriers: 택배사 목록
 let canEdit, carriers = [];
 
+// 출고 대상 주문을 쪽 단위로 불러와(GET /shippable-orders) 표를 그림. 기한 지난 줄은 표시
 async function load(page = 1) {
   const r = await api('GET', '/shippable-orders?' + new URLSearchParams({orderNumber: $('#number').value.trim(), page}));
   $('#count').textContent = `${r.total}건` + (r.heldCount ? ` · 결제보류로 빠진 주문 ${r.heldCount}건` : '');
@@ -13,6 +16,7 @@ async function load(page = 1) {
   pager($('#pager'), r, p => load(p).catch(e => say(e.message)));
 }
 
+// 주문 하나를 열어(GET /shippable-orders/{번호}) 받는 곳·상품·보낼 수량 칸을 보여 주고, 저장하면 POST /deliveries로 송장을 만듦
 async function open(orderId) {
   const o = await api('GET', '/shippable-orders/' + orderId), box = $('#print'), close = () => { box.hidden = true; box.replaceChildren(); };
   const counts = o.items.map(i => el('input', {type: 'number', min: 0, max: i.remaining, value: i.remaining, required: true, style: 'width:80px', 'aria-label': i.productName + ' 보낼 수량'}));
@@ -41,7 +45,9 @@ async function open(orderId) {
   if (canEdit && !o.held) tracking.focus();
 }
 
+// 주문번호로 찾기
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load()); });
+// 처음 열 때: 위쪽 메뉴, 권한 확인, 택배사 목록을 불러온 뒤 목록을 그림
 (async () => {
   const me = await header('출고 대상', 'DELIVERY');
   canEdit = me.full || me.permissions.includes('DELIVERY:EDIT');

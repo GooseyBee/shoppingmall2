@@ -44,11 +44,13 @@ public class MemberService {
     private final OrderPrivacyService privacy;
     private final com.shoppingmall.point.PointService points;
 
+    /** 내 정보 화면에 돌려주는 값: 아이디·로그인 수단·이름·연락처·등급·가입일·수신 동의 등 */
     public record MyInfo(long memberId, String loginId, List<String> loginMethods, String name, String mobilePhone,
                          String email, LocalDate birthDate, String gender, String gradeName, LocalDateTime joinedAt,
                          LocalDateTime lastLoginAt, boolean smsAgreed, boolean emailAgreed) {
     }
 
+    /** 내 정보 고치기 요청. 비어 있는(null) 칸은 바꾸지 않는다 */
     public record ProfileChange(String name, String email, LocalDate birthDate, String gender) {
     }
 
@@ -59,10 +61,12 @@ public class MemberService {
         return m;
     }
 
+    /** 로그인이 풀렸거나 쓸 수 없는 회원일 때 돌려줄 "다시 로그인해 주세요" 오류(401)를 만든다 */
     private static ApiException loginAgain() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_REQUIRED", "다시 로그인해 주세요");
     }
 
+    /** 내 정보 보기: 회원·로그인 수단·등급 이름·문자/이메일 수신 동의를 모아 MyInfo로 돌려준다 */
     public MyInfo me(long memberId) {
         Member m = active(memberId);
         List<MemberLogin> ls = logins.findByMemberId(memberId);
@@ -87,6 +91,7 @@ public class MemberService {
         return out;
     }
 
+    /** 내 정보 고치기: 이름·이메일·생년월일·성별 중 들어온 것만 확인하고, 실제로 바뀐 것만 변경 이력에 남긴 뒤 바꾼다 */
     @Transactional
     public void updateProfile(long memberId, ProfileChange c) {
         Member m = active(memberId);
@@ -117,6 +122,7 @@ public class MemberService {
         }
     }
 
+    /** 휴대전화 변경: 번호 형식·다른 계정 중복을 확인하고, 번호 변경 인증(CHANGE_CONTACT)을 마쳤으면 이력을 남기고 바꾼다 */
     @Transactional
     public void changePhone(long memberId, String phone, long verificationId) {
         Member m = active(memberId);
@@ -131,6 +137,7 @@ public class MemberService {
         m.changePhone(phone, hash, v.getVerifiedAt());
     }
 
+    /** 비밀번호 변경: 지금 비밀번호가 맞는지 확인하고 새 비밀번호 규칙을 따지면 바꾼다. 변경 이력에는 바뀐 사실만 남긴다 */
     @Transactional
     public void changePassword(long memberId, String current, String next) {
         active(memberId);
@@ -254,10 +261,12 @@ public class MemberService {
         return true;
     }
 
+    /** 회원 정보 변경 이력(member_change_history)에 한 줄 저장한다 */
     private void log(long memberId, String item, String before, String after, LocalDateTime at) {
         changes.save(new MemberChangeHistory(memberId, item, before, after, at));
     }
 
+    /** 값을 글자로 바꾼다. null이면 null 그대로 */
     private static String str(Object o) {
         return o == null ? null : o.toString();
     }

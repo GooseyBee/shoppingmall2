@@ -59,12 +59,14 @@ class OrderFlowTest {
         return id;
     }
 
+    /** 상품에 색상·사이즈 단품을 주어진 재고로 만들고 단품 번호를 돌려줌 */
     long variant(long productId, String color, String size, int stock) {
         jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) "
                 + "VALUES (?,?,?,?,?)", productId, color, size, "ZV" + productId + color + size, stock);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 지금 세션(과 비회원 장바구니 쿠키)으로 요청을 보내고, 응답의 GUEST_CART 쿠키를 기억하거나 지움 */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         if (guestCookie != null) b.cookie(guestCookie);
@@ -75,24 +77,29 @@ class OrderFlowTest {
         return ra;
     }
 
+    /** 주어진 아이디로 손님 로그인함 */
     void login(String id) throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"" + id + "\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 단품의 잡아 둔 개수를 돌려줌 */
     int reserved(long variantId) {
         return jdbc.queryForObject("SELECT reserved_quantity FROM product_variant WHERE product_variant_id = ?", Integer.class, variantId);
     }
 
+    /** 우편번호를 넣은 받는 분 정보 JSON 글을 만들어 돌려줌 */
     String recipient(String postal) {
         return "{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"" + postal + "\",\"baseAddress\":\"서울 중구 세종대로 1\","
                 + "\"deliveryMessage\":\"문 앞에 두세요\"}";
     }
 
+    /** 주문 요청 JSON 글을 만들어 돌려줌(비회원 정보를 주면 함께 담음) */
     String orderJson(String key, String items, String postal, String guest) {
         return "{\"orderRequestKey\":\"" + key + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":" + items
                 + ",\"recipient\":" + recipient(postal) + (guest == null ? "" : ",\"guest\":" + guest) + "}";
     }
 
+    /** 지금 적용 중인 비회원 주문 약관 3개에 동의한 비회원 정보 JSON 글을 만들어 돌려줌 */
     String guestJson(String password) {
         List<Long> terms = jdbc.queryForList("SELECT t.terms_id FROM terms t WHERE t.terms_type_code IN ('USE','GUEST_PRIVACY','AGE14') "
                 + "AND t.effective_at <= NOW() AND NOT EXISTS (SELECT 1 FROM terms t2 WHERE t2.terms_type_code = t.terms_type_code "
@@ -100,6 +107,7 @@ class OrderFlowTest {
         return "{\"email\":\"guest@example.com\",\"password\":\"" + password + "\",\"agreedTermsIds\":" + terms + "}";
     }
 
+    /** 주문을 넣고(201이어야 함) 주문 번호를 돌려줌 */
     long place(String json) throws Exception {
         String body = call(post("/api/orders"), json).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.orderId")).longValue();
@@ -107,6 +115,7 @@ class OrderFlowTest {
 
     // ───────── 주문서 화면용(5-15) ─────────
 
+    /** 주문서 금액 미리보기는 재고를 잡지 않고 최대구매수량·재고를 검사하며, 실제 주문한 결제 예정 금액과 같아야 함 */
     @Test
     void 주문서_금액_미리보기는_주문한_금액과_같고_재고를_잡지_않음() throws Exception {
         long p = product(30000, 2), v = variant(p, "BK", "M", 5);
@@ -125,6 +134,7 @@ class OrderFlowTest {
 
     // ───────── 장바구니(조건 4·5·6·7·8) ─────────
 
+    /** 장바구니에서 같은 단품은 한 줄로 더하고, 옵션을 바꿔 같아지면 합치며, 재고·최대구매수량을 넘으면 막고, 판매를 멈춘 줄은 남되 금액에서 빠져야 함 */
     @Test
     void 장바구니_같은단품은_한줄로_더하고_재고와_최대구매수량을_넘으면_막음() throws Exception {
         long p = product(20000, 3);
@@ -160,6 +170,7 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.orderableProductAmount").value(60000));
     }
 
+    /** 비회원 장바구니는 로그인하면 회원 장바구니와 합쳐지고, 비회원 장바구니와 쿠키는 사라져야 함 */
     @Test
     void 비회원_장바구니는_로그인하면_회원것과_합쳐지고_사라짐() throws Exception {
         long p = product(20000, null), v = variant(p, "BK", "M", 10);
@@ -175,6 +186,7 @@ class OrderFlowTest {
 
     // ───────── 회원 주문(조건 18·32·33·34·56, D60, D88, 배송비) ─────────
 
+    /** 회원 주문의 금액·배송비·결제기한(30분)·재고 잡기·상태 이력·주소 암호화가 맞고, 같은 요청 키로 다시 눌러도 주문은 하나, 목록에는 결제 전이라 안 보여야 함 */
     @Test
     void 회원주문_금액_배송비_결제기한_재고잡기_이력_그리고_같은키는_한번만() throws Exception {
         login("user05");
@@ -208,6 +220,7 @@ class OrderFlowTest {
         call(get("/api/members/me/orders"), null).andExpect(jsonPath("$[*].orderId", not(hasItem((int) id))));
     }
 
+    /** 반품이 진행 중인 주문상품은 상세에 표시되고, 구매확정을 서버도 막아야 함(409) */
     @Test
     void 반품이_진행_중인_상품은_상세에_표시되어_구매확정_단추를_숨기고_서버도_막음() throws Exception {
         login("user01");   // 예시 주문 28: 배송완료, 주문상품 31에 반품 신청(REQUESTED)
@@ -216,6 +229,7 @@ class OrderFlowTest {
         call(post("/api/orders/28/items/31/confirm"), null).andExpect(status().isConflict());
     }
 
+    /** 할인 뒤 상품 금액이 5만 원이면 기본 배송비는 무료지만, 제주 추가배송비는 그대로 받아야 함 */
     @Test
     void 무료배송은_할인뒤_상품금액_5만원부터_추가배송비는_무료여도_받음() throws Exception {
         login("user05");
@@ -227,6 +241,7 @@ class OrderFlowTest {
         assertThat(o.get("expected_payment_amount")).isEqualTo(53000);
     }
 
+    /** 판매중지 단품은 장바구니에 못 담고, 이미 담긴 줄도 주문할 때 막히며, 상품 화면엔 판매중지(품절과 다름)로 보여야 함(조건 274, D293·D295) */
     @Test
     void 판매중지_단품은_장바구니에_못담고_이미담긴줄도_주문할때_막힘_상품화면엔_판매중지() throws Exception {
         login("user05");
@@ -244,6 +259,7 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.soldOut").value(true));   // 상품은 살 수 있는 단품이 없으면 품절(D295)
     }
 
+    /** 단품 하나라도 재고가 모자라면 주문이 안 되고 주문상품도 생기지 않아야 함 */
     @Test
     void 재고가_모자라면_주문이_안되고_잡은재고도_되돌림() throws Exception {
         login("user05");
@@ -255,6 +271,7 @@ class OrderFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_item WHERE product_variant_id IN (?,?)", Integer.class, ok, few)).isZero();
     }
 
+    /** 최대구매수량은 회원이 전에 산 수량까지 더해 세고, 취소한 주문은 빼야 함 */
     @Test
     void 최대구매수량은_회원이_전에_산것까지_더함_취소는_뺌() throws Exception {
         login("user05");
@@ -266,6 +283,7 @@ class OrderFlowTest {
         place(orderJson(UUID.randomUUID().toString(), "[{\"productVariantId\":" + v + ",\"quantity\":2}]", "04524", null));
     }
 
+    /** 판매중이 아닌(일시중지) 상품은 주문할 수 없어야 함 */
     @Test
     void 판매중이_아닌_상품은_주문할수_없음() throws Exception {
         login("user05");
@@ -277,6 +295,7 @@ class OrderFlowTest {
 
     // ───────── 취소(조건 35·58·62·63, ★6) ─────────
 
+    /** 입금 전 취소는 맞는 사유(기타면 내용 필요)가 있어야 하고, 취소하면 잡은 재고가 풀리고 이력이 남으며 두 번 취소는 막아야 함 */
     @Test
     void 입금전_취소는_사유가_필요하고_잡은재고를_되돌림() throws Exception {
         login("user05");
@@ -293,6 +312,7 @@ class OrderFlowTest {
         call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isConflict());
     }
 
+    /** 결제기한이 지난 주문은 시스템이 취소하고 잡은 재고를 되돌리며, 이력에 SYSTEM:PAYMENT_EXPIRED로 남아야 함 */
     @Test
     void 결제기한이_지나면_시스템이_취소하고_재고를_되돌림() throws Exception {
         login("user05");
@@ -309,6 +329,7 @@ class OrderFlowTest {
 
     // ───────── 비회원(조건 31·40·47, D86, D230) ─────────
 
+    /** 비회원 주문은 약관 3개 동의와 바른 비밀번호가 필요하고, 주문번호·비밀번호로 조회하며 5번 틀리면 잠기고, 조회한 브라우저만 취소할 수 있어야 함 */
     @Test
     void 비회원주문은_약관3개가_필요하고_주문번호와_비밀번호로_조회_5번틀리면_잠김() throws Exception {
         long p = product(10000, null), v = variant(p, "BK", "M", 10);
@@ -341,6 +362,7 @@ class OrderFlowTest {
         call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isNotFound());
     }
 
+    /** 가입한 손님은 같은 휴대전화로 한 비회원 주문을 후보로 보고, 비밀번호가 맞으면 내 주문으로 가져와야 함 */
     @Test
     void 가입한_손님은_같은_휴대전화의_비회원주문을_비밀번호로_가져옴() throws Exception {
         long p = product(10000, null), v = variant(p, "BK", "M", 10);
@@ -368,6 +390,7 @@ class OrderFlowTest {
 
     // ───────── 조회(D107)·탈퇴(조건 11) ─────────
 
+    /** 회원 주문 목록에는 결제를 마쳤거나 가상계좌가 발급된 주문만 보여야 함(결제 실패·기한만료 주문은 안 보임) */
     @Test
     void 회원_주문목록은_결제를_마쳤거나_가상계좌가_발급된_주문만() throws Exception {
         login("user04");   // 예시: 주문 7(결제 실패·기한만료)과 23(결제 완료 뒤 취소)
@@ -376,6 +399,7 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$[*].orderId", not(hasItem(7))));
     }
 
+    /** 회원이 탈퇴하면 장바구니도 지워져야 함 */
     @Test
     void 탈퇴하면_장바구니도_지움() throws Exception {
         login("user05");

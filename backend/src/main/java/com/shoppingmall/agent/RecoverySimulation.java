@@ -12,6 +12,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * 승인 기반 모의 복구. 주문(또는 합성 실행) 상태를 보고 안전한 복구 동작 하나를 계획으로 남기고,
+ * 관리자가 승인하면 상태가 그대로인지 다시 확인한 뒤 복구 결과를 계산만 해서(복제본) 기록함
+ */
 @Component
 @RequiredArgsConstructor
 class RecoverySimulation {
@@ -21,9 +25,15 @@ class RecoverySimulation {
     private final AdminGate gate;
     private final Environment env;
 
+    /** 승인 대상: 실행 번호, 주문 번호, 합성 실행 번호, 복구 동작, 복구 전 상태, 결제사 금액 */
     record Target(long run, Long order, Long twin, String action, Snapshot before, Integer provider) {}
+    /** 모의 복구 결과: 복구 전·후 상태, 복구 뒤에도 남은 발견, 계산에 걸린 시간(마이크로초) */
     record Result(Snapshot before,Snapshot after,List<Finding> remaining,long simulationMicros) {}
 
+    /**
+     * 내가 만든 완료된 합성 실행(TWIN)의 결과를 읽어 돌려줌. 이미 모의 복구를 했으면
+     * 마지막 복구 뒤 상태로 바꿔서 돌려줌. 없으면 '찾지 못함' 오류
+     */
     AgentLab.Trial trial(long id,long owner) {
         var source = db.queryForList("""
             SELECT agent_run_result FROM agent_run WHERE agent_run_id=? AND created_by=?
@@ -44,6 +54,10 @@ class RecoverySimulation {
                 restored.after(),trial.providerAmount(),trial.timeline());
     }
 
+    /**
+     * 발견이 딱 하나이고 상태가 조건에 맞을 때만 복구 동작을 고름: 결제 모름 → LOOKUP_APPROVED,
+     * 결제 상태 어긋남 → SYNC_PAID, 적립금 덜 돌려줌 → RESTORE_POINTS. 안 맞으면 null(사람이 봐야 함)
+     */
     static String action(Snapshot s,List<Finding> findings,Integer provider) {
         if (findings.size()!=1) return null;
         return switch(findings.getFirst().code()) {
@@ -56,6 +70,10 @@ class RecoverySimulation {
         };
     }
 
+    /**
+     * 승인 대상의 복구 전 상태를 다시 점검해 같은 동작이 나오는지 확인한 뒤, 복구 뒤 상태를 계산하고
+     * 그 상태를 다시 점검해 남은 발견과 함께 돌려줌. 동작이 달라졌으면 '상태가 바뀜' 오류
+     */
     static Result simulate(Target t) {
         long start=System.nanoTime();
         var s=t.before;
@@ -72,6 +90,10 @@ class RecoverySimulation {
         return new Result(s,after,verify.findings,(System.nanoTime()-start)/1000);
     }
 
+    /**
+     * 고를 복구 동작이 있으면 승인 카드용 세션·도구 호출(ASKED)·복구 계획(15분 유효)을 DB에 만들고 보고서에 적음.
+     * 없으면 '복구 불필요' 또는 '수동 검토'만 적음
+     */
     void plan(long run,long owner,Long twin,Snapshot s,Integer provider,Report r) {
         String action=action(s,r.findings,provider);
         if (action==null) {
@@ -100,8 +122,13 @@ class RecoverySimulation {
         r.facts.put("승인 대상",s);
     }
 
+    /** 계획이 낡았거나 만료됐다는 충돌 오류를 만듦 */
     private static ApiException stale() { return ApiException.conflict("STALE_PLAN","상태가 바뀌었거나 만료되었습니다. 계획을 다시 만드세요"); }
 
+    /**
+     * 복구 계획의 승인·거절을 처리함(결제 메뉴 편집 권한 필요). 줄을 잠그고 입력이 바뀌지 않았는지, 계획이 유효한지,
+     * 주문·합성 상태가 계획 때와 같은지 확인한 뒤 승인이면 모의 복구 결과를 적고 돌려줌. 같은 답을 다시 보내면 앞 결과를 돌려줌
+     */
     Object decide(HttpServletRequest req,String event,boolean allow) {
         return gate.run(Menu.PAYMENT,Task.EDIT,false,req,() -> {
             var admin=AdminWork.now().admin();
@@ -155,9 +182,11 @@ class RecoverySimulation {
         });
     }
 
+    /** 기대한 번호와 DB 값이 같은지(둘 다 비었으면 같음) */
     private static boolean matchesId(Long expected,Object value) {
         return expected == null ? value == null : value instanceof Number n && expected == n.longValue();
     }
 
+    /** DB 값이 참(true 또는 1)인지 */
     private static boolean yes(Object value) { return Boolean.TRUE.equals(value) || value instanceof Number n && n.intValue()==1; }
 }

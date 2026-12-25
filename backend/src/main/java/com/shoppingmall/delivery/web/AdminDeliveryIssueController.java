@@ -25,6 +25,7 @@ public class AdminDeliveryIssueController {
     private final DeliveryIssueService issues;
     private final OrderService orders;
 
+    /** 되돌아옴·상자 도착 요청: 망가진 상품 줄 목록(없으면 비움) */
     public record ReturnedRequest(List<DamagedLine> damaged) {
     }
 
@@ -32,6 +33,7 @@ public class AdminDeliveryIssueController {
     public record ResendRequest(Long carrierId, String trackingNumber, OrderService.Recipient recipient) {
     }
 
+    /** GET /api/admin/delivery-issues: 배송 문제 목록(open=true면 처리 중인 것만). 접속기록에 조회조건을 남김 */
     @GetMapping("/delivery-issues")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(defaultValue = "true") boolean open, @RequestParam(defaultValue = "1") int page) {
@@ -40,18 +42,21 @@ public class AdminDeliveryIssueController {
         return m;
     }
 
+    /** GET /api/admin/deliveries/{id}/issues: 송장 하나의 배송 문제 목록과 화면에 쓸 코드표 */
     @GetMapping("/deliveries/{id}/issues")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
     public Map<String, Object> forDelivery(@PathVariable long id) {
         return Map.of("rows", issues.forDelivery(id), "codes", issues.allCodes());
     }
 
+    /** POST /api/admin/deliveries/{id}/issues: 송장에 배송 문제 1건 적기. 새 배송 문제 번호를 돌려줌 */
     @PostMapping("/deliveries/{id}/issues")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> add(@PathVariable long id, @RequestBody IssueRequest r) {
         return Map.of("deliveryIssueId", issues.add(id, r, AdminWork.now().admin().adminId()));
     }
 
+    /** PUT /api/admin/delivery-issues/{issueId}: 배송 문제 고치기 */
     @PutMapping("/delivery-issues/{issueId}")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> update(@PathVariable long issueId, @RequestBody IssueRequest r) {
@@ -59,6 +64,7 @@ public class AdminDeliveryIssueController {
         return Map.of("deliveryIssueId", issueId);
     }
 
+    /** POST /api/admin/deliveries/{id}/returned: 송장 물건이 되돌아옴으로 처리(망가진 상품 줄을 함께 받음) */
     @PostMapping("/deliveries/{id}/returned")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> returned(@PathVariable long id, @RequestBody(required = false) ReturnedRequest r) {
@@ -66,6 +72,7 @@ public class AdminDeliveryIssueController {
         return Map.of("deliveryStatusCode", "RETURNED");
     }
 
+    /** 분실 상자를 그냥 드릴 때 요청: 고객에게 도착한 일시와 처리 내용 */
     public record GiveAwayRequest(java.time.LocalDateTime arrivedAt, String handlingContent) {
     }
 
@@ -115,6 +122,7 @@ public class AdminDeliveryIssueController {
         return Map.of("refundId", r.refundId(), "refundAmount", r.refundAmount(), "refundStatusCode", r.refundStatusCode());
     }
 
+    /** POST /api/admin/deliveries/{id}/resend: 다시 보냄 송장 만들기(받는 곳을 고치면 주문배송지와 같은 검사). 새 송장 번호를 돌려줌 */
     @PostMapping("/deliveries/{id}/resend")
     @AdminApi(menu = Menu.DELIVERY, task = Task.EDIT)
     public Map<String, Object> resend(@PathVariable long id, @RequestBody ResendRequest r) {

@@ -36,6 +36,10 @@ public class AdminPaymentService {
             "OVERDUE", "r.refund_status_code <> 'DONE' AND r.refund_due_at < NOW()",
             "DONE", "r.refund_status_code = 'DONE'");
 
+    /**
+     * 관리자 환불 처리 목록: view(VIEWS의 키, 비우면 완료 아닌 것)로 걸러 환불기한 이른 순으로 한 쪽(50개)씩.
+     * 줄마다 기한 지남·손님 계좌 필요·가상계좌 환불 실패 여부와 결제취소 목록을 붙여 돌려줌
+     */
     @Transactional(readOnly = true)
     public Map<String, Object> refunds(String view, int page) {
         String where = view == null || view.isBlank() ? "r.refund_status_code <> 'DONE'" : VIEWS.get(view);
@@ -111,6 +115,7 @@ public class AdminPaymentService {
         return ((Number) list.get(0).get("order_id")).longValue();
     }
 
+    /** 사유 글을 다듬고 비었거나 1000자를 넘으면 code 오류. 다듬은 글을 돌려줌 */
     private static String text(String s, String code, String what) {
         String t = Rules.trimToNull(s);
         Rules.check(t != null && t.length() <= HOLD_TEXT_MAX, code, what + "를 " + HOLD_TEXT_MAX + "자 안으로 적어 주세요");

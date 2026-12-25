@@ -24,12 +24,14 @@ public class ArchiveViewService {
     private final JdbcTemplate jdbc;
     private final CryptoService crypto;
 
+    /** 열람 사유의 앞뒤 공백을 지우고 확인한다. 비었거나 1000자를 넘으면 오류 */
     public static String reason(String reason) {
         String r = Rules.trimToNull(reason);
         Rules.check(r != null && r.length() <= 1000, "VIEW_REASON_REQUIRED", "열람사유를 적어 주세요(1000자까지)");
         return r;
     }
 
+    /** 주문번호로 분리보관한 주문 1건을 찾아, 주문자·받는 사람·결제(가상계좌)·배송 정보를 풀어서 돌려준다. 없으면 오류 */
     public Map<String, Object> open(String orderNumber) {
         var found = rows("SELECT o.order_id AS orderId, o.order_number AS orderNumber, o.ordered_at AS orderedAt, "
                 + "o.expected_payment_amount AS paymentAmount, a.archive_reason_code AS archiveReasonCode, a.archived_at AS archivedAt, "
@@ -49,6 +51,7 @@ public class ArchiveViewService {
         return o;
     }
 
+    /** SQL로 줄들을 읽고, 암호화된 칸(ENCRYPTED)은 풀어서 돌려준다 */
     private List<Map<String, Object>> rows(String sql, Object arg) {
         var rows = jdbc.queryForList(sql, arg);
         for (var r : rows) for (String k : ENCRYPTED) r.computeIfPresent(k, (x, v) -> crypto.decrypt((String) v));

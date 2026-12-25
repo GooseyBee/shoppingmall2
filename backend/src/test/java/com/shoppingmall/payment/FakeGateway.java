@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class FakeGateway implements PaymentGateway {
 
+    /** 승인 때 돌려줄 응답 방식: 카드, 카카오 간편결제, 가상계좌, 거절 오류, 응답 없음 */
     public enum Mode { CARD, EASY_KAKAO, VIRTUAL_ACCOUNT, ERROR, NO_RESPONSE }
 
     private final JsonMapper json = JsonMapper.builder().build();
@@ -33,6 +34,7 @@ public class FakeGateway implements PaymentGateway {
     /** 가상계좌 취소 응답에 바로 실을 환불 상태(기본 처리중, D292 시험) */
     public String vaRefundStatus = "PENDING";
 
+    /** 시험 사이에 기억한 결제·호출 기록과 응답 방식 설정을 모두 처음 상태로 되돌림 */
     public synchronized void reset() {
         payments.clear();
         calls.clear();
@@ -47,6 +49,7 @@ public class FakeGateway implements PaymentGateway {
         vaRefundStatus = "PENDING";
     }
 
+    /** 결제 승인 요청을 받아 confirmMode에 맞는 토스 모양 응답(카드·간편결제·가상계좌·거절·응답 없음)을 만들고 결제 상태를 기억함 */
     @Override
     public synchronized GatewayResponse confirm(String paymentKey, String orderId, int amount) {
         calls.add("confirm " + paymentKey);
@@ -105,6 +108,7 @@ public class FakeGateway implements PaymentGateway {
         va.put("depositorName", "홍길동");
     }
 
+    /** 결제 취소 요청을 받아 전체 취소(VOID) 또는 부분·전체 금액 취소를 처리하고, 설정에 따라 거절·금액 초과·응답 없음도 흉내 냄 */
     @Override
     @SuppressWarnings("unchecked")
     public synchronized GatewayResponse cancel(String paymentKey, String reason, Integer amount, String idempotencyKey, RefundAccount account) {
@@ -136,6 +140,7 @@ public class FakeGateway implements PaymentGateway {
         return new GatewayResponse(true, 200, req, json.writeValueAsString(p));
     }
 
+    /** paymentKey로 기억한 결제를 찾아 돌려주고, 없으면 404 NOT_FOUND_PAYMENT를 돌려줌 */
     @Override
     public synchronized GatewayResponse lookup(String paymentKey) {
         calls.add("lookup " + paymentKey);
@@ -149,6 +154,7 @@ public class FakeGateway implements PaymentGateway {
         return OffsetDateTime.now(ZoneId.of("Asia/Seoul")).withNano(0).plusMinutes(1440).minusSeconds(47).toString();
     }
 
+    /** 지금 시각(서울 시간)을 토스와 같은 글자 모양으로 돌려줌 */
     private static String now() {
         return OffsetDateTime.now(ZoneId.of("Asia/Seoul")).withNano(0).toString();
     }

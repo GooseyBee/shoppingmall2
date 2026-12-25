@@ -1,6 +1,8 @@
 // 관리자 화면 공통. 서버에서 온 글은 모두 글자로만 넣는다(innerHTML을 쓰지 않음: 로그인 실패 아이디처럼 남이 넣은 글이 화면에서 실행되지 않게)
+// $: 화면에서 고른 것 하나 찾기(document.querySelector 줄임)
 const $ = s => document.querySelector(s);
 
+// 화면 요소 만들기: 태그 이름, 속성, 안에 넣을 것(글자는 글자로만 넣음)을 받아 요소를 돌려줌
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
@@ -12,6 +14,7 @@ function el(tag, props = {}, ...kids) {
 const thumb = (url, cls) => el('img', {src: url, alt: '', className: cls, onerror: e => e.target.replaceWith(el('span', {className: cls + ' noimg', title: '사진을 불러오지 못함'}))});
 
 const lastQuery = {};   // 목록마다 마지막으로 찾은 조건(내려받기가 같은 조건을 씀)
+// 관리자 서버 부르기: /api/admin 아래 주소로 보내고 답을 돌려줌. 로그인·비밀번호 변경이 필요하면 로그인 화면으로 보내고, 실패하면 오류를 던짐
 async function api(method, path, body) {
   if (method === 'GET' && path.includes('?')) lastQuery[path.split('?')[0]] = path.split('?')[1];
   const res = await fetch('/api/admin' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
@@ -24,6 +27,7 @@ async function api(method, path, body) {
   throw Object.assign(new Error(data.message || '처리하지 못했습니다(' + res.status + ')'), {code: data.code});
 }
 
+// 안내 글을 #msg 칸(또는 box)에 보여 주고 오른쪽 아래 알림도 띄움
 function say(text, good = false, box = $('#msg')) {
   box.className = 'msg ' + (good ? 'good' : 'bad');
   box.textContent = text;
@@ -46,6 +50,7 @@ async function act(button, work, box) {
   try { await work(); } catch (e) { say(e.message, false, box); } finally { button.disabled = false; }
 }
 
+// time: 서버 날짜를 '년-월-일 시:분'으로, day: 오늘(back.years만큼 앞) 날짜를 '년-월-일'로
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';
 const day = (back = {}) => {
   const d = new Date();
@@ -56,6 +61,7 @@ const day = (back = {}) => {
 const minute = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${day()}T${two(d.getHours())}:${two(d.getMinutes())}`; };
 /** 받는 곳 표. 비어 있는 칸은 뺀다 */
 const address = o => [['받는 분', o.recipientName], ['휴대전화', o.recipientMobilePhone], ['전화', o.recipientPhone], ['주소', [o.postalCode && `(${o.postalCode})`, o.baseAddress, o.detailAddress].filter(Boolean).join(' ')], ['배송메시지', o.deliveryMessage]];
+// facts: [이름, 값] 목록을 표로(빈 값은 뺌), row: 칸 목록을 표의 한 줄로, options: {값: 이름}을 고르기 칸 항목으로
 const facts = list => el('table', {className: 'facts'}, el('tbody', {}, list.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v)))));
 const row = cells => el('tr', {}, cells.map(c => c instanceof HTMLTableCellElement ? c : el('td', {}, c ?? '')));
 const options = (map, first) => [first && el('option', {value: ''}, first), ...Object.entries(map).map(([v, t]) => el('option', {value: v}, t))];
@@ -113,6 +119,7 @@ const ALIAS = {
   'point-policy': '적립금 포인트 적립률 마일리지 소멸 사용한도', carriers: '택배사 운송사', grades: '등급 vip 멤버십', accounts: '계정 직원 비밀번호 잠금', roles: '권한 역할', 'permission-history': '권한기록', 'access-log': '로그 기록 감사'
 };
 
+// 왼쪽 메뉴 묶음 아이콘(SVG)을 이름으로 만들어 돌려줌
 function icon(name) {
   const paths = {
     home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -140,6 +147,7 @@ async function attachAgent() {
   document.body.append(el('button', {type: 'button', className: 'agent-open', 'aria-label': 'AI 도우미', title: 'AI 도우미', onclick: open}, 'AI'));
 }
 
+// 모든 관리자 화면 위쪽을 그림: 내 정보(GET /auth/me)를 불러와 권한에 맞는 왼쪽 메뉴·메뉴 찾기·지금 위치·로그아웃·화면 제목과 설명을 붙이고 내 정보를 돌려줌
 async function header(title, area = 'ADMIN') {
   const me = await api('GET', '/auth/me');
   const can = need => need === null || me.full || (Array.isArray(need) ? need.some(m => me.permissions.includes(m + ':VIEW')) : need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
@@ -158,6 +166,7 @@ async function header(title, area = 'ADMIN') {
   // 메뉴 찾기(사용자 "관리자페이지에 메뉴를 검색하는기능도 추가" ◆): 화면 이름·묶음·설명·비슷한 말로 걸러 냄. Enter = 첫 결과로, ⌘K·Ctrl+K = 찾기 칸으로
   const find = el('input', {type: 'search', className: 'menufind', placeholder: '메뉴 찾기 (⌘K)', 'aria-label': '메뉴 찾기', autocomplete: 'off'});
   const none = el('p', {className: 'menunone', hidden: true}, '맞는 메뉴가 없습니다');
+  // norm: 비교용으로 소문자로 바꾸고 띄어쓰기·기호를 뺌, filter: 메뉴 찾기 글자에 맞는 메뉴만 보이고 그룹·'없음' 안내를 정리
   const norm = t => t.toLowerCase().replace(/[\s·:/()]/g, '');
   const filter = () => {
     const q = norm(find.value);
@@ -212,6 +221,7 @@ async function header(title, area = 'ADMIN') {
 /** 상태 칸(머리글에 '상태'가 든 칸)의 글자를 색 있는 표시로. 뜻은 글자 그대로라 새 규칙 없음 ◆ */
 const TONES = [['bad', /취소|실패|거절|반려|품절|중지|보류|잠김|정지|탈퇴|넘김|분실|파손|불가/], ['wait', /대기|준비|신청|접수|요청|처리 ?중|검수|도착|입금 ?전|예약/],
   ['go', /배송중|출고|진행|발송/], ['ok', /완료|판매중|확정|정상|사용|활성|답변/], ['off', /종료|만료|끝|숨김|미사용/]];
+// 표에서 '상태' 머리글 아래 칸의 글자를 색 있는 표시(badge)로 바꿈. 한 번 바꾼 칸은 표시해 두고 다시 안 봄
 function badgeCells(root) {
   root.querySelectorAll('td:not([data-b])').forEach(td => {
     td.dataset.b = '1';
@@ -223,6 +233,7 @@ function badgeCells(root) {
     td.replaceChildren(el('span', {className: 'badge ' + tone}, t));
   });
 }
+// 화면에 새 줄이 생길 때마다 상태 칸 색 표시를 다시 함
 new MutationObserver(() => badgeCells(document)).observe(document.documentElement, {childList: true, subtree: true});
 
 /** 사유를 묻는 창. 취소하면 null */

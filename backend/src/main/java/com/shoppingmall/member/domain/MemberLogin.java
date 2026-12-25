@@ -32,6 +32,7 @@ public class MemberLogin extends BaseTimeEntity {
     @Column(name = "linked_at", nullable = false)
     private LocalDateTime linkedAt;
 
+    /** 회원의 로그인 수단 한 줄을 만든다(연결 일시 = now) */
     public MemberLogin(long memberId, String method, String identifier, LocalDateTime now) {
         this.memberId = memberId;
         this.loginMethodCode = method;

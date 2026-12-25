@@ -11,8 +11,10 @@ import java.lang.annotation.*;
 @Documented
 public @interface AdminApi {
 
+    /** 필요한 메뉴 */
     Menu menu();
 
+    /** 필요한 작업(VIEW·EDIT·DELETE·DOWNLOAD) */
     Task task();
 
     /** 전체 관리(FULL) 역할만 */

@@ -1,4 +1,5 @@
 // 결제 결과(5-15): successUrl이면 승인 요청, failUrl이면 이유. 가상계좌면 입금할 계좌
+// 화면을 열면 실행: 주소의 결과(무료·실패·성공)에 따라 안내를 보여 주고, 성공이면 POST /payments/confirm으로 승인을 요청
 (async () => {
   const {me} = await header();
   const q = new URLSearchParams(location.search), order = q.get('order');

@@ -14,11 +14,13 @@ for a, _ in AREAS:
 
 
 def kind(t):
+    """테이블 설명 첫머리 "핵심(...)"·"파생(...)"을 읽어 (핵심/파생, 종류)를 돌려준다."""
     m = re.match(r"^(핵심|파생)\(([^)]*)\)", t["desc"]); assert m, t["name"]
     return m[1], m[2].split(",")[0].strip()
 
 
 def parents(t):
+    """테이블 t가 FK로 가리키는 다른 테이블 이름 목록을 돌려준다(자기 자신은 뺌)."""
     return [c[6].split(".")[0] for c in t["cols"] if "FK" in c[2] and c[6].split(".")[0] != t["name"]]
 
 

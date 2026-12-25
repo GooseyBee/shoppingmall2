@@ -25,12 +25,14 @@ public class AdminGate {
     private final AccessLog log_;
     private final TransactionTemplate tx;
 
+    /** 로그인 확인(AdminAuthService), 접속기록(AccessLog), 트랜잭션 도구를 받는다 */
     public AdminGate(AdminAuthService auth, AccessLog accessLog, PlatformTransactionManager tm) {
         this.auth = auth;
         this.log_ = accessLog;
         this.tx = new TransactionTemplate(tm);
     }
 
+    /** @AdminApi 어노테이션에 적힌 메뉴·작업·전체 관리 전용 여부로 아래 run을 부른다 */
     public Object run(AdminApi api, HttpServletRequest req, Supplier<Object> work) {
         return run(api.menu(), api.task(), api.fullOnly(), req, work);
     }

@@ -53,6 +53,7 @@ public class StockService {
 
     // ───────── 목록·상세 ─────────
 
+    /** 재고 목록: 단품마다 창고·잡아 둔·묶인·팔 수 있는 개수, 필요 수량, 재고대기, 이력 합계를 보기(view)·검색어로 걸러 쪽 단위로 돌려준다. */
     @Transactional(readOnly = true)
     public Map<String, Object> list(String view, String keyword, int page) {
         List<Object> args = new ArrayList<>();
@@ -87,6 +88,7 @@ public class StockService {
         return m;
     }
 
+    /** 재고 목록 한 줄에 색상·사이즈 이름, 모자란 수량(short_quantity), 이력 합계와 다른지(mismatch)를 더한다. */
     private void decorate(Map<String, Object> r) {
         r.put("color_name", codes.names("COLR").get((String) r.get("color_code")));
         r.put("size_name", codes.names("SIZE").get((String) r.get("size_code")));
@@ -302,12 +304,14 @@ public class StockService {
         return n;
     }
 
+    /** 단품 줄을 잠그고(FOR UPDATE) 읽어 돌려준다. 없으면 404. */
     private Map<String, Object> lock(long variantId) {
         var v = jdbc.queryForList("SELECT * FROM product_variant WHERE product_variant_id = ? FOR UPDATE", variantId);
         if (v.isEmpty()) throw ApiException.notFound("VARIANT_NOT_FOUND", "단품을 찾을 수 없습니다");
         return v.get(0);
     }
 
+    /** 표 한 줄에서 k 칸 값을 정수로 꺼낸다(없으면 0). */
     private static int num(Map<String, Object> m, String k) {
         Object o = m.get(k);
         return o == null ? 0 : ((Number) o).intValue();

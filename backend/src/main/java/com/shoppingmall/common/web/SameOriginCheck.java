@@ -29,11 +29,13 @@ public class SameOriginCheck extends OncePerRequestFilter {
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> EXEMPT = Set.of("/api/payments/toss/webhook");
 
+    /** 검사를 건너뛸 요청: 바꾸는 요청이 아니거나, /api/ 밖이거나, 토스 웹훅이면 true */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
         return !CHANGES.contains(req.getMethod()) || !req.getRequestURI().startsWith("/api/") || EXEMPT.contains(req.getRequestURI());
     }
 
+    /** Origin(없으면 Referer)이 우리 Host와 다르면 403 CROSS_SITE_REQUEST로 거절하고, 같거나 둘 다 없으면 다음으로 넘긴다 */
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws ServletException, IOException {
         String from = req.getHeader("Origin");
@@ -55,6 +57,7 @@ public class SameOriginCheck extends OncePerRequestFilter {
         return port == 80 || port == 443 ? req.getServerName() : req.getServerName() + ":" + port;
     }
 
+    /** 주소(url)의 호스트:포트가 우리 host와 같으면 true. 포트가 없으면 http 80·https 443으로 보고 비교한다 */
     static boolean sameHost(String url, String host) {
         if (host == null) return false;
         try {

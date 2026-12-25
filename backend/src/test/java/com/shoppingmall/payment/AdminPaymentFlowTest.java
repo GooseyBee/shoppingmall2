@@ -39,8 +39,10 @@ import com.shoppingmall.payment.FakeGateway.Mode;
 @Transactional
 class AdminPaymentFlowTest {
 
+    /** 시험 동안 진짜 결제대행사 대신 가짜(FakeGateway)를 쓰게 하는 설정 */
     @TestConfiguration
     static class FakeConfig {
+        /** 가짜 결제대행사를 만들어 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -59,22 +61,26 @@ class AdminPaymentFlowTest {
     long adminId;
     int seq;
 
+    /** 시험마다 가짜 결제대행사의 기록과 설정을 처음 상태로 되돌림 */
     @BeforeEach
     void setUp() {
         toss.reset();
     }
 
+    /** 주어진 세션으로 요청을 보내는 도우미(JSON이 있으면 본문에 담음) */
     ResultActions as(MockHttpSession s, MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(s));
     }
 
+    /** 관리자 세션으로 요청을 보내고, 바뀐 세션을 이어서 쓰도록 기억함 */
     ResultActions adm(MockHttpServletRequestBuilder b, String json) throws Exception {
         var r = as(admin, b, json);
         if (r.andReturn().getRequest().getSession(false) instanceof MockHttpSession s) admin = s;
         return r;
     }
 
+    /** 응답 본문 글을 꺼내 돌려줌 */
     static String body(ResultActions r) throws Exception {
         return r.andReturn().getResponse().getContentAsString();
     }
@@ -92,6 +98,7 @@ class AdminPaymentFlowTest {
                 .andExpect(jsonPath("$.next").value("DONE"));
     }
 
+    /** 주어진 가격·재고로 판매 중인 시험 상품과 단품을 만들고 단품 번호를 돌려줌 */
     long variant(int price, int stock) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZO" + (++seq) + System.nanoTime() % 100000, "주문관리시험" + seq, now.minusDays(1));
@@ -103,6 +110,7 @@ class AdminPaymentFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** user05로 로그인해 단품을 수량만큼, 주어진 결제수단으로 주문하고 주문 번호를 돌려줌 */
     long order(long variantId, int qty, String method) throws Exception {
         as(customer, post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"DIRECT\",\"paymentMethod\":\"" + method
@@ -111,6 +119,7 @@ class AdminPaymentFlowTest {
         return ((Number) JsonPath.read(body(as(customer, post("/api/orders"), json).andExpect(status().isCreated())), "$.orderId")).longValue();
     }
 
+    /** 주문의 결제를 시작하고 가짜 대행사로 승인까지 마친 뒤 {결제요청키, paymentKey}를 돌려줌 */
     String[] pay(long orderId, String method) throws Exception {
         String started = body(as(customer, post("/api/orders/" + orderId + "/payments"), "{\"paymentMethod\":\"" + method + "\"}").andExpect(status().isCreated()));
         String key = JsonPath.read(started, "$.paymentRequestKey");
@@ -120,18 +129,22 @@ class AdminPaymentFlowTest {
         return new String[] {key, pk};
     }
 
+    /** 주문의 첫 주문상품 번호를 돌려줌 */
     long itemOf(long orderId) {
         return jdbc.queryForObject("SELECT MIN(order_item_id) FROM order_item WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 주문상품의 가장 최근 상태 이력 한 줄을 돌려줌 */
     Map<String, Object> lastHistory(long itemId) {
         return jdbc.queryForMap("SELECT * FROM order_item_status_history WHERE order_item_id = ? ORDER BY status_changed_at DESC, order_item_status_history_id DESC LIMIT 1", itemId);
     }
 
+    /** 주문의 가장 최근 환불 번호를 돌려줌 */
     long refundOf(long orderId) {
         return jdbc.queryForObject("SELECT MAX(refund_id) FROM refund WHERE order_id = ?", Long.class, orderId);
     }
 
+    /** 대행사가 결제취소를 거절해 환불이 실패하면, 권한 있는 관리자가 확인 내용을 적고 새 키로 다시 보내 환불이 끝나야 함(확인 내용 없거나 이미 끝났으면 거절) */
     @Test
     void 실패한_결제취소는_확인내용을_적고_새키로_다시_보내면_환불이_끝남() throws Exception {
         long id = order(variant(20000, 10), 1, "CARD");
@@ -168,6 +181,7 @@ class AdminPaymentFlowTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_RETRYABLE"));
     }
 
+    /** 가상계좌 환불이 대행사에서 실패한 환불은 관리자 확인 필요로 보이고, 다시 보내기는 거절되어야 함 */
     @Test
     void 가상계좌_환불이_실패한_환불은_다시_보내지_않고_관리자_확인_필요로_보임() throws Exception {
         toss.confirmMode = Mode.VIRTUAL_ACCOUNT;
@@ -187,6 +201,7 @@ class AdminPaymentFlowTest {
                 .andExpect(status().isConflict());
     }
 
+    /** 결제보류는 사유를 적어야 걸리고 두 번 걸 수 없으며, 사유를 적어 풀고, 전액 취소하면 저절로 풀려야 함(조건 120) */
     @Test
     void 결제보류는_사유를_적어_걸고_풀며_전액_취소하면_저절로_풀림() throws Exception {
         long id = order(variant(20000, 10), 1, "CARD");

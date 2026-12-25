@@ -39,6 +39,7 @@ class PointFlowTest {
     MockHttpSession session = new MockHttpSession();
     int seq;
 
+    /** 가격을 받아 시험 상품·가격 이력·단품(재고 10)을 넣고, 단품 번호를 돌려준다. */
     long product(int price) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
                 + "VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZP" + (++seq) + System.nanoTime() % 100000, "적립시험" + seq, now.minusDays(1));
@@ -48,26 +49,34 @@ class PointFlowTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 같은 로그인 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 장바구니 경로·카드 결제 주문 요청 JSON을 만든다. point가 있으면 쓸 적립금을 붙인다. */
     String order(String items, Integer point) {
         return "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":" + items
                 + ",\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}"
                 + (point == null ? "" : ",\"usedPointAmount\":" + point) + "}";
     }
 
+    /** 예시 회원 user01로 로그인하고 그 회원 번호를 돌려준다. */
     long member1() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
         return jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
     }
 
+    /** 회원의 적립금 이력 금액을 모두 더한다(잔액과 같아야 함). */
     int sumHistory(long memberId) {
         return jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, memberId);
     }
 
+    /**
+     * 주문에 적립금을 쓰면 상품 금액 비율대로 나눠 담고, 입금 전에 취소하면 그 몫씩 돌려받는지 검사한다.
+     * 잔액보다 많이 쓰거나 상품 금액을 넘으면 막는지도 본다.
+     */
     @Test
     void 주문에_쓰면_상품마다_나눠_담고_입금전_취소하면_돌려받음() throws Exception {
         long m = member1();
@@ -100,6 +109,7 @@ class PointFlowTest {
                 .andExpect(jsonPath("$.rows[0].typeCode").value("USE_CNCL"));
     }
 
+    /** 구매확정하면 기본 적립률과 등급 추가 적립률을 합쳐 한 번만 적립하는지 검사한다(조건 298, D328). */
     @Test
     void 구매확정하면_기본_적립률과_등급_추가적립률을_합쳐_한번만_적립() throws Exception {
         long m = member1();
@@ -119,6 +129,7 @@ class PointFlowTest {
         assertThat(points.balance(m)).isEqualTo(before + 600);
     }
 
+    /** 나눈 줄이 취소되면 그 줄의 적립금 몫만 한 번 돌려주는지 검사한다. */
     @Test
     void 나눈_줄이_취소되면_그_줄의_몫만_돌려줌() throws Exception {
         long m = member1();
@@ -136,6 +147,7 @@ class PointFlowTest {
         assertThat(points.balance(m)).isEqualTo(before + 1000);   // 이미 돌려준 만큼은 다시 안 줌
     }
 
+    /** 적립금으로 모두 내면 결제 없이 바로 배송준비중이 되고, 내 주문에 보이며 장바구니 줄도 지우는지 검사한다(조건 10). */
     @Test
     void 적립금으로_모두_내면_결제없이_바로_배송준비중이고_내_주문에_보임() throws Exception {
         long m = member1();
@@ -157,6 +169,7 @@ class PointFlowTest {
                 Integer.class, m, a)).isZero();
     }
 
+    /** 관리자 적립금 조정은 사유가 있어야 하고, 잔액보다 많이 뺄 수 없는지 검사한다. 나눠 담기 계산(allocate)도 본다. */
     @Test
     void 관리자_조정은_사유가_있어야_하고_잔액보다_많이_뺄_수_없음() throws Exception {
         long m = member1();
@@ -172,6 +185,7 @@ class PointFlowTest {
         assertThat(PointService.allocate(100, new int[] {1, 1, 1})).containsExactly(33, 33, 34);
     }
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 아니면 null을 돌려준다. */
     static String code(Runnable r) {
         try {
             r.run();
@@ -189,6 +203,7 @@ class PointFlowTest {
                 + "VALUES (?,?,?,?,?,?,?)", now.minusDays(1), new java.math.BigDecimal(rate), min, maxRate, months, now.minusDays(2), now.minusDays(2));
     }
 
+    /** 적립금 사용 한도가 주문일시 정책의 최소 금액·최대 비율을 따르고, 0원은 늘 되는지 검사한다(조건 298, D329). */
     @Test
     void 사용_한도는_주문일시_정책의_최소_금액과_최대_비율을_따르고_0원은_늘_됨() throws Exception {
         long m = member1();
@@ -207,6 +222,7 @@ class PointFlowTest {
         assertThat(jdbc.queryForObject("SELECT expected_product_point_amount FROM order_item WHERE order_id = ?", Integer.class, orderId)).isEqualTo(300);
     }
 
+    /** 탈퇴하면 남은 적립금을 소멸 한 줄로 0원으로 만드는지 검사한다. */
     @Test
     void 탈퇴하면_남은_적립금을_소멸_한_줄로_0으로() throws Exception {
         long m = member1();
@@ -224,6 +240,7 @@ class PointFlowTest {
 
     @Autowired PointJobs pointJobs;
 
+    /** 마지막 적립 뒤 소멸 개월 수가 지나면 하루 한 번 도는 일에서 소멸시키는지 검사한다. */
     @Test
     void 마지막_적립_뒤_소멸_개월이_지나면_하루_한번_일에서_소멸() throws Exception {
         long m = member1();
@@ -246,6 +263,7 @@ class PointFlowTest {
         assertThat(points.expireTargets(now)).doesNotContain(m);   // 잔액이 없으면 다시 안 고름
     }
 
+    /** 적립금 이력의 CHECK 제약(소멸은 빼기만·주문 없이 됨, 조정 사유는 빈 글 안 됨)이 걸리는지 검사한다(조건 284·286·289). */
     @Test
     void 이력_CHECK_소멸은_빼기만_주문없이_되고_조정사유는_빈_글_안됨() throws Exception {
         long m = member1();
@@ -259,6 +277,7 @@ class PointFlowTest {
         jdbc.update(sql, m, "EXPIRE", -100, 0, now, null, null, null);   // 조건 286: 소멸은 주문 없이 됨
     }
 
+    /** 탈퇴한 뒤 주문이 취소돼 돌아온 적립금은 같은 때 소멸해 0원이 되는지 검사한다(D330). */
     @Test
     void 탈퇴한_뒤_주문이_취소돼_돌아온_적립금은_같은_때_소멸해_0원() throws Exception {
         long m = member1();
@@ -277,6 +296,7 @@ class PointFlowTest {
         assertThat(sumHistory(m)).isZero();
     }
 
+    /** 조정으로만 받은 잔액도 3년 뒤 소멸하고, 소멸 뒤 다시 조정한 것은 다음 날 일에서 남는지 검사한다(D331). */
     @Test
     void 조정으로만_받은_잔액도_3년_뒤_소멸하고_소멸_뒤_조정은_다음날_남음() throws Exception {
         long m = member1();

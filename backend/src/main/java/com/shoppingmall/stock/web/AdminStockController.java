@@ -22,12 +22,15 @@ public class AdminStockController {
 
     private final StockService stock;
 
+    /** 재고 변경 요청 본문(변경 종류, 수량). */
     public record ChangeRequest(String type, Integer quantity) {
     }
 
+    /** 재고 알림 기준 요청 본문(알림 기준 수량). */
     public record AlertRequest(Integer quantity) {
     }
 
+    /** GET /api/admin/stock: 재고 목록을 보기·검색어로 걸러 쪽 단위로 돌려준다. */
     @GetMapping("/stock")
     @AdminApi(menu = Menu.STOCK, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String view, @RequestParam(required = false) String keyword,
@@ -48,18 +51,21 @@ public class AdminStockController {
                 Csv.yes("이력 합계와 다름", "mismatch"), Csv.yes("판매중지", "is_variant_sale_stopped")), rows);
     }
 
+    /** GET /api/admin/product-variants/{id}/stock: 단품 하나의 재고와 이력을 돌려준다. */
     @GetMapping("/product-variants/{id}/stock")
     @AdminApi(menu = Menu.STOCK, task = Task.VIEW)
     public Map<String, Object> detail(@PathVariable long id, @RequestParam(defaultValue = "1") int page) {
         return stock.detail(id, page);
     }
 
+    /** POST /api/admin/product-variants/{id}/stock-changes: 단품 재고를 종류(입고·불량·폐기·실사 등)와 수량대로 바꾼다. */
     @PostMapping("/product-variants/{id}/stock-changes")
     @AdminApi(menu = Menu.STOCK, task = Task.EDIT)
     public Map<String, Object> change(@PathVariable long id, @RequestBody ChangeRequest r) {
         return stock.change(id, r.type(), r.quantity(), AdminWork.now().admin().adminId());
     }
 
+    /** PUT /api/admin/product-variants/{id}/stock-alert: 단품의 재고 알림 기준 수량을 저장한다. */
     @PutMapping("/product-variants/{id}/stock-alert")
     @AdminApi(menu = Menu.STOCK, task = Task.EDIT)
     public Map<String, Object> alert(@PathVariable long id, @RequestBody AlertRequest r) {

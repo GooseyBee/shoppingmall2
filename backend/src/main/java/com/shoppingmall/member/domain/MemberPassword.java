@@ -29,6 +29,7 @@ public class MemberPassword extends BaseTimeEntity {
     @Column(name = "locked_until_at")
     private LocalDateTime lockedUntilAt;
 
+    /** 새 비밀번호 줄을 만든다. 틀린 횟수 0으로 시작 */
     public MemberPassword(long memberId, String hash, LocalDateTime now) {
         this.memberId = memberId;
         this.passwordHash = hash;
@@ -36,6 +37,7 @@ public class MemberPassword extends BaseTimeEntity {
         this.loginFailureCount = 0;
     }
 
+    /** 지금(now) 잠겨 있는지: 잠금 끝 일시가 아직 안 지났으면 true */
     public boolean isLocked(LocalDateTime now) {
         return lockedUntilAt != null && lockedUntilAt.isAfter(now);
     }
@@ -47,11 +49,13 @@ public class MemberPassword extends BaseTimeEntity {
         lockedUntilAt = loginFailureCount >= maxFailures ? now.plusMinutes(lockMinutes) : null;
     }
 
+    /** 로그인 성공: 틀린 횟수와 잠금을 지운다 */
     public void succeeded() {
         loginFailureCount = 0;
         lockedUntilAt = null;
     }
 
+    /** 비밀번호를 바꾸고 변경 일시를 적는다. 틀린 횟수·잠금도 지운다 */
     public void change(String hash, LocalDateTime now) {
         passwordHash = hash;
         passwordChangedAt = now;

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 
 import com.shoppingmall.member.domain.Terms;
 
+/** 약관(terms) 조회 */
 public interface TermsRepository extends JpaRepository<Terms, Long> {
 
     /** 유형마다 시행일이 지난 가장 높은 버전 = 현재 약관 */

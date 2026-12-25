@@ -1,9 +1,11 @@
 // 단품 재고(5-13): 개수, 바꾸기, 알림 기준, 모자란 주문상품, 재고대기, 이력
+// id: 주소의 단품 번호, canEdit: 재고 수정 권한, sign: 늘면 +를 붙인 숫자, orderLink: 주문 상세 링크
 const id = new URLSearchParams(location.search).get('id');
 let canEdit = false;
 const sign = n => n > 0 ? '+' + n : String(n);
 const orderLink = r => el('a', {href: 'order.html?id=' + r.order_id}, r.order_number);
 
+// 단품 재고를 불러와(GET /product-variants/{id}/stock) 개수·모자란 주문상품·재고대기·이력(쪽 단위)을 그림
 async function load(p = 1) {
   const v = await api('GET', `/product-variants/${id}/stock?page=${p}`);
   $('#name').textContent = `${v.product_name} / ${v.color_name || v.color_code} ${v.size_name || v.size_code} (${v.product_variant_code})`;
@@ -22,7 +24,9 @@ async function load(p = 1) {
   pager($('#pages'), v.history, load);
 }
 
+// 바꾸기 종류가 '조정'이면 수량 이름표를 '센 개수'로
 $('#type').addEventListener('change', () => { $('#qtyLabel').textContent = $('#type').value === 'ADJ' ? '센 개수' : '수량'; });
+// 재고 바꾸기(POST .../stock-changes)
 $('#change').addEventListener('submit', e => {
   e.preventDefault();
   act($('#change button'), async () => {
@@ -33,6 +37,7 @@ $('#change').addEventListener('submit', e => {
     say('저장했습니다', true);
   });
 });
+// 알림 기준 저장(PUT .../stock-alert, 비우면 알리지 않음)
 $('#alertForm').addEventListener('submit', e => {
   e.preventDefault();
   act($('#alertForm button'), async () => {
@@ -42,11 +47,13 @@ $('#alertForm').addEventListener('submit', e => {
     say('알림 기준을 저장했습니다', true);
   });
 });
+// 재고대기 주문을 남는 개수만큼 배송준비중으로 되돌림(POST .../release-backorders)
 $('#release').onclick = () => act($('#release'), async () => {
   const r = await api('POST', `/product-variants/${id}/release-backorders`);
   await load();
   say(r.released ? `${r.released}줄을 배송준비중으로 되돌렸습니다` : '아직 되돌릴 만큼 남는 개수가 없습니다', true);
 });
+// 처음 열 때: 위쪽 메뉴, 권한 확인 뒤 불러옴
 (async () => {
   const me = await header('재고', 'STOCK');
   canEdit = me.full || me.permissions.includes('STOCK:EDIT');

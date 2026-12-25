@@ -41,6 +41,7 @@ public class ProductAdminService {
     private final CodeService codes;
     private final com.shoppingmall.stock.service.StockService stock;
 
+    /** 상품 등록·수정 화면에서 받는 상품 기본 정보(상품코드·이름·시즌·고시 칸·해당여부·동영상 주소 등) */
     public record ProductInput(String productCode, String productName, String productEnglishName, String productDescription,
                                String seasonCode, LocalDateTime saleEndAt, Integer maxPurchaseQuantity, String noticeTypeCode,
                                String manufactureCompanyName, String importerName, String manufactureCountryCode,
@@ -53,26 +54,36 @@ public class ProductAdminService {
     static final Map<String, String> FLAG_NOTICE_ITEMS = Map.of(
             "is_heeled_women_shoes", "HEEL_HEIGHT", "is_functional_product", "FUNCTIONAL", "is_kc_certification_target", "CERTIFICATION");
 
+    /** 단품 만들기 입력: 고른 색상들 × 사이즈들, 재고 알림 기준 */
     public record VariantInput(List<String> colorCodes, List<String> sizeCodes, Integer stockAlertQuantity) {
     }
 
+    /** 이미지 한 장 입력: 이미지 주소와 색상코드(색상은 비워도 됨) */
     public record ImageInput(String imageUrl, String colorCode) {
     }
 
+    /** 실측 한 줄 입력: 사이즈·실측 부위·길이(cm) */
     public record MeasurementInput(String sizeCode, String measurementPartCode, BigDecimal measurementLength) {
     }
 
+    /** 소재 한 줄 입력: 소재 부위·섬유·혼용률(%) */
     public record MaterialInput(String materialPartCode, String fiberCode, Integer materialRate) {
     }
 
+    /** 고시 한 줄 입력: 고시 항목 코드와 내용 */
     public record NoticeInput(String noticeItemCode, String noticeContent) {
     }
 
+    /** 새 가격 입력: 정상가격·할인방법·할인율 또는 할인가·가격시작일시 */
     public record PriceInput(Integer normalPrice, String discountMethodCode, Integer discountRate, Integer discountPrice, LocalDateTime priceStartAt) {
     }
 
     // ───────── 조회 ─────────
 
+    /**
+     * 관리자 상품 목록: 상품코드·이름 검색어와 판매상태로 걸러 한 쪽(50개)씩 돌려줌.
+     * 단품 수·판매 가능 수량·대표 이미지·지금 정상가격을 함께 보여 줌
+     */
     @Transactional(readOnly = true)
     public Map<String, Object> list(String keyword, String status, int page) {
         StringBuilder where = new StringBuilder(" WHERE 1=1");
@@ -108,6 +119,7 @@ public class ProductAdminService {
         return m;
     }
 
+    /** 관리자 상품 상세: 상품 칸과 단품·이미지·실측·소재·고시·가격 이력·판매상태이력, 판매하려면 빠진 것 목록을 한 번에 돌려줌 */
     @Transactional(readOnly = true)
     public Map<String, Object> detail(long productId) {
         var list = jdbc.queryForList("SELECT * FROM product WHERE product_id = ?", productId);
@@ -266,6 +278,7 @@ public class ProductAdminService {
             throw ApiException.notFound("VARIANT_NOT_FOUND", "단품을 찾을 수 없습니다");
     }
 
+    /** 단품의 재고 알림 기준을 바꿈. 단품이 없으면 VARIANT_NOT_FOUND 오류 */
     public void changeVariantAlert(long variantId, Integer stockAlertQuantity, long workerId) {
         alert(stockAlertQuantity);
         if (jdbc.update("UPDATE product_variant SET stock_alert_quantity = ?, updated_at = NOW(), updated_by = ? WHERE product_variant_id = ?",
@@ -326,6 +339,7 @@ public class ProductAdminService {
         touch(productId, workerId);
     }
 
+    /** 실측 목록을 통째로 바꿈. 사이즈·부위 코드와 길이(0보다 큰 cm, 소수 첫째 자리까지)를 검사하고 같은 사이즈·부위가 두 번이면 막음 */
     public void saveMeasurements(long productId, List<MeasurementInput> rows, long workerId) {
         lock(productId);
         List<MeasurementInput> list = rows == null ? List.of() : rows;
@@ -481,6 +495,10 @@ public class ProductAdminService {
 
     // ───────── 도움 ─────────
 
+    /**
+     * 상품 입력값을 검사하고 다듬은 새 ProductInput을 돌려줌(코드 칸 확인, 수입자·제조연월·판매종료일시 규칙,
+     * 준비중이 아니면 고시 칸이 비지 않았는지 확인)
+     */
     private ProductInput checked(ProductInput in, String status, LocalDateTime saleStartAt) {
         String name = Rules.trimToNull(in.productName());
         Rules.check(name != null && name.length() <= 100, "INVALID_PRODUCT_NAME", "상품명을 100자 안으로 적어 주세요");
@@ -531,17 +549,20 @@ public class ProductAdminService {
         if (!miss.isEmpty()) throw notReady(miss);
     }
 
+    /** 판매 준비 검사를 할 시각: 판매 예약 일시가 미래면 그 일시, 아니면 지금 */
     private static LocalDateTime saleCheckTime(Map<String, Object> cur) {
         LocalDateTime start = (LocalDateTime) cur.get("sale_start_at"), now = LocalDateTime.now();
         return start != null && start.isAfter(now) ? start : now;
     }
 
+    /** 상품 줄을 FOR UPDATE로 잠그고 돌려줌. 없으면 PRODUCT_NOT_FOUND 오류 */
     private Map<String, Object> lock(long productId) {
         var list = jdbc.queryForList("SELECT * FROM product WHERE product_id = ? FOR UPDATE", productId);
         if (list.isEmpty()) throw notFound();
         return list.get(0);
     }
 
+    /** 상품의 수정일시·수정사용자만 고침(딸린 표를 바꾼 뒤 부름) */
     private void touch(long productId, long workerId) {
         jdbc.update("UPDATE product SET updated_at = NOW(), updated_by = ? WHERE product_id = ?", workerId, productId);
     }
@@ -561,14 +582,17 @@ public class ProductAdminService {
         codes.require(group, code, what);
     }
 
+    /** 재고 알림 기준 검사: 비었거나 0 이상이어야 함 */
     private static void alert(Integer q) {
         Rules.check(q == null || q >= 0, "INVALID_ALERT_QUANTITY", "재고 알림 기준은 0 이상이거나 비워 둡니다");
     }
 
+    /** 판매하려면 빠진 것을 알려 주는 NOT_READY_FOR_SALE 오류를 만듦 */
     private static ApiException notReady(List<String> miss) {
         return ApiException.conflict("NOT_READY_FOR_SALE", "판매하려면 먼저 채워 주세요: " + String.join(", ", miss));
     }
 
+    /** 상품을 찾지 못했을 때의 PRODUCT_NOT_FOUND 오류를 만듦 */
     private static ApiException notFound() {
         return ApiException.notFound("PRODUCT_NOT_FOUND", "상품을 찾을 수 없습니다");
     }

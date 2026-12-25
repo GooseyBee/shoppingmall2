@@ -1,4 +1,5 @@
 // 마이페이지(5-16, 고객 화면 PDF '회원정보 수정'): 내 정보, 휴대전화 변경(CHANGE_CONTACT), 비밀번호, 수신 동의, 탈퇴
+// 내 정보를 불러와(GET /members/me) 정보 수정·휴대전화 바꾸기·비밀번호 바꾸기·광고 수신 동의·탈퇴 칸을 그림. 저장하면 다시 그림
 async function show() {
   const me = await api('GET', '/members/me');
   const f = {name: el('input', {value: me.name || ''}), email: el('input', {type: 'email', value: me.email || ''}), birthDate: el('input', {type: 'date', value: me.birthDate || ''}),
@@ -29,4 +30,5 @@ async function show() {
     el('section', {className: 'box'}, el('h2', {}, '광고 수신 동의'), el('label', {}, sms, ' 문자'), ' ', el('label', {}, mail, ' 이메일'), el('div', {className: 'tools'}, mkBtn)),
     el('section', {className: 'box'}, el('h2', {}, '회원 탈퇴'), el('p', {className: 'note'}, '진행 중인 주문이 있으면 탈퇴할 수 없습니다.'), me.loginId && field('비밀번호', wpw), el('div', {className: 'tools'}, wBtn))].filter(Boolean));   // 소셜 회원은 비밀번호 칸 없음
 }
+// 처음 열 때: 로그인을 확인하고 위쪽 메뉴를 그린 뒤 내 정보를 보여 줌
 (async () => { await needLogin(); await header(); await show(); })().catch(e => say(e.message));

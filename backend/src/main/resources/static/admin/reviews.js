@@ -1,6 +1,7 @@
 // 관리자 후기(5-23 ◆, 상담 메뉴): 보기·숨기기(사유 필수)·다시 보이기
 let canEdit = false;
 
+// 보기 조건으로 후기를 쪽 단위로 불러와(GET /reviews) 표를 그림. 줄마다 숨기기(사유 받음)·다시 보이기 단추
 async function load(page = 1) {
   const q = new URLSearchParams({page});
   if ($('#view').value) q.set('view', $('#view').value);
@@ -23,7 +24,9 @@ async function load(page = 1) {
   pager($('#pages'), r, load);
 }
 
+// 보기 조건을 바꾸면 다시 불러옴
 $('#view').addEventListener('change', () => load(1).catch(e => say(e.message)));
+// 처음 열 때: 위쪽 메뉴, 권한 확인 뒤 불러옴
 (async () => {
   const me = await header('후기', 'INQUIRY');
   canEdit = me.full || me.permissions.includes('INQUIRY:EDIT');

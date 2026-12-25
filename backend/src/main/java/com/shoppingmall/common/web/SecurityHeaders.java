@@ -26,6 +26,7 @@ public class SecurityHeaders extends OncePerRequestFilter {
 
     static final String SHOP_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
 
+    /** 요청마다 nosniff·Referrer-Policy·CSP 머리글을 붙이고 다음으로 넘긴다 */
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws ServletException, IOException {
         res.setHeader("X-Content-Type-Options", "nosniff");

@@ -22,16 +22,20 @@ public final class Csv {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    /** 도구 모음이라 객체를 만들지 않는다 */
     private Csv() {
     }
 
+    /** CSV 칸 하나: 머리글(label)과 한 줄에서 값을 꺼내는 방법(value) */
     public record Col(String label, Function<Map<String, Object>, Object> value) {
     }
 
+    /** 줄(Map)에서 key 값을 그대로 꺼내는 칸 */
     public static Col col(String label, String key) {
         return new Col(label, r -> r.get(key));
     }
 
+    /** 값을 꺼내는 방법을 직접 주는 칸 */
     public static Col col(String label, Function<Map<String, Object>, Object> value) {
         return new Col(label, value);
     }
@@ -57,6 +61,7 @@ public final class Csv {
         }
     }
 
+    /** 머리글 + 줄들을 CSV 글로 만들어 "이름_날짜.csv" 내려받기 응답으로 돌려준다(BOM 붙임, 캐시 금지) */
     public static ResponseEntity<byte[]> file(String name, List<Col> cols, List<Map<String, Object>> rows) {
         StringBuilder b = new StringBuilder("\uFEFF");
         line(b, cols.stream().map(c -> (Object) c.label()).toList());
@@ -69,6 +74,7 @@ public final class Csv {
                 .body(b.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    /** 칸 값들을 쉼표로 이어 CSV 한 줄을 붙인다(줄 끝은 \r\n) */
     private static void line(StringBuilder b, List<Object> cells) {
         for (int i = 0; i < cells.size(); i++) {
             if (i > 0) b.append(',');
@@ -77,6 +83,7 @@ public final class Csv {
         b.append("\r\n");
     }
 
+    /** 값 하나를 CSV 칸 글로 바꾼다: 참·거짓은 예/아니오, 시각은 yyyy-MM-dd HH:mm:ss, 수식 시작 글자 앞엔 ', 쉼표·따옴표가 있으면 따옴표로 감쌈 */
     public static String cell(Object v) {
         if (v == null) return "";
         if (v instanceof Boolean x) return x ? "예" : "아니오";

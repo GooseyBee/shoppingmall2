@@ -34,6 +34,7 @@ class GradeFlowTest {
 
     final LocalDateTime now = LocalDateTime.now().withNano(0);
 
+    /** 일을 시켜 보고 ApiException이 나면 그 오류 코드를, 문제없으면 null을 돌려주는 도우미 */
     static String code(Runnable r) {
         try {
             r.run();
@@ -43,6 +44,7 @@ class GradeFlowTest {
         }
     }
 
+    /** DB의 등급 한 줄을 읽어, 넘긴 값(최소 금액·순번·사용 여부)만 바꾼 고치기 요청을 만들어 돌려줌 */
     GradeEdit edit(long id, Integer min, Integer sort, Boolean used) {
         var g = jdbc.queryForMap("SELECT * FROM member_grade WHERE member_grade_id = ?", id);
         return new GradeEdit((String) g.get("member_grade_name"), min != null ? min : ((Number) g.get("minimum_purchase_amount")).intValue(),
@@ -50,6 +52,7 @@ class GradeFlowTest {
                 used != null ? used : (Boolean) g.get("is_used"));
     }
 
+    /** 등급 기준을 고칠 때 기본 등급 금액, 같은 순번, 금액 순서, 회원 있는 등급 끄기, 같은 이름, 잘못된 적립률을 막고, 바른 값은 저장해야 함 */
     @Test
     void 기준을_고칠때_기본등급_순번_금액순서를_지킴() {
         assertThat(code(() -> grades.save(1L, edit(1, 1000, null, null), 1))).isEqualTo("BASE_GRADE");
@@ -63,6 +66,7 @@ class GradeFlowTest {
         grades.save(id, new GradeEdit("시험최고등급", 9_000_000, 12, new BigDecimal("4.5"), 50, false), 1);   // 회원이 없으면 끌 수 있음
     }
 
+    /** 기간 안에 구매확정한 금액으로 정기 산정하면 등급이 오르고(두 번 돌려도 그대로), 12개월이 지나면 그 구매가 빠져 내려가야 함 */
     @Test
     void 정기산정은_기간안에_확정한_금액으로_올리고_기간이_지나면_내림() throws Exception {
         var s = new MockHttpSession();

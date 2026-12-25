@@ -34,6 +34,7 @@ public class LoginHistory extends BaseTimeEntity {
     @Column(name = "user_agent", columnDefinition = "text")
     private String userAgent;
 
+    /** 로그인 이력 한 줄을 만든다: 회원(없으면 null), 로그인 수단, 일시, 성공 여부, IP, 브라우저 정보 */
     public LoginHistory(Long memberId, String method, LocalDateTime at, boolean success, String ip, String userAgent) {
         this.memberId = memberId;
         this.loginMethodCode = method;

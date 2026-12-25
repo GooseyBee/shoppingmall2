@@ -51,6 +51,7 @@ def sync(doc):
         ref = f'(first table of (first sheet of document "{esc(doc)}" whose name starts with "{t} ") whose name starts with "초기 데이터")'
         n = len(ROWS[t][0])
         def grid():
+            """Numbers 표(ref)의 4번째 줄부터 n칸 값을 AppleScript로 읽어 줄 × 칸 목록으로 돌려준다."""
             out = X.osa(f'tell application "Numbers"\nset t to {ref}\nset o to ""\nrepeat with r from 4 to row count of t\nrepeat with c from 1 to {n}\nset v to value of cell c of row r of t\nif v is missing value then\nset o to o & (character id 31)\nelse\nset o to o & (v as text) & (character id 31)\nend if\nend repeat\nset o to o & (character id 30)\nend repeat\nreturn o & "END"\nend tell')
             return [[c[:-2] if c.endswith(".0") and c[:-2].isdigit() else c for c in r.split("\x1f")[:-1]] for r in out.split("\x1e")[:-1]]
         want = [["NULL" if v is None else str(v) for v in r] for r in ROWS[t]]

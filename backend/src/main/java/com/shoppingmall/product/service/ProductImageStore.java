@@ -27,14 +27,17 @@ public class ProductImageStore {
     public static final String URL_PREFIX = "/images/product/";
     private final Path dir;
 
+    /** 이미지를 둘 폴더(설정 product.image-dir, 기본 uploads/product)를 절대 경로로 정해 둠 */
     public ProductImageStore(@Value("${product.image-dir:uploads/product}") String dir) {
         this.dir = Path.of(dir).toAbsolutePath().normalize();
     }
 
+    /** 이미지를 두는 폴더 경로 */
     public Path dir() {
         return dir;
     }
 
+    /** 올린 이미지 파일을 검사(빈 파일·JPEG/PNG/GIF/WebP가 아님은 막음)하고 새 이름으로 폴더에 저장한 뒤 /images/product/새이름 주소를 돌려줌 */
     public String save(MultipartFile file) {
         if (file == null || file.isEmpty()) throw ApiException.badRequest("NO_IMAGE_FILE", "이미지 파일을 골라 주세요");
         byte[] head = new byte[12];
@@ -56,6 +59,7 @@ public class ProductImageStore {
         return URL_PREFIX + name;
     }
 
+    /** 파일 앞부분 바이트로 이미지 종류를 알아내 확장자(jpg·png·gif·webp)를 돌려줌. 모르면 null */
     static String type(byte[] b) {
         if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "jpg";
         if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "png";
@@ -69,10 +73,12 @@ public class ProductImageStore {
     static class Web implements WebMvcConfigurer {
         private final ProductImageStore store;
 
+        /** 이미지 폴더를 알기 위해 ProductImageStore를 받아 둠 */
         Web(ProductImageStore store) {
             this.store = store;
         }
 
+        /** /images/product/** 주소를 이미지 폴더의 파일로 연결함 */
         @Override
         public void addResourceHandlers(ResourceHandlerRegistry r) {
             r.addResourceHandler(URL_PREFIX + "**").addResourceLocations(store.dir().toUri().toString() + "/");

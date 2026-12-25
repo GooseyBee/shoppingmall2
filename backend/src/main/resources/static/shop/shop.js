@@ -1,6 +1,8 @@
 // 손님 화면 공통(5-14). 서버에서 온 글은 모두 글자로만 넣는다(innerHTML을 쓰지 않음)
+// $: 화면에서 고른 것 하나 찾기(document.querySelector 줄임)
 const $ = s => document.querySelector(s);
 
+// 화면 요소 만들기: 태그 이름, 속성, 안에 넣을 것(글자는 글자로만 넣음)을 받아 요소를 돌려줌
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
@@ -8,6 +10,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
+// 서버 부르기: /api 아래 주소로 보내고 답(JSON)을 돌려줌. 실패하면 서버가 준 문구로 오류를 던짐
 async function api(method, path, body) {
   const res = await fetch('/api' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
   const data = await res.json().catch(() => ({}));
@@ -15,16 +18,19 @@ async function api(method, path, body) {
   throw Object.assign(new Error(data.message || '처리하지 못했습니다(' + res.status + ')'), {code: data.code, status: res.status});
 }
 
+// 안내 글을 #msg 칸(또는 box)에 보여 줌. good이면 초록, 아니면 빨강
 function say(text, good = false, box = $('#msg')) {
   box.className = 'msg ' + (good ? 'good' : 'bad');
   box.textContent = text;
 }
 
+// 단추를 누르는 동안 두 번 눌리지 않게 막고 work를 실행. 오류는 안내 칸에 보여 줌
 async function act(button, work) {
   button.disabled = true;
   try { await work(); } catch (e) { say(e.message); } finally { button.disabled = false; }
 }
 
+// won: 원 단위 표시(천 단위 쉼표), param: 주소의 ?이름=값 읽기
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const param = k => new URLSearchParams(location.search).get(k);
 
@@ -181,6 +187,7 @@ async function header() {
         el('div', {}, el('a', {href: 'cart.html'}, '장바구니'), el('a', {href: 'faq.html'}, 'FAQ'), el('a', {href: me ? 'my-inquiries.html' : loginUrl('/shop/my-inquiries.html')}, '1:1 문의'), el('a', {href: 'about.html'}, 'ABOUT')))),
     shot);
   let shotLoaded = false;
+  // open: 옆 메뉴(서랍)를 열고, 처음 열 때 한 번만 기획전 상품의 다른 사진을 불러와 넣음
   const open = async () => {
     document.body.classList.add('drawer-open');
     if (shotLoaded || !exh[0]) return;
@@ -246,6 +253,7 @@ function footer() {
       el('div', {className: 'track', 'aria-hidden': 'true'}, ...[0, 1].map(() => el('span', {}, 'ORAE — SEOUL — 2026 — ORAE — SEOUL — 2026 — ')))));
 }
 
+// time: 서버 날짜를 '년-월-일 시:분'으로, uuid: 겹치지 않는 임의 번호 만들기
 const time = s => s ? String(s).replace('T', ' ').slice(0, 16) : '';
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'k' + Date.now() + Math.random().toString(16).slice(2);
 
@@ -271,6 +279,7 @@ async function openToss(started, method, extra = '') {
 /** 결제창을 닫거나 결제가 안 된 주문은 바로 취소(알릴 것 67, 사용자 정함 2026-12-19): 재고를 풀고, 다시 누르면 새 주문. 손님 취소 사유 '기타' */
 const abandonOrder = orderId => api('POST', `/orders/${orderId}/cancel`, {reasonCode: 'ETC', reasonContent: '결제창을 닫음(결제 전 자동 취소)'}).catch(() => null);
 
+// 결제창에서 고를 수 있는 결제수단(코드 → 이름)
 const PAY_METHODS = {CARD: '카드·간편결제', TRANSFER: '계좌이체', VIRTUAL_ACCOUNT: '가상계좌(무통장)'};
 /** 결제수단 이름(보여 주기만. 간편결제는 결제창에서 고름) */
 const PAY_NAMES = {...PAY_METHODS, CARD: '카드', KAKAOPAY: '카카오페이', TOSSPAY: '토스페이', NAVERPAY: '네이버페이', PAYCO: '페이코'};

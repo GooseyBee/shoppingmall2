@@ -1,4 +1,5 @@
 // 위시리스트(상품 단위, D5)·재입고 알림(D17)
+// 위시리스트와 재입고 알림을 불러와 보여 줌. 위시리스트는 빼기, 아직 알림 안 간 재입고 신청은 취소 단추
 async function show() {
   const [wish, alerts] = await Promise.all([api('GET', '/members/me/wishlist'), api('GET', '/members/me/restock-alerts')]);
   $('#wish').replaceChildren(...(wish.length ? wish.map(w => {
@@ -13,6 +14,7 @@ async function show() {
       el('td', {}, time(a.requested_at)), el('td', {}, a.notified_at ? `입고됨 ${time(a.notified_at)}` : '기다리는 중'), el('td', {}, cancel || ''));
   })) : el('p', {className: 'note'}, '신청한 재입고 알림이 없습니다. 품절 옵션을 고르면 신청할 수 있습니다.'));
 }
+// 처음 열 때: 로그인을 확인하고 목록을 보여 줌
 (async () => {
   const {me} = await header();
   if (!me) { location.href = 'login.html?next=' + encodeURIComponent(location.pathname); return; }

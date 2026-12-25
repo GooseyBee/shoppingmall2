@@ -1,9 +1,11 @@
 // 관리자 환불 처리(5-12): 완료 안 된 환불 보기, 실패한 결제취소 다시 시도
+// canEdit: 결제 수정 권한, page: 지금 쪽, won: 원 단위 표시, cancelStates·vaStates: 결제취소·계좌 환불 상태 이름
 let canEdit = false, page = 1;
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 const cancelStates = {REQUESTED: '요청', DONE: '완료', FAILED: '실패'};
 const vaStates = {PENDING: '계좌 환불 처리중', COMPLETED: '계좌 환불 완료', FAILED: '계좌 환불 실패', PARTIAL_FAILED: '계좌 환불 일부 실패'};
 
+// 결제취소 한 줄(수단·금액·상태·보낸 횟수·실패 사유). 실패한 것은 확인 내용을 받아 다시 보내는 단추(POST .../retry)
 function cancelLine(r, c) {
   const text = `${c.payment_method_name || c.payment_method_code} ${won(c.cancel_amount)} · ${cancelStates[c.cancel_status_code] || c.cancel_status_code}`
     + (c.virtual_account_refund_status_code ? ` · ${vaStates[c.virtual_account_refund_status_code]}` : '')
@@ -20,6 +22,7 @@ function cancelLine(r, c) {
   }}, '다시 보내기'));
 }
 
+// 보기 조건으로 환불을 쪽 단위로 불러와(GET /refunds) 표를 그림
 async function load(p = 1) {
   page = p;
   const q = new URLSearchParams({page: p});
@@ -34,7 +37,9 @@ async function load(p = 1) {
   pager($('#pages'), r, load);
 }
 
+// 찾기: 첫 쪽부터 다시 불러옴
 $('#find').addEventListener('submit', e => { e.preventDefault(); act($('#find button'), () => load(1)); });
+// 처음 열 때: 위쪽 메뉴, 내려받기 단추, 권한 확인 뒤 불러옴
 (async () => {
   const me = await header('결제', 'PAYMENT');
   downloadButton(me, 'PAYMENT', '/refunds');

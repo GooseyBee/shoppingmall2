@@ -1,6 +1,7 @@
 // 관리자 상품 문의(5-24 ◆, 상담 메뉴): 답변대기 먼저, 답변 쓰기·고쳐 쓰기
 let canEdit = false;
 
+// 보기 조건으로 상품 문의를 쪽 단위로 불러와(GET /inquiries) 표를 그림. 줄마다 답변하기(고치기) 단추
 async function load(page = 1) {
   const q = new URLSearchParams({page});
   if ($('#view').value) q.set('view', $('#view').value);
@@ -21,7 +22,9 @@ async function load(page = 1) {
   pager($('#pages'), r, load);
 }
 
+// 보기 조건을 바꾸면 다시 불러옴
 $('#view').addEventListener('change', () => load(1).catch(e => say(e.message)));
+// 처음 열 때: 위쪽 메뉴, 권한 확인 뒤 불러옴
 (async () => {
   const me = await header('상품 문의', 'INQUIRY');
   canEdit = me.full || me.permissions.includes('INQUIRY:EDIT');

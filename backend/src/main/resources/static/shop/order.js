@@ -1,8 +1,11 @@
 // 주문서(5-15): 장바구니(CART) 또는 바로구매(DIRECT), 회원은 배송지 목록, 비회원은 이메일·비밀번호·약관, 금액 미리 보기, 주문 → 토스 결제창
+// fromCart: 장바구니에서 왔나(아니면 바로구매)
 const fromCart = param('from') === 'cart';
 let requestKey = uuid();   // 한 번 누르는 동안 두 번 생기지 않게(주문요청키). 결제창을 닫아 취소하면 새 키
+// items: 주문할 상품, me: 로그인한 회원, rf: 받는 분 칸, guest: 비회원 칸, terms: 비회원 약관, pointInput: 적립금 칸, last: 마지막 금액 미리 보기
 let items = [], me = null, rf, guest = null, terms = [], pointInput = null, last = null;
 
+// 주문할 상품을 읽음: 장바구니면 GET /cart(살 수 없는 줄은 뺌), 바로구매면 주소의 상품·단품·수량으로 GET /products/{id}
 async function loadItems() {
   if (fromCart) {
     const c = await api('GET', '/cart');
@@ -14,6 +17,7 @@ async function loadItems() {
   return x ? [{productVariantId: v, quantity: q, name: p.productName, option: `${x.color.name || x.color.code} / ${x.size.name || x.size.code}`, price: p.price, image: (p.images || [])[0]?.imageUrl, productId: p.productId}] : [];
 }
 
+// 금액 미리 보기: 상품·우편번호·적립금으로 POST /orders/quote를 불러 배송비·할인·최종 결제 금액·적립 예정을 보여 줌
 async function quote() {
   try {
     const r = last = await api('POST', '/orders/quote', {items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), postalCode: rf.inputs.postalCode.value.trim() || null,
@@ -35,6 +39,7 @@ async function quote() {
   } catch (e) { say(e.message, false, $('#msg2')); }
 }
 
+// 처음 열 때: 상품 목록, 회원이면 배송지 탭·적립금 칸, 비회원이면 이메일·비밀번호·약관 칸을 그리고 '결제하기'를 붙임(주문 → 토스 결제창)
 (async () => {
   ({me} = await header());
   items = await loadItems();

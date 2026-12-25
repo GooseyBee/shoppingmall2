@@ -72,18 +72,22 @@ public class PaymentService {
                           String customerName, Integer virtualAccountValidHours, LocalDateTime paymentExpiresAt) {
     }
 
+    /** 가상계좌 정보 응답 모양: 은행코드·은행이름·계좌번호(복호화한 값)·입금기한·입금일시 */
     public record VirtualAccountView(String bankCode, String bankName, String accountNumber, LocalDateTime depositExpiresAt,
                                      LocalDateTime depositedAt) {
     }
 
+    /** 결제 1건을 화면에 보여 줄 응답 모양: 수단·상태·요청/승인/취소 금액·실패 사유·매출전표 주소·가상계좌 정보 */
     public record PaymentView(long paymentId, String paymentMethodCode, String paymentStatusCode, String paymentStatusName,
                               int requestedAmount, Integer approvedAmount, int canceledTotalAmount, LocalDateTime approvedAt,
                               String failureCode, String failureContent, String salesSlipUrl, VirtualAccountView virtualAccount) {
     }
 
+    /** 결제 뒤 일부 취소할 때 받는 값: 취소할 주문상품 번호와 수량 */
     public record CancelPart(Long orderItemId, Integer quantity) {
     }
 
+    /** 결제 뒤 취소(환불) 결과 응답 모양: 환불 번호·상품 몫·배송비 환불·처음 배송비 차감·환불금액·상태·환불기한·취소된 주문상품 번호들 */
     public record RefundView(long refundId, int refundItemTotalAmount, int deliveryFeeRefundAmount,
                              int initialDeliveryFeeDeductionAmount, int refundAmount, String refundStatusCode,
                              LocalDateTime refundDueAt, List<Long> canceledOrderItemIds) {
@@ -158,6 +162,10 @@ public class PaymentService {
         }
     }
 
+    /**
+     * confirm의 실제 승인 처리: 주문을 잠그고 금액·기한을 확인한 뒤 대행사에 승인을 요청하고,
+     * 응답(성공·실패·응답 없음)에 따라 반영·실패 처리·재조회를 한 다음 결제 화면 값을 돌려줌
+     */
     private PaymentView confirmNow(String requestKey, String paymentKey, Integer amount, String guestCartTokenHash) {
         long orderId = orderIdOfRequestKey(requestKey);
         lockOrder(orderId);
@@ -384,12 +392,14 @@ public class PaymentService {
                 + " AND ci.product_variant_id IN (SELECT product_variant_id FROM order_item WHERE order_id = ?)", owner, orderId);
     }
 
+    /** 결제를 실패(FAILED)로 바꾸고 실패 일시·코드(200자까지)·내용을 적음 */
     private void fail(long payId, String code, String content, LocalDateTime now) {
         jdbc.update("UPDATE payment SET payment_status_code = 'FAILED', payment_failed_at = ?, payment_failure_code = ?, "
                         + "payment_failure_content = ?, updated_at = ? WHERE payment_id = ?",
                 now, cut(code, 200), Rules.trimToNull(content), now, payId);
     }
 
+    /** 결제를 기한만료(EXPIRED)로 바꾸고 만료 일시를 적음 */
     private void expire(long payId, LocalDateTime now) {
         jdbc.update("UPDATE payment SET payment_status_code = 'EXPIRED', payment_expired_at = ?, updated_at = ? WHERE payment_id = ?",
                 now, now, payId);
@@ -504,6 +514,10 @@ public class PaymentService {
         return cancelPaidBy(orderId, parts, orderReasonCode, content, account, "ADMIN", workerId);
     }
 
+    /**
+     * cancelPaid·adminCancelPaid가 함께 쓰는 결제 뒤 취소 본체: 취소할 줄·수량 확인 → 줄 나누기·취소·예약수량 되돌림 →
+     * 돌려줄 금액 계산 → 환불·환불상품 저장 → 대행사에 결제취소 요청. actor는 취소주체(CUSTOMER·ADMIN), workerId는 관리자 번호
+     */
     private RefundView cancelPaidBy(long orderId, List<CancelPart> parts, String orderReasonCode, String content,
                                     RefundAccount account, String actor, Long workerId) {
         LocalDateTime now = now();
@@ -716,6 +730,7 @@ public class PaymentService {
         return requestCancel(payId, refundId, amount, reasonCode, content, actor, acc, null);
     }
 
+    /** 결제취소 1줄(요청)을 저장하고 sendCancel로 대행사에 보냄. workerId가 있으면 작업자로 함께 적음. 새 결제취소 번호를 돌려줌 */
     private long requestCancel(long payId, Long refundId, int amount, String reasonCode, String content, String actor, RefundAccount acc,
                                Long workerId) {
         LocalDateTime now = now();
@@ -889,6 +904,7 @@ public class PaymentService {
         }
     }
 
+    /** 결제취소를 실패로 바꾸고, 연결된 환불도 실패로 바꾼 뒤 관리자 확인용 경고 로그를 남김 */
     private void failCancel(long cancelId, String code, String content) {
         LocalDateTime now = now();
         jdbc.update("UPDATE payment_cancel SET cancel_status_code = 'FAILED', cancel_failure_code = ?, cancel_failure_content = ?, "
@@ -946,6 +962,7 @@ public class PaymentService {
         log.warn("늦은 가상계좌 입금: 주문 {} 결제 {} {}원. 손님에게 환불 계좌를 받아야 함(환불 {}, 관리자 연락 필요)", orderId, payId, balance, refundId);
     }
 
+    /** 손님 주문 화면용 환불 한 줄 요약. accountNeeded면 환불 계좌를 받아야 함 */
     public record RefundSummary(long refundId, String refundReasonCode, int refundAmount, String refundStatusCode, LocalDateTime refundDueAt,
                                 boolean accountNeeded) {
     }
@@ -1356,6 +1373,7 @@ public class PaymentService {
                 (rs, i) -> rs.getLong(1), orderId).stream().findFirst().map(this::view).orElse(null);
     }
 
+    /** 결제 번호로 결제 화면 값(PaymentView)을 만듦. 가상계좌가 있으면 계좌번호를 복호화하고 상태 이름을 코드표에서 붙임 */
     PaymentView view(long payId) {
         var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ?", payId);
         VirtualAccountView va = jdbc.query("SELECT * FROM payment_virtual_account WHERE payment_id = ?", (rs, i) -> new VirtualAccountView(
@@ -1372,6 +1390,7 @@ public class PaymentService {
 
     // ───────── 도움 ─────────
 
+    /** 주문 줄을 FOR UPDATE로 잠그고 그 줄을 돌려줌. 주문이 없으면 ORDER_NOT_FOUND 오류 */
     private Map<String, Object> lockOrder(long orderId) {
         var list = jdbc.queryForList("SELECT * FROM orders WHERE order_id = ? FOR UPDATE", orderId);
         if (list.isEmpty()) throw ApiException.notFound("ORDER_NOT_FOUND", "주문을 찾을 수 없습니다");
@@ -1387,6 +1406,7 @@ public class PaymentService {
         return orderCollection(orderId, false);
     }
 
+    /** 주문의 모든 주문상품이 주어진 상태인지 확인(주문상품이 없으면 false) */
     private boolean allItems(long orderId, String status) {
         var s = jdbc.queryForList("SELECT order_item_status_code FROM order_item WHERE order_id = ?", String.class, orderId);
         return !s.isEmpty() && s.stream().allMatch(status::equals);
@@ -1407,6 +1427,7 @@ public class PaymentService {
         return list.get(0);
     }
 
+    /** 지금 적용되는 가상계좌 결제정책의 입금기한(분)을 읽음. 정책이 없으면 오류 */
     private int depositMinutes(LocalDateTime at) {
         var list = jdbc.queryForList("SELECT deposit_limit_minute_count FROM payment_policy WHERE payment_method_code = 'VIRTUAL_ACCOUNT' "
                 + "AND policy_start_at <= ? ORDER BY policy_start_at DESC LIMIT 1", Integer.class, at);
@@ -1421,6 +1442,7 @@ public class PaymentService {
         return cut(s, 100);
     }
 
+    /** 주문자 이름을 읽어 결제창에 보낼 값으로 돌려줌(주문자가 없으면 null) */
     private String ordererName(long orderId) {
         var orderer = orders.view(orderId).orderer();
         return orderer == null ? null : orderer.name();
@@ -1437,6 +1459,7 @@ public class PaymentService {
         }
     }
 
+    /** 대행사 요청·응답을 결제대행사요청 1줄로 남김: 결과(성공·실패·응답 없음)와 오류 코드, 원문은 암호화하고 90일 뒤 비울 날을 적음 */
     private void logRequest(long payId, Long cancelId, String type, GatewayResponse r) {
         LocalDateTime now = now();
         String result = !r.responded() ? "NO_RESPONSE" : r.ok() ? "SUCCESS" : "FAILED";
@@ -1481,6 +1504,7 @@ public class PaymentService {
         };
     }
 
+    /** 토스 카드 종류(신용·체크·기프트)를 우리 코드(CREDIT·DEBIT·GIFT)로 바꿈. 모르는 값은 null */
     private static String cardType(String s) {
         if (s == null) return null;
         return switch (s) {
@@ -1505,6 +1529,7 @@ public class PaymentService {
         }
     }
 
+    /** 대행사 응답 JSON 글을 Map으로 읽음. 비었거나 읽지 못하면 빈 Map */
     Map<String, Object> parse(String text) {
         if (text == null || text.isBlank()) return Map.of();
         try {
@@ -1515,41 +1540,50 @@ public class PaymentService {
         }
     }
 
+    /** 읽은 Map을 Map<String, Object>로 바꿔 돌려줌(형 변환 도움) */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> castMap(Map<?, ?> m) {
         return (Map<String, Object>) m;
     }
 
+    /** Map에서 k 값이 Map이면 그것을, 아니면 null을 돌려줌 */
     static Map<String, Object> map(Map<String, Object> m, String k) {
         return m.get(k) instanceof Map<?, ?> x ? castMap(x) : null;
     }
 
+    /** Map에서 k 값을 글자로 돌려줌(없으면 null) */
     static String str(Map<String, Object> m, String k) {
         Object v = m.get(k);
         return v == null ? null : v.toString();
     }
 
+    /** Map에서 k 값이 숫자면 int로, 아니면 기본값 d를 돌려줌 */
     static int intOr(Map<String, Object> m, String k, int d) {
         return m.get(k) instanceof Number n ? n.intValue() : d;
     }
 
+    /** DB 조회 결과 Map에서 k 칸의 숫자를 long으로 읽음 */
     private static long num(Map<String, Object> m, String k) {
         return ((Number) m.get(k)).longValue();
     }
 
+    /** 값이 있으면 암호화해서, 없으면 null을 돌려줌 */
     private String enc(String s) {
         return s == null ? null : crypto.encrypt(s);
     }
 
+    /** 빈 글자(공백만 있는 것 포함)를 null로 바꿈 */
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s;
     }
 
+    /** 글자를 최대 max자까지 자름(null이면 null) */
     private static String cut(String s, int max) {
         if (s == null) return null;
         return s.length() <= max ? s : s.substring(0, max);
     }
 
+    /** 글자의 SHA-256 해시를 16진수 글자로 돌려줌(통지 키가 없을 때 원문으로 키를 만듦) */
     private static String sha256(String s) {
         try {
             byte[] d = MessageDigest.getInstance("SHA-256").digest((s == null ? "" : s).getBytes(StandardCharsets.UTF_8));
@@ -1559,6 +1593,7 @@ public class PaymentService {
         }
     }
 
+    /** 지금 시각(나노초를 0으로 맞춤) */
     private static LocalDateTime now() {
         return LocalDateTime.now().withNano(0);
     }

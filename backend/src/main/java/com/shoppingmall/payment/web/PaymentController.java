@@ -33,9 +33,11 @@ public class PaymentController {
     @Value("${TOSS_CLIENT_KEY:}")
     private String clientKey;
 
+    /** 결제 시작 요청: 고른 결제수단 코드 */
     public record StartRequest(String paymentMethod) {
     }
 
+    /** 결제 승인 요청: 결제창이 돌려준 paymentKey, orderId(= 결제요청키), 금액 */
     public record ConfirmRequest(String paymentKey, String orderId, Integer amount) {
     }
 
@@ -45,6 +47,7 @@ public class PaymentController {
         return codes.names("BANK").entrySet().stream().map(e -> Map.of("code", e.getKey(), "name", e.getValue())).toList();
     }
 
+    /** GET /api/payments/config: 브라우저가 결제창을 띄울 클라이언트 키와 키가 설정됐는지 여부 */
     @GetMapping("/payments/config")
     public Map<String, Object> config() {
         return Map.of("clientKey", clientKey, "configured", !clientKey.isBlank());
@@ -66,6 +69,7 @@ public class PaymentController {
         return payments.startResendFee(orderId, r.paymentMethod(), req.getRemoteAddr());
     }
 
+    /** POST /api/orders/{orderId}/payments: 내 주문인지 확인한 뒤 결제하기(결제 1줄 준비). 결제창에 넘길 값을 돌려줌 */
     @PostMapping("/orders/{orderId}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public Started start(@PathVariable long orderId, @RequestBody StartRequest r, HttpServletRequest req) {

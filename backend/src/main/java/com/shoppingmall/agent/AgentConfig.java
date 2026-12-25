@@ -16,13 +16,16 @@ public class AgentConfig {
     /** mode: anthropic(진짜 Claude, 요금 듦) · local(서버 안 연습용, 요금 없음 ◆ 2026-12-24) */
     public record AgentSettings(boolean enabled, String customerAgentId, String adminAgentId, String environmentId, String mode) {
 
+        /** mode 없이 만들면 anthropic(진짜 Claude)으로 둠. */
         public AgentSettings(boolean enabled, String customerAgentId, String adminAgentId, String environmentId) {
             this(enabled, customerAgentId, adminAgentId, environmentId, "anthropic");
         }
 
+        /** 연습용(local) 모드면 true. */
         public boolean local() { return "local".equals(mode); }
     }
 
+    /** 설정 파일(agent.*)에서 스위치·에이전트 번호·환경 번호·모드를 읽어 AgentSettings를 만듦. */
     @Bean
     public AgentSettings agentSettings(@Value("${agent.enabled:false}") boolean enabled,
                                        @Value("${agent.customer-agent-id:}") String customerAgentId,
@@ -35,6 +38,7 @@ public class AgentConfig {
                 local && adminAgentId.isBlank() ? "local_admin" : adminAgentId, environmentId, local ? "local" : "anthropic");
     }
 
+    /** 설정에 맞는 창구(꺼짐·연습용·진짜)를 스프링에 등록함. */
     @Bean
     public AgentGateway agentGateway(AgentSettings s) {
         return gatewayFor(s);

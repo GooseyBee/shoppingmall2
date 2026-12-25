@@ -11,7 +11,12 @@ import com.shoppingmall.point.PointService;
 
 /** No outbound adapters, Spring beans or shared customer state. */
 final class AgentLab {
+    /** 비교에 쓰는 고정 영수증 한 장(상품값·할인·적립금·배송비·합계·적립금 배분·상태). */
     record Receipt(int product, int discount, int points, int shipping, int total, List<Integer> shares, String status) {}
+    /**
+     * 고정 기준 영수증과 시나리오(NORMAL·DRIFT·POLICY·ALLOCATION)별 후보 영수증을 칸마다 비교함.
+     * 다른 칸은 발견(Finding)으로, 두 영수증과 비교 결과는 facts로 보고서에 담음.
+     */
     static void compare(Report r,String scenario) {
         var old = new Receipt(62000,5000,1000,3000,59000,List.of(501,499),"PAID");
         var next = switch (scenario) {
@@ -35,12 +40,18 @@ final class AgentLab {
         r.facts.put("비교",r.findings.isEmpty() ? "일치" : "차이 발견");
     }
 
+    /** 모의 실행 중 생긴 일 하나(시각·누가·내용). */
     record Event(Instant at,String actor,String detail) {}
+    /** 모의 주문 시험 결과 묶음(요청 수·동시 최대·판매·남은 재고·초과 판매·중복 결제·차이·처리 속도·응답 시간·감지 시간·증거·사건 순서). */
     record Trial(int requests,int peak,int sold,int remaining,int oversold,int duplicatePayments,
                  int stockDifference,int pointDifference,int duplicateRefunds,double requestsPerSecond,
                  long p95Micros,long p99Micros,long detectionMicros,OrderEvidence.Snapshot snapshot,
                  Integer providerAmount,List<Event> timeline) {}
 
+    /**
+     * 합성 고객 1000명이 재고 10개를 동시에 사는 장면을 서버 안에서만 흉내 내고 결과(Trial)를 돌려줌.
+     * fault가 true면 결제 응답이 유실된 경우로 만들어, 증거 점검(OrderEvidence)이 문제를 찾는 데 걸린 시간도 잼.
+     */
     static Trial simulate(boolean fault) {
         var ids = new ArrayList<>(IntStream.range(0,1000).boxed().toList());
         Collections.shuffle(ids,new Random(1225));

@@ -25,6 +25,7 @@ class FaqEmbeddingModelTest {
     @Autowired FaqSearchService search;
     @Autowired EmbeddingService embeddings;
 
+    /** 시험 세트 전체를 실제 검색 경로로 돌려 dev·test 각각 70% 이상 맞히는지 검사하고, 결과를 정확도 기록에 더한다. */
     @Test
     void 시험_세트_전체() throws IOException {
         assertThat(embeddings.on()).isTrue();
@@ -54,6 +55,7 @@ class FaqEmbeddingModelTest {
         assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo((int) Math.ceil((all[0] + all[1]) * 0.7));
     }
 
+    /** 낱말 하나("언제")는 벡터 검색이 못 찾으면 낱말 검색으로 대신하고, 문장은 벡터 검색 그대로인지 검사한다. */
     @Test
     void 낱말_하나는_벡터가_못_찾으면_낱말_검색으로_대신함() {
         // 사용자 "언제라고 쳐도 아무것도안나옴"(2026-12-24)

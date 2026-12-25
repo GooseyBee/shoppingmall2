@@ -101,6 +101,10 @@ public class DeliveryAdminService {
 
     // ───────── 송장 ─────────
 
+    /**
+     * 관리자 송장 목록: 상태·출력일 기간·송장번호·주문번호로 걸러 최근 출력한 것부터 한 쪽(50개)씩.
+     * 받는 분 이름은 가리고, 분실로 적은 송장인지(lostIssue)도 함께 돌려줌
+     */
     public Found deliveries(String status, LocalDate from, LocalDate to, String trackingNumber, String orderNumber, int page) {
         checkPage(page);
         status = Rules.trimToNull(status);
@@ -163,20 +167,24 @@ public class DeliveryAdminService {
 
     // ───────── 도우미 ─────────
 
+    /** 검색 조건 하나를 SQL 조각·접속기록용 글·인자 목록에 함께 더함 */
     private static void add(List<String> sql, List<String> text, List<Object> args, String s, String t, Object a) {
         sql.add(s);
         text.add(t);
         args.add(a);
     }
 
+    /** DB의 0/1(또는 true/false 숫자) 값을 boolean으로 바꿈 */
     private static boolean yes(Object n) {
         return ((Number) n).intValue() != 0;
     }
 
+    /** 쪽 번호가 1~1,000,000 안인지 검사 */
     private static void checkPage(int page) {
         Rules.check(page >= 1 && page <= 1_000_000, "INVALID_PAGE", "쪽 번호를 확인해 주세요");
     }
 
+    /** 번호로 한 줄을 조회해 돌려줌. 없으면 code·message로 찾을 수 없음 오류 */
     private Map<String, Object> one(String sql, long id, String code, String message) {
         return jdbc.queryForList(sql, id).stream().findFirst().orElseThrow(() -> ApiException.notFound(code, message));
     }

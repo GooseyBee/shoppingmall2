@@ -27,6 +27,7 @@ public class GradeService {
 
     private final JdbcTemplate jdbc;
 
+    /** 등급 추가·고치기 요청: 이름, 최소 구매 금액, 산정 개월 수(비우면 전체 기간), 추가 적립률, 정렬 순번, 사용 여부 */
     public record GradeEdit(String name, Integer minimumPurchaseAmount, Integer calculationMonthCount, BigDecimal extraPointRate, Integer sortSequence, Boolean used) {
     }
 
@@ -35,6 +36,7 @@ public class GradeService {
             + "(SELECT MAX(h.status_changed_at) FROM order_item_status_history h WHERE h.order_item_id = oi.order_item_id AND h.changed_status_code IN ('CONFIRMED','EXCHANGED')) AS confirmed_at "
             + "FROM order_item oi JOIN orders o ON o.order_id = oi.order_id WHERE o.member_id IS NOT NULL AND oi.order_item_status_code IN ('CONFIRMED','EXCHANGED')";
 
+    /** 등급 목록: 모든 등급과 등급마다 탈퇴하지 않은 회원 수. 쓰는 등급부터, 정렬 순번 순 */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
         return jdbc.queryForList("SELECT g.*, (SELECT COUNT(*) FROM member m WHERE m.member_grade_id = g.member_grade_id AND m.member_status_code <> 'WITHDRAWN') AS member_count "
@@ -110,6 +112,7 @@ public class GradeService {
         return Map.of("asOf", asOf, "grades", rows, "targetGradeId", target == null ? 0 : target);
     }
 
+    /** 확정 주문상품 목록 중 산정 기간(asOf 전 months개월, months가 null이면 전체) 안의 결제금액을 더해 돌려준다 */
     static long sum(List<Map<String, Object>> items, Integer months, LocalDateTime asOf) {
         LocalDateTime from = months == null ? LocalDateTime.MIN : asOf.minusMonths(months);
         long s = 0;

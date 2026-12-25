@@ -19,6 +19,7 @@ BASE = "2020-01-01 00:00"
 
 
 def data():
+    """시험에 넣을 데이터를 모은다: 코드 사전(code_data), 주문·결제·배송 예시, 고객·상품 예시, 관리자 예시. 표 이름 → 줄 목록 사전을 돌려준다."""
     d = {"code_group": [[g, n, True, BASE, None, BASE, None] for g, n in code_data.groups],
          "code": [[g, c, n, s, True, BASE, None, BASE, None] for g, c, n, s in code_data.codes]}
     with contextlib.redirect_stdout(io.StringIO()):
@@ -33,6 +34,7 @@ SYSFK = ("created_by", "updated_by")
 def order(names):
     # 등록·수정사용자번호는 모두 admin을 가리킴(D280). admin_role ↔ admin이 서로 가리키므로 이 두 칸은 빼고,
     # admin_role(만든 이 비어 있음)과 admin 뒤에 나머지를 넣는다
+    """표 이름들을 FK가 가리키는 표가 먼저 오도록 순서를 정해 돌려준다. 순환 참조가 있으면 멈춘다."""
     deps = {n: ({c[6].split(".")[0] for c in SCHEMA[n]["cols"] if "FK" in c[2] and c[1] not in SYSFK}
                 | ({"admin"} if n not in ("admin", "admin_role") else set())) - {n} for n in names}
     out, done = [], set()
@@ -44,6 +46,7 @@ def order(names):
 
 
 def lit(v, dom):
+    """파이썬 값 v를 SQL 글자(NULL, TRUE/FALSE, 숫자, 따옴표 글)로 바꾼다. dom이 '여부'이면 "true"·"Y" 글자도 참/거짓으로 본다."""
     if dom == "여부" and v in ("true", "false", "Y", "N"): v = v in ("true", "Y")
     if v is None: return "NULL"
     if isinstance(v, bool): return "TRUE" if v else "FALSE"
@@ -52,6 +55,7 @@ def lit(v, dom):
 
 
 def run(sql):
+    """SQL 글을 시험용 MySQL에 넣어 실행하고(--force: 오류가 나도 계속), 오류 줄 목록을 돌려준다."""
     r = subprocess.run(MYSQL + ["--force"], input=sql.encode(), capture_output=True)
     return [l for l in r.stderr.decode().splitlines() if "Using a password" not in l]
 
@@ -75,6 +79,7 @@ NEG = [
 
 
 def main():
+    """SQL 파일로 표를 모두 만들고, 예시 데이터를 FK 순서대로 한 줄씩 넣어 막힌 줄을 찾은 뒤 결과를 docs/점검/MySQL_시험.md에 적는다."""
     files = sorted(glob.glob(os.path.join(ROOT, "sql", "테이블", "*", "*.sql")))
     create = ["SET NAMES utf8mb4;", "SET FOREIGN_KEY_CHECKS = 0;"]
     for f in files:

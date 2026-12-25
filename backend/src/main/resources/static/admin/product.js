@@ -1,4 +1,6 @@
+// 관리자 상품 등록·수정 화면: 기본 정보, 판매상태, 단품·재고, 소재·고시·실측, 사진, 가격, 전시(진열·대표 카테고리·함께 스타일링)를 다룸
 let id = new URLSearchParams(location.search).get('id'), C = {}, P = null, canEdit = false, canStock = false, canDelete = false;
+// nm: 코드값을 이름으로, val: 칸 글자(비면 null), num: 칸 숫자, local: datetime-local 칸에 넣을 모양, won: 원 단위 표시
 const nm = (g, v) => (C[g] || {})[v] || v || '';
 const val = s => { const v = $(s).value.trim(); return v === '' ? null : v; };
 const num = s => { const v = val(s); return v === null ? null : Number(v); };
@@ -22,6 +24,7 @@ function editor(box, cols, rows, save) {
     canEdit ? el('div', {className: 'row'}, el('button', {type: 'button', className: 'small', onclick: () => add({})}, '줄 더하기'), saveBtn) : '');
 }
 
+// 기본 정보 칸들을 읽어 상품 저장(POST·PUT /products)에 보낼 모양으로 만듦
 function baseBody() {
   return {productCode: val('#productCode'), productName: val('#productName'), productEnglishName: val('#productEnglishName'),
     productDescription: val('#productDescription'), seasonCode: val('#seasonCode'), saleEndAt: val('#saleEndAt'),
@@ -31,6 +34,7 @@ function baseBody() {
     functionalProduct: $('#functionalProduct').checked, kcCertificationTarget: $('#kcCertificationTarget').checked, productVideoUrl: val('#productVideoUrl')};
 }
 
+// 상품 한 건을 불러와(GET /products/{id}) 기본 정보·판매상태·단품·소재·고시·실측·가격·이력 칸을 모두 다시 채움
 async function load() {
   P = await api('GET', '/products/' + id);
   document.title = P.product_name + ' - 관리자';
@@ -103,7 +107,9 @@ async function load() {
     `${h.previous_sale_status_code ? nm('SALE_STAT', h.previous_sale_status_code) + ' → ' : ''}${nm('SALE_STAT', h.changed_sale_status_code)}`, h.worker_id ? '관리자 ' + h.worker_id : '자동'])));
 }
 
+// 화면에서 고치는 중인 사진 목록('이미지 저장'을 눌러야 서버에 들어감)
 let images = [];
+// 사진 목록을 그림: 사진마다 색 고르기, 위로(순서 바꾸기), 빼기 단추. 첫 사진이 대표
 function drawImages() {
   const colors = Object.fromEntries([...new Set(P.variants.map(v => v.color_code))].map(c => [c, nm('COLR', c)]));
   $('#images').replaceChildren(...images.map((im, i) => el('div', {className: 'row'}, thumb(im.imageUrl, 'thumb80'),
@@ -113,6 +119,7 @@ function drawImages() {
   if (!images.length) $('#images').append(el('p', {className: 'note'}, '이미지가 없습니다'));
 }
 
+// 사진 파일을 고르면 파일마다 POST /product-images로 올리고 사진 목록에 더함
 $('#file').onchange = () => act($('#file'), async () => {
   for (const f of $('#file').files) {
     const fd = new FormData(); fd.append('file', f);
@@ -125,8 +132,10 @@ $('#file').onchange = () => act($('#file'), async () => {
   drawImages();
   say('올렸습니다. "이미지 저장"을 눌러야 상품에 들어갑니다', true);
 });
+// 이미지 저장: 지금 사진 목록과 순서를 PUT /products/{id}/images로 저장
 $('#saveImages').onclick = () => act($('#saveImages'), async () => { await api('PUT', `/products/${id}/images`, images); say('이미지를 저장했습니다', true); await load(); });
 
+// 기본 정보 저장: 상품 번호가 있으면 고치고(PUT), 없으면 새로 등록(POST)한 뒤 주소에 번호를 붙이고 다시 불러옴
 $('#base').addEventListener('submit', e => {
   e.preventDefault();
   act($('#saveBase'), async () => {
@@ -139,12 +148,14 @@ $('#base').addEventListener('submit', e => {
   }).then(() => $('#msg').scrollIntoView({block: 'center'}));
 });
 
+// 판매 예약: 고른 일시에 판매가 시작되게 저장. 바로 아래 줄은 예약 취소
 $('#reserve').onclick = () => act($('#reserve'), async () => {
   if (!val('#reserveAt')) throw new Error('예약 일시를 적어 주세요');
   await api('POST', `/products/${id}/status`, {saleStatusCode: 'READY', saleStartAt: val('#reserveAt')}); say('판매를 예약했습니다', true); await load();
 });
 $('#unreserve').onclick = () => act($('#unreserve'), async () => { await api('POST', `/products/${id}/status`, {saleStatusCode: 'READY'}); say('예약을 취소했습니다', true); await load(); });
 
+// 단품 만들기: 고른 색 × 사이즈로 단품을 만들고(POST .../variants), 첫 입고 수량을 적었으면 단품마다 입고
 $('#addVariants').onclick = () => act($('#addVariants'), async () => {
   const pick = box => [...box.querySelectorAll('input:checked')].map(i => i.value);
   const r = await api('POST', `/products/${id}/variants`, {colorCodes: pick($('#colors')), sizeCodes: pick($('#sizes')), stockAlertQuantity: num('#alertQty')});
@@ -154,7 +165,9 @@ $('#addVariants').onclick = () => act($('#addVariants'), async () => {
   await load();
 });
 
+// 할인 방식에 따라 할인율·할인금액 칸을 보이거나 숨김
 $('#method').onchange = () => { $('#rate').hidden = $('#method').value !== 'RATE'; $('#dcPrice').hidden = $('#method').value !== 'PRICE'; };
+// 가격 넣기: 정상가·할인·시작 일시를 POST /products/{id}/prices로 저장
 $('#addPrice').onclick = () => act($('#addPrice'), async () => {
   const m = $('#method').value || 'NONE';
   await api('POST', `/products/${id}/prices`, {normalPrice: num('#normalPrice'), discountMethodCode: m, discountRate: m === 'RATE' ? num('#rate') : null,
@@ -166,6 +179,7 @@ $('#addPrice').onclick = () => act($('#addPrice'), async () => {
 
 // ───────── 전시: 진열된 곳·대표 카테고리·함께 스타일링(5-10, DISPLAY 권한) ─────────
 let canDisplay = false, canDisplayEdit = false, links = [];
+// 전시 정보를 불러와(GET /products/{id}/display) 진열된 곳·대표 카테고리 고르기·함께 스타일링 목록을 채움
 async function loadDisplay() {
   if (!canDisplay || !id) return;
   const d = await api('GET', `/products/${id}/display`);
@@ -177,6 +191,7 @@ async function loadDisplay() {
   links = d.links.map(l => ({id: l.linked_product_id, code: l.product_code, name: l.product_name, status: l.sale_status_code}));
   drawLinks();
 }
+// 함께 스타일링 상품 표를 그림: 순서 바꾸기(↑↓)·빼기 단추
 function drawLinks() {
   $('#links').replaceChildren(...links.map((l, i) => row([i + 1, l.id, l.code || '', l.name || '(저장하면 보임)', nm('SALE_STAT', l.status),
     el('td', {},
@@ -185,14 +200,18 @@ function drawLinks() {
       el('button', {type: 'button', className: 'small', disabled: !canDisplayEdit, onclick: () => { links.splice(i, 1); drawLinks(); }}, '빼기'))])));
   if (!links.length) $('#links').append(el('tr', {}, el('td', {colSpan: 6, className: 'center'}, '연결한 상품이 없습니다')));
 }
+// 상품 번호로 함께 스타일링 줄 더하기
 $('#addLink').onclick = () => { const n = num('#linkNo'); if (n) { links.push({id: n}); $('#linkNo').value = ''; drawLinks(); } };
+// 함께 스타일링 목록 저장(PUT /products/{id}/links)
 $('#saveLinks').onclick = () => act($('#saveLinks'), async () => {
   await api('PUT', `/products/${id}/links`, links.map(l => ({linkedProductId: l.id, productLinkTypeCode: 'STYLING'}))); say('함께 스타일링을 저장했습니다', true); await loadDisplay();
 });
+// 대표 카테고리 저장(PUT /products/{id}/representative-category)
 $('#saveRepresentative').onclick = () => act($('#saveRepresentative'), async () => {
   await api('PUT', `/products/${id}/representative-category`, {displayGroupId: val('#representative') && Number(val('#representative'))}); say('대표 카테고리를 저장했습니다', true); await loadDisplay();
 });
 
+// 처음 열 때: 위쪽 메뉴를 그리고 권한(수정·삭제·재고·전시)을 확인, 코드 목록으로 고르기 칸을 채운 뒤 상품 번호가 있으면 불러옴
 (async () => {
   const me = await header(id ? '상품 수정' : '상품 등록', 'PRODUCT');
   canEdit = me.full || me.permissions.includes('PRODUCT:EDIT');

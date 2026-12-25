@@ -1,7 +1,9 @@
 // AI 상담 창(에이전트 구현 플랜 3·4단계 ◆). 손님 화면과 관리자 화면이 같이 씀: window.oraeAgent({base, title, intro, fallback}).
 // 서버하고만 이야기함(Anthropic 키·세션 번호는 화면에 오지 않음). 답은 text/event-stream을 fetch로 읽음(POST라서 EventSource 못 씀).
 // 바꾸는 일(주문 취소, 1:1 문의, 적립금 조정)은 승인 카드에서 '허락'을 눌러야 실행됨.
+// 바깥과 이름이 겹치지 않게 함수 안에 감싸 둠
 (function () {
+  // 화면 요소 만들기(태그, 속성, 안에 넣을 것)
   function h(tag, props, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) k in e ? e[k] = v : e.setAttribute(k, v);
@@ -9,6 +11,7 @@
     return e;
   }
 
+  // 상담 창 만들기: cfg(base 주소, 제목, 첫 인사, 1:1 문의 주소)를 받아 창을 붙이고, 창을 여닫는 open 함수를 돌려줌
   window.oraeAgent = function (cfg) {
     if (!document.querySelector('link[data-agent]')) document.head.append(h('link', {rel: 'stylesheet', href: '/shop/agent.css', 'data-agent': '1'}));
     const log = h('div', {className: 'agent-log', role: 'log', 'aria-live': 'polite'});
@@ -29,9 +32,11 @@
     document.body.append(panel);
     let started = false, busy = false, bubble = null;
 
+    // line: 대화 줄 하나 더하기(who = me·bot·note), lock: 답을 받는 동안 보내기를 막음
     const line = (who, text) => { const p = h('p', {className: 'agent-' + who}, text); log.append(p); log.scrollTop = log.scrollHeight; return p; };
     const lock = on => { busy = on; send.disabled = on; input.disabled = on; };
 
+    // 승인 카드: 허락·거절을 누르면 그 결정을 서버에 보내고(.../calls/{번호}) 이어지는 답을 받음
     function card(c) {
       const yes = h('button', {type: 'button'}, '허락'), no = h('button', {type: 'button', className: 'ghost'}, '거절');
       const box = h('div', {className: 'agent-card'}, h('b', {}, '승인이 필요합니다'), h('p', {}, c.what), h('div', {}, yes, no));
@@ -41,6 +46,7 @@
       log.append(box); log.scrollTop = log.scrollHeight;
     }
 
+    // 서버에서 온 사건 하나 처리: message는 답 글에 이어 붙이고, approval은 승인 카드, tool 실패·error는 안내 줄
     function on(event, data) {
       if (event === 'message') { bubble = bubble || line('bot', ''); bubble.textContent += (bubble.textContent ? '\n' : '') + data.text; }
       else if (event === 'approval') { bubble = null; card(data); }
@@ -48,6 +54,7 @@
       else if (event === 'error') { bubble = null; line('note', data.message); }
     }
 
+    // 서버에 POST로 보내고 답(event-stream)을 조각조각 읽어 on()으로 넘김. 실패하면 안내 줄
     async function stream(path, body) {
       lock(true); bubble = null;
       try {
@@ -72,6 +79,7 @@
       } finally { lock(false); input.focus(); }
     }
 
+    // 보내기: 처음이면 동의를 확인한 뒤 내 글을 보이고 .../messages로 보냄
     form.onsubmit = e => {
       e.preventDefault();
       const text = input.value.trim();
@@ -80,11 +88,13 @@
       line('me', text); input.value = '';
       stream(cfg.base + '/messages', {text, consent: consent.checked});
     };
+    // Enter = 보내기(Shift+Enter는 줄바꿈), 닫기 단추, 새 대화(.../end 뒤 처음 상태로)
     input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
     close.onclick = () => { panel.hidden = true; };
     reset.onclick = async () => { await fetch(cfg.base + '/end', {method: 'POST'}); log.replaceChildren(); started = false; consentRow.hidden = false; consent.checked = false; line('bot', cfg.intro); };
 
     let loaded = false;
+    // 창 열기·닫기. 처음 열 때 인사를 보이고 기다리던 승인이 있으면 다시 보여 줌
     return async function open() {
       panel.hidden = !panel.hidden;
       if (panel.hidden || loaded) { input.focus(); return; }

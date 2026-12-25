@@ -32,15 +32,19 @@ public class AdminProductController {
     private final ProductImageStore images;
     private final CodeService codes;
 
+    /** 판매상태 바꾸기 요청: 바꿀 판매상태와 판매 예약 일시 */
     public record StatusRequest(String saleStatusCode, LocalDateTime saleStartAt) {
     }
 
+    /** 단품 재고 알림 기준 바꾸기 요청 */
     public record AlertRequest(Integer stockAlertQuantity) {
     }
 
+    /** 입고 요청: 들어온 수량 */
     public record StockInRequest(Integer quantity) {
     }
 
+    /** GET /api/admin/products: 관리자 상품 목록(검색어·판매상태·쪽). 판매상태 이름표도 함께 주고 접속기록에 조회조건을 남김 */
     @GetMapping("/products")
     @AdminApi(menu = Menu.PRODUCT, task = Task.VIEW)
     public Map<String, Object> list(@RequestParam(required = false) String keyword, @RequestParam(required = false) String status,
@@ -75,6 +79,7 @@ public class AdminProductController {
         return m;
     }
 
+    /** GET /api/admin/products/{id}: 상품 상세(단품·이미지·실측·소재·고시·가격 등) */
     @GetMapping("/products/{id}")
     @AdminApi(menu = Menu.PRODUCT, task = Task.VIEW)
     public Map<String, Object> detail(@PathVariable long id) {
@@ -83,6 +88,7 @@ public class AdminProductController {
         return d;
     }
 
+    /** POST /api/admin/products: 상품 등록(준비중으로 저장). 새 상품 번호를 돌려줌 */
     @PostMapping("/products")
     @ResponseStatus(HttpStatus.CREATED)
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
@@ -92,6 +98,7 @@ public class AdminProductController {
         return Map.of("productId", id);
     }
 
+    /** PUT /api/admin/products/{id}: 상품 정보 수정 */
     @PutMapping("/products/{id}")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> update(@PathVariable long id, @RequestBody ProductInput in) {
@@ -99,6 +106,7 @@ public class AdminProductController {
         return done("상품 정보 수정", id);
     }
 
+    /** POST /api/admin/products/{id}/status: 판매상태 바꾸기(판매 예약·판매중·일시중지·판매종료) */
     @PostMapping("/products/{id}/status")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> status(@PathVariable long id, @RequestBody StatusRequest r) {
@@ -106,6 +114,7 @@ public class AdminProductController {
         return done("판매상태 " + r.saleStatusCode() + (r.saleStartAt() == null ? "" : " 예약 " + r.saleStartAt()), id);
     }
 
+    /** POST /api/admin/products/{id}/variants: 색상 × 사이즈 단품 만들기. 만든 단품 번호들을 돌려줌 */
     @PostMapping("/products/{id}/variants")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> addVariants(@PathVariable long id, @RequestBody VariantInput in) {
@@ -114,6 +123,7 @@ public class AdminProductController {
         return Map.of("productVariantIds", made);
     }
 
+    /** PUT /api/admin/product-variants/{variantId}: 단품의 재고 알림 기준 바꾸기 */
     @PutMapping("/product-variants/{variantId}")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> changeVariant(@PathVariable long variantId, @RequestBody AlertRequest r) {
@@ -122,9 +132,11 @@ public class AdminProductController {
         return Map.of("changed", true);
     }
 
+    /** 단품 판매중지 켜고 끄기 요청 */
     public record SaleStopRequest(Boolean saleStopped) {
     }
 
+    /** PUT /api/admin/product-variants/{variantId}/sale-stopped: 단품 판매중지 켜고 끄기 */
     @PutMapping("/product-variants/{variantId}/sale-stopped")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> changeVariantSaleStopped(@PathVariable long variantId, @RequestBody SaleStopRequest r) {
@@ -134,6 +146,7 @@ public class AdminProductController {
         return Map.of("changed", true);
     }
 
+    /** DELETE /api/admin/product-variants/{variantId}: 단품 지우기(쓰인 적 없는 단품만) */
     @DeleteMapping("/product-variants/{variantId}")
     @AdminApi(menu = Menu.PRODUCT, task = Task.DELETE)
     public Map<String, Object> deleteVariant(@PathVariable long variantId) {
@@ -151,6 +164,7 @@ public class AdminProductController {
         return Map.of("stockedIn", r.quantity());
     }
 
+    /** POST /api/admin/product-images: 이미지 파일을 올려 저장하고 이미지 주소를 돌려줌 */
     @PostMapping("/product-images")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> upload(@RequestParam("file") MultipartFile file) {
@@ -159,6 +173,7 @@ public class AdminProductController {
         return Map.of("imageUrl", url);
     }
 
+    /** PUT /api/admin/products/{id}/images: 상품 이미지 목록을 통째로 저장(보낸 순서가 이미지순번) */
     @PutMapping("/products/{id}/images")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> saveImages(@PathVariable long id, @RequestBody List<ImageInput> rows) {
@@ -166,6 +181,7 @@ public class AdminProductController {
         return done("이미지 저장", id);
     }
 
+    /** PUT /api/admin/products/{id}/measurements: 실측 목록을 통째로 저장 */
     @PutMapping("/products/{id}/measurements")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> saveMeasurements(@PathVariable long id, @RequestBody List<MeasurementInput> rows) {
@@ -173,6 +189,7 @@ public class AdminProductController {
         return done("실측 저장", id);
     }
 
+    /** PUT /api/admin/products/{id}/materials: 소재 구성 목록을 통째로 저장 */
     @PutMapping("/products/{id}/materials")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> saveMaterials(@PathVariable long id, @RequestBody List<MaterialInput> rows) {
@@ -180,6 +197,7 @@ public class AdminProductController {
         return done("소재 저장", id);
     }
 
+    /** PUT /api/admin/products/{id}/notices: 고시 항목 목록을 통째로 저장 */
     @PutMapping("/products/{id}/notices")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> saveNotices(@PathVariable long id, @RequestBody List<NoticeInput> rows) {
@@ -187,6 +205,7 @@ public class AdminProductController {
         return done("고시 저장", id);
     }
 
+    /** POST /api/admin/products/{id}/prices: 새 가격 등록(지금이나 앞으로 시작하는 가격) */
     @PostMapping("/products/{id}/prices")
     @AdminApi(menu = Menu.PRODUCT, task = Task.EDIT)
     public Map<String, Object> addPrice(@PathVariable long id, @RequestBody PriceInput in) {
@@ -194,6 +213,7 @@ public class AdminProductController {
         return done("가격 등록", id);
     }
 
+    /** DELETE /api/admin/products/{id}/prices?priceStartAt=...: 아직 시작하지 않은 예약 가격 지우기 */
     @DeleteMapping("/products/{id}/prices")
     @AdminApi(menu = Menu.PRODUCT, task = Task.DELETE)
     public Map<String, Object> deletePrice(@PathVariable long id,
@@ -202,10 +222,12 @@ public class AdminProductController {
         return done("예약 가격 지우기 " + priceStartAt, id);
     }
 
+    /** 로그인한 관리자 번호(작업자번호) */
     private static long worker() {
         return AdminWork.now().admin().adminId();
     }
 
+    /** 접속기록에 "무엇: 상품번호"를 남기고 상품 번호를 응답으로 돌려줌 */
     private static Map<String, Object> done(String what, long productId) {
         AdminWork.now().lookup(what + ": 상품번호 " + productId, 1);
         return Map.of("productId", productId);

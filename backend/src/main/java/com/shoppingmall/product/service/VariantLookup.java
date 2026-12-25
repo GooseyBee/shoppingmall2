@@ -23,6 +23,7 @@ public class VariantLookup {
     private final NamedParameterJdbcTemplate jdbc;
     private final CodeService codes;
 
+    /** 단품 하나의 정보: 상품·색상·사이즈, 팔 수 있는 개수, 판매상태, 최대 구매 수량, 지금 가격, 구매 가능 여부, 대표 이미지, 단품 판매중지 여부. */
     public record VariantInfo(long productVariantId, long productId, String productName, String productVariantCode,
                               String colorCode, String colorName, String sizeCode, String sizeName, int sellable,
                               String saleStatusCode, Integer maxPurchaseQuantity, Price price, boolean purchasable,
@@ -37,6 +38,7 @@ public class VariantLookup {
         }
     }
 
+    /** 단품 ID들로 지금 시각 기준 단품 정보를 한 번에 읽어 단품 ID → 정보 표로 돌려준다. */
     public Map<Long, VariantInfo> find(Collection<Long> variantIds, LocalDateTime now) {
         if (variantIds.isEmpty()) return Map.of();
         Map<String, String> colorN = codes.names("COLR"), sizeN = codes.names("SIZE");

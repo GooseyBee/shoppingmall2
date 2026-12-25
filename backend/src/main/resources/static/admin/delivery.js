@@ -1,7 +1,10 @@
+// 관리자 송장 상세 화면: 송장 정보·상품·받는 곳, 택배사에 넘김·송장 취소·배송완료·분실, 배송 문제 기록, 되돌아옴·다시 보내기
 const id = Number(new URLSearchParams(location.search).get('id'));
+// id: 주소의 송장 번호, won: 원 단위 표시, D: 불러온 송장, C: 배송 문제 코드 목록, editing: 고치는 중인 문제
 const won = n => n == null ? '' : Number(n).toLocaleString() + '원';
 let canEdit, D, C, editing = null;
 
+// 송장 한 건과 배송 문제를 불러와(GET /deliveries/{id}, .../issues) 정보·처리 단추·문제 표·되돌아옴·다시 보내기 칸을 다시 채움
 async function load() {
   const d = D = await api('GET', '/deliveries/' + id);
   const I = await api('GET', `/deliveries/${id}/issues`), lostRows = I.rows.filter(x => x.issue_type_code === 'LOST');
@@ -14,6 +17,7 @@ async function load() {
     ['택배 조회', d.lookupUrl && /^https?:/.test(d.lookupUrl) ? el('a', {href: d.lookupUrl, target: '_blank', rel: 'noopener noreferrer'}, '새 창에서 보기') : null]]));
   $('#items').replaceChildren(...d.items.map(i => row([i.productName, `${i.colorName} / ${i.sizeName}`, i.variantCode, i.quantity])));
   $('#to').replaceChildren(d.recipientName ? facts(address(d)) : el('p', {className: 'note'}, '개인정보를 따로 보관했거나 지운 주문이라 받는 곳이 비어 있습니다.'));
+  // button: 누르면 work를 하고, 성공하면 다시 불러오고 안내하는 단추 만들기
   const button = (text, good, work) => { const b = el('button', {onclick: () => act(b, async () => { if (await work()) { await load(); say(good, true); } })}, text); return b; };
   const send = canEdit && ['FIRST', 'RESEND'].includes(d.reasonCode);
   $('#todo').replaceChildren(...(send && d.statusCode === 'PRINTED' ? [
@@ -81,6 +85,7 @@ async function load() {
     ['#rsBase', d.baseAddress], ['#rsDetail', d.detailAddress], ['#rsMessage', d.deliveryMessage]].forEach(([s, x]) => { if (!$(s).value) $(s).value = x || ''; });
 }
 
+// 배송 문제 칸을 엶: x가 있으면 그 문제를 고치기로, 없으면 새로 남기기로 칸을 채움
 function openForm(x) {
   editing = x;
   $('#issueTitle').textContent = x ? '문제 고치기' : '문제 남기기';
@@ -104,8 +109,10 @@ function openForm(x) {
   $('#issueForm').hidden = false;
 }
 
+// 문제 남기기 칸 열기 / 닫기
 $('#newIssue').addEventListener('click', () => openForm(null));
 $('#closeIssue').addEventListener('click', () => { $('#issueForm').hidden = true; });
+// 문제 저장: 고치는 중이면 PUT /delivery-issues/{번호}, 아니면 POST /deliveries/{id}/issues
 $('#saveIssue').addEventListener('click', e => act(e.target, async () => {
   const n = s => s === '' ? null : Number(s), t = s => s || null;
   const body = {issueTypeCode: $('#issueType').value, issueFoundAt: t($('#foundAt').value), responsibilityCode: t($('#responsibility').value),
@@ -118,6 +125,7 @@ $('#saveIssue').addEventListener('click', e => act(e.target, async () => {
   await load();
   say('저장했습니다', true);
 }));
+// 되돌아옴(또는 분실 상자 돌아옴): 상한 수량을 모아 재고에 더하기를 서버에 보냄
 $('#returned').addEventListener('click', e => act(e.target, async () => {
   const damaged = [...document.querySelectorAll('#returnItems input')].map(i => ({orderItemId: Number(i.dataset.item), quantity: Number(i.value || 0)})).filter(x => x.quantity > 0);
   const box = D.statusCode === 'DELIVERED';
@@ -126,6 +134,7 @@ $('#returned').addEventListener('click', e => act(e.target, async () => {
   await load();
   say(box ? '창고에 더했습니다' : '되돌아옴으로 바꾸고 재고에 더했습니다', true);
 }));
+// 다시 보내기: 택배사·새 송장번호(필요하면 고친 받는 곳)로 POST .../resend 뒤 새 송장 화면으로 감
 $('#resend').addEventListener('click', e => act(e.target, async () => {
   // ★2: '받는 곳 고쳐서 보내기'를 펼쳤을 때만 새 주소를 보냄(접으면 주문배송지)
   const v = x => $(x).value.trim() || null;
@@ -135,6 +144,7 @@ $('#resend').addEventListener('click', e => act(e.target, async () => {
   location.href = 'delivery.html?id=' + r.deliveryId;
 }));
 
+// 처음 열 때: 위쪽 메뉴를 그리고 권한을 확인, 쓰는 택배사 목록을 채운 뒤 송장을 불러옴
 (async () => {
   const me = await header('송장 상세', 'DELIVERY');
   canEdit = me.full || me.permissions.includes('DELIVERY:EDIT');

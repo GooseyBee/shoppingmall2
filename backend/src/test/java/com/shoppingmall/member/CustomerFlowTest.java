@@ -33,14 +33,17 @@ class CustomerFlowTest {
     static class CapturingSms implements SmsSender {
         String lastCode;
 
+        /** 문자를 보내는 대신 글에서 6자리 인증번호를 뽑아 lastCode에 기억한다. */
         @Override
         public void send(String phone, String text) {
             lastCode = text.replaceAll(".*인증번호 (\\d{6}).*", "$1");
         }
     }
 
+    /** 진짜 문자 발송 대신 시험용 문자(CapturingSms)를 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class Config {
+        /** 시험용 문자 발송기를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         CapturingSms capturingSms() {
@@ -57,11 +60,13 @@ class CustomerFlowTest {
     final MockHttpSession session = new MockHttpSession();
     final String phone = "0109" + String.format("%07d", (int) (Math.random() * 10_000_000));
 
+    /** 같은 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 목적과 번호로 인증번호를 받고, 기억해 둔 번호로 인증을 마친 뒤 인증 번호를 돌려준다. */
     long verify(String purpose, String p) throws Exception {
         String body = call(post("/api/verifications"), "{\"purpose\":\"" + purpose + "\",\"mobilePhone\":\"" + p + "\"}")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -70,6 +75,7 @@ class CustomerFlowTest {
         return id;
     }
 
+    /** 인증 번호와 동의한 약관 목록을 넣어 회원가입 요청 JSON을 만든다. */
     String signupJson(long vid, String terms) {
         return """
                 {"loginId":"flowtest1","password":"Abcd12345!","name":"시험손님","mobilePhone":"%s","verificationId":%d,
@@ -78,6 +84,10 @@ class CustomerFlowTest {
                 """.formatted(phone, vid, terms, phone);
     }
 
+    /**
+     * 가입(필수 약관 빠지면 막힘)부터 로그인·내 정보·배송지 확인, 탈퇴 뒤 로그인 막힘까지 한 흐름으로 검사한다.
+     * 이름은 DB에 암호문으로 저장되는지도 본다.
+     */
     @Test
     void 가입부터_탈퇴까지() throws Exception {
         long vid = verify("JOIN", phone);
@@ -105,6 +115,10 @@ class CustomerFlowTest {
         call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Abcd12345!\"}").andExpect(status().isUnauthorized());
     }
 
+    /**
+     * 아이디는 이름과 휴대전화 인증(FIND_ID)으로 찾고, 비밀번호는 아이디와 인증(RESET_PASSWORD)으로 다시 정하는지 검사한다.
+     * 목적이 다른 인증이나 남의 아이디로는 안 되는지도 본다.
+     */
     @Test
     void 아이디는_이름과_휴대전화_인증으로_찾고_비밀번호는_아이디와_인증으로_다시_정함() throws Exception {
         call(post("/api/members"), signupJson(verify("JOIN", phone), "[1,10,3]")).andExpect(status().isCreated());
@@ -128,6 +142,7 @@ class CustomerFlowTest {
         call(post("/api/auth/login"), "{\"loginId\":\"flowtest1\",\"password\":\"Newpass123!\"}").andExpect(status().isOk());
     }
 
+    /** 비밀번호를 5번 틀리면 계정이 잠기고, 맞는 비밀번호로도 로그인되지 않는지 검사한다. */
     @Test
     void 비밀번호_5번_틀리면_잠김() throws Exception {
         for (int i = 0; i < 4; i++) {
@@ -137,6 +152,7 @@ class CustomerFlowTest {
         call(post("/api/auth/login"), "{\"loginId\":\"user03\",\"password\":\"Test12345!\"}").andExpect(status().isLocked());
     }
 
+    /** 인증번호를 5번 틀리면 맞는 번호를 넣어도 더는 쓸 수 없는지 검사한다. */
     @Test
     void 인증번호_5번_틀리면_못씀() throws Exception {
         String body = call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}")
@@ -149,6 +165,7 @@ class CustomerFlowTest {
         call(post("/api/verifications/" + id + "/confirm"), "{\"code\":\"" + sms.lastCode + "\"}").andExpect(status().isTooManyRequests());
     }
 
+    /** 같은 번호·같은 목적은 10분에 5번까지만 인증번호를 보내고, 다른 목적·번호는 따로 세며 10분 뒤엔 다시 되는지 검사한다. */
     @Test
     void 같은_번호_같은_목적은_10분에_5번까지만_인증번호를_보냄() throws Exception {
         for (int i = 0; i < 5; i++)
@@ -165,6 +182,7 @@ class CustomerFlowTest {
         call(post("/api/verifications"), "{\"purpose\":\"JOIN\",\"mobilePhone\":\"" + phone + "\"}").andExpect(status().isCreated());
     }
 
+    /** 배송지는 10개까지만 등록되는지 검사한다. */
     @Test
     void 배송지는_10개까지() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
@@ -174,6 +192,7 @@ class CustomerFlowTest {
         call(post("/api/members/me/addresses"), addr.formatted(99)).andExpect(jsonPath("$.code").value("TOO_MANY_ADDRESSES"));
     }
 
+    /** 문자 수신 동의를 바꾸면 약관 동의 이력에 새 줄이 쌓이는지 검사한다. */
     @Test
     void 수신동의_바꾸면_새줄이_쌓임() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user02\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
@@ -186,6 +205,7 @@ class CustomerFlowTest {
         org.assertj.core.api.Assertions.assertThat(after).isEqualTo(before + 1);
     }
 
+    /** 비밀번호 규칙(10~16자, 2가지 이상 섞기)대로 틀린 것은 막고 맞는 것은 가입되는지 검사한다. */
     @Test
     void 비밀번호_규칙은_설계대로_10에서16자_2가지이상() throws Exception {
         long vid = verify("JOIN", phone);
@@ -196,6 +216,7 @@ class CustomerFlowTest {
         call(post("/api/members"), signupJson(vid, "[1,10,3]").replace("Abcd12345!", "abcdef1234")).andExpect(status().isCreated());
     }
 
+    /** 기본 배송지를 지우면 다른 배송지가 기본이 되는지 검사한다. */
     @Test
     void 기본배송지를_지우면_다른_배송지가_기본() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
@@ -206,6 +227,7 @@ class CustomerFlowTest {
         org.assertj.core.api.Assertions.assertThat(defaults).isEqualTo(1);
     }
 
+    /** 주문이 있는 회원이 탈퇴하면 번호 해시를 남겨 같은 번호 재가입을 막고, 로그인·배송지 등 딸린 정보는 지우는지 검사한다(D231). */
     @Test
     void 주문있는_회원_탈퇴는_번호해시를_남겨_재가입을_막음() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user01\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
@@ -225,6 +247,7 @@ class CustomerFlowTest {
         call(post("/api/members"), signupJson(vid, "[1,10,3]").replace(phone, "01011110001")).andExpect(jsonPath("$.code").value("DUPLICATE_MOBILE"));
     }
 
+    /** 로그인 이력과 인증 요청은 3개월이 지나야 지우는지 검사한다. 탈퇴 회원·없는 아이디 줄도 같은 기준이다(D266). */
     @Test
     void 로그인이력과_인증요청은_3개월이_지나야_지움() {
         // 하루 지난 것은 지우고, 하루 남은 것은 둔다. 탈퇴 회원·없는 아이디(회원번호 없음)도 같은 기준(D266)

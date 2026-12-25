@@ -31,10 +31,12 @@ public class DisplayAdminService {
     private final JdbcTemplate jdbc;
     private final CodeService codes;
 
+    /** 진열 묶음(카테고리·기획전) 만들기·고치기 입력: 이름·유형·상위 묶음·노출 시작/종료 일시 */
     public record GroupInput(String displayGroupName, String displayTypeCode, Long parentDisplayGroupId,
                              LocalDateTime displayStartAt, LocalDateTime displayEndAt) {
     }
 
+    /** 함께 스타일링 한 줄 입력: 연결할 상품 번호와 연결 종류(비우면 STYLING) */
     public record LinkInput(Long linkedProductId, String productLinkTypeCode) {
     }
 
@@ -49,6 +51,7 @@ public class DisplayAdminService {
                 + "FROM display_group g ORDER BY g.sort_sequence, g.display_group_id");
     }
 
+    /** 진열 묶음 만들기: 이름·유형·놓을 자리·노출 기간을 검사하고 같은 상위의 맨 뒤 순서로 저장. 새 묶음 번호를 돌려줌 */
     public long createGroup(GroupInput in, long workerId) {
         String name = name(in.displayGroupName());
         String type = Rules.trimToNull(in.displayTypeCode());
@@ -138,11 +141,13 @@ public class DisplayAdminService {
         return h;
     }
 
+    /** 묶음의 상위 묶음 번호를 읽음(없으면 null) */
     private Long parentOf(long id) {
         var l = jdbc.queryForList("SELECT parent_display_group_id FROM display_group WHERE display_group_id = ?", id);
         return l.isEmpty() ? null : (Long) l.get(0).get("parent_display_group_id");
     }
 
+    /** 노출 기간 검사: 카테고리는 기간을 두지 않고, 기획전은 종료가 시작보다 뒤여야 함 */
     private static void checkPeriod(String type, LocalDateTime start, LocalDateTime end) {
         if ("CAT".equals(type)) {
             Rules.check(start == null && end == null, "CATEGORY_NO_PERIOD", "카테고리에는 노출 기간을 두지 않습니다");
@@ -151,12 +156,14 @@ public class DisplayAdminService {
         Rules.check(end == null || start == null || end.isAfter(start), "INVALID_PERIOD", "노출 종료는 시작보다 뒤여야 합니다");
     }
 
+    /** 묶음 이름을 다듬고 비었거나 100자를 넘으면 막음 */
     private static String name(String s) {
         String n = Rules.trimToNull(s);
         Rules.check(n != null && n.length() <= NAME_MAX, "INVALID_NAME", "이름을 " + NAME_MAX + "자 안으로 적어 주세요");
         return n;
     }
 
+    /** 진열 묶음 줄을 FOR UPDATE로 잠그고 돌려줌. 없으면 DISPLAY_GROUP_NOT_FOUND 오류 */
     private Map<String, Object> group(long id) {
         var l = jdbc.queryForList("SELECT * FROM display_group WHERE display_group_id = ? FOR UPDATE", id);
         if (l.isEmpty()) throw ApiException.notFound("DISPLAY_GROUP_NOT_FOUND", "진열 묶음을 찾을 수 없습니다");
@@ -204,11 +211,13 @@ public class DisplayAdminService {
         renumber(groupId, productIds, workerId);
     }
 
+    /** 지금 진열 순서대로 순번을 1부터 다시 매김(진열에서 뺀 뒤 빈 번호를 메움) */
     private void renumber(long groupId, Long workerId) {
         renumber(groupId, jdbc.queryForList("SELECT product_id FROM display_product WHERE display_group_id = ? ORDER BY display_sequence, product_id",
                 Long.class, groupId), workerId);
     }
 
+    /** 받은 상품 번호 순서대로 진열 순번을 1부터 매김. workerId가 없으면 수정사용자는 그대로 */
     private void renumber(long groupId, List<Long> ids, Long workerId) {
         for (int i = 0; i < ids.size(); i++)
             jdbc.update("UPDATE display_product SET display_sequence = ?, updated_at = NOW(), updated_by = COALESCE(?, updated_by) "
@@ -261,12 +270,14 @@ public class DisplayAdminService {
         }
     }
 
+    /** 상품 번호와 대표 카테고리를 읽음. 상품이 없으면 PRODUCT_NOT_FOUND 오류 */
     private Map<String, Object> product(long productId) {
         var l = jdbc.queryForList("SELECT product_id, representative_display_group_id FROM product WHERE product_id = ?", productId);
         if (l.isEmpty()) throw ApiException.notFound("PRODUCT_NOT_FOUND", "상품을 찾을 수 없습니다: " + productId);
         return l.get(0);
     }
 
+    /** COUNT(*) 쿼리를 돌려 개수를 int로 돌려줌(null이면 0) */
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

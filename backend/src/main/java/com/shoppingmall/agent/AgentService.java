@@ -31,17 +31,21 @@ public class AgentService {
 
     /** 화면으로 보내는 곳(SSE) */
     public interface Sink {
+        /** 이벤트 이름과 내용을 받아 화면으로 한 건 보냄 */
         void send(String event, Object data);
     }
 
+    /** 상담 종류: 손님 상담(CUSTOMER)인지 관리자 도우미(ADMIN)인지 */
     public enum Kind { CUSTOMER, ADMIN }
 
     /** 누가 쓰나. memberId·adminId는 서버 세션에서만 옴. req는 관리자 도구가 AdminGate를 지날 때 씀 */
     public record Actor(Kind kind, Long memberId, Long adminId, HttpServletRequest req) {
 
+        /** 이 종류의 대화 번호를 브라우저 세션에 넣어 둘 때 쓰는 이름(종류마다 따로) */
         String sessionKey() { return "AGENT_SESSION_" + kind; }
     }
 
+    /** 열려 있는 상담 한 건: 우리 DB의 대화 번호, Anthropic 세션 번호, 누가 쓰는지 */
     public record SessionRow(long id, String anthropicId, Actor actor) {
     }
 
@@ -59,6 +63,7 @@ public class AgentService {
     /** 한 대화에 동시에 두 차례가 돌지 않게(두 탭에서 동시에 보내기 등). 서버 1대 기준 ◆ */
     private final java.util.Set<Long> busy = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** 필요한 부품(에이전트 연결, 설정, 손님·관리자 도구, DB)을 받아 서비스를 만듦 */
     public AgentService(AgentGateway gateway, AgentConfig.AgentSettings settings, CustomerTools customerTools, AdminTools adminTools, JdbcTemplate jdbc) {
         this.gateway = gateway;
         this.settings = settings;
@@ -67,11 +72,13 @@ public class AgentService {
         this.jdbc = jdbc;
     }
 
+    /** AI 상담을 켰는지(꺼진 연결 DisabledAgentGateway가 아니면 켜진 것) */
     public boolean enabled() { return !(gateway instanceof DisabledAgentGateway); }
 
     /** 연습용(요금 없음, 바깥으로 보내지 않음)인지. 화면이 동의 문구와 제목을 바꿈 */
     public boolean local() { return gateway instanceof LocalAgentGateway; }
 
+    /** AI 상담이 꺼져 있으면 '지금 쓸 수 없음' 오류를 냄 */
     private void requireEnabled() {
         if (!enabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AGENT_OFF", "AI 상담을 지금은 쓸 수 없습니다");
     }
@@ -92,8 +99,13 @@ public class AgentService {
         }
     }
 
+    /** 하루 한도 검사를 사람마다 줄 세우는 자물쇠 128개(계정 번호로 하나를 고름) */
     private final Object[] quotaLocks = java.util.stream.Stream.generate(Object::new).limit(128).toArray();
 
+    /**
+     * 오늘 보낸 말 수가 하루 한도 안인지 보고, 대화가 없으면 동의를 확인해 새로 연 뒤 보낸 말 수를 1 늘림.
+     * 돌려주는 값은 이번 말을 보낼 대화
+     */
     private SessionRow reserve(Actor a, boolean consent) {
         // 말을 보낸 날로 셈(어제 연 세션으로 오늘 보낸 말도 셈, 설계창 검토 ◆)
         Integer used = jdbc.queryForObject("SELECT COALESCE(SUM(agent_daily_message_count),0) FROM agent_session WHERE "
@@ -116,6 +128,7 @@ public class AgentService {
         exclusive(s, () -> gateway.follow(s.anthropicId(), () -> gateway.sendUserMessage(s.anthropicId(), text.strip()), e -> handle(s, e, out)));
     }
 
+    /** 한 대화에서 일이 하나만 돌게 함. 이미 돌고 있으면 '기다리는 중' 오류, 아니면 일을 돌린 뒤 표시를 풂 */
     private void exclusive(SessionRow s, Runnable work) {
         if (!busy.add(s.id())) throw ApiException.conflict("AGENT_BUSY", "앞의 답을 기다리는 중입니다. 답이 끝난 뒤 보내 주세요");
         try {
@@ -141,10 +154,15 @@ public class AgentService {
         return s;
     }
 
+    /** 승인·거절을 적은 뒤, 그 답을 에이전트에 이어 보내고 다음 일을 화면으로 흘려보냄(한 대화에 하나씩) */
     public void followDecision(SessionRow s, String eventId, boolean allow, Sink out) {
         exclusive(s, () -> followDecisionNow(s, eventId, allow, out));
     }
 
+    /**
+     * 승인 답을 실제로 이어 가는 곳. Anthropic도 승인을 기다렸으면 승인 답을 보내고,
+     * 우리만 승인 카드를 띄웠으면 허락은 바로 실행, 거절은 '실행하지 않음' 결과를 돌려줌
+     */
     private void followDecisionNow(SessionRow s, String eventId, boolean allow, Sink out) {
         String remote = jdbc.queryForObject("SELECT agent_tool_remote_permission_code FROM agent_tool_call WHERE anthropic_event_identifier = ? AND agent_session_id = ?",
                 String.class, eventId, s.id());
@@ -160,6 +178,7 @@ public class AgentService {
         }, e -> handle(s, e, out));
     }
 
+    /** 거절된 호출에 '사람이 승인하지 않아 실행하지 않았습니다' 결과를 적고 에이전트에 오류 결과로 돌려줌 */
     private void refuse(SessionRow s, String eventId, Sink out) {
         String result = json.writeValueAsString(Map.of("error", "사람이 승인하지 않아 실행하지 않았습니다"));
         jdbc.update("UPDATE agent_tool_call SET agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW() "
@@ -229,6 +248,10 @@ public class AgentService {
         return "allow";
     }
 
+    /**
+     * 에이전트가 도구를 쓰려 할 때: 민감정보가 있으면 deny, 아니면 우리 권한 규칙(enforced)으로 정함.
+     * 처음 본 호출만 기록한 뒤 ask는 승인 카드, deny는 안내만, allow는 바로 실행
+     */
     private void onToolUse(SessionRow s, AgentEvent e, Sink out) {
         boolean sensitive = e.toolInput() != null && ToolAudit.sensitive(e.toolInput());
         String permission = sensitive ? "deny" : enforced(s.actor().kind(), e.toolName(), e.permission());
@@ -294,6 +317,7 @@ public class AgentService {
 
     // ───────── 세션 ─────────
 
+    /** 브라우저 세션에 적힌 대화 번호로, 지우지 않은 내 대화를 찾음. 없으면 null */
     private SessionRow current(Actor a) {
         Object id = a.req().getSession(true).getAttribute(a.sessionKey());
         if (!(id instanceof Long sid)) return null;
@@ -302,6 +326,7 @@ public class AgentService {
         return rows.isEmpty() ? null : new SessionRow(sid, (String) rows.get(0).get("anthropic_session_identifier"), a);
     }
 
+    /** 에이전트 번호를 골라 Anthropic 세션을 새로 열고, 대화 줄을 DB에 넣고 세션에 번호를 적은 뒤 돌려줌 */
     private SessionRow open(Actor a) {
         String agentId = a.kind() == Kind.CUSTOMER ? settings.customerAgentId() : settings.adminAgentId();
         if (agentId == null || agentId.isBlank()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AGENT_NOT_CONFIGURED", "AI 상담 설정이 끝나지 않았습니다");
@@ -315,10 +340,13 @@ public class AgentService {
         return new SessionRow(id, anthropicId, a);
     }
 
+    /** 손님이면 member_id, 관리자면 admin_id로 내 대화를 고르는 SQL 조건 글 */
     private static String owner(Actor a) { return a.kind() == Kind.CUSTOMER ? "member_id = ?" : "admin_id = ?"; }
 
+    /** 손님이면 회원 번호, 관리자면 관리자 번호 */
     private static Long ownerId(Actor a) { return a.kind() == Kind.CUSTOMER ? a.memberId() : a.adminId(); }
 
+    /** 이 상담 종류에서 쓸 수 있는 도구 이름 모음 */
     static Set<String> toolNames(Kind k) {
         return (k == Kind.CUSTOMER ? CustomerTools.SPECS : AdminTools.SPECS).stream().map(ToolSpec::name).collect(Collectors.toSet());
     }

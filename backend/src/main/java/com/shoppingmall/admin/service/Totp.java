@@ -14,6 +14,7 @@ public final class Totp {
     private static final SecureRandom RANDOM = new SecureRandom();
     static final int STEP_SECONDS = 30;
 
+    /** 도구 모음이라 객체를 만들지 않는다 */
     private Totp() {
     }
 
@@ -24,6 +25,7 @@ public final class Totp {
         return base32(b);
     }
 
+    /** 바이트를 base32 글자(A~Z, 2~7)로 바꾼다 */
     static String base32(byte[] b) {
         StringBuilder s = new StringBuilder();
         int buf = 0, bits = 0;
@@ -36,6 +38,7 @@ public final class Totp {
         return s.toString();
     }
 
+    /** base32 글자를 다시 바이트로 바꾼다 */
     private static byte[] bytes(String base32) {
         ByteBuffer out = ByteBuffer.allocate(base32.length() * 5 / 8);
         int buf = 0, bits = 0;
@@ -51,6 +54,7 @@ public final class Totp {
         return out.array();
     }
 
+    /** 비밀값과 30초 칸 번호(step)로 6자리 인증번호를 만든다 */
     public static String code(String secret, long step) {
         try {
             Mac m = Mac.getInstance("HmacSHA1");
@@ -63,6 +67,7 @@ public final class Totp {
         }
     }
 
+    /** 초 단위 시각을 30초 칸 번호로 바꾼다 */
     public static long step(long epochSecond) {
         return epochSecond / STEP_SECONDS;
     }

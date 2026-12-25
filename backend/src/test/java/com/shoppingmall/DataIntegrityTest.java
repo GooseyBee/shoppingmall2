@@ -67,6 +67,7 @@ class DataIntegrityTest {
                         + "JOIN delivery d USING (delivery_id) WHERE di.order_item_id = i.order_item_id AND d.delivery_status_code <> 'CANCELED')");
     }
 
+    /** 위 CHECKS의 질의를 모두 돌려, 어긋난 줄이 하나도 없는지(모두 0줄) 검사한다. */
     @Test
     void 합계와_기록이_서로_맞는다() {
         List<String> bad = new ArrayList<>();

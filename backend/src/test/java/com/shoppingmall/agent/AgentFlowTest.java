@@ -46,26 +46,35 @@ class AgentFlowTest {
         final List<String> messages = new ArrayList<>(), results = new ArrayList<>(), confirms = new ArrayList<>();
         int sessions;
 
+        /** 바깥에 닿지 않고 시험용 세션 번호를 만들어 돌려줌 */
         @Override public String startSession(String agentId, String title) { return "sesn_test_" + System.nanoTime() + "_" + (++sessions); }
 
+        /** 대본 하나를 꺼내 그 안의 이벤트를 차례로 흘려 줌(받는 쪽이 그만하라고 하면 멈춤) */
         @Override public void follow(String sessionId, Runnable afterOpen, Predicate<AgentEvent> onEvent) {
             afterOpen.run();
             for (AgentEvent e : scripts.isEmpty() ? List.<AgentEvent>of() : scripts.poll()) if (!onEvent.test(e)) return;
         }
 
+        /** 손님이 보낸 말을 적어 둠 */
         @Override public void sendUserMessage(String sessionId, String text) { messages.add(text); }
 
+        /** 도구 실행 결과를 "번호 OK/ERROR 내용" 모양으로 적어 둠 */
         @Override public void sendToolResult(String sessionId, String id, String text, boolean isError) { results.add(id + (isError ? " ERROR " : " OK ") + text); }
 
+        /** 도구 승인 결과를 "번호 allow/deny" 모양으로 적어 둠 */
         @Override public void confirmTool(String sessionId, String id, boolean allow) { confirms.add(id + (allow ? " allow" : " deny")); }
 
+        /** 세션 지우기. 가짜라 아무것도 하지 않음 */
         @Override public void deleteSession(String sessionId) { }
     }
 
+    /** 시험 동안 진짜 창구 대신 대본 창구와 시험용 에이전트 설정을 쓰게 하는 설정 */
     @TestConfiguration
     static class Fake {
+        /** 대본대로 흘려 주는 가짜 창구를 진짜 대신 쓰도록 우선(@Primary) 등록함 */
         @Bean @Primary ScriptedGateway scriptedGateway() { return new ScriptedGateway(); }
 
+        /** AI 상담을 켠 시험용 설정(에이전트·환경 번호)을 우선 등록함 */
         @Bean @Primary AgentConfig.AgentSettings testAgentSettings() { return new AgentConfig.AgentSettings(true, "agent_c", "agent_a", "env_test"); }
     }
 
@@ -77,11 +86,13 @@ class AgentFlowTest {
     MockHttpSession session = new MockHttpSession();
     long me;
 
+    /** 시험마다 대본과 적어 둔 말·결과·승인을 비움 */
     @BeforeEach
     void reset() {
         gw.scripts.clear(); gw.messages.clear(); gw.results.clear(); gw.confirms.clear();
     }
 
+    /** 손님 user01로 로그인하고 그 회원 번호를 me에 넣음 */
     void loginMember() throws Exception {
         var r = mvc.perform(post("/api/auth/login").session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"loginId\":\"user01\",\"password\":\"Test12345!\"}")).andExpect(status().isOk());
@@ -89,26 +100,33 @@ class AgentFlowTest {
         me = jdbc.queryForObject("SELECT member_id FROM member_login WHERE login_method_code = 'ID' AND login_identifier = 'user01'", Long.class);
     }
 
+    /** 상담 주소(base)로 동의와 함께 말을 보내고 응답(이벤트 흐름 글)을 돌려줌 */
     String say(String base, String text) throws Exception {
         return mvc.perform(post(base + "/messages").session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"" + text + "\",\"consent\":true}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
+    /** 기다리는 도구 호출 하나를 허락하거나 거절하고 응답 글을 돌려줌 */
     String decide(String base, String eventId, boolean allow) throws Exception {
         return mvc.perform(post(base + "/calls/" + eventId).session(session).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"allow\":" + allow + "}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
+    /** Anthropic 이벤트 번호로 도구 호출의 지금 상태 코드를 DB에서 읽어 돌려줌 */
     String callStatus(String eventId) {
         return jdbc.queryForObject("SELECT agent_tool_call_status_code FROM agent_tool_call WHERE anthropic_event_identifier = ?", String.class, eventId);
     }
 
+    /** 차례가 끝났다(end_turn)는 멈춤 이벤트를 만들어 돌려줌 */
     static AgentEvent end() { return AgentEvent.idle("sevt_idle", "end_turn"); }
 
+    /** 우리 응답(승인)을 기다린다(requires_action)는 멈춤 이벤트를 만들어 돌려줌 */
     static AgentEvent waiting() { return AgentEvent.idle("sevt_wait", "requires_action"); }
 
+    /** 겹치지 않는 시험용 이벤트 번호를 만들어 돌려줌 */
     static String id(String name) { return "sevt_" + name + "_" + System.nanoTime(); }
 
+    /** 도구 입력에 남의 회원 번호·주문 번호를 넣어도 내 주문만 보이고, 남의 주문 조회는 실패해야 함 */
     @Test
     void 도구_입력에_남의_회원번호와_주문번호를_넣어도_내_것만_봄() throws Exception {
         loginMember();
@@ -132,6 +150,7 @@ class AgentFlowTest {
         assertThat(callStatus(b)).isEqualTo("FAILED");
     }
 
+    /** 바꾸는 도구(1:1 문의)는 승인 전에 실행하지 않고 승인 카드가 다시 보이며, 거절하면 끝까지 실행하지 않고 같은 카드를 또 눌러도 409여야 함 */
     @Test
     void 바꾸는_도구는_승인_전엔_실행하지_않고_거절하면_끝까지_실행하지_않음() throws Exception {
         loginMember();
@@ -159,6 +178,7 @@ class AgentFlowTest {
                 .andExpect(status().isConflict());
     }
 
+    /** 허락은 서버가 처리했다고 보인 뒤에만 실행하고, 같은 허락이나 같은 호출을 다시 받아도 한 번만 실행해야 함 */
     @Test
     void 허락은_서버가_처리했다고_보인_뒤에만_한_번_실행() throws Exception {
         loginMember();
@@ -183,6 +203,7 @@ class AgentFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consultation WHERE member_id = ?", Integer.class, me)).isEqualTo(before + 1);
     }
 
+    /** deny인 호출은 실행도 답도 하지 않고, 같은 조회 호출을 두 번 받아도 한 번만 실행해야 함 */
     @Test
     void deny는_실행도_답도_하지_않고_같은_호출을_다시_받아도_한_번만_실행() throws Exception {
         loginMember();
@@ -200,6 +221,7 @@ class AgentFlowTest {
         assertThat(gw.results.get(0)).startsWith(p + " OK ").contains("base_delivery_fee");
     }
 
+    /** 처음엔 동의가 있어야 하고 로그인해야 하며, 보낸 날 기준 하루 한도를 넘으면 거절, 날이 바뀌면 다시 1부터 세야 함 */
     @Test
     void 처음엔_동의가_필요하고_하루_한도를_넘으면_거절() throws Exception {
         loginMember();
@@ -223,6 +245,7 @@ class AgentFlowTest {
         assertThat(jdbc.queryForObject("SELECT agent_daily_message_count FROM agent_session WHERE member_id = ? AND agent_message_counted_date = CURDATE()", Integer.class, me)).isEqualTo(1);
     }
 
+    /** 주어진 역할로 시험용 관리자를 만들어 로그인과 2단계 인증까지 마친 세션을 돌려줌 */
     MockHttpSession admin(String loginId, long role) throws Exception {
         jdbc.update("INSERT INTO admin (admin_login_identifier, admin_name, admin_password_hash, admin_password_changed_at, is_password_change_required) "
                 + "VALUES (?, 'AI시험', ?, NOW(), FALSE)", loginId, encoder.encode("Admin12345!"));
@@ -238,15 +261,18 @@ class AgentFlowTest {
         return s;
     }
 
+    /** 관리자 로그인 아이디로 관리자 번호를 찾아 돌려줌 */
     long adminId(String loginId) {
         return jdbc.queryForObject("SELECT admin_id FROM admin WHERE admin_login_identifier = ?", Long.class, loginId);
     }
 
+    /** 그 관리자의 메뉴별 접속기록 수(거절된 것/허락된 것)를 셈 */
     int logs(long adminId, String menu, boolean denied) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM admin_access_log WHERE admin_id = ? AND admin_menu_code = ? AND is_access_denied = ?",
                 Integer.class, adminId, menu, denied);
     }
 
+    /** 권한 없는 관리자(상품 담당)가 주문 찾기·적립금 조정 도구를 쓰면 거절하고 거절 접속기록을 남기며, 오늘 할 일은 맡은 메뉴만 세어야 함 */
     @Test
     void 관리자_도구는_권한이_없으면_거절하고_접속기록을_남김() throws Exception {
         session = admin("aiprod", 2);   // 상품 담당: 주문·회원 권한 없음
@@ -274,6 +300,7 @@ class AgentFlowTest {
         assertThat(logs(a, "MEMBER", true)).isEqualTo(1);
     }
 
+    /** 권한 있는 관리자(CS 담당)는 승인 뒤 적립금을 조정할 수 있고, 주문 찾기 결과에 회원은 아이디만 보이며(받는 분·전화번호 없음) 접속기록이 남아야 함 */
     @Test
     void 권한_있는_관리자는_승인_뒤_적립금을_조정하고_회원은_아이디만_보임() throws Exception {
         session = admin("aics", 3);   // CS 담당: 주문 보기·회원 고치기
@@ -298,6 +325,7 @@ class AgentFlowTest {
                 Integer.class, a, m)).isEqualTo(1);
     }
 
+    /** 손님·관리자 도구 목록에서 바꾸는 도구만 사람 승인(always_ask)으로 만들어지고, 필수 입력값도 들어가야 함 */
     @Test
     void 바꾸는_도구만_사람_승인으로_만들어짐() {
         for (ToolSpec t : CustomerTools.SPECS) check(t);
@@ -306,12 +334,14 @@ class AgentFlowTest {
         assertThat(AdminTools.SPECS.stream().filter(ToolSpec::needsApproval).map(ToolSpec::name)).containsExactly("adjust_points");
     }
 
+    /** 도구 하나를 Anthropic에 보낼 모양으로 바꿔 이름·승인 방식·필수 값이 들어갔는지 확인함 */
     void check(ToolSpec t) {
         String json = ObjectMappers.jsonMapper().valueToTree(AgentSetup.toParams(t)).toString();
         assertThat(json).contains("\"name\":\"" + t.name() + "\"").contains(t.needsApproval() ? "always_ask" : "always_allow");
         t.required().forEach(r -> assertThat(json).contains("\"" + r + "\""));
     }
 
+    /** 바꾸는 도구는 Anthropic이 allow라 하거나 값이 없어도 승인 카드를 띄우고, 허락하면 우리가 한 번 실행, 거절하면 실행하지 않아야 함 */
     @Test
     void 바꾸는_도구는_Anthropic이_allow라_하거나_값이_없어도_승인_카드를_띄움() throws Exception {
         session = admin("aiguard", 3);
@@ -346,6 +376,7 @@ class AgentFlowTest {
         assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(point_change_amount),0) FROM point_history WHERE member_id = ?", Integer.class, m)).isEqualTo(before + 500);
     }
 
+    /** 지킬 권한은 Anthropic 값이 아니라 우리 도구 목록이 정해야 함(바꾸는 도구는 ask, deny는 그대로, 모르는 값은 ask) */
     @Test
     void 지킬_권한은_우리_도구_목록이_정함() {
         assertThat(AgentService.enforced(AgentService.Kind.CUSTOMER, "cancel_unpaid_order", "allow")).isEqualTo("ask");
@@ -357,6 +388,7 @@ class AgentFlowTest {
         assertThat(AgentService.enforced(AgentService.Kind.ADMIN, "adjust_points", "allow")).isEqualTo("ask");
     }
 
+    /** 조회 도구(주문 상태·상품 찾기·적립금)는 필요한 값을 채워 돌려주고 받는 분 정보는 빼며, %는 글자 그대로 찾아야 함 */
     @Test
     void 조회_도구는_필요한_값을_채워_돌려줌() throws Exception {
         loginMember();
@@ -382,6 +414,7 @@ class AgentFlowTest {
         assertThat(gw.results.get(3)).isEqualTo(wild + " OK []");   // %는 글자 그대로 찾음(모든 상품이 나오지 않음)
     }
 
+    /** 입금 전 주문은 승인 뒤 AI가 취소할 수 있고, 이미 결제된 주문은 취소하지 않고 주문 상세 화면으로 안내해야 함 */
     @Test
     void 입금_전_주문은_승인_뒤_취소되고_입금된_주문은_취소하지_않음() throws Exception {
         loginMember();

@@ -1,4 +1,5 @@
 // 아이디 찾기·비밀번호 재설정(5-16 ★2, CUS-02·D73): 휴대전화 인증(FIND_ID·RESET_PASSWORD)
+// 화면을 열면 실행: 주소의 tab에 따라 아이디 찾기(POST /members/find-id) 또는 비밀번호 재설정(POST /members/reset-password) 칸을 그림
 (async () => {
   await header();
   const pw = param('tab') === 'pw';

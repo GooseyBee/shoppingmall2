@@ -17,6 +17,7 @@ public class AccessLog {
         write(adminId, enteredId, ip, task, null, null, null, null, null, null, false);
     }
 
+    /** @AdminApi 요청이 끝났을 때: AdminWork에 적힌 대상·조회조건·건수·사유와 함께 1줄 남긴다 */
     void work(AdminWork w, String ip, Menu menu, Task task) {
         write(w.admin().adminId(), w.admin().loginId(), ip, task, menu, w.subjectType, w.subjectId, w.condition, w.quantity, w.reason, false);
     }
@@ -26,6 +27,7 @@ public class AccessLog {
         write(a.adminId(), a.loginId(), ip, task, menu, null, null, null, null, null, true);
     }
 
+    /** 접속기록 1줄을 admin_access_log에 넣는다(모든 기록이 결국 이 메서드를 지난다) */
     public void write(Long adminId, String enteredId, String ip, Task task, Menu menu, String subjectType, Long subjectId,
                       String condition, Integer quantity, String reason, boolean denied) {
         jdbc.update("INSERT INTO admin_access_log (admin_id, entered_login_identifier, access_ip_address, admin_task_code, admin_menu_code, "

@@ -18,11 +18,13 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** 우리가 던진 ApiException을 그 상태·코드·메시지 그대로 돌려준다 */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, String>> api(ApiException e) {
         return body(e.getStatus(), e.getCode(), e.getMessage());
     }
 
+    /** 입력 검사(@Valid)에 걸린 경우: 처음 걸린 칸 이름과 이유를 400 INVALID_INPUT으로 돌려준다 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {
         var f = e.getBindingResult().getFieldError();
@@ -30,6 +32,7 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "INVALID_INPUT", msg);
     }
 
+    /** 요청 본문(JSON)을 읽을 수 없는 경우: 400 INVALID_INPUT */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException e) {
         return body(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "요청 형식이 올바르지 않습니다");
@@ -49,6 +52,7 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, "TRY_AGAIN", "요청이 겹쳤습니다. 다시 시도해 주세요");
     }
 
+    /** 상태와 {code, message} 본문으로 응답을 만든다 */
     private static ResponseEntity<Map<String, String>> body(HttpStatus s, String code, String msg) {
         return ResponseEntity.status(s).body(Map.of("code", code, "message", msg));
     }

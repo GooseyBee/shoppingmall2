@@ -1,4 +1,5 @@
 // 송장 목록과 송장 상세가 함께 쓰는 처리. 했으면 true
+// 고른 송장들을 택배사에 넘긴 것으로 바꿈: 확인 창 뒤 POST /deliveries/hand-over
 async function handOver(ids) {
   if (await ask('택배사에 넘김', `송장 ${ids.length}장을 택배사에 넘긴 것으로 바꿉니다. 넘긴 뒤에는 송장을 취소할 수 없고, 손님 화면에 배송중으로 보입니다.`, null) === null) return false;
   await api('POST', '/deliveries/hand-over', {deliveryIds: ids});

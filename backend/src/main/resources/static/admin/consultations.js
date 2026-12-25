@@ -1,6 +1,8 @@
 // 관리자 상담·1:1 문의(5-24 ◆, CSQ-01·02): 끝나지 않은 것 먼저, 답변·상태 바꾸기, 전화·채팅·이메일 적기
+// METHOD: 상담 방법 이름, STATUS: 상담 상태 이름
 const METHOD = {PHONE: '전화', CHAT: '채팅', EMAIL: '이메일', BOARD: '게시판'}, STATUS = {RECEIVED: '접수', IN_PROGRESS: '처리중', DONE: '완료'};
 let canEdit = false;
+// 칸 값을 숫자로(비면 null)
 const num = id => $(id).value ? Number($(id).value) : null;
 
 /** 답변·상태 창: 상태를 고르고 답변을 적음(비우면 앞 답변 그대로) */
@@ -18,6 +20,7 @@ function answerDialog(x) {
   });
 }
 
+// 조건(상태·방법·회원·주문)으로 상담을 쪽 단위로 불러와(GET /consultations) 표를 그림. 줄마다 '답변·상태' 단추
 async function load(page = 1) {
   const q = new URLSearchParams({page});
   for (const [k, id] of [['status', '#status'], ['method', '#method'], ['memberId', '#fMember'], ['orderId', '#fOrder']]) if ($(id).value) q.set(k, $(id).value);
@@ -41,14 +44,17 @@ async function load(page = 1) {
   pager($('#pages'), r, load);
 }
 
+// 찾기 단추·상태/방법을 바꾸면 첫 쪽부터 다시 불러옴
 $('#find').onclick = () => load(1).catch(e => say(e.message));
 for (const id of ['#status', '#method']) $(id).addEventListener('change', () => load(1).catch(e => say(e.message)));
+// 새 상담 적기(POST /consultations) 뒤 칸을 비우고 다시 불러옴
 $('#nSave').onclick = () => act($('#nSave'), async () => {
   await api('POST', '/consultations', {method: $('#nMethod').value, memberId: num('#nMember'), orderId: num('#nOrder'), title: $('#nTitle').value.trim(), content: $('#nContent').value.trim()});
   for (const id of ['#nMember', '#nOrder', '#nTitle', '#nContent']) $(id).value = '';
   say('상담을 적었습니다', true);
   await load(1);
 });
+// 처음 열 때: 위쪽 메뉴, 권한 확인, 주소에 회원·주문 번호가 있으면 그 조건으로 불러옴
 (async () => {
   const me = await header('상담·1:1 문의', 'INQUIRY');
   canEdit = me.full || me.permissions.includes('INQUIRY:EDIT');

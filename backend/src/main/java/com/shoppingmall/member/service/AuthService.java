@@ -72,6 +72,7 @@ public class AuthService {
         return memberId;
     }
 
+    /** 로그인 실패를 로그인 이력에 남기고, 실패 사유를 운영 지표에 센다 */
     private void fail(Long memberId, LocalDateTime now, String ip, String userAgent, String reason) {
         histories.save(new LoginHistory(memberId, MemberLogin.ID, now, false, ip, userAgent));
         metrics.login(reason);

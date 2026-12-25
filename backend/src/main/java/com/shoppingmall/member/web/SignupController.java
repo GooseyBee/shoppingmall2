@@ -25,16 +25,20 @@ public class SignupController {
     private final com.shoppingmall.member.service.MemberService members;
     private final VerificationService verification;
 
+    /** 가입 화면에 보여 줄 약관 한 건 */
     public record TermsView(long termsId, String type, int version, String title, String content, boolean required,
                             LocalDateTime effectiveAt) {
     }
 
+    /** 인증번호 보내기 요청: 목적(JOIN·FIND_ID·RESET_PASSWORD·CHANGE_CONTACT)과 휴대전화 번호 */
     public record SendRequest(String purpose, String mobilePhone) {
     }
 
+    /** 인증번호 확인 요청: 받은 인증번호 */
     public record ConfirmRequest(String code) {
     }
 
+    /** GET /api/terms/join: 가입 화면의 지금 약관 목록(JOIN_TERMS 순서대로) */
     @GetMapping("/terms/join")
     public List<TermsView> joinTerms() {
         return signup.joinTerms().stream()
@@ -44,6 +48,7 @@ public class SignupController {
                 .toList();
     }
 
+    /** GET /api/members/login-id-available: 이 아이디를 쓸 수 있는지 알려 준다 */
     @GetMapping("/members/login-id-available")
     public Map<String, Object> loginIdAvailable(@RequestParam String loginId) {
         return Map.of("loginId", loginId, "available", signup.loginIdAvailable(loginId));
@@ -61,15 +66,18 @@ public class SignupController {
         return Map.of("verificationId", v.getMemberVerificationId(), "expiresAt", v.getExpiresAt());
     }
 
+    /** POST /api/verifications/{id}/confirm: 인증번호가 맞는지 확인한다 */
     @PostMapping("/verifications/{id}/confirm")
     public Map<String, Object> confirm(@PathVariable long id, @RequestBody ConfirmRequest r) {
         verification.confirm(id, r.code());
         return Map.of("verificationId", id, "verified", true);
     }
 
+    /** 아이디 찾기 요청: 이름, 휴대전화, 인증 요청 번호 */
     public record FindIdRequest(String name, String mobilePhone, Long verificationId) {
     }
 
+    /** 비밀번호 재설정 요청: 아이디, 휴대전화, 인증 요청 번호, 새 비밀번호 */
     public record ResetPasswordRequest(String loginId, String mobilePhone, Long verificationId, String newPassword) {
     }
 
@@ -86,6 +94,7 @@ public class SignupController {
         return Map.of("reset", true);
     }
 
+    /** POST /api/members: 회원가입(201). 새 회원번호를 돌려준다 */
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> signup(@RequestBody SignupService.SignupCommand c) {

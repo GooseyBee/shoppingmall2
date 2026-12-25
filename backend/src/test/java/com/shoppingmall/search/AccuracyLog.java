@@ -18,6 +18,7 @@ final class AccuracyLog {
     static final Path MD = DIR.resolve("유사검색_정리.md");
     static final String START = "<!-- 그래프 시작: AccuracyLog가 다시 씀, 손으로 고치지 않음 -->", END = "<!-- 그래프 끝 -->";
 
+    /** 객체를 만들지 않고 static 메서드만 쓰게 막는다. */
     private AccuracyLog() {
     }
 
@@ -42,10 +43,12 @@ final class AccuracyLog {
         }
     }
 
+    /** 글에 쉼표가 있으면 CSV 칸이 깨지지 않게 큰따옴표로 감싼다. */
     static String q(String s) {
         return s.contains(",") ? "\"" + s.replace("\"", "'") + "\"" : s;
     }
 
+    /** 지금 git 커밋 줄임 번호를 돌려준다. backend/src에 커밋 안 한 고침이 있으면 "+고침"을 붙인다. 실패하면 "?". */
     static String git() {
         try {
             Process p = new ProcessBuilder("git", "rev-parse", "--short", "HEAD").redirectErrorStream(true).start();
@@ -72,10 +75,12 @@ final class AccuracyLog {
         return r;
     }
 
+    /** a/b를 백분율로 반올림해 돌려준다. */
     static int pct(String a, String b) {
         return (int) Math.round(100.0 * Integer.parseInt(a) / Integer.parseInt(b));
     }
 
+    /** 기록 CSV 전체로 mermaid 그래프 2개와 표를 만들어, 정리 문서의 그래프 표시 사이를 다시 쓴다. */
     static void redraw(List<String> lines) throws IOException {
         if (!Files.exists(MD)) return;
         List<String> xs = new ArrayList<>(), hit = new ArrayList<>(), rej = new ArrayList<>(), all = new ArrayList<>();

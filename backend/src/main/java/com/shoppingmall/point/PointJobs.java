@@ -19,6 +19,7 @@ public class PointJobs {
     private final PointService points;
     private final JobSteps steps;
 
+    /** 매일 새벽 4시 40분: 소멸 대상 회원마다 오래된 적립금을 소멸시키고, 처리한 회원 수를 돌려줌 */
     @Scheduled(cron = "0 40 4 * * *", zone = "Asia/Seoul")
     public int expireOld() {
         LocalDateTime now = LocalDateTime.now().withNano(0);

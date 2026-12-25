@@ -41,8 +41,10 @@ import com.shoppingmall.payment.service.PaymentService;
 @Transactional
 class PaymentFlowTest {
 
+    /** 가짜 결제 대행사(FakeGateway)를 진짜 대신 쓰도록 바꿔 끼우는 시험용 설정. */
     @TestConfiguration
     static class FakeConfig {
+        /** 시험에서 쓸 가짜 대행사를 만든다. 진짜보다 먼저 쓰이게 한다(@Primary). */
         @Bean
         @Primary
         FakeGateway fakeGateway() {
@@ -61,6 +63,7 @@ class PaymentFlowTest {
     MockHttpSession session = new MockHttpSession();
     int seq = 0;
 
+    /** 시험마다 가짜 대행사의 상태와 호출 기록을 처음으로 되돌린다. */
     @BeforeEach
     void setUp() {
         toss.reset();
@@ -68,6 +71,7 @@ class PaymentFlowTest {
 
     // ───────── 준비 ─────────
 
+    /** 판매 중인 시험 상품과 가격 이력을 넣고 상품 번호를 돌려준다. */
     long product(int price) {
         jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) VALUES (?,?, 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')",
                 "ZP" + (++seq) + System.nanoTime() % 100000, "결제시험" + seq, now.minusDays(1));
@@ -77,29 +81,35 @@ class PaymentFlowTest {
         return id;
     }
 
+    /** 상품에 단품(검정·M) 하나를 재고 수와 함께 넣고 단품 번호를 돌려준다. */
     long variant(long productId, int stock) {
         jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) "
                 + "VALUES (?, 'BK', 'M', ?, ?)", productId, "ZV" + productId, stock);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 같은 로그인 세션으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
     ResultActions call(MockHttpServletRequestBuilder b, String json) throws Exception {
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
         return mvc.perform(b.session(session));
     }
 
+    /** 응답 본문을 글자로 꺼낸다. */
     String body(ResultActions ra) throws Exception {
         return ra.andReturn().getResponse().getContentAsString();
     }
 
+    /** 시험 회원(user05)으로 로그인한다. */
     void login() throws Exception {
         call(post("/api/auth/login"), "{\"loginId\":\"user05\",\"password\":\"Test12345!\"}").andExpect(status().isOk());
     }
 
+    /** 우편번호를 받아 받는 사람 정보 JSON을 만든다. */
     String recipient(String postal) {
         return "{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"" + postal + "\",\"baseAddress\":\"서울 중구 세종대로 1\"}";
     }
 
+    /** 단품·수량·주문 경로·결제 수단·우편번호로 주문을 만들고 주문 번호를 돌려준다. */
     long order(long variantId, int qty, String source, String method, String postal) throws Exception {
         String json = "{\"orderRequestKey\":\"" + UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"" + source
                 + "\",\"paymentMethod\":\"" + method + "\",\"items\":[{\"productVariantId\":" + variantId + ",\"quantity\":" + qty + "}]"
@@ -119,21 +129,28 @@ class PaymentFlowTest {
         return new String[] {key, paymentKey};
     }
 
+    /** 결제요청키로 결제 줄 하나를 읽어 온다. */
     Map<String, Object> payment(String requestKey) {
         return jdbc.queryForMap("SELECT * FROM payment WHERE payment_request_key = ?", requestKey);
     }
 
+    /** 주문의 받을 돈(ORDER) 수납 상태를 읽어 온다. */
     String collectionStatus(long orderId) {
         return jdbc.queryForObject("SELECT collection_status_code FROM payment_collection WHERE order_id = ? AND collection_reason_code = 'ORDER'",
                 String.class, orderId);
     }
 
+    /** 단품의 예약 수량(주문했지만 아직 출고 안 된 수)을 읽어 온다. */
     int reserved(long variantId) {
         return jdbc.queryForObject("SELECT reserved_quantity FROM product_variant WHERE product_variant_id = ?", Integer.class, variantId);
     }
 
     // ───────── 결제하기·승인(조건 85·87·89·95·108·210·213·215, 주문 조건 10·34) ─────────
 
+    /**
+     * 주문하면 받을 돈 1건이 생기고, 카드 승인이 되면 결제완료·수납완료·배송준비중이 되며 장바구니에서 지워지는지 검사한다.
+     * 같은 결제를 다시 승인해도 대행사에 두 번 보내지 않는지도 본다.
+     */
     @Test
     void 주문하면_받을돈_1건이_생기고_카드승인되면_결제완료_수납완료_배송준비중_장바구니에서_지움() throws Exception {
         login();
@@ -177,6 +194,7 @@ class PaymentFlowTest {
         assertThat(toss.calls).hasSize(calls);
     }
 
+    /** 바로구매 주문은 결제해도 장바구니를 지우지 않는지 검사한다. */
     @Test
     void 바로구매_주문은_결제해도_장바구니를_지우지_않음() throws Exception {
         login();
@@ -186,6 +204,7 @@ class PaymentFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cart_item WHERE product_variant_id = ?", Integer.class, v)).isEqualTo(1);
     }
 
+    /** 간편결제는 대행사가 알려 준 간편결제사(카카오페이)로 남고 간편결제 상세 줄이 생기는지 검사한다. */
     @Test
     void 간편결제는_대행사가_알려준_간편결제사로_남고_간편결제_상세를_만듦() throws Exception {
         login();
@@ -197,6 +216,7 @@ class PaymentFlowTest {
                 p.get("payment_id"))).isEqualTo(23000);
     }
 
+    /** 돌아온 금액이 다르면 승인하지 않고, 대행사가 다른 금액으로 승인하면 시스템이 바로 전액 취소하는지 검사한다(조건 95). */
     @Test
     void 돌아온_금액이_다르면_승인하지_않고_승인금액이_다르면_바로_취소() throws Exception {
         login();
@@ -219,6 +239,7 @@ class PaymentFlowTest {
         assertThat(collectionStatus(id)).isEqualTo("PENDING");
     }
 
+    /** 카드사가 거절하면 결제가 실패로 남고, 새 결제 줄로 다시 결제할 수 있는지 검사한다. */
     @Test
     void 카드사가_거절하면_실패로_남고_다시_결제할수_있음() throws Exception {
         login();
@@ -234,6 +255,7 @@ class PaymentFlowTest {
                 + "WHERE pc.order_id = ?", Integer.class, id)).isEqualTo(2);
     }
 
+    /** 승인 응답이 끊기면 다시 승인하지 않고 재조회로 결과를 정하는지 검사한다. */
     @Test
     void 응답이_끊기면_다시_승인하지_않고_재조회로_결과를_정함() throws Exception {
         login();
@@ -247,6 +269,7 @@ class PaymentFlowTest {
         assertThat(toss.calls.stream().filter(s -> s.startsWith("confirm")).count()).isEqualTo(1);
     }
 
+    /** 이미 결제했거나 결제 기한이 지난 주문은 결제하기를 막는지 검사한다. */
     @Test
     void 기한이_지났거나_진행중인_결제가_있으면_결제하기를_막음() throws Exception {
         login();
@@ -261,6 +284,10 @@ class PaymentFlowTest {
 
     // ───────── 가상계좌(조건 99·100·106·121·123, 주문 조건 38) ─────────
 
+    /**
+     * 가상계좌를 발급하면 입금기한이 결제기한이 되고, 입금 통지가 오면 재조회해서 입금완료가 되는지 검사한다.
+     * 같은 통지가 또 오면 줄을 늘리지 않고 받은 횟수만 올리는지도 본다(조건 121).
+     */
     @Test
     void 가상계좌를_발급하면_입금기한으로_결제기한이_바뀌고_통지가_오면_재조회해서_입금완료() throws Exception {
         login();
@@ -300,12 +327,14 @@ class PaymentFlowTest {
                 Integer.class, p.get("payment_id"))).isEqualTo(2);
     }
 
+    /** 맞는 결제가 없는 통지도 버리지 않고 UNMATCHED로 남기는지 검사한다. */
     @Test
     void 맞는_결제가_없는_통지도_남김() throws Exception {
         call(post("/api/payments/toss/webhook"), "{\"eventType\":\"PAYMENT_STATUS_CHANGED\",\"data\":{\"orderId\":\"nope\"}}")
                 .andExpect(jsonPath("$.result").value("UNMATCHED"));
     }
 
+    /** 가상계좌 입금기한이 지나면 주문이 취소되고 결제·수납이 기한만료가 되며, 그 뒤 들어온 돈은 늦은 입금 환불이 되는지 검사한다. */
     @Test
     void 입금기한이_지나면_주문이_취소되고_결제와_수납은_기한만료() throws Exception {
         login();
@@ -327,6 +356,10 @@ class PaymentFlowTest {
                 String.class, id)).isEqualTo("LATE_PAYMENT");
     }
 
+    /**
+     * 입금 전에 고객이 취소하면 입금전취소·수납취소가 되고 결제취소 줄은 없는지 검사한다.
+     * 그 뒤 돈이 들어오면 늦은 입금 환불을 만들고, 계좌를 받아 환불 완료까지 가는지도 본다(조건 272, D287·D288).
+     */
     @Test
     void 입금전에_고객이_취소하면_입금전취소_수납취소_결제취소줄은_없음() throws Exception {
         login();
@@ -374,11 +407,13 @@ class PaymentFlowTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ACCOUNT_NOT_NEEDED"));
     }
 
+    /** 가상계좌 입금 완료(DONE) 통지를 보낸다. */
     void webhookDone(String requestKey) throws Exception {
         String raw = "{\"createdAt\":\"2026-12-13T10:00:00.000000\",\"secret\":\"s\",\"status\":\"DONE\",\"transactionKey\":\"t\",\"orderId\":\"" + requestKey + "\"}";
         call(post("/api/payments/toss/webhook"), raw).andExpect(status().isOk());
     }
 
+    /** 가상계좌 닫기(VOID)가 실패해도 입금전취소는 그대로이고, 미응답 정리 작업이 다시 보내지 않는지 검사한다. */
     @Test
     void 가상계좌_닫기가_실패해도_입금전취소는_그대로고_다시_보내지_않음() throws Exception {
         login();
@@ -398,6 +433,10 @@ class PaymentFlowTest {
 
     // ───────── 결제 뒤 취소·환불(주문 조건 35·37·58·59, 결제 조건 113~117·143·146~153) ─────────
 
+    /**
+     * 결제 뒤 일부 수량만 취소하면 주문 줄을 나누고, 무료배송이 깨지면 처음 배송비를 빼고 돌려주는지 검사한다.
+     * 남은 것을 모두 취소하면 뺐던 배송비까지 모두 돌려주는지도 본다.
+     */
     @Test
     void 결제뒤_일부수량_취소는_줄을_나누고_무료배송이_깨지면_처음배송비를_빼고_돌려줌() throws Exception {
         login();
@@ -443,6 +482,7 @@ class PaymentFlowTest {
         assertThat(reserved(v)).isZero();
     }
 
+    /** 이미 나눈 줄은 다시 나누지 않고(NOT_SPLITTABLE), 출고된 상품은 취소할 수 없는지(NOT_CANCELABLE) 검사한다. */
     @Test
     void 나눈_줄은_다시_나누지_않고_출고된_상품은_취소할수_없음() throws Exception {
         login();
@@ -457,6 +497,10 @@ class PaymentFlowTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_CANCELABLE"));
     }
 
+    /**
+     * 가상계좌로 낸 주문을 취소하면 환불계좌가 꼭 필요하고, 계좌번호를 암호화해 남기는지 검사한다.
+     * 대행사 환불이 처리 중이면 환불을 완료로 하지 않다가, 완료되면 완료로 바꾸는지도 본다(조건 271, D287).
+     */
     @Test
     void 가상계좌로_낸_주문을_취소하면_환불계좌가_필요하고_암호화해_남김() throws Exception {
         login();
@@ -494,6 +538,7 @@ class PaymentFlowTest {
                 + "WHERE p.payment_request_key = ? ORDER BY payment_provider_request_id", String.class, k[0])).endsWith("CANCEL", "LOOKUP", "LOOKUP");
     }
 
+    /** 가상계좌 환불을 재조회했더니 실패면 환불도 실패가 되고, 그 뒤로는 다시 묻지 않는지 검사한다. */
     @Test
     void 가상계좌_환불이_재조회에서_실패면_환불도_실패() throws Exception {
         login();
@@ -515,11 +560,13 @@ class PaymentFlowTest {
         assertThat(toss.calls.subList(before, toss.calls.size())).noneMatch(c -> c.equals("lookup " + k[1]));
     }
 
+    /** 가짜 대행사에 있는 결제의 가상계좌 환불 상태를 시험용 값으로 바꾼다. */
     @SuppressWarnings("unchecked")
     private void vaRefundStatus(String paymentKey, String status) {
         ((Map<String, Object>) toss.payments.get(paymentKey).get("virtualAccount")).put("refundStatus", status);
     }
 
+    /** 취소 응답이 끊기면 재조회로 취소 완료를 확인하는지 검사한다. */
     @Test
     void 취소_응답이_끊기면_재조회로_완료를_확인함() throws Exception {
         login();
@@ -533,6 +580,10 @@ class PaymentFlowTest {
                 .containsExactly("APPROVE:SUCCESS", "CANCEL:NO_RESPONSE", "LOOKUP:SUCCESS");
     }
 
+    /**
+     * 대행사에 없는 결제를 다시 묻는 일은 실패로 끝내고 되풀이하지 않는지 검사한다.
+     * 승인중으로 남은 결제도 대행사가 모르면 실패(NOT_FOUND_PAYMENT)가 되는지 본다.
+     */
     @Test
     void 대행사에_없는_결제를_다시_묻는_일은_실패로_끝내고_되풀이하지_않음() throws Exception {
         login();
@@ -568,6 +619,7 @@ class PaymentFlowTest {
         assertThat(p.get("payment_failure_code")).isEqualTo("NOT_FOUND_PAYMENT");
     }
 
+    /** 취소 응답에서 바로 가상계좌 환불이 실패면 환불도 실패, 완료면 환불도 완료가 되는지 검사한다. */
     @Test
     void 취소_응답에서_바로_가상계좌_환불이_실패면_환불도_실패_완료면_완료() throws Exception {
         login();
@@ -596,6 +648,10 @@ class PaymentFlowTest {
 
     // ───────── 배송지 변경(주문 조건 36, 결제 조건 213) ─────────
 
+    /**
+     * 결제 전에 배송지를 바꾸면 추가배송비와 받을 돈을 다시 계산하는지 검사한다.
+     * 결제 뒤에는 같은 추가배송비면 바로 바꾸고, 출고 뒤에는 막는지도 본다.
+     */
     @Test
     void 배송지를_바꾸면_결제전에는_추가배송비와_받을돈을_다시_계산함() throws Exception {
         login();
@@ -611,10 +667,12 @@ class PaymentFlowTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADDRESS_NOT_CHANGEABLE"));
     }
 
+    /** 주문 배송지의 우편번호를 읽어 온다. */
     String postal(long orderId) {
         return jdbc.queryForObject("SELECT postal_code FROM order_address WHERE order_id = ?", String.class, orderId);
     }
 
+    /** 새 배송지 JSON에 결제 수단을 더한 요청 본문을 만든다. */
     String addressPayment(long orderId, String postal, String method) {
         return recipient(postal).replace("}", ",\"paymentMethod\":\"" + method + "\"}");
     }
@@ -630,6 +688,7 @@ class PaymentFlowTest {
         return key;
     }
 
+    /** 결제 뒤 추가배송비가 늘면 그 자리에서 내고 결제가 끝나야 주소가 바뀌며, 줄면 차액을 돌려주는지 검사한다(조건 218, D289). */
     @Test
     void 결제뒤_추가배송비가_늘면_그자리에서_내고_완료되면_주소가_바뀌고_줄면_차액을_돌려줌() throws Exception {
         login();
@@ -663,6 +722,7 @@ class PaymentFlowTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EXTRA_PAYMENT_REQUIRED"));
     }
 
+    /** 추가배송비를 낸 주문을 모두 취소하면 추가배송비도 돌려주고, 총 결제액에 추가 수납이 들어가는지 검사한다(조건 218). */
     @Test
     void 추가배송비를_낸_주문을_모두_취소하면_추가배송비도_돌려주고_총결제액에_추가수납이_들어감() throws Exception {
         login();
@@ -685,6 +745,7 @@ class PaymentFlowTest {
         assertThat(payment(key).get("payment_status_code")).isEqualTo("CANCELED");
     }
 
+    /** 가상계좌 환불이 바로 실패하면, 같은 환불의 카드 취소가 끝나도 환불은 실패로 남는지 검사한다. */
     @Test
     void 가상계좌_환불이_바로_실패하면_같은환불의_카드취소가_끝나도_환불은_실패로_남음() throws Exception {
         login();
@@ -706,6 +767,7 @@ class PaymentFlowTest {
         assertThat(rf.get("refund_completed_at")).isNull();
     }
 
+    /** 추가배송비를 내지 않고 기한이 지나면 주소는 그대로이고 수납은 기한만료가 되는지 검사한다. */
     @Test
     void 추가배송비를_안내고_기한이_지나면_주소는_그대로고_수납은_기한만료() throws Exception {
         login();
@@ -721,6 +783,7 @@ class PaymentFlowTest {
         assertThat(postal(id)).isEqualTo("04524");
     }
 
+    /** 추가배송비가 결제됐는데 새 주소를 모르거나 그사이 출고가 시작되면 그 결제를 취소하는지 검사한다(D289). */
     @Test
     void 추가배송비가_결제됐는데_새주소를_모르거나_그사이_출고되면_그결제를_취소함() throws Exception {
         login();
@@ -747,6 +810,7 @@ class PaymentFlowTest {
         assertThat(postal(id2)).isEqualTo("04524");
     }
 
+    /** 다른 사람의 주문은 결제할 수 없는지(404) 검사한다. */
     @Test
     void 다른사람_주문은_결제할수_없음() throws Exception {
         long id = jdbc.queryForObject("SELECT order_id FROM orders WHERE member_id IS NOT NULL AND member_id <> 5 LIMIT 1", Long.class);
