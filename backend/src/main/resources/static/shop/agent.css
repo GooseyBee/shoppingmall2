@@ -26,3 +26,42 @@
 .agent-form button:disabled { opacity: .4; }
 .agent-fallback { padding: 0 12px 10px; font-size: 12px; color: #555; }
 @media (max-width: 600px) { .agent-panel { right: 12px; bottom: 60px; height: calc(100vh - 90px); } }
+
+/* 관리자 꾸밈(2026-12-25 ◆ 사용자 "ui를 좀 더 잘"): oraeAgent({variant:'admin'}). 손님 화면 모양은 그대로 */
+.agent-admin { width: 380px; height: 560px; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; background: #fff; color: #111827;
+  box-shadow: 0 18px 40px rgba(17,24,39,.16), 0 2px 6px rgba(17,24,39,.06); font-size: 13.5px; }
+.agent-admin > header { padding: 14px 14px 12px; border-bottom: 1px solid #eef0f3; background: #fff; }
+.agent-head { flex: 1; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; min-width: 0; }
+.agent-head b { font-size: 14.5px; }
+.agent-head small { grid-column: 2; color: #6b7280; font-size: 12px; margin-top: 2px; }
+.agent-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
+.agent-admin > header button { color: #6b7280; border-radius: 6px; }
+.agent-admin > header button:hover { background: #f3f4f6; color: #111827; }
+.agent-admin .agent-reset { font-size: 12.5px; padding: 4px 8px; }
+.agent-admin .agent-log { background: #f9fafb; padding: 14px; gap: 10px; }
+.agent-admin .agent-log p { border-radius: 12px; padding: 9px 12px; }
+.agent-admin .agent-me { background: #111827; color: #fff; border-bottom-right-radius: 4px; }
+.agent-admin .agent-bot { background: #fff; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
+.agent-admin .agent-note { color: #b42318; border: 0; }
+.agent-admin .agent-card { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px; padding: 12px; }
+.agent-admin .agent-card b { color: #92400e; font-size: 13px; }
+.agent-admin .agent-card p { padding: 0; border: 0; border-radius: 0; background: none; color: #374151; }
+.agent-admin .agent-card button { border-radius: 8px; border-color: #111827; padding: 7px 16px; }
+.agent-admin .agent-card button.ghost { border-color: #d1d5db; background: #fff; }
+.agent-admin .agent-card small { color: #6b7280; }
+.agent-typing { display: inline-flex !important; gap: 4px; align-self: flex-start; background: #fff !important; border: 1px solid #e5e7eb; border-radius: 12px; padding: 11px 12px !important; }
+.agent-typing i { width: 6px; height: 6px; border-radius: 50%; background: #9ca3af; animation: agent-bob 1s infinite ease-in-out; }
+.agent-typing i:nth-child(2) { animation-delay: .15s; } .agent-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes agent-bob { 0%, 80%, 100% { opacity: .35; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .agent-typing i { animation: none; } }
+.agent-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; background: #fff; border-top: 1px solid #eef0f3; }
+.agent-chips button { border: 1px solid #e5e7eb; background: #fff; color: #374151; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.agent-chips button:hover:not(:disabled) { border-color: #111827; color: #111827; }
+.agent-chips button:disabled { opacity: .45; cursor: default; }
+.agent-admin .agent-consent { border-top: 1px solid #eef0f3; background: #fff; color: #6b7280; padding: 10px 14px; }
+.agent-admin .agent-form { border-top: 0; padding: 10px 14px 14px; background: #fff; gap: 8px; }
+.agent-admin .agent-chips + .agent-form { padding-top: 8px; }
+.agent-admin .agent-form textarea { border: 1px solid #d1d5db; border-radius: 10px; padding: 8px 10px; }
+.agent-admin .agent-form textarea:focus { outline: none; border-color: #111827; box-shadow: 0 0 0 3px rgba(17,24,39,.08); }
+.agent-admin .agent-form button { border-radius: 10px; background: #111827; padding: 0 16px; font-weight: 600; }
+@media (max-width: 600px) { .agent-admin { border-radius: 12px; } }

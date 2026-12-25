@@ -220,4 +220,7 @@ main.statpage{--s1:#5b5bd6;--s2:#f47230;--wash:rgba(91,91,214,.10);--gridc:#eef0
 .quick{display:inline-flex;gap:4px;margin-left:4px}
 .range{display:inline-flex;gap:8px;align-items:center;flex-wrap:nowrap}
 /* AI 도우미 단추(에이전트 구현 플랜 4단계 ◆) */
-.agent-open { position: fixed; right: 24px; bottom: 24px; z-index: 29; width: 44px; height: 44px; border: 0; background: #111827; color: #fff; font-weight: 700; cursor: pointer; }
+.agent-open { position: fixed; right: 24px; bottom: 24px; z-index: 29; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 999px;
+  background: #111827; color: #fff; font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; box-shadow: 0 8px 20px rgba(17,24,39,.22); }   /* 2026-12-25 ◆ 둥근 단추 + 글자 */
+.agent-open:hover { background: #1f2937; }
+.agent-open svg { width: 18px; height: 18px; }

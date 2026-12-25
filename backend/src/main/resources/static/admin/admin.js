@@ -142,9 +142,15 @@ async function attachAgent() {
   if (!st || !st.enabled) return;
   await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
   if (!window.oraeAgent) return;
-  const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 도우미', local: st.local,
-    intro: '오늘 할 일 건수, 주문 찾기, 재고 부족 단품을 물어보세요. 적립금 조정은 승인 뒤에 합니다. 맡은 메뉴 안에서만 답합니다.'});
-  document.body.append(el('button', {type: 'button', className: 'agent-open', 'aria-label': 'AI 도우미', title: 'AI 도우미', onclick: open}, 'AI'));
+  const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 업무 도우미', local: st.local, variant: 'admin',
+    subtitle: '맡은 메뉴만 답하고, 바꾸는 일은 승인 뒤 실행',
+    examples: ['오늘 할 일', '재고 부족', ['주문 찾기', '주문 20261125-7K3F9Q'], ['적립금 조정', 'user05 적립금 1000원']],
+    intro: '안녕하세요. 오늘 할 일 건수, 주문 찾기, 재고 부족 단품을 바로 알려 드립니다. 적립금 조정처럼 바꾸는 일은 승인 카드에서 허락하신 뒤에 진행합니다.'});
+  // 단추: 반짝 아이콘 + 글자(2026-12-25 ◆)
+  const spark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  spark.setAttribute('viewBox', '0 0 24 24'); spark.setAttribute('fill', 'currentColor'); spark.setAttribute('aria-hidden', 'true');
+  spark.innerHTML = '<path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>';
+  document.body.append(el('button', {type: 'button', className: 'agent-open', 'aria-label': 'AI 업무 도우미 열기', title: 'AI 업무 도우미', onclick: open}, spark, 'AI 도우미'));
 }
 
 // 모든 관리자 화면 위쪽을 그림: 내 정보(GET /auth/me)를 불러와 권한에 맞는 왼쪽 메뉴·메뉴 찾기·지금 위치·로그아웃·화면 제목과 설명을 붙이고 내 정보를 돌려줌
