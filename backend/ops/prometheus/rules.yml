@@ -1,0 +1,60 @@
+# SLO와 경보 규칙(관측·경보 1단계, 2026-12-24). 숫자는 모두 ◆ 임시값: 사용자가 정하면 바꿈(★ SLO 숫자·경보 기준)
+# 경보는 Prometheus 화면(127.0.0.1:9090/alerts)과 Grafana에 뜸. 메신저로 보내는 곳(Alertmanager)은 아직 없음
+groups:
+  - name: shop-slo
+    rules:
+      # SLI 1: 결제대행사가 응답한 비율(응답 없음·예외만 실패로 셈. 카드 거절 같은 4xx는 대행사가 답한 것이라 성공)
+      - record: shop:gateway_responded:ratio_5m
+        expr: |
+          1 - (sum(rate(shop_payment_gateway_seconds_count{result=~"NO_RESPONSE|ERROR"}[5m]))
+               / clamp_min(sum(rate(shop_payment_gateway_seconds_count[5m])), 1e-9))
+      # SLI 2: 손님 요청 중 서버 오류(5xx)가 아닌 비율
+      - record: shop:http_not_5xx:ratio_5m
+        expr: |
+          1 - (sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+               / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1e-9))
+      # SLI 3: 손님 요청 응답 시간 p95(초)
+      - record: shop:http_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
+      # 결제 승인 요청 중 끝내 '결제 완료·입금 대기'가 된 비율
+      - record: shop:payment_confirm_success:ratio_10m
+        expr: |
+          sum(increase(shop_payment_confirm_total{status=~"PAID|WAITING_DEPOSIT"}[10m]))
+          / clamp_min(sum(increase(shop_payment_confirm_total[10m])), 1e-9)
+
+  - name: shop-alerts
+    rules:
+      - alert: ShopDown
+        expr: up{job="shoppingmall"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 쇼핑몰 서버 지표를 1분 넘게 못 읽음(서버가 꺼졌거나 9081이 막힘)
+      - alert: LoginFailureSpike
+        # increase()[1m]은 표본 사이를 늘려 어림해서 15번에도 울렸음(2026-12-24 측정 c1). 지금 값 − 1분 전 값으로 정확히 셈(서버를 다시 켜면 음수라 안 울림)
+        expr: (sum(shop_member_login_total{result!="SUCCESS"}) - sum(shop_member_login_total{result!="SUCCESS"} offset 1m)) > 20
+        labels: {severity: warning}
+        annotations:
+          summary: 1분 동안 로그인 실패가 20번 넘음(비밀번호 대입 의심 ◆)
+          value: "{{ $value | printf \"%.0f\" }}번"
+      - alert: PaymentGatewayNoResponse
+        expr: sum(increase(shop_payment_gateway_seconds_count{result=~"NO_RESPONSE|ERROR"}[5m])) >= 3
+        labels: {severity: critical}
+        annotations:
+          summary: 5분 동안 결제대행사 응답 없음이 3번 이상(재조회로 맞추는 중인지 확인 ◆)
+      - alert: PaymentGatewaySlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(shop_payment_gateway_seconds_bucket[5m]))) > 3
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 결제대행사 응답 p95가 3초 넘음 ◆
+      - alert: PaymentConfirmFailureHigh
+        expr: shop:payment_confirm_success:ratio_10m < 0.8 and sum(increase(shop_payment_confirm_total[10m])) >= 10
+        labels: {severity: critical}
+        annotations:
+          summary: 10분 동안 결제 승인 성공이 80% 아래(요청 10건 이상일 때 ◆)
+      - alert: Http5xxHigh
+        expr: shop:http_not_5xx:ratio_5m < 0.95 and sum(increase(http_server_requests_seconds_count[5m])) >= 20
+        labels: {severity: critical}
+        annotations:
+          summary: 5분 동안 서버 오류(5xx)가 5% 넘음 ◆

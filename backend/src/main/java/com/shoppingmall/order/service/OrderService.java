@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.shoppingmall.common.code.CodeService;
 import com.shoppingmall.common.crypto.CryptoService;
+import com.shoppingmall.common.ops.ShopMetrics;
 import com.shoppingmall.common.web.ApiException;
 import com.shoppingmall.delivery.service.DeliveryService;
 import com.shoppingmall.delivery.service.DeliveryService.DeliveryView;
@@ -47,6 +48,7 @@ public class OrderService {
     private final PasswordEncoder encoder;
     private final OrderPrivacyService privacy;
     private final com.shoppingmall.point.PointService points;
+    private final ShopMetrics metrics;   // 주문 성공·거절 지표(관측·경보 1단계)
     private final SecureRandom random = new SecureRandom();
 
     // ───────── 요청·응답 모양 ─────────
@@ -130,6 +132,18 @@ public class OrderService {
      */
     @Transactional
     public Placed place(Long memberId, PlaceRequest r) {
+        try {
+            return placeNow(memberId, r);
+        } catch (ApiException e) {
+            metrics.order(e.getCode());   // 재고 부족·판매 중지 같은 거절 사유별로 셈
+            throw e;
+        } catch (RuntimeException e) {
+            metrics.order("ERROR");
+            throw e;
+        }
+    }
+
+    private Placed placeNow(Long memberId, PlaceRequest r) {
         String key = Rules.trimToNull(r.orderRequestKey());
         Rules.check(key != null && key.length() <= 64, "INVALID_REQUEST_KEY", "주문 요청 키가 올바르지 않습니다");
         var existing = jdbc.queryForList("SELECT order_id, order_number, expected_payment_amount, payment_expires_at, member_id "
@@ -138,6 +152,7 @@ public class OrderService {
             var e = existing.get(0);
             if (!Objects.equals(e.get("member_id") == null ? null : ((Number) e.get("member_id")).longValue(), memberId))
                 throw ApiException.conflict("DUPLICATE_REQUEST_KEY", "이미 사용한 주문 요청 키입니다");
+            metrics.order("REPLAYED");
             return new Placed(((Number) e.get("order_id")).longValue(), (String) e.get("order_number"),
                     ((Number) e.get("expected_payment_amount")).intValue(), (LocalDateTime) e.get("payment_expires_at"));
         }
@@ -260,6 +275,7 @@ public class OrderService {
         if (expected == 0 && "CART".equals(r.orderSource()) && memberId != null)
             jdbc.update("DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.member_id = ? "
                     + "AND ci.product_variant_id IN (SELECT product_variant_id FROM order_item WHERE order_id = ?)", memberId, orderId);
+        metrics.order("PLACED");
         return new Placed(orderId, number, expected, expiresAt);
     }
 

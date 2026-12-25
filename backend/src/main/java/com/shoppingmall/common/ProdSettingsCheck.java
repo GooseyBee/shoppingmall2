@@ -36,6 +36,10 @@ public class ProdSettingsCheck {
         if (!"true".equals(env.getProperty("admin.two-factor-required"))) p.add("관리자 2단계 인증이 꺼져 있음");
         if (!"true".equals(env.getProperty("server.servlet.session.cookie.secure"))) p.add("세션 쿠키 secure가 꺼져 있음");
         if (blank(env.getProperty("server.forward-headers-strategy"))) p.add("server.forward-headers-strategy가 없음(프록시 뒤에서 IP가 틀어짐)");
+        // 운영 지표는 내부 포트·내부 주소에만(관측·경보 1단계 ◆). 손님 포트와 같거나 밖으로 열리면 켜지 않음
+        String mPort = env.getProperty("management.server.port");
+        if (mPort == null || mPort.equals(env.getProperty("server.port", "8080"))) p.add("운영 지표가 손님 포트에 열림(management.server.port)");
+        if (!"127.0.0.1".equals(env.getProperty("management.server.address"))) p.add("운영 지표 주소가 127.0.0.1이 아님(management.server.address)");
         // AI 상담(에이전트 구현 플랜 5단계): 켰으면 환경·에이전트 번호와 키가 있어야 함. 운영은 ant 로그인 대신 비밀 저장소의 API 키 ◆
         if ("true".equals(env.getProperty("agent.enabled")) && "local".equals(env.getProperty("agent.mode")))
             p.add("AGENT_MODE=local은 개발용 연습 상담이라 운영에서 쓸 수 없음");

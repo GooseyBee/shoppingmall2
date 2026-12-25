@@ -1,0 +1,336 @@
+{
+ "uid": "shop-ops",
+ "title": "쇼핑몰 운영",
+ "timezone": "Asia/Seoul",
+ "schemaVersion": 39,
+ "refresh": "10s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "결제대행사 응답 비율(SLI, 목표 ◆ 99.5%)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "shop:gateway_responded:ratio_5m",
+     "legendFormat": "응답함",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "서버 오류 없는 요청 비율(SLI, 목표 ◆ 99.5%)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "shop:http_not_5xx:ratio_5m",
+     "legendFormat": "5xx 아님",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "응답 시간 p95(목표 ◆ 1초 아래)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "shop:http_latency_p95:5m",
+     "legendFormat": "p95",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "지금 울리는 경보",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 6
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+     "legendFormat": "경보",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "로그인 결과(1분마다)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (result) (increase(shop_member_login_total[1m]))",
+     "legendFormat": "{{result}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "결제대행사 호출(1분마다)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 6,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (type, result) (increase(shop_payment_gateway_seconds_count[1m]))",
+     "legendFormat": "{{type}} {{result}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "결제 승인 결과(5분마다)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (status) (increase(shop_payment_confirm_total[5m]))",
+     "legendFormat": "{{status}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "주문하기 결과(5분마다)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 14,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (result) (increase(shop_order_place_total[5m]))",
+     "legendFormat": "{{result}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "결제대행사 응답 시간 p95",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, type) (rate(shop_payment_gateway_seconds_bucket[5m])))",
+     "legendFormat": "{{type}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "요청 수(상태별)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "shop-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 22,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (status) (rate(http_server_requests_seconds_count[1m]))",
+     "legendFormat": "{{status}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "shop-prom"
+     }
+    }
+   ]
+  }
+ ],
+ "tags": [
+  "shoppingmall"
+ ]
+}

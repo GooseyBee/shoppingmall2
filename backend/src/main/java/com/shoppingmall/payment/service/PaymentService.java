@@ -19,6 +19,7 @@ import com.shoppingmall.delivery.service.DeliveryService;
 import com.shoppingmall.member.service.Rules;
 import com.shoppingmall.order.service.OrderPolicies;
 import com.shoppingmall.order.service.OrderService;
+import com.shoppingmall.common.ops.ShopMetrics;
 import com.shoppingmall.payment.gateway.GatewayResponse;
 import com.shoppingmall.payment.gateway.PaymentGateway;
 import com.shoppingmall.payment.gateway.PaymentGateway.RefundAccount;
@@ -61,6 +62,7 @@ public class PaymentService {
     private final OrderPolicies policies;
     private final OrderService orders;
     private final BusinessDays businessDays;
+    private final ShopMetrics metrics;   // 운영 지표(관측·경보 1단계)
     private final JsonMapper json = JsonMapper.builder().build();
 
     // ───────── 응답 모양 ─────────
@@ -145,9 +147,13 @@ public class PaymentService {
     public PaymentView confirm(String requestKey, String paymentKey, Integer amount, String guestCartTokenHash,
                                com.shoppingmall.order.service.OrderService.Recipient pendingAddress) {
         PENDING_ADDRESS.set(pendingAddress);
+        String status = "ERROR";
         try {
-            return confirmNow(requestKey, paymentKey, amount, guestCartTokenHash);
+            PaymentView v = confirmNow(requestKey, paymentKey, amount, guestCartTokenHash);
+            status = v.paymentStatusCode();
+            return v;
         } finally {
+            metrics.paymentConfirm(status);
             PENDING_ADDRESS.remove();
         }
     }
@@ -188,7 +194,7 @@ public class PaymentService {
         jdbc.update("UPDATE payment SET payment_status_code = 'IN_PROGRESS', provider_payment_key = ?, updated_at = ? WHERE payment_id = ?",
                 paymentKey, now, payId);
 
-        GatewayResponse r = gateway.confirm(paymentKey, requestKey, amount);
+        GatewayResponse r = metrics.gateway("APPROVE", () -> gateway.confirm(paymentKey, requestKey, amount));
         logRequest(payId, null, "APPROVE", r);
         if (!r.responded()) {
             lookupAndApply(payId, guestCartTokenHash);
@@ -220,7 +226,7 @@ public class PaymentService {
     void lookupAndApply(long payId, String guestCartTokenHash) {
         String key = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
         if (key == null) return;
-        GatewayResponse r = gateway.lookup(key);
+        GatewayResponse r = metrics.gateway("LOOKUP", () -> gateway.lookup(key));
         logRequest(payId, null, "LOOKUP", r);
         if (r.ok()) apply(payId, parse(r.responseText()), guestCartTokenHash);
         else if ("NOT_FOUND_PAYMENT".equals(errorCode(r))) {
@@ -455,7 +461,8 @@ public class PaymentService {
         String result;
         if (paymentKey == null) result = null;
         else {
-            GatewayResponse r = gateway.lookup(paymentKey);
+            String lookupKey = paymentKey;
+            GatewayResponse r = metrics.gateway("LOOKUP", () -> gateway.lookup(lookupKey));
             logRequest(payId, null, "LOOKUP", r);
             result = r.ok() ? apply(payId, parse(r.responseText()), null) : null;
         }
@@ -729,7 +736,7 @@ public class PaymentService {
         String content = (String) c.get("cancel_reason_content");
         String paymentKey = (String) jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ?", payId).get("provider_payment_key");
         String reason = cut(content != null ? content : codes.names("PAY_CANCEL_RSN").get((String) c.get("cancel_reason_code")), CANCEL_REASON_MAX);   // 조건 143
-        GatewayResponse r = gateway.cancel(paymentKey, reason, (int) num(c, "cancel_amount"), (String) c.get("cancel_request_key"), acc);
+        GatewayResponse r = metrics.gateway("CANCEL", () -> gateway.cancel(paymentKey, reason, (int) num(c, "cancel_amount"), (String) c.get("cancel_request_key"), acc));
         logRequest(payId, cancelId, "CANCEL", r);
         if (!r.responded()) resolveCancel(cancelId);
         else if (r.ok()) completeCancel(cancelId, parse(r.responseText()));
@@ -787,7 +794,7 @@ public class PaymentService {
         var c = jdbc.queryForMap("SELECT * FROM payment_cancel WHERE payment_cancel_id = ?", cancelId);
         long payId = num(c, "payment_id");
         var p = jdbc.queryForMap("SELECT * FROM payment WHERE payment_id = ? FOR UPDATE", payId);
-        GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
+        GatewayResponse r = metrics.gateway("LOOKUP", () -> gateway.lookup((String) p.get("provider_payment_key")));
         logRequest(payId, null, "LOOKUP", r);   // 결제취소번호는 CANCEL 요청에만(ck_payment_provider_request_cancel)
         if (!r.ok()) {
             // 대행사에 그런 결제가 없으면 1분마다 다시 묻지 않고 실패로 → 관리자 재시도 대상. ★ 설계 필요(설계에_알릴것 29)
@@ -851,7 +858,7 @@ public class PaymentService {
     void syncVirtualAccountRefund(long payId) {
         LocalDateTime now = now();
         var p = jdbc.queryForMap("SELECT provider_payment_key FROM payment WHERE payment_id = ? FOR UPDATE", payId);
-        GatewayResponse r = gateway.lookup((String) p.get("provider_payment_key"));
+        GatewayResponse r = metrics.gateway("LOOKUP", () -> gateway.lookup((String) p.get("provider_payment_key")));
         logRequest(payId, null, "LOOKUP", r);
         if (!r.ok()) {
             log.warn("가상계좌 환불 결과 재조회 실패: 결제 {} ({}), 다음 번에 다시 조회", payId, errorCode(r));
@@ -905,7 +912,7 @@ public class PaymentService {
                 + "AND NOT EXISTS (SELECT 1 FROM payment_provider_request r WHERE r.payment_id = p.payment_id AND r.provider_request_type_code = 'VOID')", orderId);
         for (var p : list) {
             long payId = num(p, "payment_id");
-            GatewayResponse r = gateway.cancel((String) p.get("provider_payment_key"), "입금 전 주문 취소", null, UUID.randomUUID().toString(), null);
+            GatewayResponse r = metrics.gateway("VOID", () -> gateway.cancel((String) p.get("provider_payment_key"), "입금 전 주문 취소", null, UUID.randomUUID().toString(), null));
             logRequest(payId, null, "VOID", r);
             if (!r.ok()) log.warn("입금 전 취소한 가상계좌 {}를 대행사에서 닫지 못함({}). 입금되면 늦은 입금으로 돌려줌", payId, r.responded() ? errorCode(r) : "응답 없음");
         }

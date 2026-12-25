@@ -1,0 +1,11 @@
+# 쇼핑몰 서버 지표 읽기(관측·경보 1단계). 경보 규칙은 rules.yml
+global:
+  scrape_interval: 15s        # ◆ 15초마다 읽음
+  evaluation_interval: 15s    # ◆ 경보 규칙도 15초마다 따짐
+rule_files:
+  - /etc/prometheus/rules.yml
+scrape_configs:
+  - job_name: shoppingmall
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:9081"]   # 쇼핑몰 서버의 내부 지표 포트(application.yml management.server.port)

@@ -19,7 +19,8 @@ class ProdSettingsCheckTest {
         return new MockEnvironment().withProperty("admin.allowed-ips", "203.0.113.10").withProperty("admin.two-factor-dev-code", "")
                 .withProperty("admin.two-factor-required", "true").withProperty("server.servlet.session.cookie.secure", "true")
                 .withProperty("server.forward-headers-strategy", "native").withProperty("TOSS_CLIENT_KEY", "ck").withProperty("TOSS_SECRET_KEY", "sk")
-                .withProperty("SHOP_STATIC_DIR", dir.toString());
+                .withProperty("SHOP_STATIC_DIR", dir.toString())
+                .withProperty("server.port", "8081").withProperty("management.server.port", "9081").withProperty("management.server.address", "127.0.0.1");
     }
 
     @Test
@@ -47,5 +48,11 @@ class ProdSettingsCheckTest {
     void 연습용_AI_상담은_운영에서_못_씀() {
         assertThat(ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true").withProperty("agent.mode", "local")))
                 .hasSize(1).anyMatch(x -> x.contains("AGENT_MODE=local"));
+    }
+
+    @Test
+    void 운영_지표가_손님_포트나_바깥_주소에_열리면_막음() {
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("management.server.port", "8081"))).hasSize(1).anyMatch(x -> x.contains("손님 포트"));
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("management.server.address", "0.0.0.0"))).hasSize(1).anyMatch(x -> x.contains("127.0.0.1"));
     }
 }
