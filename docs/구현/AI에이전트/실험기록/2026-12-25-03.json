@@ -1,0 +1,159 @@
+{
+  "normal": {
+    "requests": 1000,
+    "peak": 16,
+    "sold": 10,
+    "remaining": 0,
+    "oversold": 0,
+    "duplicatePayments": 0,
+    "stockDifference": 0,
+    "pointDifference": 0,
+    "duplicateRefunds": 0,
+    "requestsPerSecond": 215354.7970281038,
+    "p95Micros": 3,
+    "p99Micros": 925,
+    "detectionMicros": 0,
+    "snapshot": {
+      "id": null,
+      "expected": 59000,
+      "approved": 59000,
+      "approvals": 1,
+      "collected": true,
+      "pending": false,
+      "fulfilled": true,
+      "inFlight": 0,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "providerAmount": 59000,
+    "timeline": [
+      {
+        "at": "2026-12-25T11:02:08.437716Z",
+        "actor": "CUSTOMER",
+        "detail": "합성 회원 주문"
+      },
+      {
+        "at": "2026-12-25T11:02:08.437722Z",
+        "actor": "SYSTEM",
+        "detail": "재고 확보 · 적립금 사용"
+      },
+      {
+        "at": "2026-12-25T11:02:08.437864Z",
+        "actor": "SYSTEM",
+        "detail": "모의 승인"
+      },
+      {
+        "at": "2026-12-25T11:02:08.437868Z",
+        "actor": "SYSTEM",
+        "detail": "응답 수신"
+      }
+    ]
+  },
+  "loss": {
+    "requests": 1000,
+    "peak": 6,
+    "sold": 10,
+    "remaining": 0,
+    "oversold": 0,
+    "duplicatePayments": 0,
+    "stockDifference": 0,
+    "pointDifference": 0,
+    "duplicateRefunds": 0,
+    "requestsPerSecond": 486036.65299607575,
+    "p95Micros": 2,
+    "p99Micros": 9,
+    "detectionMicros": 2255,
+    "snapshot": {
+      "id": null,
+      "expected": 59000,
+      "approved": 0,
+      "approvals": 0,
+      "collected": false,
+      "pending": true,
+      "fulfilled": false,
+      "inFlight": 1,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "providerAmount": 59000,
+    "timeline": [
+      {
+        "at": "2026-12-25T11:02:08.505156Z",
+        "actor": "CUSTOMER",
+        "detail": "합성 회원 주문"
+      },
+      {
+        "at": "2026-12-25T11:02:08.505159Z",
+        "actor": "SYSTEM",
+        "detail": "재고 확보 · 적립금 사용"
+      },
+      {
+        "at": "2026-12-25T11:02:08.505170Z",
+        "actor": "SYSTEM",
+        "detail": "모의 승인"
+      },
+      {
+        "at": "2026-12-25T11:02:08.505171Z",
+        "actor": "SYSTEM",
+        "detail": "응답 유실"
+      },
+      {
+        "at": "2026-12-25T11:02:08.507426Z",
+        "actor": "AI",
+        "detail": "PAYMENT_UNKNOWN"
+      }
+    ]
+  },
+  "recovery": {
+    "before": {
+      "id": null,
+      "expected": 59000,
+      "approved": 0,
+      "approvals": 0,
+      "collected": false,
+      "pending": true,
+      "fulfilled": false,
+      "inFlight": 1,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "after": {
+      "id": null,
+      "expected": 59000,
+      "approved": 59000,
+      "approvals": 1,
+      "collected": true,
+      "pending": false,
+      "fulfilled": true,
+      "inFlight": 0,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "remaining": [],
+    "simulationMicros": 101
+  },
+  "suite": [
+    "[        30 tests found           ]",
+    "[         0 tests skipped         ]",
+    "[        30 tests started         ]",
+    "[         0 tests aborted         ]",
+    "[        30 tests successful      ]",
+    "[         0 tests failed          ]"
+  ]
+}

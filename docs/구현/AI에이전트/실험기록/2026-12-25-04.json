@@ -1,0 +1,232 @@
+{
+  "normal": {
+    "requests": 1000,
+    "peak": 16,
+    "sold": 10,
+    "remaining": 0,
+    "oversold": 0,
+    "duplicatePayments": 0,
+    "stockDifference": 0,
+    "pointDifference": 0,
+    "duplicateRefunds": 0,
+    "requestsPerSecond": 240830.8471562212,
+    "p95Micros": 4,
+    "p99Micros": 994,
+    "detectionMicros": 0,
+    "snapshot": {
+      "id": null,
+      "expected": 59000,
+      "approved": 59000,
+      "approvals": 1,
+      "collected": true,
+      "pending": false,
+      "fulfilled": true,
+      "inFlight": 0,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "providerAmount": 59000,
+    "timeline": [
+      {
+        "at": "2026-12-25T11:20:53.262335Z",
+        "actor": "CUSTOMER",
+        "detail": "합성 회원 주문"
+      },
+      {
+        "at": "2026-12-25T11:20:53.262344Z",
+        "actor": "SYSTEM",
+        "detail": "재고 확보 · 적립금 사용"
+      },
+      {
+        "at": "2026-12-25T11:20:53.262612Z",
+        "actor": "SYSTEM",
+        "detail": "모의 승인"
+      },
+      {
+        "at": "2026-12-25T11:20:53.262615Z",
+        "actor": "SYSTEM",
+        "detail": "응답 수신"
+      }
+    ]
+  },
+  "loss": {
+    "requests": 1000,
+    "peak": 7,
+    "sold": 10,
+    "remaining": 0,
+    "oversold": 0,
+    "duplicatePayments": 0,
+    "stockDifference": 0,
+    "pointDifference": 0,
+    "duplicateRefunds": 0,
+    "requestsPerSecond": 470542.17751862406,
+    "p95Micros": 2,
+    "p99Micros": 11,
+    "detectionMicros": 2283,
+    "snapshot": {
+      "id": null,
+      "expected": 59000,
+      "approved": 0,
+      "approvals": 0,
+      "collected": false,
+      "pending": true,
+      "fulfilled": false,
+      "inFlight": 1,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "providerAmount": 59000,
+    "timeline": [
+      {
+        "at": "2026-12-25T11:20:53.327916Z",
+        "actor": "CUSTOMER",
+        "detail": "합성 회원 주문"
+      },
+      {
+        "at": "2026-12-25T11:20:53.327920Z",
+        "actor": "SYSTEM",
+        "detail": "재고 확보 · 적립금 사용"
+      },
+      {
+        "at": "2026-12-25T11:20:53.327927Z",
+        "actor": "SYSTEM",
+        "detail": "모의 승인"
+      },
+      {
+        "at": "2026-12-25T11:20:53.327927Z",
+        "actor": "SYSTEM",
+        "detail": "응답 유실"
+      },
+      {
+        "at": "2026-12-25T11:20:53.330210Z",
+        "actor": "AI",
+        "detail": "PAYMENT_UNKNOWN"
+      }
+    ]
+  },
+  "recovery": {
+    "before": {
+      "id": null,
+      "expected": 59000,
+      "approved": 0,
+      "approvals": 0,
+      "collected": false,
+      "pending": true,
+      "fulfilled": false,
+      "inFlight": 1,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "after": {
+      "id": null,
+      "expected": 59000,
+      "approved": 59000,
+      "approvals": 1,
+      "collected": true,
+      "pending": false,
+      "fulfilled": true,
+      "inFlight": 0,
+      "points": 1000,
+      "allocated": 1000,
+      "used": 1000,
+      "due": 0,
+      "restored": 0,
+      "stockDifferences": 0
+    },
+    "remaining": [],
+    "simulationMicros": 85
+  },
+  "suite": [
+    "[        30 tests found           ]",
+    "[         0 tests skipped         ]",
+    "[        30 tests started         ]",
+    "[         0 tests aborted         ]",
+    "[        30 tests successful      ]",
+    "[         0 tests failed          ]"
+  ],
+  "environment": "Java 21 / MockMvc / SQLite JDBC 3.53.4.0 / IMMEDIATE",
+  "integration": [
+    {
+      "attempt": 1,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "TWIN 4 \"DONE\" findings=0",
+        "TWIN 5 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "INCIDENT 7 \"DONE\" findings=1",
+        "RECOVERY 8 \"DONE\" findings=1",
+        "RECOVERY 9 \"DONE\" findings=1",
+        "RECOVERY 10 \"DONE\" findings=1",
+        "RECOVERY 11 \"DONE\" findings=1",
+        "RECOVERY 12 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0",
+        "GOVERNANCE 14 \"DONE\" findings=1",
+        "PRIVACY 15 \"DONE\" findings=1",
+        "SECURITY 16 \"DONE\" findings=1",
+        "RELEASE 17 \"DONE\" findings=1"
+      ],
+      "checks": "PASS"
+    },
+    {
+      "attempt": 2,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "TWIN 4 \"DONE\" findings=0",
+        "TWIN 5 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "INCIDENT 7 \"DONE\" findings=1",
+        "RECOVERY 8 \"DONE\" findings=1",
+        "RECOVERY 9 \"DONE\" findings=1",
+        "RECOVERY 10 \"DONE\" findings=1",
+        "RECOVERY 11 \"DONE\" findings=1",
+        "RECOVERY 12 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0",
+        "GOVERNANCE 14 \"DONE\" findings=1",
+        "PRIVACY 15 \"DONE\" findings=1",
+        "SECURITY 16 \"DONE\" findings=1",
+        "RELEASE 17 \"DONE\" findings=1"
+      ],
+      "checks": "PASS"
+    },
+    {
+      "attempt": 3,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "TWIN 4 \"DONE\" findings=0",
+        "TWIN 5 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "INCIDENT 7 \"DONE\" findings=1",
+        "RECOVERY 8 \"DONE\" findings=1",
+        "RECOVERY 9 \"DONE\" findings=1",
+        "RECOVERY 10 \"DONE\" findings=1",
+        "RECOVERY 11 \"DONE\" findings=1",
+        "RECOVERY 12 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0",
+        "GOVERNANCE 14 \"DONE\" findings=1",
+        "PRIVACY 15 \"DONE\" findings=1",
+        "SECURITY 16 \"DONE\" findings=1",
+        "RELEASE 17 \"DONE\" findings=1"
+      ],
+      "checks": "PASS"
+    }
+  ],
+  "ui": "PASS 8 roles, dashboard counts, SSE completion, twin selection, approval POST"
+}

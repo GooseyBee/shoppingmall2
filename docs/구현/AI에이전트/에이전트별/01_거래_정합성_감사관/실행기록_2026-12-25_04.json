@@ -1,0 +1,40 @@
+{
+  "agent": "RECONCILE",
+  "source": "../../실험기록/2026-12-25-04.json",
+  "environment": "Java 21 / MockMvc / SQLite JDBC 3.53.4.0 / IMMEDIATE",
+  "integration": [
+    {
+      "attempt": 1,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0"
+      ],
+      "scenarioChecks": "PASS"
+    },
+    {
+      "attempt": 2,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0"
+      ],
+      "scenarioChecks": "PASS"
+    },
+    {
+      "attempt": 3,
+      "executions": [
+        "RECONCILE 1 \"DONE\" findings=0",
+        "RECONCILE 2 \"DONE\" findings=1",
+        "RECONCILE 3 \"DONE\" findings=1",
+        "RECONCILE 6 \"DONE\" findings=1",
+        "RECONCILE 13 \"DONE\" findings=0"
+      ],
+      "scenarioChecks": "PASS"
+    }
+  ]
+}

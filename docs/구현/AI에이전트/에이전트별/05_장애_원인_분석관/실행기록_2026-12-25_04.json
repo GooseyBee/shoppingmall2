@@ -1,0 +1,28 @@
+{
+  "agent": "INCIDENT",
+  "source": "../../실험기록/2026-12-25-04.json",
+  "environment": "Java 21 / MockMvc / SQLite JDBC 3.53.4.0 / IMMEDIATE",
+  "integration": [
+    {
+      "attempt": 1,
+      "executions": [
+        "INCIDENT 7 \"DONE\" findings=1"
+      ],
+      "scenarioChecks": "PASS"
+    },
+    {
+      "attempt": 2,
+      "executions": [
+        "INCIDENT 7 \"DONE\" findings=1"
+      ],
+      "scenarioChecks": "PASS"
+    },
+    {
+      "attempt": 3,
+      "executions": [
+        "INCIDENT 7 \"DONE\" findings=1"
+      ],
+      "scenarioChecks": "PASS"
+    }
+  ]
+}
