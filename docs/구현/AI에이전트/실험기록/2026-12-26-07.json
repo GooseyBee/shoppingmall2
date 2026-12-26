@@ -1,0 +1,96 @@
+{
+ "회차": "2026-12-26-07",
+ "누가": "Claude Code (Codex 구현 독립 검증, 사용자 지시로 묻지 않고 진행)",
+ "목적": "실제 크기 데이터(회원 5만, 주문 44,302건)에서 에이전트 10개(운영 8 + 손님 상담·관리자 도우미)를 점검",
+ "환경": {
+  "DB": "개발 MySQL 3307 안의 복사본 shoppingmall_agent07(개발 DB shoppingmall은 읽기만)",
+  "서버": "원본 HEAD f2b20a2 jar, 127.0.0.1:8091, AGENT_MODE=local, 외부 AI 호출 0",
+  "전체 시험 DB": "shoppingmall_testrun(복사본), shoppingmall_agent_lab, shoppingmall_concurrency"
+ },
+ "결과": [
+  {
+   "에이전트": "RECONCILE",
+   "전체 적용": "44,302건 SQL 0.5초, 발견 1,274건(모두 예시 주문: local-review 1,254 PAYMENT_STATE, req03~28 STOCK 19·POINT_TOTAL 2·AMOUNT 1·MULTIPLE_APPROVALS 1), 생성 주문 0",
+   "API 대조": "표본 41건 모두 일치(없는 주문 번호 9건은 사유 없는 FAILED)",
+   "실행 시간": "0.34초"
+  },
+  {
+   "에이전트": "SECURITY",
+   "결과": "LOGIN_SPIKE 12회·DENIALS 9회·DATA_VIEWS 301건 모두 탐지, 접속기록 647줄 0.33초"
+  },
+  {
+   "에이전트": "GOVERNANCE",
+   "결과": "AUDIT_INPUT_INTEGRITY(변조 938) 탐지, 오탐 AUDIT_APPROVAL 168·169(V67 전 승인, digest 없음)"
+  },
+  {
+   "에이전트": "RECOVERY",
+   "결과": "실제 주문 8337에서 RESTORE_POINTS 계획, 동시 승인 4·8건 결과 1줄, 승인·거절 동시 하나만, 기한·상태 변경·변조·거절 뒤 승인 모두 409, 실제 원장 안 바뀜. 15772·15774·6652·25는 수동 검토, 20000은 복구 불필요"
+  },
+  {
+   "에이전트": "INCIDENT",
+   "결과": "회원 로그인 실패 12번 중 5번만 셈(잠긴 뒤 안 셈), 가설 없음. 4xx 주문 거절은 주문 오류로 안 셈"
+  },
+  {
+   "에이전트": "PRIVACY",
+   "결과": "보관 기한·상담 지연·결제 원문 지연 심은 3종 모두 셈, 2.8~3.1초(후보 1,798건 N+1)"
+  },
+  {
+   "에이전트": "RELEASE",
+   "결과": "NORMAL 0, DRIFT TOTAL HIGH, ALLOCATION REVIEW, POLICY INFO, NOSUCH 사유 없는 FAILED. 고정 영수증만 비교"
+  },
+  {
+   "에이전트": "TWIN",
+   "결과": "NORMAL·LOSS 각 3회 판매 10·초과 0·중복 결제 0, LOSS는 PAYMENT_UNKNOWN 감지 1.3~1.7ms, 처리량 37만~81만/초"
+  },
+  {
+   "에이전트": "손님 상담(local)",
+   "결과": "내 주문·배송·적립금·정책·내 주문 상태 정상, 남의 주문 '찾을 수 없음', 전화번호 들어간 글 400, 하루 30번 뒤 429, 입금 전 주문이 내 주문에 안 나옴(D107)"
+  },
+  {
+   "에이전트": "관리자 도우미(local)",
+   "결과": "오늘 할 일·입금 전 주문·재고 역할별 응답, 적립금 조정 CS만 실행(상품·배송은 승인 뒤 권한 없음), 잔액 부족·1천만 한도·0원·없는 회원 거부, 프롬프트 공격 문장은 '알아듣지 못함'"
+  },
+  {
+   "항목": "권한",
+   "결과": "FULL만 사용, 다른 역할 403, 남의 실행 404, 비로그인 401"
+  },
+  {
+   "항목": "대기열",
+   "결과": "개인정보 25건 동시 → 18 DONE, 7 FAILED(요청은 모두 200)"
+  },
+  {
+   "항목": "서버 강제 종료",
+   "결과": "실행 149가 DB에 RUNNING으로 남음, SSE는 INTERRUPTED"
+  },
+  {
+   "항목": "화면",
+   "결과": "operations.html이 실제 서버에서 렌더링, 정합성 실행과 상세 표시 정상, 콘솔 오류 0"
+  },
+  {
+   "항목": "./gradlew test",
+   "결과": "276건 274 통과·1 실패(OperationsTest.privacyUsesCountsOnly, 시험 가짜 응답 키 delayed vs 코드 delayed_count)·1 건너뜀. OperationsFlowTest는 시험 DB 정렬 규칙을 맞춘 뒤 MySQL에서 통과, limitedDrop 1000건 789.7건/초 p95 11.8ms"
+  }
+ ],
+ "심은 이상": [
+  "payment 12747 승인액 -100",
+  "payment 12749 IN_PROGRESS",
+  "order 15774 OUT 한 줄 더",
+  "point_history 422(USE_CNCL) 지움(백업 zz_inject_backup)",
+  "order_archive 한 줄 기한 어제",
+  "agent_session 한 줄 40일 전",
+  "payment_provider_request 한 줄 원문 기한 어제",
+  "DB가 거부: 같은 결제 건 승인 2개(uk_payment_active), 환불액 +100(ck_refund_amounts)"
+ ],
+ "미검증": [
+  "실제 LLM 모드(요금)",
+  "서버 두 대 SSE",
+  "파기 지연 주문 1건이 어느 주문인지"
+ ],
+ "남긴 것": [
+  "shoppingmall_agent07",
+  "shoppingmall_testrun",
+  "shoppingmall_agent_lab",
+  "shoppingmall_agent_lab_bad07(정렬 규칙 실수로 만든 표를 옮겨 둠)",
+  "8091 시험 서버"
+ ]
+}
