@@ -30,6 +30,30 @@ public class VerificationService {
     private final JdbcTemplate jdbc;
     private final SecureRandom random = new SecureRandom();
 
+    /** 개발용 고정 인증번호(사용자 지시 2026-12-28: 가짜 문자라 번호를 볼 수 없어 가입이 막힘 → 관리자 1234와 같은 방식).
+     *  설정 member.sms-dev-code ← backend/.env의 MEMBER_SMS_DEV_CODE(숫자 6자리). 비우면 꺼지고 평소처럼 무작위 번호.
+     *  켜져 있어도 보내기 횟수·5번 틀림·10분 만료 규칙은 그대로 */
+    @org.springframework.beans.factory.annotation.Value("${member.sms-dev-code:}")
+    private String devCode;
+
+    @org.springframework.beans.factory.annotation.Value("${admin.allowed-ips:}")
+    private String allowedIps;
+
+    /** 개발용 인증번호가 켜져 있으면 true */
+    private boolean devCodeOn() { return devCode != null && !devCode.isBlank(); }
+
+    /** 6자리 숫자가 아니면 서버를 켜지 않고, 허용 IP를 채운 서버(운영)에서 켜져 있어도 켜지 않음(관리자 개발용 번호와 같은 안전장치 ◆) */
+    @jakarta.annotation.PostConstruct
+    void checkDevCode() {
+        if (!devCodeOn()) return;
+        if (!devCode.matches("\\d{6}"))
+            throw new IllegalStateException("MEMBER_SMS_DEV_CODE는 숫자 6자리여야 합니다");
+        if (allowedIps != null && !allowedIps.isBlank())
+            throw new IllegalStateException("ADMIN_ALLOWED_IPS가 있는 서버(운영)에서는 MEMBER_SMS_DEV_CODE를 비워야 합니다");
+        org.slf4j.LoggerFactory.getLogger(VerificationService.class)
+                .warn("휴대전화 인증 개발용 번호가 켜져 있음(MEMBER_SMS_DEV_CODE). 운영에서는 비울 것");
+    }
+
     /** 인증번호 보내기: 같은 번호·같은 목적은 10분에 5번까지만 허용하고, 새 인증 요청을 만들어 문자를 보낸다 */
     @Transactional
     public MemberVerification send(String purpose, String phone, Long memberId) {
@@ -58,7 +82,7 @@ public class VerificationService {
 
     /** 6자리 인증번호를 만들어 해시만 저장(만료 일시 포함)하고 문자로 보낸다. 만든 인증 요청을 돌려준다 */
     private MemberVerification issue(String purpose, String phone, Long memberId) {
-        String code = String.format("%06d", random.nextInt(1_000_000));
+        String code = devCodeOn() ? devCode : String.format("%06d", random.nextInt(1_000_000));
         LocalDateTime now = LocalDateTime.now().withNano(0);
         MemberVerification v = verifications.save(new MemberVerification(memberId, purpose, "SMS", phone,
                 crypto.hmac("code:" + code), now.plusMinutes(Rules.CODE_EXPIRE_MINUTES)));

@@ -52,6 +52,8 @@ admin:
   two-factor-dev-code: ${ADMIN_TWO_FACTOR_DEV_CODE:}     # 개발용: 이 번호면 인증 앱 없이 2단계 통과(2026-12-23 사용자 "일단 1234"). backend/.env에 둠, 운영은 비움
 
 # 상품 이미지 파일을 두는 폴더(5-9 ★1). 상대 경로는 서버를 켠 폴더(backend) 기준
+member:
+  sms-dev-code: ${MEMBER_SMS_DEV_CODE:}            # 개발용: 휴대전화 인증번호를 이 6자리로 고정(2026-12-28, 가짜 문자라 번호를 볼 수 없어서). backend/.env에 둠, 운영은 비움
 product:
   image-dir: ${PRODUCT_IMAGE_DIR:uploads/product}
 
