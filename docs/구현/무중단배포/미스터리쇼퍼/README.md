@@ -53,6 +53,6 @@ IDLE → BUILDING → WARMING_UP → SHADOWING(응답 비교) → VALIDATING(기
 
 ## 찾은 것과 한계
 - ★ **Shadow로는 회원 흐름(로그인, 적립금, 내 주문)을 비교할 수 없습니다.** 암호화 키를 나눈 것은 안전을 위한 설계지만, 그 대가로 회원 데이터를 쓰는 기능은 검증하지 못합니다. 고치려면 Shadow용 합성 회원을 Shadow 키로 만들어 두는 방법이 있습니다(설계 결정 필요)
-- Shadow 서버 로그에 예약 작업 오류가 반복됩니다. 작업을 끈 서버(`JOBS_ROLE=none`)에서 `int`를 돌려주는 작업이 `null`을 받아 `AopInvocationException`이 납니다. 손님 요청에는 영향이 없었지만 고쳐야 할 결함입니다 ◆
+- Shadow 서버 로그에 예약 작업 오류가 반복됩니다. 작업을 끈 서버(`JOBS_ROLE=none`)에서 `int`를 돌려주는 작업이 `null`을 받아 `AopInvocationException`이 납니다. → **고침(2026-12-27, 실험 커밋 1556cd6)**: 건너뛴 작업이 기본형을 돌려주면 0·false를 줌. v20을 같은 배포 명령으로 내보냄(Shadow 비교 → 쇼퍼 PASS → Canary → 100%, blue v20). 배포 뒤 3분 동안 Shadow·blue 로그의 이 오류 0건(전에는 10초마다)
 - 재고 경쟁 시험은 실험 DB에서 남은 수량을 3으로 맞춥니다(재고 이력에 ADJ 줄을 함께 남김)
 - 회차마다 1번씩입니다. 결함 종류도 금액 하나만 시험했습니다
