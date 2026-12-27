@@ -154,6 +154,26 @@ public class AdminTools {
         };
     }
 
+    /**
+     * 권한은 있지만 실행해도 실패할 요청인지 승인 카드 전에 봄(2026-12-27 "최대로 보완"). 안 되면 이유, 되면 null.
+     * 규칙은 PointService.adjust와 같음(금액 0 안 됨, 한 번에 1천만 원까지, 사유 필수, 탈퇴·없는 회원 안 됨). 판단만 하고 기록은 남기지 않음
+     */
+    String precheck(String tool, JsonNode in) {
+        if (!"adjust_points".equals(tool)) return null;
+        String login = CustomerTools.optStr(in, "member_login_id");
+        if (login == null) return "적립금을 조정할 회원 아이디를 알려 주세요";
+        JsonNode a = in == null ? null : in.get("amount");
+        if (a != null && a.isIntegralNumber() && a.canConvertToLong() && Math.abs(a.asLong()) > 10_000_000) return "적립금은 한 번에 1천만 원까지 조정할 수 있습니다";
+        if (a == null || !a.isIntegralNumber() || !a.canConvertToInt() || a.asInt() == 0) return "더하거나 뺄 금액을 적어 주세요(0원은 안 됨)";
+        String reason = CustomerTools.optStr(in, "reason");
+        if (reason == null) return "조정 사유를 적어 주세요";
+        if (reason.length() > 500) return "사유는 500자까지 쓸 수 있습니다";
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM member_login l JOIN member m ON m.member_id = l.member_id "
+                + "WHERE l.login_method_code = 'ID' AND l.login_identifier = ? AND m.member_status_code <> 'WITHDRAWN'", Integer.class, login);
+        if (n == null || n == 0) return "회원 " + login + "을(를) 찾을 수 없습니다(탈퇴 회원은 조정할 수 없음)";
+        return null;
+    }
+
     /** 메뉴·작업 권한 문(AdminGate)을 지나 일을 하고 그 결과를 돌려줌 */
     private Object gated(Menu menu, Task task, HttpServletRequest req, Supplier<Object> work) {
         return gate.run(menu, task, false, req, work);

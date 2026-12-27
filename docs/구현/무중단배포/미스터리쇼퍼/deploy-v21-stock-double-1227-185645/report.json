@@ -1,0 +1,1222 @@
+{
+ "run": "deploy-v21-stock-double-1227-185645",
+ "run_key": "m185645",
+ "seed": 20261227,
+ "mode": "규칙 기반(AI 계획 생성 없음)",
+ "started_at": "2026-12-27T18:56:45",
+ "builds": {
+  "A": {
+   "image": "sm2-zdd-app:v20",
+   "fault": ""
+  },
+  "B": {
+   "image": "sm2-zdd-app:v21-stock-double",
+   "fault": "stock-double"
+  }
+ },
+ "personas": [
+  {
+   "persona": "browse",
+   "label": "둘러보기",
+   "plan": [
+    "categories",
+    "product",
+    "quote"
+   ],
+   "A": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "categories",
+      "status": 200,
+      "ms": 2,
+      "data": {},
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "product",
+      "status": 200,
+      "ms": 6,
+      "data": {
+       "price": {
+        "normalPrice": 189000,
+        "salePrice": 170100,
+        "discountRate": 10,
+        "discountMethodCode": "RATE"
+       },
+       "name": "워크 자켓"
+      }
+     },
+     {
+      "vu": 1,
+      "step": "quote",
+      "status": 200,
+      "ms": 4,
+      "data": {
+       "normalTotalAmount": 189000,
+       "productDiscountTotalAmount": 18900,
+       "productAmount": 170100,
+       "deliveryFeeAmount": 0,
+       "extraDeliveryFeeAmount": 0,
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     }
+    ],
+    "orders": [],
+    "variant": 21,
+    "before": [
+     8420,
+     4
+    ],
+    "after": [
+     8420,
+     4
+    ],
+    "seconds": 0.5,
+    "checks": [
+     {
+      "rule": "categories 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "product 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "quote 응답",
+      "ok": true,
+      "detail": 200
+     }
+    ]
+   },
+   "B": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "categories",
+      "status": 200,
+      "ms": 1,
+      "data": {},
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "product",
+      "status": 200,
+      "ms": 4,
+      "data": {
+       "price": {
+        "salePrice": 170100,
+        "discountRate": 10,
+        "discountMethodCode": "RATE",
+        "normalPrice": 189000
+       },
+       "name": "워크 자켓"
+      }
+     },
+     {
+      "vu": 1,
+      "step": "quote",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "normalTotalAmount": 189000,
+       "productDiscountTotalAmount": 18900,
+       "productAmount": 170100,
+       "deliveryFeeAmount": 0,
+       "extraDeliveryFeeAmount": 0,
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     }
+    ],
+    "orders": [],
+    "variant": 21,
+    "before": [
+     8420,
+     4
+    ],
+    "after": [
+     8420,
+     4
+    ],
+    "seconds": 0.2,
+    "checks": [
+     {
+      "rule": "categories 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "product 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "quote 응답",
+      "ok": true,
+      "detail": 200
+     }
+    ]
+   },
+   "diff": [],
+   "failed_checks": []
+  },
+  {
+   "persona": "first_order",
+   "label": "첫 주문(비회원)",
+   "plan": [
+    "quote",
+    "guest_terms",
+    "place",
+    "guest_lookup"
+   ],
+   "A": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "quote",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "normalTotalAmount": 189000,
+       "productDiscountTotalAmount": 18900,
+       "productAmount": 170100,
+       "deliveryFeeAmount": 0,
+       "extraDeliveryFeeAmount": 0,
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 201,
+      "ms": 75,
+      "data": {
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 69,
+      "data": {
+       "statuses": [
+        "PENDING"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8683
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     4
+    ],
+    "after": [
+     8420,
+     5
+    ],
+    "seconds": 0.6,
+    "checks": [
+     {
+      "rule": "quote 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "미리 본 금액 = 주문 금액",
+      "ok": true,
+      "detail": "미리 보기 170100 / 주문 170100"
+     },
+     {
+      "rule": "주문 금액 = DB에 남은 금액",
+      "ok": true,
+      "detail": "응답 170100 / DB 170100"
+     },
+     {
+      "rule": "잡아 둔 재고 +1",
+      "ok": true,
+      "detail": "4 → 5"
+     }
+    ]
+   },
+   "B": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "quote",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "normalTotalAmount": 189000,
+       "productDiscountTotalAmount": 18900,
+       "productAmount": 170100,
+       "deliveryFeeAmount": 0,
+       "extraDeliveryFeeAmount": 0,
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 6,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 201,
+      "ms": 407,
+      "data": {
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 78,
+      "data": {
+       "statuses": [
+        "PENDING"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8683
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     4
+    ],
+    "after": [
+     8420,
+     6
+    ],
+    "seconds": 0.7,
+    "checks": [
+     {
+      "rule": "quote 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "미리 본 금액 = 주문 금액",
+      "ok": true,
+      "detail": "미리 보기 170100 / 주문 170100"
+     },
+     {
+      "rule": "주문 금액 = DB에 남은 금액",
+      "ok": true,
+      "detail": "응답 170100 / DB 170100"
+     },
+     {
+      "rule": "잡아 둔 재고 +1",
+      "ok": false,
+      "detail": "4 → 6"
+     }
+    ]
+   },
+   "diff": [],
+   "failed_checks": [
+    {
+     "target": "B",
+     "rule": "잡아 둔 재고 +1",
+     "ok": false,
+     "detail": "4 → 6"
+    }
+   ]
+  },
+  {
+   "persona": "change_mind",
+   "label": "변심 고객(입금 전 취소)",
+   "plan": [
+    "guest_terms",
+    "place",
+    "cancel",
+    "guest_lookup"
+   ],
+   "A": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 201,
+      "ms": 64,
+      "data": {
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "cancel",
+      "status": 200,
+      "ms": 7,
+      "data": {
+       "canceled": true
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 61,
+      "data": {
+       "statuses": [
+        "CANCELED"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8684
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     5
+    ],
+    "after": [
+     8420,
+     5
+    ],
+    "seconds": 0.5,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "cancel 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "취소 후 상태 모두 CANCELED",
+      "ok": true,
+      "detail": [
+       "CANCELED"
+      ]
+     },
+     {
+      "rule": "취소 이력 정확히 1줄",
+      "ok": true,
+      "detail": 1
+     },
+     {
+      "rule": "잡아 둔 재고 원래대로",
+      "ok": true,
+      "detail": "5 → 5"
+     }
+    ]
+   },
+   "B": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 201,
+      "ms": 73,
+      "data": {
+       "expectedPaymentAmount": 170100
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "cancel",
+      "status": 200,
+      "ms": 22,
+      "data": {
+       "canceled": true
+      },
+      "code": null
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 61,
+      "data": {
+       "statuses": [
+        "CANCELED"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8684
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     6
+    ],
+    "after": [
+     8420,
+     7
+    ],
+    "seconds": 0.4,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "cancel 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "취소 후 상태 모두 CANCELED",
+      "ok": true,
+      "detail": [
+       "CANCELED"
+      ]
+     },
+     {
+      "rule": "취소 이력 정확히 1줄",
+      "ok": true,
+      "detail": 1
+     },
+     {
+      "rule": "잡아 둔 재고 원래대로",
+      "ok": false,
+      "detail": "6 → 7"
+     }
+    ]
+   },
+   "diff": [],
+   "failed_checks": [
+    {
+     "target": "B",
+     "rule": "잡아 둔 재고 원래대로",
+     "ok": false,
+     "detail": "6 → 7"
+    }
+   ]
+  },
+  {
+   "persona": "double_click",
+   "label": "주문 버튼 두 번(같은 요청 동시 2번)",
+   "plan": [
+    "guest_terms",
+    "place_twice",
+    "guest_lookup"
+   ],
+   "A": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place_twice",
+      "status": 201,
+      "ms": 66,
+      "data": {
+       "statuses": [
+        201,
+        201
+       ],
+       "sameOrder": true,
+       "expectedPaymentAmount": 170100
+      },
+      "key": "m185645-double_click-1"
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 60,
+      "data": {
+       "statuses": [
+        "PENDING"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8685
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     5
+    ],
+    "after": [
+     8420,
+     6
+    ],
+    "seconds": 0.5,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place_twice 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "두 응답 모두 성공(2xx)",
+      "ok": true,
+      "detail": [
+       201,
+       201
+      ]
+     },
+     {
+      "rule": "두 응답이 같은 주문",
+      "ok": true,
+      "detail": true
+     },
+     {
+      "rule": "요청키 하나에 주문 1건",
+      "ok": true,
+      "detail": 1
+     },
+     {
+      "rule": "잡아 둔 재고 +1(두 번 잡지 않음)",
+      "ok": true,
+      "detail": "5 → 6"
+     }
+    ]
+   },
+   "B": {
+    "steps": [
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place_twice",
+      "status": 201,
+      "ms": 72,
+      "data": {
+       "statuses": [
+        201,
+        201
+       ],
+       "sameOrder": true,
+       "expectedPaymentAmount": 170100
+      },
+      "key": "m185645-double_click-1"
+     },
+     {
+      "vu": 1,
+      "step": "guest_lookup",
+      "status": 200,
+      "ms": 61,
+      "data": {
+       "statuses": [
+        "PENDING"
+       ],
+       "expectedPaymentAmount": 170100
+      }
+     }
+    ],
+    "orders": [
+     8685
+    ],
+    "variant": 21,
+    "before": [
+     8420,
+     7
+    ],
+    "after": [
+     8420,
+     9
+    ],
+    "seconds": 0.3,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "place_twice 응답",
+      "ok": true,
+      "detail": 201
+     },
+     {
+      "rule": "guest_lookup 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "두 응답 모두 성공(2xx)",
+      "ok": true,
+      "detail": [
+       201,
+       201
+      ]
+     },
+     {
+      "rule": "두 응답이 같은 주문",
+      "ok": true,
+      "detail": true
+     },
+     {
+      "rule": "요청키 하나에 주문 1건",
+      "ok": true,
+      "detail": 1
+     },
+     {
+      "rule": "잡아 둔 재고 +1(두 번 잡지 않음)",
+      "ok": false,
+      "detail": "7 → 9"
+     }
+    ]
+   },
+   "diff": [],
+   "failed_checks": [
+    {
+     "target": "B",
+     "rule": "잡아 둔 재고 +1(두 번 잡지 않음)",
+     "ok": false,
+     "detail": "7 → 9"
+    }
+   ]
+  },
+  {
+   "persona": "last_stock",
+   "label": "마지막 재고 경쟁(6명, 남은 3개)",
+   "plan": [
+    "guest_terms",
+    "place"
+   ],
+   "A": {
+    "steps": [
+     {
+      "vu": 3,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 5,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 2,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 6,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 4,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 201,
+      "ms": 67,
+      "data": {
+       "expectedPaymentAmount": 89000
+      },
+      "code": null
+     },
+     {
+      "vu": 2,
+      "step": "place",
+      "status": 201,
+      "ms": 127,
+      "data": {
+       "expectedPaymentAmount": 89000
+      },
+      "code": null
+     },
+     {
+      "vu": 4,
+      "step": "place",
+      "status": 409,
+      "ms": 186,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다",
+       "code": "NOT_ENOUGH_STOCK"
+      }
+     },
+     {
+      "vu": 3,
+      "step": "place",
+      "status": 409,
+      "ms": 186,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다",
+       "code": "NOT_ENOUGH_STOCK"
+      }
+     },
+     {
+      "vu": 6,
+      "step": "place",
+      "status": 409,
+      "ms": 186,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다",
+       "code": "NOT_ENOUGH_STOCK"
+      }
+     },
+     {
+      "vu": 5,
+      "step": "place",
+      "status": 201,
+      "ms": 186,
+      "data": {
+       "expectedPaymentAmount": 89000
+      },
+      "code": null
+     }
+    ],
+    "orders": [
+     8687,
+     8688,
+     8689
+    ],
+    "variant": 13,
+    "before": [
+     9,
+     6
+    ],
+    "after": [
+     9,
+     9
+    ],
+    "seconds": 0.6,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "성공 주문 = 남은 수량(초과 판매 없음)",
+      "ok": true,
+      "detail": "성공 3 / 남은 3"
+     },
+     {
+      "rule": "나머지는 409(재고 부족)로 거절, 서버 오류 없음",
+      "ok": true,
+      "detail": "모두 409"
+     },
+     {
+      "rule": "잡아 둔 수 ≤ 재고",
+      "ok": true,
+      "detail": "재고 9 / 잡아 둔 수 9"
+     }
+    ],
+    "race_ok": 3,
+    "adjusted": 3
+   },
+   "B": {
+    "steps": [
+     {
+      "vu": 5,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 2,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 1,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 3,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 2,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 4,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 6,
+      "step": "guest_terms",
+      "status": 200,
+      "ms": 3,
+      "data": {
+       "requiredTerms": 3
+      }
+     },
+     {
+      "vu": 3,
+      "step": "place",
+      "status": 201,
+      "ms": 68,
+      "data": {
+       "expectedPaymentAmount": 89000
+      },
+      "code": null
+     },
+     {
+      "vu": 5,
+      "step": "place",
+      "status": 201,
+      "ms": 129,
+      "data": {
+       "expectedPaymentAmount": 89000
+      },
+      "code": null
+     },
+     {
+      "vu": 4,
+      "step": "place",
+      "status": 409,
+      "ms": 131,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "code": "NOT_ENOUGH_STOCK",
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다"
+      }
+     },
+     {
+      "vu": 2,
+      "step": "place",
+      "status": 409,
+      "ms": 132,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "code": "NOT_ENOUGH_STOCK",
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다"
+      }
+     },
+     {
+      "vu": 1,
+      "step": "place",
+      "status": 409,
+      "ms": 131,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "code": "NOT_ENOUGH_STOCK",
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다"
+      }
+     },
+     {
+      "vu": 6,
+      "step": "place",
+      "status": 409,
+      "ms": 131,
+      "data": {},
+      "code": "NOT_ENOUGH_STOCK",
+      "body": {
+       "message": "옥스포드 셔츠 화이트/M의 남은 수량이 부족합니다",
+       "code": "NOT_ENOUGH_STOCK"
+      }
+     }
+    ],
+    "orders": [
+     8687,
+     8688
+    ],
+    "variant": 13,
+    "before": [
+     9,
+     6
+    ],
+    "after": [
+     9,
+     10
+    ],
+    "seconds": 0.3,
+    "checks": [
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "guest_terms 응답",
+      "ok": true,
+      "detail": 200
+     },
+     {
+      "rule": "성공 주문 = 남은 수량(초과 판매 없음)",
+      "ok": false,
+      "detail": "성공 2 / 남은 3"
+     },
+     {
+      "rule": "나머지는 409(재고 부족)로 거절, 서버 오류 없음",
+      "ok": true,
+      "detail": "모두 409"
+     },
+     {
+      "rule": "잡아 둔 수 ≤ 재고",
+      "ok": false,
+      "detail": "재고 9 / 잡아 둔 수 10"
+     }
+    ],
+    "race_ok": 2,
+    "adjusted": 3
+   },
+   "diff": [
+    {
+     "field": "성공 주문 수",
+     "A": 3,
+     "B": 2
+    }
+   ],
+   "failed_checks": [
+    {
+     "target": "B",
+     "rule": "성공 주문 = 남은 수량(초과 판매 없음)",
+     "ok": false,
+     "detail": "성공 2 / 남은 3"
+    },
+    {
+     "target": "B",
+     "rule": "잡아 둔 수 ≤ 재고",
+     "ok": false,
+     "detail": "재고 9 / 잡아 둔 수 10"
+    }
+   ]
+  }
+ ],
+ "decision": "BLOCK",
+ "reasons": [
+  "첫 주문(비회원): B 규칙 위반 — 잡아 둔 재고 +1 (4 → 6)",
+  "변심 고객(입금 전 취소): B 규칙 위반 — 잡아 둔 재고 원래대로 (6 → 7)",
+  "주문 버튼 두 번(같은 요청 동시 2번): B 규칙 위반 — 잡아 둔 재고 +1(두 번 잡지 않음) (7 → 9)",
+  "마지막 재고 경쟁(6명, 남은 3개): A·B 업무 결과 다름 1건",
+  "마지막 재고 경쟁(6명, 남은 3개): B 규칙 위반 — 성공 주문 = 남은 수량(초과 판매 없음) (성공 2 / 남은 3)",
+  "마지막 재고 경쟁(6명, 남은 3개): B 규칙 위반 — 잡아 둔 수 ≤ 재고 (재고 9 / 잡아 둔 수 10)"
+ ],
+ "finished_at": "2026-12-27T18:56:51"
+}

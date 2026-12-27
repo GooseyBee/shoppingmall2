@@ -436,7 +436,12 @@ class AgentFlowTest {
         String c = id("cancel"), p = id("paid");
         gw.scripts.add(List.of(AgentEvent.toolUse(c, "cancel_unpaid_order", "{\"order_number\":\"" + number + "\",\"reason\":\"마음이 바뀜\"}", "ask"),
                 AgentEvent.toolUse(p, "cancel_unpaid_order", "{\"order_number\":\"20261125-7K3F9Q\",\"reason\":\"x\"}", "ask"), waiting()));
-        say("/api/agent", "취소해줘");
+        String asked = say("/api/agent", "취소해줘");
+        // 입금된 주문은 승인 카드를 만들지 않음(2026-12-27): 카드는 입금 전 주문 1장뿐, 입금된 주문은 이유를 보이고 DENIED
+        assertThat(asked.split("event: approval", -1)).hasSize(2);
+        assertThat(asked).contains("입금된 주문은 상담에서 취소하지 않습니다");
+        assertThat(callStatus(p)).isEqualTo("DENIED");
+        assertThat(gw.confirms).containsExactly(p + " deny");
         assertThat(jdbc.queryForList("SELECT DISTINCT order_item_status_code FROM order_item oi JOIN orders o USING (order_id) WHERE o.order_number = ?", String.class, number))
                 .containsExactly("PENDING");
 
@@ -446,8 +451,101 @@ class AgentFlowTest {
         assertThat(jdbc.queryForList("SELECT DISTINCT order_item_status_code FROM order_item oi JOIN orders o USING (order_id) WHERE o.order_number = ?", String.class, number))
                 .containsExactly("CANCELED");
 
-        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c2", p, true, true), end()));
-        decide("/api/agent", p, true);
-        assertThat(gw.results.get(1)).startsWith(p + " ERROR ").contains("주문 상세 화면");
+        mvc.perform(post("/api/agent/calls/" + p).session(session).contentType(MediaType.APPLICATION_JSON).content("{\"allow\":true}"))
+                .andExpect(status().isConflict());   // 카드가 없었으니 누를 승인도 없음
+        assertThat(gw.results).hasSize(1);
+
+        // 이미 취소한 주문을 또 취소하라고 하면 카드 없이 "이미 취소된 주문"
+        String again = id("again");
+        gw.scripts.add(List.of(AgentEvent.toolUse(again, "cancel_unpaid_order", "{\"order_number\":\"" + number + "\",\"reason\":\"또\"}", "ask"), end()));
+        assertThat(say("/api/agent", "또 취소해줘")).doesNotContain("event: approval").contains("이미 취소된 주문입니다");
+        assertThat(callStatus(again)).isEqualTo("DENIED");
+
+        // 남의 주문번호면 카드 없이 "찾을 수 없음"(있는지도 알려 주지 않음)
+        String other = jdbc.queryForObject("SELECT order_number FROM orders WHERE member_id <> ? AND member_id IS NOT NULL ORDER BY order_id LIMIT 1", String.class, me);
+        String o = id("other");
+        gw.scripts.add(List.of(AgentEvent.toolUse(o, "cancel_unpaid_order", "{\"order_number\":\"" + other + "\",\"reason\":\"x\"}", "ask"), end()));
+        assertThat(say("/api/agent", "이거 취소")).doesNotContain("event: approval").contains("주문을 찾을 수 없습니다").doesNotContain("입금된");
+    }
+
+    /** 카드를 띄운 뒤 승인 전에 주문이 결제되면, 승인해도 실행 때 다시 확인해 취소하지 않아야 함(카드 전 검사만 믿지 않음) */
+    @Test
+    void 카드를_띄운_뒤_결제되면_승인해도_취소하지_않음() throws Exception {
+        loginMember();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now().withNano(0);
+        jdbc.update("INSERT INTO product (product_code, product_name, sale_status_code, sale_start_at, notice_type_code, manufacture_company_name, manufacture_country_code, washing_method_content, manufacture_year_month) "
+                + "VALUES (?, 'AI경합시험', 'ON_SALE', ?, 'CLOTHING', '시험제조사', 'KR', '손세탁', '202601')", "ZB" + System.nanoTime() % 1000000, now.minusDays(1));
+        long pid = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("INSERT INTO product_price_history (product_id, price_start_at, normal_price, discount_method_code) VALUES (?,?,?,'NONE')", pid, now.minusDays(1), 30000);
+        jdbc.update("INSERT INTO product_variant (product_id, color_code, size_code, product_variant_code, stock_quantity) VALUES (?, 'BK', 'M', ?, 10)", pid, "ZBV" + pid);
+        long vid = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        String placed = mvc.perform(post("/api/orders").session(session).contentType(MediaType.APPLICATION_JSON).content(
+                "{\"orderRequestKey\":\"" + java.util.UUID.randomUUID() + "\",\"orderChannel\":\"PC\",\"orderSource\":\"CART\",\"paymentMethod\":\"CARD\",\"items\":[{\"productVariantId\":" + vid
+                + ",\"quantity\":1}],\"recipient\":{\"name\":\"받는분\",\"mobilePhone\":\"01012345678\",\"postalCode\":\"04524\",\"baseAddress\":\"서울 중구 세종대로 1\"}}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String number = JsonPath.read(placed, "$.orderNumber");
+        String c = id("race");
+        gw.scripts.add(List.of(AgentEvent.toolUse(c, "cancel_unpaid_order", "{\"order_number\":\"" + number + "\",\"reason\":\"변심\"}", "ask"), waiting()));
+        assertThat(say("/api/agent", "취소해줘")).contains("event: approval");
+
+        // 승인 전에 결제가 끝났다고 침(이 시험의 트랜잭션 안에서만, 끝나면 되돌림)
+        jdbc.update("UPDATE order_item oi JOIN orders o USING (order_id) SET oi.order_item_status_code = 'PAID' WHERE o.order_number = ?", number);
+        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_r", c, true, true), end()));
+        decide("/api/agent", c, true);
+        assertThat(gw.results.get(0)).startsWith(c + " ERROR ").contains("입금된 주문");
+        assertThat(jdbc.queryForList("SELECT DISTINCT order_item_status_code FROM order_item oi JOIN orders o USING (order_id) WHERE o.order_number = ?", String.class, number))
+                .containsExactly("PAID");
+        assertThat(callStatus(c)).isEqualTo("FAILED");
+    }
+
+    /** 1:1 문의는 제목·내용 길이가 안 맞으면 카드 없이 이유를 알려 줌. 맞으면 카드 */
+    @Test
+    void 문의_길이가_안_맞으면_카드를_띄우지_않음() throws Exception {
+        loginMember();
+        String s1 = id("q1"), s2 = id("q2"), s3 = id("q3");
+        gw.scripts.add(List.of(AgentEvent.toolUse(s1, "ask_one_to_one", "{\"title\":\"문의\",\"content\":\"짧음\"}", "ask"), end()));
+        assertThat(say("/api/agent", "문의")).doesNotContain("event: approval").contains("문의 내용은 5~2000자");
+        gw.scripts.add(List.of(AgentEvent.toolUse(s2, "ask_one_to_one", "{\"title\":\"" + "가".repeat(101) + "\",\"content\":\"사이즈를 바꾸고 싶어요\"}", "ask"), end()));
+        assertThat(say("/api/agent", "문의")).doesNotContain("event: approval").contains("문의 제목은 2~100자");
+        gw.scripts.add(List.of(AgentEvent.toolUse(s3, "ask_one_to_one", "{\"title\":\"사이즈 교환\",\"content\":\"받은 니트 사이즈를 바꾸고 싶어요\"}", "ask"), waiting()));
+        assertThat(say("/api/agent", "문의")).contains("event: approval");
+        assertThat(callStatus(s1)).isEqualTo("DENIED");
+        assertThat(callStatus(s3)).isEqualTo("ASKED");
+    }
+
+    /** 적립금 조정: 권한이 있어도 0원·1천만 원 넘음·없는 회원·탈퇴 회원·사유 없음·금액이 글자면 카드 없이 이유, 맞는 요청만 카드 */
+    @Test
+    void 적립금_조정은_실행할_수_없는_요청이면_카드를_띄우지_않음() throws Exception {
+        session = admin("aicsp", 3);   // CS 담당: 회원 고치기 권한 있음
+        String withdrawn = jdbc.queryForList("SELECT l.login_identifier FROM member_login l JOIN member m USING (member_id) WHERE m.member_status_code = 'WITHDRAWN' "
+                + "AND l.login_method_code = 'ID' LIMIT 1", String.class).stream().findFirst().orElse(null);
+        String[][] cases = {
+                {"{\"member_login_id\":\"user01\",\"amount\":0,\"reason\":\"보상\"}", "0원은 안 됨"},
+                {"{\"member_login_id\":\"user01\",\"amount\":20000000,\"reason\":\"보상\"}", "1천만 원까지"},
+                {"{\"member_login_id\":\"user01\",\"amount\":-20000000,\"reason\":\"보상\"}", "1천만 원까지"},
+                {"{\"member_login_id\":\"user01\",\"amount\":99999999999,\"reason\":\"보상\"}", "1천만 원까지"},
+                {"{\"member_login_id\":\"user01\",\"amount\":\"천원\",\"reason\":\"보상\"}", "금액을 적어 주세요"},
+                {"{\"member_login_id\":\"user01\",\"amount\":10.5,\"reason\":\"보상\"}", "금액을 적어 주세요"},
+                {"{\"member_login_id\":\"nosuchmember9\",\"amount\":1000,\"reason\":\"보상\"}", "찾을 수 없습니다"},
+                {"{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"  \"}", "사유를 적어 주세요"},
+                {"{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"" + "가".repeat(501) + "\"}", "500자"},
+                {"{\"amount\":1000,\"reason\":\"보상\"}", "회원 아이디"},
+                {"{not json", "읽지 못해"}};
+        for (String[] c : cases) {
+            String e = id("bad");
+            gw.scripts.add(List.of(AgentEvent.toolUse(e, "adjust_points", c[0], "ask"), end()));
+            assertThat(say("/api/admin/agent", "조정")).as(c[0]).doesNotContain("event: approval").contains(c[1]);
+            assertThat(callStatus(e)).as(c[0]).isEqualTo("DENIED");
+        }
+        if (withdrawn != null) {
+            String e = id("wd");
+            gw.scripts.add(List.of(AgentEvent.toolUse(e, "adjust_points", "{\"member_login_id\":\"" + withdrawn + "\",\"amount\":1000,\"reason\":\"보상\"}", "ask"), end()));
+            assertThat(say("/api/admin/agent", "조정")).doesNotContain("event: approval").contains("탈퇴 회원");
+        }
+        String ok = id("ok");
+        gw.scripts.add(List.of(AgentEvent.toolUse(ok, "adjust_points", "{\"member_login_id\":\"user01\",\"amount\":-500,\"reason\":\"잘못 준 적립금 회수\"}", "ask"), waiting()));
+        assertThat(say("/api/admin/agent", "조정")).contains("event: approval");
+        assertThat(callStatus(ok)).isEqualTo("ASKED");
+        assertThat(gw.results).isEmpty();   // 아무것도 실행되지 않음
     }
 }

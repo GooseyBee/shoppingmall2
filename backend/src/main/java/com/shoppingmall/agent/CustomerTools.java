@@ -111,6 +111,36 @@ public class CustomerTools {
         };
     }
 
+    /**
+     * 승인 카드를 띄우기 전에 실행할 수 없는 요청인지 봄(2026-12-27 사용자 "최대로 보완"). 안 되면 손님에게 보일 이유, 되면 null.
+     * 판단만 하고 아무것도 바꾸지 않음. 승인 뒤 실행 때도 같은 규칙을 다시 확인함(그 사이 바뀔 수 있어서)
+     */
+    public String precheck(String name, JsonNode in, long memberId) {
+        try {
+            switch (name) {
+                case "cancel_unpaid_order" -> {
+                    long orderId = myOrderId(memberId, str(in, "order_number"));
+                    var live = orders.view(orderId).items().stream().filter(i -> !"CANCELED".equals(i.statusCode())).toList();
+                    if (live.isEmpty()) return "이미 취소된 주문입니다";
+                    if (!live.stream().allMatch(i -> "PENDING".equals(i.statusCode())))
+                        return "입금된 주문은 상담에서 취소하지 않습니다. 주문 상세 화면에서 취소·반품을 신청해 주세요";
+                }
+                case "ask_one_to_one" -> {
+                    int t = str(in, "title").codePointCount(0, str(in, "title").length());
+                    int c = str(in, "content").codePointCount(0, str(in, "content").length());
+                    if (t < 2 || t > 100) return "문의 제목은 2~100자로 적어 주세요";
+                    if (c < 5 || c > 2000) return "문의 내용은 5~2000자로 적어 주세요";
+                    String on = optStr(in, "order_number");
+                    if (on != null) myOrderId(memberId, on);
+                }
+                default -> { }
+            }
+            return null;
+        } catch (ApiException e) {
+            return e.getMessage();
+        }
+    }
+
     /** 내 주문 하나의 상품별 상태, 결제 상태, 배송 정보, 취소 가능 여부를 모아 돌려줌 */
     private Map<String, Object> orderStatus(long memberId, String orderNumber) {
         var v = orders.memberOrder(memberId, myOrderId(memberId, orderNumber));
@@ -189,9 +219,9 @@ public class CustomerTools {
     /** 입금 전 주문만 전체 취소하고 가상계좌를 무효로 함. 입금된 주문이면 오류 */
     private Map<String, Object> cancel(long memberId, String orderNumber, String reason) {
         long orderId = myOrderId(memberId, orderNumber);
-        boolean beforePayment = orders.view(orderId).items().stream()
-                .filter(i -> !"CANCELED".equals(i.statusCode())).allMatch(i -> "PENDING".equals(i.statusCode()));
-        if (!beforePayment)
+        var live = orders.view(orderId).items().stream().filter(i -> !"CANCELED".equals(i.statusCode())).toList();
+        if (live.isEmpty()) throw ApiException.conflict("ALREADY_CANCELED", "이미 취소된 주문입니다");
+        if (!live.stream().allMatch(i -> "PENDING".equals(i.statusCode())))
             throw ApiException.badRequest("PAID_ORDER", "입금된 주문은 상담에서 취소하지 않습니다. 주문 상세 화면에서 취소·반품을 신청해 주세요");
         // 손님 취소와 같은 함수(OrderController.cancel 입금 전 갈래). 사유는 '기타' + 손님 말 ◆
         orders.cancelBeforePayment(orderId, "ETC", "AI 상담: " + reason);
