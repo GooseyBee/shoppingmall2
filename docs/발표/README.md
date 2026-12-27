@@ -14,3 +14,9 @@
 - `ORAE_발표.pptx` — 15장(원고 14장 + 시연 1장). **GitHub에 안 올림**: 화면 캡처(`docs/[-벤치마킹]/`)가 들어 있음
 - 다시 만들기: `uv run --offline --no-project --with python-pptx python docs/발표/슬라이드_만들기.py docs/발표/ORAE_발표.pptx`
 - 말할 것은 슬라이드 메모가 아니라 `발표_원고.md`에 있음(Keynote가 이 도구로 만든 메모를 읽지 못해 뺌)
+
+## 발표 날 다른 컴퓨터에서 쇼핑몰 열기 (2026-12-27)
+- 무료 클라우드 배포 대신, 이 Mac의 복사본 DB 서버(8091)를 Cloudflare 임시 터널로 잠깐 공개
+- 순서: Mac에서 서버와 DB 컨테이너 켜기 → `bash docs/발표/공개_터널.sh` → 나온 `https://….trycloudflare.com` 주소 뒤에 `/shop/index.html`, `/admin/login.html` → 끝나면 Ctrl+C
+- 발표 동안 Mac은 켜 두고 인터넷 연결 유지(스크립트가 잠자기를 막음). 관리자 계정이 시험용이라 발표 직전에 켜고 끝나면 바로 끔
+- 시험(2026-12-27, 1번): 외부 주소로 쇼핑몰·상품 API·관리자 화면 200, 관리자 로그인 → 2단계 인증 → 내 정보·주문 목록 200(https에서도 로그인 유지). 끈 뒤 같은 주소는 530
