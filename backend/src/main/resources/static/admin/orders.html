@@ -10,15 +10,17 @@
 <body>
 <main>
 <div id="msg" class="msg" role="status"></div>
-<nav id="stage" class="tabs" aria-label="주문 단계"></nav>
 <form id="find" class="tools">
   <label for="orderNumber">주문번호</label><input id="orderNumber" autocomplete="off" class="w8">
-  <label for="itemStatus">상품 상태</label><select id="itemStatus"></select>
-  <label for="memberLoginId">회원 아이디</label><input id="memberLoginId" autocomplete="off" class="w8">
   <label for="from">주문일</label><input id="from" type="date"> ~ <input id="to" type="date" aria-label="주문일 끝">
-  <label><input id="refundAccountNeeded" type="checkbox"> 계좌 받을 환불(늦은 입금)</label>
   <button class="main">찾기</button>
+  <span class="adv" hidden>
+    <label for="itemStatus">상품 상태</label><select id="itemStatus"></select>
+    <label for="memberLoginId">회원 아이디</label><input id="memberLoginId" autocomplete="off" class="w8">
+    <label><input id="refundAccountNeeded" type="checkbox"> 계좌 받을 환불(늦은 입금)</label>
+  </span>
 </form>
+<nav id="stage" class="tabs" aria-label="주문 단계"></nav>
 <div class="scroll"><table><thead><tr><th>주문번호</th><th>주문일시</th><th>주문자</th><th>상품</th><th>총 결제액</th><th>결제</th><th>상품 상태</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="pages" class="tools"></div>
 </main>

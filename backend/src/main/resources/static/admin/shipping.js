@@ -12,21 +12,23 @@ async function load(page = 1) {
   $('#warn').textContent = r.yearWithoutHolidays ? `휴일 표에 ${r.yearWithoutHolidays}년 휴일이 없어 출고 기한이 틀릴 수 있습니다.` : '';
   picks = [];
   $('#rows').replaceChildren(...r.rows.map(o => {
-    const b = el('button', {className: 'small', onclick: () => act(b, () => open(o.orderId))}, canEdit ? '송장 뽑기' : '보기');
-    const cells = [el('td', {className: o.late ? 'late' : ''}, o.dueDate + (o.late ? ' 지남' : '')), o.orderNumber, time(o.paidAt),
-      o.productName + (o.itemCount > 1 ? ` 외 ${o.itemCount - 1}` : ''), `${o.remaining}개` + (o.partlySent ? ' (일부 보냄)' : '')];
-    if (!canEdit) return row([...cells, el('td', {}, b)]);
+    // 9칸 → 7칸(2026-12-27 ◆): 결제일시는 주문번호에 마우스를 올리면, 상품과 남은 수량은 한 칸. 줄마다 단추 대신 '⋯' 안에 '일부만 송장 뽑기'
+    const cells = [el('td', {className: o.late ? 'late' : ''}, o.dueDate + (o.late ? ' 지남' : '')), el('td', {title: '결제 ' + time(o.paidAt)}, o.orderNumber),
+      el('td', {}, o.productName + (o.itemCount > 1 ? ` 외 ${o.itemCount - 1}` : ''), el('span', {className: 'note'}, ` · ${o.remaining}개` + (o.partlySent ? ' (일부 보냄)' : '')))];
+    if (!canEdit) { const v = el('button', {className: 'small', onclick: () => act(v, () => open(o.orderId))}, '보기'); return row([...cells, el('td', {}, v)]); }
+    const b = el('button', {type: 'button', onclick: () => { more.open = false; act(b, () => open(o.orderId)); }}, '일부만 송장 뽑기');
+    const more = el('details', {className: 'rowmore'}, el('summary', {'aria-label': `주문 ${o.orderNumber} 더보기`, title: '더보기'}, '⋯'), el('div', {className: 'pop'}, b));
     const pick = el('input', {type: 'checkbox', 'aria-label': `주문 ${o.orderNumber} 고르기`});
     const carrier = el('select', {className: 'car', 'aria-label': `주문 ${o.orderNumber} 택배사`}, carriers.filter(c => c.used).map(c => el('option', {value: c.carrierId}, c.name)));
     const tracking = el('input', {className: 'trk', inputMode: 'numeric', autocomplete: 'off', maxLength: 200, placeholder: '송장번호', 'aria-label': `주문 ${o.orderNumber} 송장번호`});
-    const tr = row([el('td', {}, pick), ...cells, el('td', {}, carrier), el('td', {}, tracking), el('td', {}, b)]);
+    const tr = row([el('td', {}, pick), ...cells, el('td', {}, carrier), el('td', {}, tracking), el('td', {}, more)]);
     tracking.addEventListener('input', () => { if (tracking.value.trim() && !pick.checked) { pick.checked = true; mark(); } });
     pick.addEventListener('change', mark);
     function mark() { tr.classList.toggle('picked', pick.checked); bulkInfo(); }
     picks.push({o, pick, carrier, tracking, tr});
     return tr;
   }));
-  if (!r.rows.length) $('#rows').append(el('tr', {}, el('td', {colSpan: canEdit ? 9 : 6, className: 'center'}, $('#late').checked ? '기한 지난 주문이 없습니다' : '보낼 주문이 없습니다')));
+  if (!r.rows.length) $('#rows').append(el('tr', {}, el('td', {colSpan: canEdit ? 7 : 4, className: 'center'}, $('#late').checked ? '기한 지난 주문이 없습니다' : '보낼 주문이 없습니다')));
   bulkInfo();
   pager($('#pager'), r, p => load(p).catch(e => say(e.message)));
 }
@@ -99,6 +101,7 @@ $('#late').addEventListener('change', () => load().catch(e => say(e.message)));
     carriers = await api('GET', '/carriers');
     $('#head').prepend(el('th', {}, el('input', {type: 'checkbox', 'aria-label': '이 쪽 모두 고르기', onchange: e => { picks.forEach(p => { p.pick.checked = e.target.checked; p.tr.classList.toggle('picked', e.target.checked); }); bulkInfo(); }})));
     $('#head').lastElementChild.before(el('th', {}, '택배사'), el('th', {}, '송장번호'));
+    $('#head').lastElementChild.replaceChildren(el('span', {className: 'sr'}, '더보기'));
     const save = el('button', {id: 'bulkSave', className: 'main', type: 'button', disabled: true, onclick: () => act(save, saveBulk)}, '고른 주문 송장 저장');
     $('#bulk').replaceChildren(save, el('span', {id: 'bulkCount', className: 'note'}));
     $('#bulk').hidden = false;

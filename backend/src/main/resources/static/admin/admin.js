@@ -67,20 +67,27 @@ const row = cells => el('tr', {}, cells.map(c => c instanceof HTMLTableCellEleme
 const options = (map, first) => [first && el('option', {value: ''}, first), ...Object.entries(map).map(([v, t]) => el('option', {value: v}, t))];
 
 /**
- * 왼쪽 메뉴 + 위 줄(지금 위치·로그인한 사람) + 화면 제목·한 줄 설명(2026-12-21 사용자 "관리자페이지 좀 더 user-friendly로 … 누구나 편하게" ◆).
- * 메뉴는 일 묶음(주문·배송 / 상품·재고 / 고객 / 운영 기준 / 관리자)으로 모든 화면을 한 번에 보여 줌. 보기 권한이 있는 화면만 나옴(권한 규칙은 그대로).
- * area는 예전 위쪽 메뉴 코드(상세 화면이 어느 메뉴에 속하는지 찾을 때만 씀)
+ * 왼쪽 메뉴: 대분류 띠 + 옆 칸(중분류 > 메뉴). 위 줄은 '대분류 › 중분류 › 메뉴' 경로.
+ * 2026-12-27 사용자 "카페24 관리자페이를 그대로 복제하지는 말되 비슷하게": 카페24 도움말이 메뉴를 '대분류 > 중분류 > 메뉴'로 안내하는 구조만 따름 ◆.
+ * 배치·색·아이콘·이름은 우리 것. 화면은 새로 만들지 않고 있던 30개를 옮겨 담음. 보기 권한이 있는 화면만 나옴(권한 규칙은 그대로).
+ * [아이콘, 대분류, [[중분류(없으면 null), [[화면, 이름, 필요한 권한]...]]...]]
  */
 const NAV = [
-  ['home', '홈', [['dashboard', '홈', null], ['operations', 'AI 운영센터', 'ADMIN'], ['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]],
-  ['truck', '주문·배송', [['orders', '주문 목록', 'ORDER'], ['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'],
-    ['issues', '배송 문제', 'DELIVERY'], ['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]],
-  ['box', '상품·재고', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT'], ['display', '카테고리·기획전', 'DISPLAY'], ['stock', '재고 목록', 'STOCK']]],
-  ['people', '고객', [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY'], ['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY'], ['faqs', 'FAQ', 'INQUIRY']]],
-  ['gear', '운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
+  ['home', '홈', [[null, [['dashboard', '홈', null], ['operations', 'AI 운영센터', 'ADMIN']]]]],
+  ['truck', '주문', [['주문 관리', [['orders', '주문 목록', 'ORDER']]],
+    ['배송 관리', [['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'], ['issues', '배송 문제', 'DELIVERY']]],
+    ['취소·교환·반품·환불', [['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]]]],
+  ['box', '상품', [['상품 관리', [['products', '상품 목록', 'PRODUCT'], ['product', '상품 등록', 'PRODUCT:EDIT']]],
+    ['진열', [['display', '카테고리·기획전', 'DISPLAY']]], ['재고', [['stock', '재고 목록', 'STOCK']]]]],
+  ['people', '고객', [[null, [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY']]]]],
+  ['board', '게시판', [[null, [['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY'], ['faqs', 'FAQ', 'INQUIRY']]]]],
+  ['chart', '통계', [[null, [['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]]]],
+  ['gear', '설정', [['운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
     ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
-  ['shield', '관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]
+    ['관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]]]
 ];
+/** 화면 하나씩 펼친 목록: {p 화면, t 이름, need 권한, cat 대분류, sub 중분류} */
+const PAGES = NAV.flatMap(([, cat, subs]) => subs.flatMap(([sub, items]) => items.map(([p, t, need]) => ({p, t, need, cat, sub}))));
 /** 역할 코드 → 꼬리표 글자(admin_role 이름과 같음) */
 const ROLE_NAME = {FULL: '전체 관리', PRODUCT: '상품', CS: '상담', SHIPPING: '출고', NONE: '역할 없음'};
 /** 상세 화면 → 메뉴에서 밝힐 목록 화면 */
@@ -130,6 +137,8 @@ function icon(name) {
     people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5',
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-2V4h-4v2L9 8 7 7 5 11l2 1v2l-2 1 2 4 2-1 2 2v2h4v-2l2-2 2 1 2-4-2-1z',
     shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
+    board: 'M4 4h16v12H8l-4 4zM8 8h8M8 12h5',
+    chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3',
     menu: 'M4 6h16M4 12h16M4 18h16'
   };
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
@@ -164,15 +173,31 @@ async function header(title, area = 'ADMIN') {
   const page = location.pathname.split('/').pop().replace('.html', '');
   const editing = page === 'product' && new URLSearchParams(location.search).has('id');
   const here = editing ? 'products' : PARENT_PAGE[page] || page;
-  let group = null, label = null;
-  for (const [, g, items] of NAV) for (const [p, t] of items) if (p === here) { group = g; label = t; }
-
-  const nav = el('nav', {className: 'menu', 'aria-label': '관리자 메뉴'}, NAV.map(([ico, g, items]) => {
-    const mine = items.filter(([, , need]) => can(need));
-    if (!mine.length) return null;
-    return el('div', {className: 'grp'}, el('div', {className: 'gt'}, icon(ico), g),
-      mine.map(([p, t]) => el('a', {href: `/admin/${p}.html`, className: p === here ? 'on' : '', 'aria-current': p === here ? 'page' : 'false'}, t)));
-  }));
+  const cur = PAGES.find(x => x.p === here) || null;
+  const group = cur && cur.cat, sub = cur && cur.sub, label = cur && cur.t;
+  // 대분류 띠(rail): 누르면 옆 칸이 그 대분류의 메뉴로 바뀜(화면은 그대로). 메뉴가 하나뿐인 대분류는 바로 그 화면으로
+  const cats = NAV.map(([ico, g, subs]) => [ico, g, subs.map(([s2, items]) => [s2, items.filter(([, , need]) => can(need))]).filter(([, items]) => items.length)]).filter(([, , subs]) => subs.length);
+  let openCat = group && cats.some(c => c[1] === group) ? group : cats[0] && cats[0][1];
+  const railBtns = new Map();
+  const rail = el('nav', {className: 'rail', 'aria-label': '대분류'}, el('a', {className: 'brand', href: '/admin/dashboard.html', title: 'ORAE 관리자 홈'}, 'O'),
+    cats.map(([ico, g, subs]) => {
+      const only = subs.length === 1 && subs[0][1].length === 1 ? subs[0][1][0][0] : null;
+      const b = el(only ? 'a' : 'button', only ? {href: `/admin/${only}.html`} : {type: 'button', onclick: () => showCat(g, true)}, icon(ico), el('span', {}, g));
+      b.className = g === group ? 'on' : '';
+      railBtns.set(g, b);
+      return b;
+    }));
+  const nav = el('nav', {className: 'menu', 'aria-label': '관리자 메뉴'}, cats.map(([, g, subs]) => el('div', {className: 'cat', 'data-cat': g},
+    el('div', {className: 'cattitle'}, g),
+    subs.map(([s2, items]) => el('div', {className: 'grp'}, s2 && el('div', {className: 'gt'}, s2),
+      items.map(([p, t]) => el('a', {href: `/admin/${p}.html`, className: p === here ? 'on' : '', 'aria-current': p === here ? 'page' : 'false'}, t)))))));
+  // showCat: 옆 칸에 대분류 하나만 보임. 띠에서 고른 것(밝힘)은 지금 화면의 대분류와 따로 표시
+  function showCat(g, focus) {
+    openCat = g;
+    nav.querySelectorAll('.cat').forEach(c => { c.hidden = c.dataset.cat !== g; });
+    railBtns.forEach((b, k) => b.classList.toggle('open', k === g));
+    if (focus) { document.body.classList.add('menu-open'); const a = nav.querySelector(`.cat[data-cat="${g}"] a`); if (a) a.focus(); }
+  }
   // 메뉴 찾기(사용자 "관리자페이지에 메뉴를 검색하는기능도 추가" ◆): 화면 이름·묶음·설명·비슷한 말로 걸러 냄. Enter = 첫 결과로, ⌘K·Ctrl+K = 찾기 칸으로
   const find = el('input', {type: 'search', className: 'menufind', placeholder: '메뉴 찾기 (⌘K)', 'aria-label': '메뉴 찾기', autocomplete: 'off'});
   const none = el('p', {className: 'menunone', hidden: true}, '맞는 메뉴가 없습니다');
@@ -181,8 +206,10 @@ async function header(title, area = 'ADMIN') {
   const filter = () => {
     const q = norm(find.value);
     let shown = 0;
+    if (!q) { nav.querySelectorAll('.grp,.cat a').forEach(x => { x.hidden = false; x.classList.remove('hit'); }); showCat(openCat); none.hidden = true; return; }
+    nav.querySelectorAll('.cat').forEach(c => { c.hidden = false; });
     nav.querySelectorAll('.grp').forEach(g => {
-      const gt = g.querySelector('.gt').textContent;
+      const gt = g.closest('.cat').dataset.cat + (g.querySelector('.gt')?.textContent || '');
       let any = false;
       g.querySelectorAll('a').forEach(a => {
         const p = a.getAttribute('href').split('/').pop().replace('.html', '');
@@ -192,6 +219,7 @@ async function header(title, area = 'ADMIN') {
       });
       g.hidden = !any;
     });
+    nav.querySelectorAll('.cat').forEach(c => { c.hidden = !c.querySelector('.grp:not([hidden])'); });
     none.hidden = shown > 0;
   };
   find.addEventListener('input', filter);
@@ -202,10 +230,12 @@ async function header(title, area = 'ADMIN') {
   document.addEventListener('keydown', e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.body.classList.add('menu-open'); find.focus(); find.select(); }
   });
-  const side = el('aside', {className: 'side'}, el('a', {className: 'brand', href: '/admin/dashboard.html'}, el('b', {}, 'ORAE'), el('span', {}, '관리자')), find, none, nav);
+  const panel = el('div', {className: 'panel'}, el('a', {className: 'brand', href: '/admin/dashboard.html'}, el('b', {}, 'ORAE'), el('span', {}, '관리자')), find, none, nav);
+  const side = el('aside', {className: 'side'}, rail, panel);
+  showCat(openCat);
   const out = el('button', {className: 'small ghost', onclick: () => act(out, async () => { await api('POST', '/auth/logout'); location.href = '/admin/login.html'; })}, '로그아웃');
   const burger = el('button', {className: 'burger', 'aria-label': '메뉴 열기', onclick: () => document.body.classList.toggle('menu-open')}, icon('menu'));
-  const crumbs = el('div', {className: 'crumbs'}, burger, group && el('span', {}, group), label && el('span', {}, label),
+  const crumbs = el('div', {className: 'crumbs'}, burger, group && el('span', {}, group), sub && el('span', {}, sub), label && el('span', {}, label),
     (!label || title !== label) && PARENT_PAGE[page] || editing ? el('span', {className: 'now'}, title) : null);
   // 역할 꼬리표·색(2026-12-27 사용자 "권한레벨마다 페이지에 차별되는 ui" ◆). 권한 판단은 그대로 permissions, 이건 보이는 표시만
   const roles = (me.roles && me.roles.length ? me.roles : [me.full ? 'FULL' : 'NONE']);
@@ -224,13 +254,22 @@ async function header(title, area = 'ADMIN') {
   heads.forEach((h, i) => { if (!h.id) h.id = 'part' + i; });
   const jump = heads.length >= 4 ? el('nav', {className: 'jump', 'aria-label': '이 화면 안 바로 가기'}, heads.map(h => el('a', {href: '#' + h.id}, h.textContent))) : null;
   // 보기 전용 띠: 이 화면 메뉴에 보기 권한만 있고 고치기 권한이 없을 때(고치는 단추는 화면마다 이미 숨김. 이유를 미리 알려 줌) ◆
-  let need = null;
-  for (const [, , items] of NAV) for (const [p, , n] of items) if (p === here) need = n;
+  const need = cur ? cur.need : null;
   const menu = typeof need === 'string' && need !== 'FULL' && !need.includes(':') ? need : null;
   const viewOnly = menu && !me.full && me.permissions.includes(menu + ':VIEW') && !me.permissions.includes(menu + ':EDIT');
   const band = viewOnly ? el('p', {className: 'viewonly', role: 'note'}, el('b', {}, '보기 전용'),
     ` 이 화면에서는 볼 수만 있고 고칠 수 없습니다 (내 역할: ${me.roleName}). 고칠 일이 있으면 담당 관리자에게 요청해 주세요.`) : null;
-  $('main').prepend(el('div', {className: 'pagehead'}, el('h1', {}, shown), HELP[page] && el('p', {className: 'help'}, HELP[page]), band, jump));
+  // 설명 접기: 처음 들어온 화면은 펼쳐 두고, 그 뒤로는 접힘. '?' 단추로 펼치고 접으며, 고른 상태는 이 브라우저에 기억 ◆
+  let help = null, qbtn = null;
+  if (HELP[page]) {
+    const key = 'admin.help.' + page, saved = localStorage.getItem(key);
+    const openNow = saved === null ? true : saved === 'open';
+    if (saved === null) localStorage.setItem(key, 'closed');
+    help = el('p', {className: 'help', id: 'pagehelp', hidden: !openNow}, HELP[page]);
+    qbtn = el('button', {type: 'button', className: 'qhelp', 'aria-controls': 'pagehelp', 'aria-expanded': String(openNow), title: '이 화면 설명 보기·접기',
+      onclick: () => { help.hidden = !help.hidden; qbtn.setAttribute('aria-expanded', String(!help.hidden)); localStorage.setItem(key, help.hidden ? 'closed' : 'open'); }}, '?');
+  }
+  $('main').prepend(el('div', {className: 'pagehead'}, el('h1', {}, shown, qbtn), help, band, jump));
   // 목록 화면: '/'를 누르면 첫 찾기 칸으로
   document.addEventListener('keydown', e => {
     if (e.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -340,4 +379,14 @@ document.querySelectorAll('form').forEach(form => {
   if (!label || label.parentNode !== d[0].parentNode) return;
   label.before(range);
   while (range.nextSibling) { const n = range.nextSibling; range.append(n); if (n.classList?.contains('quick')) break; }
+});
+
+/** 상세 검색 접기(카페24 주문 조회처럼 자주 쓰는 칸만 먼저 보임 ◆): 찾기 칸 안의 .adv 묶음을 '상세 검색' 단추로 펼치고 접음. 값이 든 칸이 있으면 펼쳐 둠 */
+document.querySelectorAll('form .adv').forEach(adv => {
+  const filled = () => [...adv.querySelectorAll('input,select')].some(i => i.type === 'checkbox' ? i.checked : i.value);
+  const b = el('button', {type: 'button', className: 'small ghost advbtn', 'aria-expanded': 'false', onclick: () => set(adv.hidden)}, '상세 검색 ▾');
+  function set(open) { adv.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.textContent = open ? '상세 검색 ▴' : '상세 검색 ▾'; }
+  adv.before(b);
+  set(filled());
+  adv.addEventListener('change', () => { if (filled()) set(true); });
 });

@@ -279,3 +279,43 @@ tr.picked td{background:#f0fdf4}
 .flow .step.warn b{color:#b91c1c}
 .flow .step:hover{border-color:#111827}
 .flow .arrow{color:#9ca3af}.flow .sep{width:1px;height:40px;background:#d1d5db;margin:0 6px}
+
+/* ── 메뉴 3단계(2026-12-27 사용자 "카페24 관리자페이를 그대로 복제하지는 말되 비슷하게" ◆)
+   왼쪽 좁은 띠 = 대분류, 옆 칸 = 중분류 > 메뉴. 구조만 따르고 색·모양은 지금 화면 그대로 */
+.side{width:276px;padding:0;display:flex;overflow:hidden}
+.rail{width:76px;flex:none;background:#111827;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:10px 6px;overflow-y:auto}
+.rail .brand{display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin:2px auto 12px;border-radius:10px;background:var(--role);color:#fff;font-weight:800;letter-spacing:0;text-decoration:none;font-size:17px;padding:0}
+.rail>button,.rail>a:not(.brand){display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0;padding:9px 2px;border:0;border-radius:10px;background:none;color:#9ca3af;font-size:11.5px;font-weight:600;text-decoration:none;cursor:pointer;margin:0}
+.rail .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rail>button:hover,.rail>a:not(.brand):hover{color:#fff;background:rgba(255,255,255,.08)}
+.rail .open{color:#fff;background:rgba(255,255,255,.12)}
+.rail .on{color:#fff}
+.rail .on::after{content:'';width:4px;height:4px;border-radius:50%;background:var(--role-dot,#fff)}
+.panel{flex:1;min-width:0;overflow-y:auto;padding:16px 12px 40px;scrollbar-width:thin;scrollbar-color:#e5e7eb transparent}
+.panel .brand{padding:2px 8px 14px}
+.menu .cattitle{font-size:16px;font-weight:800;color:#111827;padding:2px 8px 10px}
+.menu .cat[hidden]{display:none}
+.menu .cat:not([hidden])+.cat:not([hidden]){margin-top:14px;border-top:1px solid #f0f1f3;padding-top:12px}
+.menu .gt{padding:6px 8px 4px;font-size:12px}
+.menu a{padding:7px 10px 7px 14px}
+.topbar,body.has-side main{margin-left:276px}
+.crumbs span:first-of-type{color:#6b7280}
+@media(max-width:900px){.topbar,body.has-side main{margin-left:0}}
+/* 설명 접기 '?' */
+.pagehead h1{display:flex;align-items:center;gap:8px}
+.qhelp{min-height:0;width:24px;height:24px;padding:0;border-radius:50%;font-size:13px;font-weight:700;color:#6b7280;background:#fff;border:1px solid #d1d5db}
+.qhelp[aria-expanded=true]{background:#111827;color:#fff;border-color:#111827}
+.help[hidden]{display:none}
+/* 목록 화면 공통 순서: 찾기 → 단계 탭 → 일괄 단추 → 표 */
+.tools+.tabs,form.tools+.tabs{margin-top:12px}
+.adv:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex-basis:100%;padding-top:10px;border-top:1px dashed #e5e7eb}
+.advbtn{margin-left:auto}
+.listnote{margin:0 0 10px}
+/* 줄 끝 '⋯' 더보기 */
+.rowmore{position:relative;display:inline-block}
+.rowmore summary{list-style:none;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid #e5e7eb;background:#fff;font-weight:700}
+.rowmore summary::-webkit-details-marker{display:none}
+.rowmore .pop{position:absolute;right:0;top:34px;z-index:6;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;white-space:nowrap}
+.rowmore .pop button{border:0;background:none;min-height:0;padding:6px 10px;font-size:13px}
+.rowmore .pop button:hover{background:#f3f4f6}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
