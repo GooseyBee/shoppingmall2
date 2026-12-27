@@ -224,3 +224,24 @@ main.statpage{--s1:#5b5bd6;--s2:#f47230;--wash:rgba(91,91,214,.10);--gridc:#eef0
   background: #111827; color: #fff; font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; box-shadow: 0 8px 20px rgba(17,24,39,.22); }   /* 2026-12-25 ◆ 둥근 단추 + 글자 */
 .agent-open:hover { background: #1f2937; }
 .agent-open svg { width: 18px; height: 18px; }
+
+/* 역할마다 보이는 차이(2026-12-27 사용자 "권한레벨마다 페이지에 차별되는 ui" ◆). 권한 판단과 무관한 표시만 */
+body{--role:#111827;--role-soft:#f3f4f6}
+body.role-PRODUCT{--role:#15803d;--role-soft:#ecfdf3}
+body.role-CS{--role:#1d4ed8;--role-soft:#eff6ff}
+body.role-SHIPPING{--role:#c2410c;--role-soft:#fff7ed}
+.side{border-top:4px solid var(--role)}
+.topbar .avatar{background:var(--role)}
+.topbar .who .loginid{display:inline;color:#9ca3af;font-weight:400;font-size:12px}
+.roletags{display:flex;gap:4px;margin-top:2px}
+.roletag{font-size:11px;line-height:1;padding:3px 7px;border-radius:999px;color:#fff;background:#111827;font-weight:600}
+.roletag.role-PRODUCT{background:#15803d}.roletag.role-CS{background:#1d4ed8}.roletag.role-SHIPPING{background:#c2410c}.roletag.role-NONE{background:#6b7280}
+.viewonly{margin:10px 0 0;padding:9px 12px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:13px}
+.viewonly b{margin-right:6px}
+.quick{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.quick a{display:flex;flex-direction:column;gap:2px;min-width:170px;padding:12px 16px;border-radius:10px;text-decoration:none;color:#111827;
+  background:var(--role-soft);border:1px solid color-mix(in srgb,var(--role) 25%,transparent)}
+.quick a:hover{border-color:var(--role)}
+.quick a b{font-size:14px}.quick a small{font-size:12px;color:#4b5563}
+.quick .qhead{width:100%;font-size:13px;color:#4b5563;margin:0}
+.quick .qhead span{color:var(--role);font-weight:700}

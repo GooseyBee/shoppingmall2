@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -222,6 +223,12 @@ public class AdminAuthService {
                 throw loginRequired();
             return principal(a);
         };
+    }
+
+    /** 관리자가 맡은 역할 코드(FULL·PRODUCT·CS·SHIPPING) 목록. 화면에서 역할 색·바로 가기를 고를 때만 씀(권한 판단은 permissions) ◆ */
+    public List<String> roleCodes(long adminId) {
+        return jdbc.queryForList("SELECT r.admin_role_code FROM admin_role_assignment ra JOIN admin_role r USING (admin_role_id) "
+                + "WHERE ra.admin_id = ? ORDER BY r.admin_role_id", String.class, adminId);
     }
 
     /** 관리자 한 명의 역할과 권한(메뉴:업무 목록)을 DB에서 읽어 AdminPrincipal로 만든다 */

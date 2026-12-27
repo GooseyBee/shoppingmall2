@@ -66,6 +66,6 @@ public class AdminAuthController {
     public Map<String, Object> me(HttpServletRequest req) {
         AdminPrincipal a = auth.require(req);
         return Map.of("adminId", a.adminId(), "loginId", a.loginId(), "name", a.name(), "roleName", a.roleName(),
-                "full", a.full(), "permissions", a.permissions());
+                "full", a.full(), "permissions", a.permissions(), "roles", auth.roleCodes(a.adminId()));
     }
 }

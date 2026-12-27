@@ -8,6 +8,19 @@
   const hour = new Date().getHours();
   $('#today').textContent = `${hour < 12 ? '좋은 아침입니다' : hour < 18 ? '안녕하세요' : '수고 많으셨습니다'}, ${me.name}님. ${today} 기준입니다.`;
   $('#today').className = 'hello';
+  // 역할별 바로 가기(2026-12-27 사용자 "권한레벨마다 페이지에 차별되는 ui" ◆). 역할이 둘이면 합침, 보기 권한 있는 화면만
+  const QUICK = {
+    FULL: [['관리자 계정', '계정 발급·잠금 풀기', 'accounts.html', 'ADMIN'], ['AI 운영센터', '점검 실행과 근거 보기', 'operations.html', 'ADMIN'], ['접속기록', '누가 무엇을 봤는지', 'access-log.html', 'ADMIN']],
+    PRODUCT: [['상품 등록', '새 상품 만들기', 'product.html', 'PRODUCT:EDIT'], ['재고 알림', '알림 수량 아래 단품', 'stock.html?view=ALERT', 'STOCK'], ['카테고리·기획전', '쇼핑몰 진열 바꾸기', 'display.html', 'DISPLAY']],
+    CS: [['상담·1:1 문의', '답할 문의 보기', 'consultations.html', 'INQUIRY'], ['반품·교환 새 신청', '신청 확인하기', 'returns.html?status=REQUESTED', 'RETURN'], ['회원 찾기', '회원 정보·적립금', 'members.html', 'MEMBER']],
+    SHIPPING: [['출고 대상', '보낼 주문 고르기', 'shipping.html', 'DELIVERY'], ['송장', '만든 송장·배송 상태', 'deliveries.html', 'DELIVERY'], ['검수할 반품', '도착한 반품 검수', 'returns.html?status=ARRIVED', 'RETURN']]
+  };
+  const may = n => me.full || me.permissions.includes(n.includes(':') ? n : n + ':VIEW');
+  const seen = new Set();
+  const quick = (me.roles || []).flatMap(r => QUICK[r] || []).filter(([, , href, n]) => may(n) && !seen.has(href) && seen.add(href));
+  if (quick.length) $('#today').after(el('nav', {className: 'quick', 'aria-label': '내 역할 바로 가기'},
+    el('p', {className: 'qhead'}, el('span', {}, me.roleName), ' 담당 바로 가기'),
+    quick.map(([t, sub, href]) => el('a', {href}, el('b', {}, t), el('small', {}, sub)))));
   // 목록 API를 불러 전체 건수만 꺼냄
   const total = async path => (await api('GET', path)).total;
   // [메뉴, 카드 제목, [이름, API, 갈 화면, 0이 아니면 눈에 띄게]...]

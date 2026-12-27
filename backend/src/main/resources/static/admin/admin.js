@@ -81,6 +81,8 @@ const NAV = [
     ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
   ['shield', '관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]
 ];
+/** 역할 코드 → 꼬리표 글자(admin_role 이름과 같음) */
+const ROLE_NAME = {FULL: '전체 관리', PRODUCT: '상품', CS: '상담', SHIPPING: '출고', NONE: '역할 없음'};
 /** 상세 화면 → 메뉴에서 밝힐 목록 화면 */
 const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns', member: 'members', 'stock-item': 'stock'};
 /** 화면마다 '여기서 하는 일' 한 줄 */
@@ -137,14 +139,16 @@ function icon(name) {
 }
 
 /** AI 관리자 도우미(에이전트 구현 플랜 4단계 ◆): 켜져 있으면 오른쪽 아래 단추. 도구마다 서버가 메뉴 권한을 다시 확인하고 접속기록을 남김 */
-async function attachAgent() {
+async function attachAgent(me) {
   const st = await api('GET', '/agent/status').catch(() => null);
   if (!st || !st.enabled) return;
   await new Promise((ok, no) => document.head.append(el('script', {src: '/shop/agent.js', onload: ok, onerror: no}))).catch(() => null);
   if (!window.oraeAgent) return;
   const open = window.oraeAgent({base: '/api/admin/agent', title: 'AI 업무 도우미', local: st.local, variant: 'admin',
     subtitle: '맡은 메뉴만 답하고, 바꾸는 일은 승인 뒤 실행',
-    examples: ['오늘 할 일', '재고 부족', ['주문 찾기', '주문 20261125-7K3F9Q'], ['적립금 조정', 'user05 적립금 1000원']],
+    // 예시 단추는 그 일을 할 권한이 있을 때만(권한 없는 일은 어차피 거절됨: 제7차 점검 13번) ◆
+    examples: [['오늘 할 일', '오늘 할 일', null], ['재고 부족', '재고 부족', 'STOCK:VIEW'], ['주문 찾기', '주문 20261125-7K3F9Q', 'ORDER:VIEW'],
+      ['적립금 조정', 'user05 적립금 1000원', 'MEMBER:EDIT']].filter(([, , n]) => !n || !me || me.full || me.permissions.includes(n)).map(([l, t]) => [l, t]),
     intro: '안녕하세요. 오늘 할 일 건수, 주문 찾기, 재고 부족 단품을 바로 알려 드립니다. 적립금 조정처럼 바꾸는 일은 승인 카드에서 허락하신 뒤에 진행합니다.'});
   // 단추: 반짝 아이콘 + 글자(2026-12-25 ◆)
   const spark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -203,18 +207,30 @@ async function header(title, area = 'ADMIN') {
   const burger = el('button', {className: 'burger', 'aria-label': '메뉴 열기', onclick: () => document.body.classList.toggle('menu-open')}, icon('menu'));
   const crumbs = el('div', {className: 'crumbs'}, burger, group && el('span', {}, group), label && el('span', {}, label),
     (!label || title !== label) && PARENT_PAGE[page] || editing ? el('span', {className: 'now'}, title) : null);
+  // 역할 꼬리표·색(2026-12-27 사용자 "권한레벨마다 페이지에 차별되는 ui" ◆). 권한 판단은 그대로 permissions, 이건 보이는 표시만
+  const roles = (me.roles && me.roles.length ? me.roles : [me.full ? 'FULL' : 'NONE']);
+  const lead = roles.includes('FULL') ? 'FULL' : roles[0];
+  document.body.classList.add('role-' + lead);
+  const tags = el('span', {className: 'roletags'}, roles.map(r => el('span', {className: 'roletag role-' + r}, ROLE_NAME[r] || r)));
   const top = el('div', {className: 'topbar'}, crumbs, el('div', {className: 'who'}, el('span', {className: 'avatar', 'aria-hidden': 'true'}, (me.name || '?').slice(0, 1)),
-    el('span', {}, el('b', {}, me.name), el('small', {}, me.roleName)), out));
+    el('span', {}, el('b', {}, me.name, ' ', el('small', {className: 'loginid'}, me.loginId)), tags), out));
   document.body.classList.add('has-side');
   document.body.prepend(side, top);
-  attachAgent();
+  attachAgent(me);
   const shown = PARENT_PAGE[page] || editing || !label ? title : label;
   document.title = `${shown} - ORAE 관리자`;
   // 칸이 많은 화면(4묶음 이상)은 위에 '바로 가기' 줄: 누르면 그 묶음으로 내려감
   const heads = [...document.querySelectorAll('main section.box > h2, main .box > h2')].filter(h => !h.closest('[hidden]'));
   heads.forEach((h, i) => { if (!h.id) h.id = 'part' + i; });
   const jump = heads.length >= 4 ? el('nav', {className: 'jump', 'aria-label': '이 화면 안 바로 가기'}, heads.map(h => el('a', {href: '#' + h.id}, h.textContent))) : null;
-  $('main').prepend(el('div', {className: 'pagehead'}, el('h1', {}, shown), HELP[page] && el('p', {className: 'help'}, HELP[page]), jump));
+  // 보기 전용 띠: 이 화면 메뉴에 보기 권한만 있고 고치기 권한이 없을 때(고치는 단추는 화면마다 이미 숨김. 이유를 미리 알려 줌) ◆
+  let need = null;
+  for (const [, , items] of NAV) for (const [p, , n] of items) if (p === here) need = n;
+  const menu = typeof need === 'string' && need !== 'FULL' && !need.includes(':') ? need : null;
+  const viewOnly = menu && !me.full && me.permissions.includes(menu + ':VIEW') && !me.permissions.includes(menu + ':EDIT');
+  const band = viewOnly ? el('p', {className: 'viewonly', role: 'note'}, el('b', {}, '보기 전용'),
+    ` 이 화면에서는 볼 수만 있고 고칠 수 없습니다 (내 역할: ${me.roleName}). 고칠 일이 있으면 담당 관리자에게 요청해 주세요.`) : null;
+  $('main').prepend(el('div', {className: 'pagehead'}, el('h1', {}, shown), HELP[page] && el('p', {className: 'help'}, HELP[page]), band, jump));
   // 목록 화면: '/'를 누르면 첫 찾기 칸으로
   document.addEventListener('keydown', e => {
     if (e.key !== '/' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;

@@ -170,7 +170,8 @@ class AdminFlowTest {
         b.post_("/auth/password", "{\"newPassword\":\"" + PW + "\"}").andExpect(jsonPath("$.code").value("SAME_PASSWORD"));
         b.post_("/auth/password", "{\"newPassword\":\"NewPass12345\"}").andExpect(jsonPath("$.next").value("DONE"));
         b.get_("/auth/me").andExpect(status().isOk()).andExpect(jsonPath("$.permissions", hasItem("PRODUCT:EDIT")))
-                .andExpect(jsonPath("$.permissions", not(hasItem("MEMBER:VIEW"))));
+                .andExpect(jsonPath("$.permissions", not(hasItem("MEMBER:VIEW"))))
+                .andExpect(jsonPath("$.roles", hasItem("PRODUCT"))).andExpect(jsonPath("$.roles", not(hasItem("FULL"))));   // 화면 역할 색용 ◆
         b.get_("/roles").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NO_PERMISSION"));
 
         // 비밀값은 암호문으로 저장, QR은 다시 볼 수 없음
@@ -453,8 +454,11 @@ class AdminFlowTest {
         assertThat((String) log.get("lookup_condition_content")).contains("작업 LOGIN").contains("관리자 tboss");
         boss.get_("/access-logs?" + period + "&task=HACK").andExpect(jsonPath("$.code").value("INVALID_CODE"));
         boss.get_("/access-logs?from=2026-12-02&to=2026-12-01").andExpect(jsonPath("$.code").value("INVALID_PERIOD"));
-        boss.get_("/access-logs?from=2026-12-16&to=2026-12-16&subjectType=ARCHIVE&subjectId=8").andExpect(jsonPath("$.rows[0].adminLoginId").value("manager03"));
-        boss.get_("/permission-history?from=2024-03-01&to=2024-03-31&targetLoginId=product06").andExpect(jsonPath("$.total").value(2))   // 옛 역할 변경 1줄을 V40이 더함·뺌 2줄로
+        // 예시 관리자 3번(시드 manager03)·6번(시드 product06). 개발 DB에서 아이디를 바꿔도(2026-12-27 admin·prod2) 같은 사람을 보게 번호로 아이디를 읽음
+        String m3 = jdbc.queryForObject("SELECT admin_login_identifier FROM admin WHERE admin_id = 3", String.class);
+        String p6 = jdbc.queryForObject("SELECT admin_login_identifier FROM admin WHERE admin_id = 6", String.class);
+        boss.get_("/access-logs?from=2026-12-16&to=2026-12-16&subjectType=ARCHIVE&subjectId=8").andExpect(jsonPath("$.rows[0].adminLoginId").value(m3));
+        boss.get_("/permission-history?from=2024-03-01&to=2024-03-31&targetLoginId=" + p6).andExpect(jsonPath("$.total").value(2))   // 옛 역할 변경 1줄을 V40이 더함·뺌 2줄로
                 .andExpect(jsonPath("$.rows[*].typeCode", org.hamcrest.Matchers.containsInAnyOrder("ROLE_ADD", "ROLE_REMOVE")))
                 .andExpect(jsonPath("$.rows[*].targetRoleName", org.hamcrest.Matchers.containsInAnyOrder("상품", "출고")));
     }
