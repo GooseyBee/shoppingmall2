@@ -15,3 +15,6 @@ backend/uploads/
 
 # 임베딩 모델 파일(수백 MB, Hugging Face에서 받음). 저장소에 안 올림
 backend/models/
+
+# 발표 자료: 이 Mac에만 둠(2026-12-28 사용자 "깃헙에 발표폴더는 없애줘")
+docs/발표/
