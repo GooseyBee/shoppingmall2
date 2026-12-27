@@ -9,7 +9,7 @@
   const idState = el('span', {className: 'note'});
   const check = el('button', {type: 'button', onclick: () => act(check, async () => {
     const r = await api('GET', '/members/login-id-available?loginId=' + encodeURIComponent(f.loginId.value.trim()));
-    idState.textContent = r.available ? '쓸 수 있는 아이디입니다' : '쓸 수 없는 아이디입니다';
+    idState.textContent = r.available ? '사용할 수 있는 아이디입니다' : '사용할 수 없는 아이디입니다';
   })}, '중복 확인');
   const pv = phoneVerify('JOIN');
   const checks = terms.map(t => el('input', {type: 'checkbox', value: t.termsId}));
