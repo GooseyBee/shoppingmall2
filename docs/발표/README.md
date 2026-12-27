@@ -20,3 +20,4 @@
 - 순서: Mac에서 서버와 DB 컨테이너 켜기 → `bash docs/발표/공개_터널.sh` → 나온 `https://….trycloudflare.com` 주소 뒤에 `/shop/index.html`, `/admin/login.html` → 끝나면 Ctrl+C
 - 발표 동안 Mac은 켜 두고 인터넷 연결 유지(스크립트가 잠자기를 막음). 관리자 계정이 시험용이라 발표 직전에 켜고 끝나면 바로 끔
 - 시험(2026-12-27, 1번): 외부 주소로 쇼핑몰·상품 API·관리자 화면 200, 관리자 로그인 → 2단계 인증 → 내 정보·주문 목록 200(https에서도 로그인 유지). 끈 뒤 같은 주소는 530
+- 8091을 켤 때는 상품 사진 폴더를 함께 알려 줘야 함: 사진(4.4GB)은 jar에 넣지 않으므로(build.gradle) 실행할 때 `--spring.web.resources.static-locations=classpath:/static/,file:$HOME/shoppingmall2/backend/src/main/resources/static/`를 붙임. 빼면 사진이 안 보임(2026-12-27 확인)
