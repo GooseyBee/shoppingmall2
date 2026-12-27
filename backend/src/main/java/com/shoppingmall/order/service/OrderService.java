@@ -48,6 +48,7 @@ public class OrderService {
     private final PasswordEncoder encoder;
     private final OrderPrivacyService privacy;
     private final com.shoppingmall.point.PointService points;
+    private final com.shoppingmall.member.service.VerificationService verification;   // 비회원 주문 비밀번호 재설정의 휴대전화 인증
     private final ShopMetrics metrics;   // 주문 성공·거절 지표(관측·경보 1단계)
     private final SecureRandom random = new SecureRandom();
 
@@ -537,6 +538,27 @@ public class OrderService {
         jdbc.update("UPDATE guest_order SET guest_lookup_failure_count = 0, guest_lookup_locked_until_at = NULL, updated_at = ? "
                 + "WHERE order_id = ?", now, orderId);
         return orderId;
+    }
+
+    /**
+     * 비회원 주문 비밀번호 재설정(2026-12-28 사용자 "반영해", ★ 설계 필요 → 방법 ①).
+     * 주문번호 + 주문자 휴대전화 인증(GUEST_PASSWORD)이 맞으면 새 비밀번호(회원과 같은 규칙)로 바꾸고 틀린 횟수·잠금을 푼다(회원 재설정과 같게 ◆).
+     * 주문자휴대전화해시로 맞춰 봄(D226과 같은 '연락처 소유 확인'). 주문번호와 번호 중 무엇이 틀렸는지는 알려 주지 않는다.
+     * 개인정보를 분리보관·파기했거나 회원 주문으로 옮긴 주문은 비회원주문 줄이 없어 찾을 수 없음.
+     */
+    @Transactional
+    public void resetGuestPassword(String orderNumber, String phone, Long verificationId, String next) {
+        Rules.mobile(phone);
+        Rules.check(verificationId != null, "NOT_VERIFIED", "휴대전화 인증을 먼저 해 주세요");
+        verification.requireVerified(verificationId, com.shoppingmall.member.service.VerificationService.GUEST_PASSWORD, phone, null);
+        Rules.password(next);
+        var ids = jdbc.queryForList("SELECT g.order_id FROM guest_order g JOIN orders o ON o.order_id = g.order_id "
+                + "WHERE o.order_number = ? AND g.orderer_mobile_phone_hash = ? AND o.personal_data_removed_at IS NULL FOR UPDATE",
+                Long.class, orderNumber == null ? "" : orderNumber.trim(), crypto.phoneHash(phone));
+        if (ids.isEmpty()) throw ApiException.notFound("ORDER_NOT_FOUND", "주문번호와 휴대전화가 맞는 비회원 주문이 없습니다");
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        jdbc.update("UPDATE guest_order SET guest_password_hash = ?, guest_lookup_failure_count = 0, guest_lookup_locked_until_at = NULL, "
+                + "updated_at = ? WHERE order_id = ?", encoder.encode(next), now, ids.get(0));
     }
 
     /** 주문 상세(OrderView)를 만든다. 주문상품, 복호화한 배송지·주문자, 취소·배송지 변경 가능 여부, 총 결제액, 결제 정보, 송장 목록을 모은다. */

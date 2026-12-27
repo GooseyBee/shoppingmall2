@@ -99,6 +99,17 @@ public class OrderController {
         return v;
     }
 
+    /** 비회원 주문 비밀번호 재설정 요청: 주문번호, 주문자 휴대전화, 인증 요청 번호(GUEST_PASSWORD), 새 비밀번호 */
+    public record GuestResetRequest(String orderNumber, String mobilePhone, Long verificationId, String newPassword) {
+    }
+
+    /** POST /api/guest-orders/reset-password: 주문자 휴대전화 인증 뒤 비회원 주문 비밀번호를 새로 정한다(조회는 새 비밀번호로 다시) */
+    @PostMapping("/guest-orders/reset-password")
+    public Map<String, Object> guestResetPassword(@RequestBody GuestResetRequest r) {
+        orders.resetGuestPassword(r.orderNumber(), r.mobilePhone(), r.verificationId(), r.newPassword());
+        return Map.of("reset", true);
+    }
+
     /** 비회원 개인정보 동의 철회(5-6 ★3). archived가 true면 이제 조회할 수 없고, false면 주문이 끝난 뒤 옮긴다 */
     @PostMapping("/guest-orders/revoke-consent")
     public Map<String, Object> revokeConsent(@RequestBody GuestPasswordRequest r) {

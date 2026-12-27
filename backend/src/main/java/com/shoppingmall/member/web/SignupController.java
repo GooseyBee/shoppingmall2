@@ -30,7 +30,7 @@ public class SignupController {
                             LocalDateTime effectiveAt) {
     }
 
-    /** 인증번호 보내기 요청: 목적(JOIN·FIND_ID·RESET_PASSWORD·CHANGE_CONTACT)과 휴대전화 번호 */
+    /** 인증번호 보내기 요청: 목적(JOIN·FIND_ID·RESET_PASSWORD·GUEST_PASSWORD·CHANGE_CONTACT)과 휴대전화 번호 */
     public record SendRequest(String purpose, String mobilePhone) {
     }
 
@@ -54,14 +54,14 @@ public class SignupController {
         return Map.of("loginId", loginId, "available", signup.loginIdAvailable(loginId));
     }
 
-    /** 가입(JOIN)·아이디 찾기(FIND_ID)·비밀번호 재설정(RESET_PASSWORD)은 로그인 없이, 번호 변경(CHANGE_CONTACT)은 로그인해야 보낼 수 있다(인증목적코드 4개) */
+    /** 가입(JOIN)·아이디 찾기(FIND_ID)·비밀번호 재설정(RESET_PASSWORD)·비회원 주문 비밀번호 재설정(GUEST_PASSWORD)은 로그인 없이, 번호 변경(CHANGE_CONTACT)은 로그인해야 보낼 수 있다(인증목적코드 5개) */
     @PostMapping("/verifications")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> send(@RequestBody SendRequest r, HttpServletRequest req) {
         Long memberId = null;
         if (VerificationService.CHANGE_CONTACT.equals(r.purpose())) memberId = LoginSession.requireMemberId(req);
-        else if (!java.util.Set.of(VerificationService.JOIN, VerificationService.FIND_ID, VerificationService.RESET_PASSWORD).contains(r.purpose()))
-            throw com.shoppingmall.common.web.ApiException.badRequest("INVALID_PURPOSE", "인증 목적은 JOIN·FIND_ID·RESET_PASSWORD·CHANGE_CONTACT 중 하나입니다");
+        else if (!java.util.Set.of(VerificationService.JOIN, VerificationService.FIND_ID, VerificationService.RESET_PASSWORD, VerificationService.GUEST_PASSWORD).contains(r.purpose()))
+            throw com.shoppingmall.common.web.ApiException.badRequest("INVALID_PURPOSE", "인증 목적은 JOIN·FIND_ID·RESET_PASSWORD·GUEST_PASSWORD·CHANGE_CONTACT 중 하나입니다");
         MemberVerification v = verification.send(r.purpose(), r.mobilePhone(), memberId);
         return Map.of("verificationId", v.getMemberVerificationId(), "expiresAt", v.getExpiresAt());
     }

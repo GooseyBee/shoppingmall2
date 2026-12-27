@@ -17,12 +17,13 @@ import com.shoppingmall.member.repository.MemberVerificationRepository;
 
 import lombok.RequiredArgsConstructor;
 
-/** 휴대전화 인증(가짜 문자). 6자리 번호를 보내고, 맞히면 그 인증 요청을 가입·번호 변경에 한 번 쓸 수 있다 */
+/** 휴대전화 인증(가짜 문자). 6자리 번호를 보내고, 맞히면 그 인증 요청을 가입·번호 변경에 한 번 쓸 수 있다(비회원 주문 비밀번호 재설정도) */
 @Service
 @RequiredArgsConstructor
 public class VerificationService {
 
-    public static final String JOIN = "JOIN", CHANGE_CONTACT = "CHANGE_CONTACT", FIND_ID = "FIND_ID", RESET_PASSWORD = "RESET_PASSWORD";
+    public static final String JOIN = "JOIN", CHANGE_CONTACT = "CHANGE_CONTACT", FIND_ID = "FIND_ID", RESET_PASSWORD = "RESET_PASSWORD",
+            GUEST_PASSWORD = "GUEST_PASSWORD";   // 비회원 주문 비밀번호 재설정(2026-12-28 사용자 "반영해", ★)
 
     private final MemberVerificationRepository verifications;
     private final CryptoService crypto;

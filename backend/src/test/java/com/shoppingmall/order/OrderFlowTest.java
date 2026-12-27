@@ -41,6 +41,29 @@ class OrderFlowTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired CryptoService crypto;
     @Autowired OrderJobs jobs;
+    @Autowired CapturingSms sms;
+
+    /** 가짜 문자 대신 마지막 인증번호를 기억해 두는 시험용 문자(비회원 주문 비밀번호 재설정 시험) */
+    static class CapturingSms implements com.shoppingmall.member.service.SmsSender {
+        String lastCode;
+
+        /** 문자를 보내는 대신 글에서 6자리 인증번호를 뽑아 lastCode에 기억한다. */
+        @Override
+        public void send(String phone, String text) {
+            lastCode = text.replaceAll(".*인증번호 (\\d{6}).*", "$1");
+        }
+    }
+
+    /** 진짜 문자 발송 대신 시험용 문자를 쓰도록 바꿔 끼우는 시험용 설정. */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class Config {
+        /** 시험용 문자 발송기(@Primary라 진짜보다 먼저 쓰임) */
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        CapturingSms capturingSms() {
+            return new CapturingSms();
+        }
+    }
 
     final LocalDateTime now = LocalDateTime.now().withNano(0);
     MockHttpSession session = new MockHttpSession();
@@ -360,6 +383,53 @@ class OrderFlowTest {
         call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isOk());
         session = new MockHttpSession();
         call(post("/api/orders/" + id + "/cancel"), "{\"reasonCode\":\"CHANGE_OF_MIND\"}").andExpect(status().isNotFound());
+    }
+
+    /** 비회원 주문 비밀번호를 잊으면 주문자 휴대전화 인증(GUEST_PASSWORD)으로 새로 정하고, 잠금도 풀리며, 다른 번호·인증 없이는 못 바꿔야 함 */
+    @Test
+    void 비회원주문_비밀번호를_잊으면_주문자_휴대전화_인증으로_새로_정함() throws Exception {
+        long p = product(10000, null), v = variant(p, "BK", "M", 10);
+        long id = place(orderJson(UUID.randomUUID().toString(), "[{\"productVariantId\":" + v + ",\"quantity\":1}]", "04524", guestJson("Guest12345!")));
+        String number = jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = ?", String.class, id);
+        session = new MockHttpSession();
+        String wrong = "{\"orderNumber\":\"" + number + "\",\"password\":\"Wrong12345!\"}";
+        for (int i = 0; i < 5; i++) call(post("/api/guest-orders/lookup"), wrong).andExpect(status().isNotFound());   // 잠김
+
+        // 인증 없이는 못 바꿈
+        call(post("/api/guest-orders/reset-password"), "{\"orderNumber\":\"" + number + "\",\"mobilePhone\":\"01012345678\",\"newPassword\":\"Newpass1234!\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_VERIFIED"));
+        // 다른 번호로 인증하면 주문을 찾을 수 없음(어느 쪽이 틀렸는지 알려 주지 않음)
+        long other = verifyGuest("01099998888");
+        call(post("/api/guest-orders/reset-password"), resetJson(number, "01099998888", other, "Newpass1234!"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        // 주문자 번호로 인증 → 규칙에 안 맞는 비밀번호는 거절, 맞으면 바뀌고 잠금이 풀림
+        long mine = verifyGuest("01012345678");
+        call(post("/api/guest-orders/reset-password"), resetJson(number, "01012345678", mine, "short"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PASSWORD"));
+        call(post("/api/guest-orders/reset-password"), resetJson(number, "01012345678", mine, "Newpass1234!")).andExpect(status().isOk());
+        call(post("/api/guest-orders/lookup"), "{\"orderNumber\":\"" + number + "\",\"password\":\"Guest12345!\"}").andExpect(status().isNotFound());
+        call(post("/api/guest-orders/lookup"), "{\"orderNumber\":\"" + number + "\",\"password\":\"Newpass1234!\"}").andExpect(status().isOk());
+        // 다른 목적(회원 비밀번호 재설정)의 인증으로는 못 바꿈
+        String body = call(post("/api/verifications"), "{\"purpose\":\"RESET_PASSWORD\",\"mobilePhone\":\"01012345678\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long reset = Long.parseLong(body.replaceAll(".*\"verificationId\":(\\d+).*", "$1"));
+        call(post("/api/verifications/" + reset + "/confirm"), "{\"code\":\"" + sms.lastCode + "\"}").andExpect(status().isOk());
+        call(post("/api/guest-orders/reset-password"), resetJson(number, "01012345678", reset, "Other12345!"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_VERIFIED"));
+    }
+
+    /** GUEST_PASSWORD 목적으로 인증번호를 받고 기억해 둔 번호로 인증을 마친 뒤 인증 요청 번호를 돌려준다 */
+    long verifyGuest(String phone) throws Exception {
+        String body = call(post("/api/verifications"), "{\"purpose\":\"GUEST_PASSWORD\",\"mobilePhone\":\"" + phone + "\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long vid = Long.parseLong(body.replaceAll(".*\"verificationId\":(\\d+).*", "$1"));
+        call(post("/api/verifications/" + vid + "/confirm"), "{\"code\":\"" + sms.lastCode + "\"}").andExpect(status().isOk());
+        return vid;
+    }
+
+    /** 비회원 주문 비밀번호 재설정 요청 JSON */
+    String resetJson(String number, String phone, long verificationId, String password) {
+        return "{\"orderNumber\":\"" + number + "\",\"mobilePhone\":\"" + phone + "\",\"verificationId\":" + verificationId + ",\"newPassword\":\"" + password + "\"}";
     }
 
     /** 가입한 손님은 같은 휴대전화로 한 비회원 주문을 후보로 보고, 비밀번호가 맞으면 내 주문으로 가져와야 함 */

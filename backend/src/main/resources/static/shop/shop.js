@@ -335,7 +335,7 @@ async function accountForm() {
   return {box: el('div', {className: 'tools'}, bank, number, holder), get: () => ({bankCode: bank.value || null, accountNumber: number.value.trim() || null, holderName: holder.value.trim() || null})};
 }
 
-/** 휴대전화 인증 칸(가입 JOIN·아이디 찾기 FIND_ID·비밀번호 재설정 RESET_PASSWORD·번호 변경 CHANGE_CONTACT). 개발 중 문자는 서버 기록에만 남음 */
+/** 휴대전화 인증 칸(가입 JOIN·아이디 찾기 FIND_ID·비밀번호 재설정 RESET_PASSWORD·비회원 주문 비밀번호 GUEST_PASSWORD·번호 변경 CHANGE_CONTACT). 개발 중 문자는 서버 기록에만 남음 */
 function phoneVerify(purpose) {
   const phone = el('input', {placeholder: '휴대전화(숫자만)', inputMode: 'numeric', autocomplete: 'tel'}), code = el('input', {placeholder: '인증번호 6자리', inputMode: 'numeric', className: 'w6'});
   const state = el('span', {className: 'note'});
