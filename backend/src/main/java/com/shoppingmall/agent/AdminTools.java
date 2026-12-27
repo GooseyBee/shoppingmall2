@@ -143,6 +143,17 @@ public class AdminTools {
         }
     }
 
+    /**
+     * 승인 카드를 띄우기 전에 이 관리자가 그 일을 할 권한이 있는지 봄(제7차 점검 문제 13: 권한이 없는데 카드가 뜨고 누르면 막혔음).
+     * 판단만 하고 기록은 남기지 않음. 실제 실행 때는 여전히 AdminGate를 지남
+     */
+    boolean permitted(String tool, HttpServletRequest req) {
+        return switch (tool) {
+            case "adjust_points" -> auth.require(req).can(Menu.MEMBER, Task.EDIT);
+            default -> true;
+        };
+    }
+
     /** 메뉴·작업 권한 문(AdminGate)을 지나 일을 하고 그 결과를 돌려줌 */
     private Object gated(Menu menu, Task task, HttpServletRequest req, Supplier<Object> work) {
         return gate.run(menu, task, false, req, work);

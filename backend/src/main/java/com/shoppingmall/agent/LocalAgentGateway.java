@@ -91,7 +91,7 @@ public class LocalAgentGateway implements AgentGateway {
         boolean ask = (admin ? AdminTools.SPECS : CustomerTools.SPECS).stream().anyMatch(t -> t.name().equals(p.tool()) && t.needsApproval());
         String callId = id();
         s.toolNames().put(callId, p.tool());
-        push(s, AgentEvent.message(id(), ask ? "요청하신 일을 하려면 화면에서 승인이 필요합니다." : "확인해 볼게요."));
+        push(s, AgentEvent.message(id(), ask ? "요청을 확인해 볼게요. 바뀌는 일이라 실행 전에 승인을 받습니다." : "확인해 볼게요."));
         push(s, AgentEvent.toolUse(callId, p.tool(), json.writeValueAsString(p.input()), ask ? "ask" : "allow"));
         push(s, AgentEvent.idle(id(), "requires_action"));
     }

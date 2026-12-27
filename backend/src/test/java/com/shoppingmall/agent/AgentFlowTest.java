@@ -291,13 +291,15 @@ class AgentFlowTest {
         assertThat(logs(a, "STOCK", false)).isEqualTo(2);
         assertThat(logs(a, "ORDER", true)).isEqualTo(1);
 
-        // 적립금 조정은 승인 뒤에도 MEMBER:EDIT가 없으면 거절
-        gw.scripts.add(List.of(AgentEvent.toolUse(p, "adjust_points", "{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"보상\"}", "ask"), waiting()));
-        say("/api/admin/agent", "user01에게 1000원");
-        gw.scripts.add(List.of(AgentEvent.confirmation("sevt_c", p, true, true), end()));
-        decide("/api/admin/agent", p, true);
-        assertThat(gw.results.get(2)).startsWith(p + " ERROR ");
-        assertThat(logs(a, "MEMBER", true)).isEqualTo(1);
+        // 적립금 조정: MEMBER:EDIT가 없으면 승인 카드를 띄우지 않고 바로 거절(제7차 점검 문제 13). 눌러 볼 카드도 없음
+        gw.scripts.add(List.of(AgentEvent.toolUse(p, "adjust_points", "{\"member_login_id\":\"user01\",\"amount\":1000,\"reason\":\"보상\"}", "ask"), end()));
+        String out = say("/api/admin/agent", "user01에게 1000원");
+        assertThat(out).doesNotContain("event: approval").contains("권한이 없어 승인 요청을 만들지 않았습니다");
+        assertThat(gw.confirms).containsExactly(p + " deny");
+        assertThat(callStatus(p)).isEqualTo("DENIED");
+        mvc.perform(post("/api/admin/agent/calls/" + p).session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"allow\":true}")).andExpect(status().isConflict());
+        assertThat(gw.results).hasSize(2);   // 실행 결과는 더 생기지 않음
     }
 
     /** 권한 있는 관리자(CS 담당)는 승인 뒤 적립금을 조정할 수 있고, 주문 찾기 결과에 회원은 아이디만 보이며(받는 분·전화번호 없음) 접속기록이 남아야 함 */

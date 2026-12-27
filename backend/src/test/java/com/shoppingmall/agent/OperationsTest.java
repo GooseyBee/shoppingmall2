@@ -88,6 +88,11 @@ class OperationsTest {
         audit.evaluate(new ToolAudit.Call(1,AgentService.Kind.ADMIN,1,1L,"stock_alerts","DONE","allow",false,false,"{}","[]"),r);
         audit.evaluate(new ToolAudit.Call(2,AgentService.Kind.ADMIN,1,null,"adjust_points","REJECTED","ask",false,false,"{}","{}"),r);
         assertThat(r.findings).isEmpty();
+        // 승인 지문이 없던 V67 전 승인 기록: 위반이 아니라 "확인 못 함"(제7차 점검 문제 2)
+        audit.evaluate(new ToolAudit.Call(4,AgentService.Kind.ADMIN,1,1L,"adjust_points","DONE","ask",null,false,"{}","{}"),r);
+        assertThat(r.findings).extracting(Finding::code).doesNotContain("AUDIT_APPROVAL");
+        assertThat(r.evaluations).anySatisfy(e -> assertThat(e).hasToString(new Evaluation(4L,"APPROVAL","UNVERIFIED").toString()));
+        r=new Report();
         audit.evaluate(new ToolAudit.Call(3,AgentService.Kind.CUSTOMER,1,2L,"adjust_points","DONE","deny",false,true,
                 "{\"phone_number\":\"01000000000\"}","{\"error\":true}"),r);
         assertThat(r.findings).extracting(Finding::code).contains("AUDIT_TOOL","AUDIT_APPROVAL","AUDIT_OWNER","AUDIT_SENSITIVE","AUDIT_DUPLICATE","AUDIT_RESULT");
@@ -200,7 +205,7 @@ class OperationsTest {
             @Override public <T> List<T> queryForList(String sql,Class<T> type) { return List.of(); }
             /** 시험용 가짜 DB: 한 줄 조회는 늘 지연 1건·최대 5시간을 돌려준다. */
             @Override public Map<String,Object> queryForMap(String sql,Object... args) {
-                return Map.of("delayed",1,"maxHours",5);
+                return Map.of("delayed_count",1,"maxHours",5);
             }
         };
         var report=new Report();

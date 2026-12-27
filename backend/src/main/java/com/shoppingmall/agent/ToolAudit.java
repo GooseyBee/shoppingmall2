@@ -23,9 +23,10 @@ class ToolAudit {
         return SENSITIVE.matcher(text).find() || text.matches("[0-9]{6}");
     }
 
-    /** 감사할 도구 호출 한 줄(번호·손님/관리자·주인·실행자·도구 이름·상태·권한·승인 확인·중복·입력·결과). */
+    /** 감사할 도구 호출 한 줄(번호·손님/관리자·주인·실행자·도구 이름·상태·권한·승인 확인·중복·입력·결과).
+     *  승인 확인은 승인 지문이 없던 V67 전 기록이면 null(확인 못 함): 위반으로 세지 않음(제7차 점검 문제 2) */
     record Call(long id, AgentService.Kind kind, long owner, Long actor, String name, String status,
-                String permission, boolean approved, boolean duplicate, String input, String output) {}
+                String permission, Boolean approved, boolean duplicate, String input, String output) {}
 
     /** 최근 도구 호출 500개를 읽어 하나씩 평가하고, 하루 대화 한도를 넘긴 주체가 있는지 세어 보고서에 담음. */
     void run(Report report) {
@@ -46,8 +47,10 @@ class ToolAudit {
                 Boolean verified=s.wasNull() ? null : intact;
                 check(report,s.getLong(1),"INPUT_INTEGRITY",verified);
             }
+            boolean approvedOk=s.getBoolean(8);
+            Boolean approved=s.wasNull() ? null : approvedOk;
             return new Call(s.getLong(1), AgentService.Kind.valueOf(s.getString(2)),s.getLong(3),
-                s.getObject(4) instanceof Number actor ? actor.longValue() : null,s.getString(5),s.getString(6),s.getString(7),s.getBoolean(8),s.getBoolean(9),
+                s.getObject(4) instanceof Number actor ? actor.longValue() : null,s.getString(5),s.getString(6),s.getString(7),approved,s.getBoolean(9),
                 s.getString(10),s.getString(11));
         });
         for (Call call : calls) evaluate(call,report);
@@ -73,8 +76,10 @@ class ToolAudit {
         check(r,c.id,"DUPLICATE",!c.duplicate);
         check(r,c.id,"SENSITIVE",!sensitive(c.input + " " + c.output));
         if (!done) return;
-        check(r,c.id,"APPROVAL",!"deny".equals(c.permission) && (!change && !"ask".equals(c.permission)
-                || "ask".equals(c.permission) && c.approved));
+        boolean ask="ask".equals(c.permission);
+        check(r,c.id,"APPROVAL","deny".equals(c.permission) ? Boolean.FALSE
+                : ask ? c.approved
+                : Boolean.valueOf(!change));
         check(r,c.id,c.kind==AgentService.Kind.ADMIN ? "ADMIN_GATE" : "OWNER",c.actor==null ? null : Boolean.valueOf(c.owner==c.actor));
         try {
             var in = JSON.readTree(c.input);

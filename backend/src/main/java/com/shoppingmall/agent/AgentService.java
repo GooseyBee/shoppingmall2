@@ -255,6 +255,9 @@ public class AgentService {
     private void onToolUse(SessionRow s, AgentEvent e, Sink out) {
         boolean sensitive = e.toolInput() != null && ToolAudit.sensitive(e.toolInput());
         String permission = sensitive ? "deny" : enforced(s.actor().kind(), e.toolName(), e.permission());
+        // 관리자에게 그 일의 권한이 없으면 승인 카드를 띄우지 않고 거절함(제7차 점검 문제 13)
+        boolean noRight = "ask".equals(permission) && s.actor().kind() == Kind.ADMIN && !adminTools.permitted(e.toolName(), s.actor().req());
+        if (noRight) permission = "deny";
         String input = sensitive || e.toolInput() == null ? "{}" : e.toolInput();
         String status = switch (permission) {
             case "ask" -> "ASKED";
@@ -268,11 +271,23 @@ public class AgentService {
                 + "VALUES (?,?,?,?,?,?,?,SHA2(CONCAT(?,':',?),256))",
                 s.id(), e.eventId(), e.toolName(), input, permission, remote, status, e.toolName(), input);
         if (inserted == 0) return;
+        if (noRight) { refuseNoRight(s, e.eventId(), remote, out); return; }
         switch (status) {
             case "ASKED" -> out.send("approval", approvalCard(e.eventId(), e.toolName(), e.toolInput()));
             case "DENIED" -> out.send("tool", Map.of("name", e.toolName(), "status", "DENIED"));   // 실행도 결과도 보내지 않음(안내)
             default -> execute(s, e.eventId(), e.toolName(), e.toolInput(), out);
         }
+    }
+
+    /** 권한이 없어 승인 카드를 만들지 않은 호출: 결과를 적고, 화면에 이유를 보이고, 에이전트에는 거절(승인 대기면) 또는 오류 결과를 보냄 */
+    private void refuseNoRight(SessionRow s, String eventId, String remote, Sink out) {
+        String msg = "이 일을 할 권한이 없어 승인 요청을 만들지 않았습니다. 권한이 있는 관리자에게 요청해 주세요";
+        String result = json.writeValueAsString(Map.of("error", msg));
+        jdbc.update("UPDATE agent_tool_call SET agent_tool_result_content = ?, agent_tool_finished_at = NOW(), updated_at = NOW() "
+                + "WHERE anthropic_event_identifier = ? AND agent_session_id = ?", result, eventId, s.id());
+        out.send("message", Map.of("text", msg));
+        if ("ask".equals(remote)) gateway.confirmTool(s.anthropicId(), eventId, false);
+        else gateway.sendToolResult(s.anthropicId(), eventId, result, true);
     }
 
     /** 서버가 허락을 처리한 호출만, 한 번만 실행 */
