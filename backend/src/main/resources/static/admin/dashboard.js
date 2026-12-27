@@ -29,7 +29,7 @@
       ['계좌 받을 환불(늦은 입금)', '/orders?refundAccountNeeded=true', 'orders.html', true]]],
     ['PAYMENT', '결제', [['처리할 환불', '/refunds', 'refunds.html', true], ['기한 넘긴 환불', '/refunds?view=OVERDUE', 'refunds.html', true],
       ['실패한 환불', '/refunds?view=FAILED', 'refunds.html', true]]],
-    ['DELIVERY', '배송', [['출고 대상 주문', '/shippable-orders', 'shipping.html'], ['처리 중인 배송 문제', '/delivery-issues?open=true', 'issues.html', true]]],
+    ['DELIVERY', '배송', [['출고 대상 주문', '/shippable-orders', 'shipping.html'], ['출고 기한 지난 주문', '/shippable-orders?late=true', 'shipping.html?late=true', true], ['처리 중인 배송 문제', '/delivery-issues?open=true', 'issues.html', true]]],
     ['RETURN', '반품·교환', [['새 신청', '/returns?status=REQUESTED', 'returns.html?status=REQUESTED', true], ['검수할 것(도착)', '/returns?status=ARRIVED', 'returns.html?status=ARRIVED', true],
       ['마칠 것(검수완료)', '/returns?status=INSPECTED', 'returns.html?status=INSPECTED', true]]],
     ['STOCK', '재고', [['주문보다 모자란 단품', '/stock?view=SHORT', 'stock.html', true], ['알림 수량 아래', '/stock?view=ALERT', 'stock.html', true],
@@ -41,7 +41,7 @@
   const counts = await Promise.all(groups.map(([, , items]) => Promise.all(items.map(([, path]) => total(path).catch(() => null)))));
   // 맨 위: 지금 처리할 일(0이 아닌 빨간 숫자만, 한 줄에 무엇을 하면 되는지) ◆
   const WHAT = {'계좌 받을 환불(늦은 입금)': '손님께 환불 계좌를 받아 적어 주세요', '처리할 환불': '환불을 실행하세요', '기한 넘긴 환불': '가장 먼저 처리하세요',
-    '실패한 환불': '실패 사유를 보고 다시 시도하세요', '처리 중인 배송 문제': '택배사·손님과 확인한 내용을 적으세요', '새 신청': '반품·교환 신청을 확인하세요',
+    '실패한 환불': '실패 사유를 보고 다시 시도하세요', '처리 중인 배송 문제': '택배사·손님과 확인한 내용을 적으세요', '출고 기한 지난 주문': '가장 먼저 송장을 만들어 보내세요', '새 신청': '반품·교환 신청을 확인하세요',
     '검수할 것(도착)': '도착한 상품을 검수하세요', '마칠 것(검수완료)': '환불·교환 출고로 마무리하세요', '주문보다 모자란 단품': '입고하거나 주문을 조정하세요',
     '알림 수량 아래': '추가 입고가 필요한지 보세요', '입고 기다리는 주문': '입고되면 출고하세요', '합계가 안 맞는 단품': '재고 이력을 확인하세요'};
   const todo = [];

@@ -49,8 +49,10 @@ public class DeliveryAdminService {
 
     // ───────── 출고 대상 ─────────
 
-    /** 결제를 마치고 보류가 아니며 보낼 것이 남은 주문. 출고 기한이 이른 순서(DLV-01) */
-    public Found shippable(String orderNumber, int page) {
+    /** 결제를 마치고 보류가 아니며 보낼 것이 남은 주문. 출고 기한이 이른 순서(DLV-01).
+     *  onlyLate: 출고 기한이 지난 주문만(스마트스토어 '발송기한 초과 조회' 참고, 2026-12-27 ◆). 기한은 영업일로 자바에서 계산하므로
+     *  그때는 대상 전체를 읽어 거른 뒤 쪽을 나눈다(출고 대상은 보낼 것이 남은 주문뿐이라 많지 않음) */
+    public Found shippable(String orderNumber, boolean onlyLate, int page) {
         checkPage(page);
         String number = Rules.trimToNull(orderNumber);
         List<Object> args = new ArrayList<>();
@@ -59,11 +61,28 @@ public class DeliveryAdminService {
             from += " AND o.order_number = ?";
             args.add(number);
         }
-        long total = jdbc.queryForObject("SELECT COUNT(DISTINCT o.order_id)" + from, Long.class, args.toArray());
-        var rows = jdbc.queryForList("SELECT o.order_id AS orderId, o.order_number AS orderNumber, o.ordered_at AS orderedAt, " + PAID_AT + " AS paidAt, "
+        String select = "SELECT o.order_id AS orderId, o.order_number AS orderNumber, o.ordered_at AS orderedAt, " + PAID_AT + " AS paidAt, "
                 + "MIN(oi.product_name) AS productName, COUNT(*) AS itemCount, SUM(oi.order_quantity - " + SENT + ") AS remaining, "
-                + "MAX(oi.order_item_status_code = 'SHIPPING') = 1 AS partlySent" + from
-                + " GROUP BY o.order_id ORDER BY paidAt, o.order_id LIMIT " + PAGE_SIZE + " OFFSET " + (page - 1L) * PAGE_SIZE, args.toArray());
+                + "MAX(oi.order_item_status_code = 'SHIPPING') = 1 AS partlySent" + from + " GROUP BY o.order_id ORDER BY paidAt, o.order_id";
+        long total;
+        List<Map<String, Object>> rows;
+        if (onlyLate) {
+            rows = jdbc.queryForList(select, args.toArray());
+            mark(rows);
+            rows.removeIf(r -> !Boolean.TRUE.equals(r.get("late")));
+            total = rows.size();
+            int start = (int) Math.min(rows.size(), (page - 1L) * PAGE_SIZE);
+            rows = new ArrayList<>(rows.subList(start, Math.min(rows.size(), start + PAGE_SIZE)));
+        } else {
+            total = jdbc.queryForObject("SELECT COUNT(DISTINCT o.order_id)" + from, Long.class, args.toArray());
+            rows = jdbc.queryForList(select + " LIMIT " + PAGE_SIZE + " OFFSET " + (page - 1L) * PAGE_SIZE, args.toArray());
+            mark(rows);
+        }
+        return new Found("출고 대상" + (onlyLate ? ", 기한 지난 것만" : "") + (number == null ? "" : ", 주문번호 " + number) + (page > 1 ? ", " + page + "쪽" : ""), total, page, rows);
+    }
+
+    /** 줄마다 출고 기한(결제일 + 영업일)과 지남 여부를 붙인다 */
+    private void mark(List<Map<String, Object>> rows) {
         LocalDate today = LocalDate.now();
         for (var r : rows) {
             LocalDate due = businessDays.plus((LocalDateTime) r.get("paidAt"), SHIP_BUSINESS_DAYS).toLocalDate();
@@ -71,7 +90,6 @@ public class DeliveryAdminService {
             r.put("late", due.isBefore(today));
             r.put("partlySent", yes(r.get("partlySent")));
         }
-        return new Found("출고 대상" + (number == null ? "" : ", 주문번호 " + number) + (page > 1 ? ", " + page + "쪽" : ""), total, page, rows);
     }
 
     /** 결제보류로 목록에서 빠진 주문 수(◆) */

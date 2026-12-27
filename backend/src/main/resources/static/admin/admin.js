@@ -300,6 +300,26 @@ function pager(box, r, go) {
     el('button', {disabled: r.page >= last, onclick: () => go(r.page + 1)}, '다음'));
 }
 
+/** 단계 탭(카페24·스마트스토어 관리자의 '단계별 메뉴' 참고, 2026-12-27 ◆). list: [[값, 이름, 묶음, 처리할 일이면 true]...], 값 ''은 전체.
+ *  처리할 일 탭만 건수가 0이 아닐 때 빨갛게(끝난 단계 건수는 회색).
+ *  count(값) → 건수 Promise. 묶음이 바뀌는 자리에 칸막이를 넣는다. 누르면 pick(값). 돌려주는 set(값)으로 밝힌 탭을 바꿈 */
+function tabs(box, list, current, pick, count) {
+  const btns = new Map();
+  let prev = null;
+  box.replaceChildren(...list.flatMap(([v, name, group, todo]) => {
+    const n = el('span', {className: 'cnt'}, '…');
+    const b = el('button', {type: 'button', role: 'tab', 'aria-selected': String(v === current), onclick: () => { set(v); pick(v); }}, name, n);
+    btns.set(v, b);
+    count(v).then(c => { n.textContent = c == null ? '–' : Number(c).toLocaleString(); if (todo && c > 0) n.classList.add('has'); }).catch(() => { n.textContent = '–'; });
+    const out = prev !== null && group !== prev ? [el('span', {className: 'sep', 'aria-hidden': 'true'}), b] : [b];
+    prev = group;
+    return out;
+  }));
+  box.setAttribute('role', 'tablist');
+  function set(v) { btns.forEach((b, k) => b.setAttribute('aria-selected', String(k === v))); }
+  return set;
+}
+
 /** 기간 빠른 단추(cafe24 주문 조회의 '오늘·7일·1개월' 흐름을 참고, 2026-12-23).
  *  찾기 칸에 날짜 칸이 두 개(시작 ~ 끝) 있으면 그 뒤에 붙인다. 누르면 날짜를 넣고 바로 찾는다 */
 document.querySelectorAll('form').forEach(form => {

@@ -56,8 +56,9 @@ public class AdminDeliveryController {
     /** GET /api/admin/shippable-orders: 출고 대상 주문 목록(출고 기한 이른 순). 결제보류로 빠진 주문 수와 휴일 표가 빈 해도 함께 줌 */
     @GetMapping("/shippable-orders")
     @AdminApi(menu = Menu.DELIVERY, task = Task.VIEW)
-    public Map<String, Object> shippable(@RequestParam(required = false) String orderNumber, @RequestParam(defaultValue = "1") int page) {
-        var m = found(views.shippable(orderNumber, page));
+    public Map<String, Object> shippable(@RequestParam(required = false) String orderNumber, @RequestParam(defaultValue = "false") boolean late,
+                                         @RequestParam(defaultValue = "1") int page) {
+        var m = found(views.shippable(orderNumber, late, page));
         m.put("heldCount", views.heldCount());
         m.put("yearWithoutHolidays", views.yearWithoutHolidays());
         return m;

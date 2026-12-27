@@ -9,14 +9,15 @@
 </head>
 <body>
 <main>
-<form id="find" class="tools"><label for="number">주문번호</label><input id="number" autocomplete="off"><button class="main">찾기</button></form>
+<form id="find" class="tools"><label for="number">주문번호</label><input id="number" autocomplete="off"><label><input id="late" type="checkbox"> 기한 지난 주문만</label><button class="main">찾기</button></form>
 <div id="msg" class="msg" role="status"></div>
 <p id="warn" class="late" hidden></p>
 <section id="print" class="box" hidden></section>
 <h2>보낼 주문 <span id="count" class="note"></span></h2>
-<div class="scroll"><table><thead><tr><th>출고 기한</th><th>주문번호</th><th>결제일시</th><th>상품</th><th>남은 수량</th><th>할 일</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="bulk" class="bulk" hidden></div>
+<div class="scroll"><table><thead><tr id="head"><th>출고 기한</th><th>주문번호</th><th>결제일시</th><th>상품</th><th>남은 수량</th><th>할 일</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="pager" class="tools"></div>
-<p class="note">결제를 마쳤고 보낼 것이 남은 주문입니다. 출고 기한(결제한 날부터 3영업일)이 가까운 것부터 보입니다.</p>
+<p class="note">결제를 마쳤고 보낼 것이 남은 주문입니다. 줄마다 택배사·송장번호를 넣고 골라서 한 번에 저장할 수 있습니다(남은 수량 모두 보냄). 일부만 보낼 때는 ‘송장 뽑기’를 누르세요. 출고 기한(결제한 날부터 3영업일)이 가까운 것부터 보입니다.</p>
 </main>
 <script src="admin.js"></script>
 <script src="shipping.js"></script>

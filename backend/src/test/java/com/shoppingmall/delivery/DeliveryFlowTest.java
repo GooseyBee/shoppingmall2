@@ -460,8 +460,13 @@ class DeliveryFlowTest {
         shippable(o).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.rows[0].dueDate").value("2026-12-30"))
                 .andExpect(jsonPath("$.rows[0].remaining").value(2)).andExpect(jsonPath("$.rows[0].partlySent").value(false));
         assertThat(lastLog()).containsEntry("admin_menu_code", "DELIVERY").containsEntry("admin_task_code", "VIEW").containsEntry("target_quantity", 1);
+        String num = jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = ?", String.class, o);
+        // 기한 지난 것만 보기: 아직 기한 전이면 빠짐(◆ 2026-12-27)
+        asAdmin(get("/api/admin/shippable-orders?late=true&orderNumber=" + num), null).andExpect(jsonPath("$.total").value(0));
         paidAt(o, "2026-11-20 10:00:00");
         shippable(o).andExpect(jsonPath("$.rows[0].dueDate").value("2026-11-25")).andExpect(jsonPath("$.rows[0].late").value(true));
+        asAdmin(get("/api/admin/shippable-orders?late=true&orderNumber=" + num), null).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.rows[0].late").value(true));
 
         // 결제보류면 빠지고 몇 건인지만 보임. 주소로 바로 열어도 뽑을 수 없음
         int held = JsonPath.read(body(shippable(o)), "$.heldCount");
