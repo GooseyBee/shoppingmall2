@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 2 — 첫 화면 (시험용) | ORAE</title>
+<!--
+  시험용 시안 2 (2026-12-28, frontend-design 스킬로 다시 세움). 기존 화면·shop.css와 따로 동작.
+  색: 흰색 #FFFFFF · 콘크리트 #E9E9E6 · 검정 #000000 · 흑연 #5E5E5B · 솔기 #D6D6D2 (포인트 색 없음, 사용자 결정)
+  강한 것 하나: 화면 폭 가득한 ORAE 글자 위에 사진이 겹침. 나머지는 조용하게
+  움직임: 손님이 누를 때만(빠른 담기 창, 담았다는 표시, 가방 숫자)
+-->
+<style>
+@font-face { font-family: 'Pretendard'; src: url('fonts/PretendardVariable.woff2') format('woff2-variations'); font-weight: 45 920; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Familjen Grotesk'; src: url('fonts/familjen-grotesk-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+
+:root {
+  --white: #ffffff; --concrete: #e9e9e6; --black: #000000; --graphite: #5e5e5b; --seam: #d6d6d2;
+  --body: 'Instrument Sans', 'Pretendard', 'Apple SD Gothic Neo', sans-serif;
+  --mark: 'Familjen Grotesk', 'Pretendard', sans-serif;
+  --pad: clamp(16px, 3.4vw, 48px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--white); color: var(--black); font: 400 14px/1.55 var(--body); overflow-x: clip; }
+a { color: inherit; text-decoration: none; }
+img { display: block; width: 100%; height: 100%; object-fit: cover; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--black); outline-offset: 3px; }
+
+/* 위쪽 */
+.top { position: sticky; top: 0; z-index: 20; height: 60px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--pad); background: var(--white); }
+.logo { font: 700 22px/1 var(--mark); letter-spacing: -.01em; }
+.menu { display: flex; gap: 32px; font-size: 14px; }
+.menu a:hover { text-decoration: underline; text-underline-offset: 6px; }
+.icons { justify-self: end; display: flex; gap: 16px; align-items: center; }
+.icons a, .burger { display: grid; place-items: center; width: 32px; height: 32px; }
+.icons svg, .burger svg { width: 22px; height: 22px; fill: none; stroke: var(--black); stroke-width: 1.5; }
+.bag { position: relative; }
+.bag .count { position: absolute; top: 0; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--black); color: var(--white); font: 600 10px/16px var(--body); text-align: center; }
+.bag .count[hidden] { display: none; }
+.bag.bump .count { animation: bump .5s ease; }
+@keyframes bump { 40% { transform: scale(1.35); } }
+.burger { display: none; background: none; border: 0; padding: 0; }
+
+/* 첫 장면: 글자(뒤) + 사진(앞) */
+.hero { position: relative; height: max(560px, calc(100svh - 60px - 132px)); max-height: 820px; background: var(--concrete); overflow: hidden; }
+.hero .mark { position: absolute; left: 0; right: 0; bottom: -.07em; margin: 0; text-align: center; font: 700 27vw/.8 var(--mark); letter-spacing: -.045em; white-space: nowrap; user-select: none; }
+.hero .photo { position: absolute; z-index: 2; top: 0; bottom: 21%; left: 50%; width: 34%; transform: translateX(-50%); }
+.hero .photo img { object-position: 50% 18%; }
+.hero .copy { position: absolute; z-index: 3; top: 40px; left: var(--pad); max-width: 300px; }
+.hero .copy p { margin: 0 0 4px; font-size: 18px; line-height: 1.45; }
+.hero .copy small { display: block; color: var(--graphite); font-size: 14px; margin-bottom: 22px; }
+.btn { display: inline-grid; place-items: center; height: 44px; padding: 0 24px; background: var(--black); color: var(--white); font-size: 14px; font-weight: 500; }
+.btn:hover { background: #262626; }
+.hero .season { position: absolute; z-index: 3; top: 40px; right: var(--pad); width: 15%; min-width: 150px; }
+.hero .season figure { margin: 0 0 10px; aspect-ratio: 3/4; overflow: hidden; }
+.hero .season span { font-size: 13px; color: var(--graphite); }
+
+/* 분류 */
+.cats { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--seam); }
+.cat { display: flex; align-items: center; gap: 18px; height: 132px; padding: 12px 20px; }
+.cat + .cat { border-left: 1px solid var(--seam); }
+.cat figure { margin: 0; width: 72px; height: 104px; flex: none; background: var(--concrete); overflow: hidden; }
+.cat b { font-size: 16px; font-weight: 500; text-transform: lowercase; }
+.cat b::first-letter { text-transform: uppercase; }
+.cat:hover b { text-decoration: underline; text-underline-offset: 5px; }
+
+/* 신상품 */
+.new { padding: 64px var(--pad) 96px; }
+.new header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+.new h2 { margin: 0; font: 700 28px/1 var(--mark); letter-spacing: -.02em; }
+.new header a { font-size: 14px; text-decoration: underline; text-underline-offset: 5px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
+.card { position: relative; }
+.card figure { margin: 0; aspect-ratio: 2/3; background: var(--concrete); overflow: hidden; }
+.card .meta { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0 24px; }
+.card .meta span:last-child { white-space: nowrap; }
+.card .sold { color: var(--graphite); }
+.quick { position: absolute; right: 10px; top: calc(100% - 44px - 64px); width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--white); display: grid; place-items: center; cursor: pointer; opacity: 0; }
+.quick svg { width: 20px; height: 20px; fill: none; stroke: var(--black); stroke-width: 1.5; }
+.card:hover .quick, .quick:focus-visible { opacity: 1; }
+
+/* 빠른 담기 창 */
+dialog.qa { width: min(720px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 2px; background: var(--white); color: var(--black); }
+dialog.qa[open] { animation: qa-in .16s ease-out; }
+dialog.qa::backdrop { background: rgba(0, 0, 0, .35); }
+@keyframes qa-in { from { opacity: 0; transform: translateY(8px); } }
+.qa .in { display: grid; grid-template-columns: 300px 1fr; min-height: 400px; }
+.qa .pic { background: var(--concrete); }
+.qa .side { position: relative; display: flex; flex-direction: column; padding: 28px 28px 24px; }
+.qa .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.qa h3 { margin: 0 40px 6px 0; font-size: 18px; font-weight: 600; line-height: 1.35; }
+.qa .price { margin: 0 0 22px; }
+.qa .price s { color: var(--graphite); margin-left: 6px; }
+.qa .label { margin: 0 0 8px; font-size: 13px; color: var(--graphite); }
+.qa .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.qa .opt { min-width: 48px; height: 40px; padding: 0 12px; border: 1px solid var(--seam); background: var(--white); cursor: pointer; }
+.qa .opt[aria-pressed="true"] { border-color: var(--black); background: var(--black); color: var(--white); }
+.qa .opt:disabled { color: #a9a9a5; text-decoration: line-through; cursor: not-allowed; }
+.qa .chip { width: 28px; height: 28px; min-width: 0; padding: 0; border-radius: 50%; outline-offset: 2px; }
+.qa .chip[aria-pressed="true"] { outline: 1px solid var(--black); background: inherit; }
+.qa .go { margin-top: auto; width: 100%; height: 48px; border: 0; background: var(--black); color: var(--white); font-weight: 500; cursor: pointer; }
+.qa .go:disabled { background: var(--seam); color: var(--graphite); cursor: not-allowed; }
+.qa .go.done { background: var(--black); color: var(--white); }
+.qa .msg { min-height: 20px; margin: 8px 0 0; font-size: 13px; color: #b3261e; }
+.qa .more { margin-top: 6px; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; align-self: flex-start; }
+
+/* 휴대폰 */
+@media (max-width: 760px) {
+  .top { height: 52px; }
+  .menu, .icons .search { display: none; }
+  .burger { display: grid; justify-self: start; }
+  .logo { grid-column: 2; }
+  .hero { height: auto; max-height: none; padding-bottom: 27vw; }
+  .hero .copy { position: relative; top: 0; left: 0; max-width: none; padding: 24px 16px 20px; background: var(--concrete); }
+  .hero .photo { position: relative; left: 0; transform: none; width: auto; height: 112vw; margin: 0 16px; }
+  .hero .season { display: none; }
+  .hero .mark { font-size: 37vw; bottom: -.1em; }
+  .cats { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .cat { flex: 0 0 56%; height: 112px; scroll-snap-align: start; }
+  .cat figure { width: 60px; height: 88px; }
+  .new { padding: 40px 16px 64px; }
+  .new h2 { font-size: 24px; }
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 0 8px; }
+  .card .meta { flex-direction: column; gap: 2px; font-size: 13px; padding-bottom: 18px; }
+  .quick { display: none; } /* 휴대폰 빠른 담기는 보류(사용자, 2026-12-28) */
+  .qa .in { grid-template-columns: 1fr; }
+  .qa .pic { height: 220px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="burger" aria-label="메뉴 열기"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+  <a class="logo" href="draft-home-2.html">ORAE</a>
+  <nav class="menu" aria-label="주 메뉴"><a href="list.html?g=2">Shop</a><a href="list.html?g=49">New</a><a href="#">Best</a><a href="#">Collection</a><a href="about.html">About</a></nav>
+  <div class="icons">
+    <a class="search" href="#" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+    <a href="mypage.html" aria-label="내 정보"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4-5.8 7.5-5.8s6.3 1.8 7.5 5.8"/></svg></a>
+    <a class="bag" href="cart.html" aria-label="장바구니"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12.5H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="count" hidden>0</span></a>
+  </div>
+</header>
+
+<main>
+<section class="hero" aria-label="ORAE 2026 가을 겨울">
+  <h1 class="mark" aria-label="ORAE">ORAE</h1>
+  <div class="copy">
+    <p>한 번의 선택이,<br>더 오래 함께하는 옷</p>
+    <small>Wear longer</small>
+    <a class="btn" href="list.html?g=49">신상품 보기</a>
+  </div>
+  <div class="photo"><img src="img/P22/P22_1.jpg" alt="퍼 소매 다운 재킷을 입은 모델"></div>
+  <a class="season" href="list.html?g=2">
+    <figure><img src="img/P10/P10_2.jpg" alt="니트 후드 재킷을 입은 모델"></figure>
+    <span>2026 가을 겨울 컬렉션</span>
+  </a>
+</section>
+
+<nav class="cats" id="cats" aria-label="옷 종류"></nav>
+
+<section class="new">
+  <header><h2>New In</h2><a href="list.html?g=49">전체 보기</a></header>
+  <div class="grid" id="newin"></div>
+</section>
+</main>
+
+<dialog class="qa" id="qa" aria-label="빠른 담기"></dialog>
+
+<script src="shop.js"></script>
+<script>
+// 분류·신상품: GET /categories, GET /display-groups/{id}/products
+// 빠른 담기: GET /products/{id}(색·사이즈·단품 번호·사진) → POST /cart/items(product.js addToCart와 같음) → GET /cart로 가방 숫자
+const BAG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12.5H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/><path d="M12 11.5v5M9.5 14h5"/></svg>';
+
+async function countBag(bump) {
+  const c = await api('GET', '/cart').catch(() => null);
+  const n = c ? c.lines.reduce((a, l) => a + l.quantity, 0) : 0;
+  const b = $('.bag'), k = $('.bag .count');
+  k.textContent = n > 99 ? '99+' : String(n);
+  k.hidden = n === 0;
+  b.setAttribute('aria-label', n ? `장바구니 ${n}개` : '장바구니');
+  if (bump) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+}
+
+async function quickAdd(productId) {
+  const dlg = $('#qa');
+  const P = await api('GET', '/products/' + productId);
+  const colors = [...new Map(P.variants.map(v => [v.color.code, v.color])).values()];
+  let color = (P.variants.find(v => !v.soldOut && !v.saleStopped) || P.variants[0]).color.code, size = null;
+  const pick = () => P.variants.find(v => v.color.code === color && v.size.code === size);
+  const go = el('button', {className: 'go', disabled: true}, '사이즈를 고르세요');
+  const msg = el('p', {className: 'msg', role: 'status'});
+  const sizeBox = el('div', {className: 'opts'}), colorBox = el('div', {className: 'opts'});
+  const img = el('img', {alt: P.productName});
+  const draw = () => {
+    const pics = P.images.filter(i => !i.colorCode || i.colorCode === color);
+    img.src = (pics[0] || P.images[0] || {}).imageUrl || '';
+    colorBox.replaceChildren(...colors.map(c => el('button', {className: 'opt chip', title: c.name, ariaLabel: c.name, ariaPressed: String(c.code === color), style: `background:${swatch(c.code)}`, onclick: () => { color = c.code; size = null; draw(); }})));
+    sizeBox.replaceChildren(...P.variants.filter(v => v.color.code === color).map(v => el('button', {className: 'opt', ariaPressed: String(v.size.code === size), disabled: v.soldOut || v.saleStopped, onclick: () => { size = v.size.code; draw(); }}, v.size.name)));
+    go.disabled = !pick();
+    go.textContent = pick() ? '장바구니 담기' : '사이즈를 고르세요';
+  };
+  go.onclick = async () => {
+    go.disabled = true; msg.textContent = '';
+    try {
+      await api('POST', '/cart/items', {productVariantId: pick().productVariantId, quantity: 1});
+      go.classList.add('done'); go.textContent = '담았습니다';
+      countBag(true);
+      setTimeout(() => dlg.close(), 1400);
+    } catch (e) { msg.textContent = e.message; go.disabled = false; }
+  };
+  const p = P.price;
+  dlg.replaceChildren(el('div', {className: 'in'},
+    el('div', {className: 'pic'}, img),
+    el('div', {className: 'side'},
+      el('button', {className: 'close', ariaLabel: '닫기', onclick: () => dlg.close()}, '×'),
+      el('h3', {}, P.productName),
+      el('p', {className: 'price'}, won(p.salePrice), p.salePrice < p.normalPrice ? el('s', {}, won(p.normalPrice)) : ''),
+      colors.length > 1 ? [el('p', {className: 'label'}, '색'), colorBox] : '',
+      el('p', {className: 'label'}, '사이즈'), sizeBox,
+      go, msg,
+      el('a', {className: 'more', href: 'product.html?id=' + P.productId}, '상세 보기'))));
+  draw();
+  dlg.showModal();
+}
+$('#qa').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+(async () => {
+  countBag(false);
+  const cats = (await api('GET', '/categories')).filter(c => ['OUTERWEAR', 'TOPS', 'BOTTOMS', 'SHOES', 'ACC'].includes(c.displayGroupName));
+  const firsts = await Promise.all(cats.map(c => api('GET', `/display-groups/${c.displayGroupId}/products`).then(l => l.find(x => x.imageUrl)).catch(() => null)));
+  $('#cats').replaceChildren(...cats.map((c, i) => el('a', {className: 'cat', href: 'list.html?g=' + c.displayGroupId},
+    el('figure', {}, firsts[i] ? el('img', {src: firsts[i].imageUrl, alt: ''}) : ''),
+    el('b', {}, c.displayGroupName))));
+  const news = (await api('GET', '/display-groups/49/products')).filter(x => x.imageUrl && !x.imageUrl.includes('/P22/')).slice(0, 4);
+  $('#newin').replaceChildren(...news.map(p => el('div', {className: 'card'},
+    el('a', {href: 'product.html?id=' + p.productId},
+      el('figure', {}, el('img', {src: p.imageUrl, alt: p.productName})),
+      el('div', {className: 'meta'}, el('span', {}, p.productName), el('span', {className: p.soldOut ? 'sold' : ''}, p.soldOut ? '품절' : won(p.price.salePrice)))),
+    p.purchasable && !p.soldOut ? Object.assign(el('button', {className: 'quick', ariaLabel: p.productName + ' 빠른 담기', onclick: () => quickAdd(p.productId)}), {innerHTML: BAG_SVG}) : '')));
+})();
+</script>
+</body>
+</html>
