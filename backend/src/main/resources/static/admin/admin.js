@@ -91,7 +91,7 @@ const PAGES = NAV.flatMap(([, cat, subs]) => subs.flatMap(([sub, items]) => item
 /** 역할 코드 → 꼬리표 글자(admin_role 이름과 같음) */
 const ROLE_NAME = {FULL: '전체 관리', PRODUCT: '상품', CS: '상담', SHIPPING: '출고', NONE: '역할 없음'};
 /** 상세 화면 → 메뉴에서 밝힐 목록 화면 */
-const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns', member: 'members', 'stock-item': 'stock'};
+const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns', member: 'members', 'stock-item': 'stock', agent: 'operations'};
 /** 화면마다 '여기서 하는 일' 한 줄 */
 const HELP = {
   operations: '내 실행 기록과 근거를 확인합니다. 분석은 로컬 규칙으로 실행하며 외부 AI를 호출하지 않습니다.',
