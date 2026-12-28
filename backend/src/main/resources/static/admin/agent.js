@@ -114,7 +114,7 @@ function drawTrials() {
   const list = AGENT_TRIALS[agState.code] || [];
   const enabled = agState.agent.enabled;
   $('#trials').replaceChildren(...list.map(t => opButton(t.label, () => runTrial(t), {className: 'ag-trial', disabled: !enabled})),
-    TRIAL_NOTE[agState.code] ? el('p', {className: 'note'}, TRIAL_NOTE[agState.code]) : null);
+    ...(TRIAL_NOTE[agState.code] ? [el('p', {className: 'note'}, TRIAL_NOTE[agState.code])] : []));   // replaceChildren은 null을 'null' 글자로 그려서 빼고 넣음
 }
 
 // 기록 표에서 실행을 고르면 로그 자리에 요약, 아래에 결과
