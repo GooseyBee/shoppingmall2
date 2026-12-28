@@ -74,7 +74,10 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  */
 const NAV = [
   ['home', '홈', [[null, [['dashboard', '홈', null], ['todo', '오늘 할 일', null]]]]],
-  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN']]]]],   // 2026-12-28 사용자: 큰 메뉴로 따로
+  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN']]],   // 2026-12-28 사용자: 큰 메뉴로 따로
+    ['에이전트', [['agent?code=RECONCILE', '거래 정합성 감사관', 'ADMIN'], ['agent?code=SECURITY', 'AI 보안 관제관', 'ADMIN'], ['agent?code=GOVERNANCE', 'AI 행동 감사관', 'ADMIN'],
+      ['agent?code=RECOVERY', '주문 복구', 'ADMIN'], ['agent?code=INCIDENT', '장애 원인 분석', 'ADMIN'], ['agent?code=PRIVACY', '개인정보 보호', 'ADMIN'],
+      ['agent?code=RELEASE', '배포 안전 검증', 'ADMIN'], ['agent?code=TWIN', '디지털 트윈', 'ADMIN']]]]],   // 2026-12-28 사용자: 에이전트마다 하위 메뉴(이름은 /agents와 같게)
   ['truck', '주문', [['주문 관리', [['orders', '주문 목록', 'ORDER']]],
     ['배송 관리', [['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'], ['issues', '배송 문제', 'DELIVERY']]],
     ['취소·교환·반품·환불', [['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]]]],
@@ -88,6 +91,8 @@ const NAV = [
     ['관리자', [['accounts', '관리자 계정관리', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]]]
 ];
 /** 화면 하나씩 펼친 목록: {p 화면, t 이름, need 권한, cat 대분류, sub 중분류} */
+/** 화면 키 → 주소. 'agent?code=TWIN'처럼 물음표가 있으면 그 뒤를 주소 뒤에 붙임 */
+const pageHref = p => p.includes('?') ? `/admin/${p.replace('?', '.html?')}` : `/admin/${p}.html`;
 const PAGES = NAV.flatMap(([, cat, subs]) => subs.flatMap(([sub, items]) => items.map(([p, t, need]) => ({p, t, need, cat, sub}))));
 /** 역할 코드 → 꼬리표 글자(admin_role 이름과 같음) */
 const ROLE_NAME = {FULL: '전체 관리', PRODUCT: '상품', CS: '상담', SHIPPING: '출고', NONE: '역할 없음'};
@@ -175,7 +180,8 @@ async function header(title, area = 'ADMIN') {
   const can = need => need === null || me.full || (Array.isArray(need) ? need.some(m => me.permissions.includes(m + ':VIEW')) : need === 'FULL' ? false : need.includes(':') ? me.permissions.includes(need) : me.permissions.includes(need + ':VIEW'));
   const page = location.pathname.split('/').pop().replace('.html', '');
   const editing = page === 'product' && new URLSearchParams(location.search).has('id');
-  const here = editing ? 'products' : PARENT_PAGE[page] || page;
+  const agentKey = page === 'agent' && 'agent?code=' + new URLSearchParams(location.search).get('code');   // 에이전트 화면은 그 에이전트 메뉴를 켬
+  const here = editing ? 'products' : agentKey && PAGES.some(x => x.p === agentKey) ? agentKey : PARENT_PAGE[page] || page;
   const cur = PAGES.find(x => x.p === here) || null;
   const group = cur && cur.cat, sub = cur && cur.sub, label = cur && cur.t;
   // 대분류 띠(rail): 누르면 그 대분류의 첫 번째 하위 메뉴(보기 권한 있는 것 중) 화면으로 감(2026-12-28 사용자 요청)
@@ -185,7 +191,7 @@ async function header(title, area = 'ADMIN') {
   const rail = el('nav', {className: 'rail', 'aria-label': '대분류'}, el('a', {className: 'brand', href: '/admin/dashboard.html', title: 'ORAE 관리자 홈'}, 'O'),
     cats.map(([ico, g, subs]) => {
       const first = subs[0][1][0][0];
-      const b = el('a', {href: `/admin/${first}.html`}, icon(ico), el('span', {}, g));
+      const b = el('a', {href: pageHref(first)}, icon(ico), el('span', {}, g));
       b.className = g === group ? 'on' : '';
       railBtns.set(g, b);
       return b;
@@ -193,7 +199,7 @@ async function header(title, area = 'ADMIN') {
   const nav = el('nav', {className: 'menu', 'aria-label': '관리자 메뉴'}, cats.map(([, g, subs]) => el('div', {className: 'cat', 'data-cat': g},
     el('div', {className: 'cattitle'}, g),
     subs.map(([s2, items]) => el('div', {className: 'grp'}, s2 && el('div', {className: 'gt'}, s2),
-      items.map(([p, t]) => el('a', {href: `/admin/${p}.html`, className: p === here ? 'on' : '', 'aria-current': p === here ? 'page' : 'false'}, t)))))));
+      items.map(([p, t]) => el('a', {href: pageHref(p), className: p === here ? 'on' : '', 'aria-current': p === here ? 'page' : 'false'}, t)))))));
   // showCat: 옆 칸에 대분류 하나만 보임. 띠에서 고른 것(밝힘)은 지금 화면의 대분류와 따로 표시
   function showCat(g, focus) {
     openCat = g;
