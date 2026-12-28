@@ -486,6 +486,7 @@ main.ordpage h1 { text-align: center; font-size: 18px; margin: 24px 0 8px; }
 .ordpage .paylist label:has(input:checked) { border: 1.5px solid var(--ink); z-index: 1; }
 .ordpage .paylist label:has(input:checked) span { font-weight: 700; }
 .ordpage .paylist label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.ordpage #payMsg { margin: 10px 0 0; } .ordpage #payMsg:empty { display: none; }
 .ordpage .paybar { position: sticky; bottom: 0; z-index: 5; width: 100%; height: 56px; margin-top: 20px; font-size: 15px; letter-spacing: .02em; }
 .ordpage #recipient .row > input:last-child { grid-column: 2 / -1; }
 .ordpage .tabs button { margin: 0; }

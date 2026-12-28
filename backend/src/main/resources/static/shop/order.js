@@ -77,8 +77,22 @@ async function quote() {
   $('#recipient').replaceChildren(rf.box);
   rf.inputs.postalCode.addEventListener('change', quote);
   $('#methods').replaceChildren(el('p', {className: 'note'}, '결제수단 선택'), ...Object.entries(PAY_METHODS).map(([c, n], k) => el('label', {}, el('input', {type: 'radio', name: 'method', value: c, checked: k === 0}), el('span', {}, n))));
+  // 시연용 주소(사용자 지시 2026-12-28): order.html?p=상품&v=단품&demo=1 → 비회원 칸을 시험 값으로 채워 '결제하기'만 누르면 됨.
+  // 로컬·임시 터널 주소에서만 켬(운영 주소에서는 꺼짐 — 운영 정책은 설계 필요). 조회 비밀번호는 열 때마다 새로 만들어 화면에 보여 줌
+  const demoHost = ['localhost', '127.0.0.1'].includes(location.hostname) || location.hostname.endsWith('.trycloudflare.com');
+  if (param('demo') === '1' && demoHost && !me) {
+    const demoPw = 'demo' + String(Math.floor(100000 + Math.random() * 900000)) + '!';
+    Object.entries({name: '김오래', mobilePhone: '01012345678', postalCode: '04524', baseAddress: '서울특별시 중구 세종대로 110', detailAddress: '1층', deliveryMessage: '문 앞에 놓아 주세요'})
+      .forEach(([k, v]) => { rf.inputs[k].value = v; });
+    guest.email.value = 'guest@example.com'; guest.password.value = guest.password2.value = demoPw; guest.checks.forEach(c => { c.checked = true; });
+    const va = document.querySelector('input[name=method][value=VIRTUAL_ACCOUNT]'); if (va) va.checked = true;
+    $('#guest').prepend(el('p', {className: 'note'}, `시연 값으로 채웠습니다. 주문 조회 비밀번호: ${demoPw}`));
+  }
   await quote();
-  $('#pay').onclick = () => act($('#pay'), async () => {
+  // 결제 오류는 결제하기 단추 바로 밑 칸에 보여 줌(사용자 지시 2026-12-28)
+  const payFail = e => { say(e.message, false, $('#payMsg')); $('#payMsg').scrollIntoView({block: 'nearest'}); };
+  $('#pay').onclick = () => act($('#pay'), () => (async () => {
+    say('', true, $('#payMsg'));
     const method = document.querySelector('input[name=method]:checked').value;
     const body = {orderRequestKey: requestKey, orderChannel: matchMedia('(max-width: 760px)').matches ? 'MOBILE' : 'PC', orderSource: fromCart ? 'CART' : 'DIRECT', paymentMethod: method,
       items: items.map(i => ({productVariantId: i.productVariantId, quantity: i.quantity})), recipient: rf.get(),
@@ -99,5 +113,5 @@ async function quote() {
       requestKey = uuid();
       throw new Error((e.message || '결제를 마치지 못했습니다') + ' 주문은 취소했습니다. 고칠 것을 고친 뒤 다시 결제하기를 누르면 새로 주문합니다.');
     }
-  });
+  })().catch(payFail));
 })().catch(e => say(e.message));
