@@ -71,6 +71,7 @@
 - 사용자는 개발 초보자입니다. 쉬운 한국어로 씁니다.
 
 ## 벤치마킹: 1순위 Our Legacy (2026-12-21~, 사용자 지시), 그다음 아더에러·앤더슨벨 (2026-12-13~, D258)
+- **2026-12-28 손님 화면 디자인에서 Our Legacy는 버림**(사용자: "일단 our legacy 디자인은 버려"). 새 기준은 사용자와 함께 정함 → `docs/구현/디자인개선/결정_기록.md`. 아래 줄은 그 전 기록
 - **1순위 Our Legacy 공식 ourlegacy.com**(사용자 2026-12-21: "벤치마킹사이트 우선순위를 ourlegacy로 변경할거야"). 상품 상세는 The Row(therow.com/ko-kr)도 함께 참고("이 두 곳처럼"). 화면 배치는 Our Legacy를 먼저 따름
 - 아더에러 adererror.com/kr, 앤더슨벨 공식 anderssonbell.com(andersson-bell.com·andersonbell.com은 공식 아님). 화면·구조만 참고하고 데이터는 지금 설계를 지킴(색상은 단품, 가격은 상품 단위). 그전 벤치마킹은 키르시(kirsh.co.kr)
 - 흐름과 정책만 참고합니다. 로고·사진·문구는 베끼지 않습니다.
