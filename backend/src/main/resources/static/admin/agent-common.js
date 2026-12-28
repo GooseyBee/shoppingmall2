@@ -74,6 +74,7 @@ async function renderRun(id, box, changed) {
     el('b', {}, '실행 #' + id), el('span', {className: 'run-state ' + String(run.status).toLowerCase()}, RUN_STATE[run.status] || run.status),
     el('span', {className: 'note'}, report ? '찾은 문제 ' + findings.length + '건' : ''), orderLink(run.orderId),
     run.twinRunId && el('span', {className: 'note'}, '합성 실행 #' + run.twinRunId)));
+  if (typeof agentVisual === 'function') { const v = agentVisual(run); if (v) box.append(v); }   // 그림 판(agent-visual.js)
   if (run.approval) box.append(el('p', {className: 'run-approval'}, '사람 승인 · ', run.action, ' · ', el('b', {}, approvalLabel(run.approval)), ' · 만료 ', opTime(run.expires)));
   if (run.approval === 'ASKED') {
     box.append(el('div', {className: 'row'}, ...[true, false].map(allow => opButton(allow ? '승인하고 모의 실행' : '거절', async () => {
