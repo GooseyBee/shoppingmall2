@@ -14,9 +14,20 @@ async function optionSelect(l) {
   return s;
 }
 
+// atMax: 더 담을 수 없는 줄(재고·1인 최대 수량에 닿음). ＋를 끄고 오류 글은 띄우지 않음(2026-12-28 사용자 요청)
+const atMax = new Set();
 // 줄의 수량·옵션을 바꿈(PATCH /cart/items/{번호}) 뒤 다시 그림. 실패해도 다시 그림
 async function change(l, body) {
-  try { V = await api('PATCH', '/cart/items/' + l.cartItemId, body); await show(); } catch (e) { say(e.message); await show(); }
+  const more = body.quantity > l.quantity;
+  try {
+    V = await api('PATCH', '/cart/items/' + l.cartItemId, body);
+    if (!more) atMax.delete(l.cartItemId);
+    await show();
+  } catch (e) {
+    if (more && ['NOT_ENOUGH_STOCK', 'OVER_MAX_PURCHASE'].includes(e.code)) atMax.add(l.cartItemId);
+    else say(e.message);
+    await show();
+  }
 }
 
 // 장바구니 표를 그림: 사진·이름·가격·옵션·수량(−/＋)·금액·빼기, 합계, 주문할 수 있는 줄이 있을 때만 '주문하기' 켬
@@ -25,7 +36,7 @@ async function show() {
   const rows = [];
   for (const l of V.lines) {
     const q = el('span', {className: 'qty'}, el('button', {type: 'button', 'aria-label': '하나 빼기', disabled: l.quantity <= 1, onclick: () => change(l, {quantity: l.quantity - 1})}, '−'),
-      el('span', {}, l.quantity), el('button', {type: 'button', 'aria-label': '하나 더하기', onclick: () => change(l, {quantity: l.quantity + 1})}, '＋'));
+      el('span', {}, l.quantity), el('button', {type: 'button', 'aria-label': atMax.has(l.cartItemId) ? '최대 수량' : '하나 더하기', title: atMax.has(l.cartItemId) ? '최대 수량입니다' : '', disabled: atMax.has(l.cartItemId), onclick: () => change(l, {quantity: l.quantity + 1})}, '＋'));
     rows.push(el('tr', {}, el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, pic(l.imageUrl, l.productName, {color: l.colorName}))),
       el('td', {}, el('a', {href: 'product.html?id=' + l.productId}, l.productName), price(l.price), l.unavailableReason && el('div', {className: 'msg bad'}, reasons[l.unavailableReason] || '주문할 수 없습니다')),
       el('td', {}, (await optionSelect(l).catch(() => null)) || `${l.colorName || ''} / ${l.sizeName || ''}`),   // 고르는 칸이 있으면 글자는 한 번만(◆ 2026-12-21)
