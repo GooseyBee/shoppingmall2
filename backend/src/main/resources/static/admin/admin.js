@@ -178,14 +178,14 @@ async function header(title, area = 'ADMIN') {
   const here = editing ? 'products' : PARENT_PAGE[page] || page;
   const cur = PAGES.find(x => x.p === here) || null;
   const group = cur && cur.cat, sub = cur && cur.sub, label = cur && cur.t;
-  // 대분류 띠(rail): 누르면 옆 칸이 그 대분류의 메뉴로 바뀜(화면은 그대로). 메뉴가 하나뿐인 대분류는 바로 그 화면으로
+  // 대분류 띠(rail): 누르면 그 대분류의 첫 번째 하위 메뉴(보기 권한 있는 것 중) 화면으로 감(2026-12-28 사용자 요청)
   const cats = NAV.map(([ico, g, subs]) => [ico, g, subs.map(([s2, items]) => [s2, items.filter(([, , need]) => can(need))]).filter(([, items]) => items.length)]).filter(([, , subs]) => subs.length);
   let openCat = group && cats.some(c => c[1] === group) ? group : cats[0] && cats[0][1];
   const railBtns = new Map();
   const rail = el('nav', {className: 'rail', 'aria-label': '대분류'}, el('a', {className: 'brand', href: '/admin/dashboard.html', title: 'ORAE 관리자 홈'}, 'O'),
     cats.map(([ico, g, subs]) => {
-      const only = subs.length === 1 && subs[0][1].length === 1 ? subs[0][1][0][0] : null;
-      const b = el(only ? 'a' : 'button', only ? {href: `/admin/${only}.html`} : {type: 'button', onclick: () => showCat(g, true)}, icon(ico), el('span', {}, g));
+      const first = subs[0][1][0][0];
+      const b = el('a', {href: `/admin/${first}.html`}, icon(ico), el('span', {}, g));
       b.className = g === group ? 'on' : '';
       railBtns.set(g, b);
       return b;
