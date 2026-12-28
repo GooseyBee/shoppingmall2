@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>미스터리 쇼퍼 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="operations.css">
+</head>
+<body>
+<main>
+<div id="msg" class="msg" role="status"></div>
+<section class="ag-hero">
+<div><h2>배포 전 가상 고객 검사</h2>
+<p class="note">같은 행동 계획을 지금 버전(A)과 새 버전(B, Shadow)에 똑같이 재생하고, 규칙과 두 버전의 결과를 비교합니다. 하나라도 어긋나면 BLOCK(배포 보류), 모두 맞으면 PASS.<br>
+이 화면은 <b>기록 보기 전용</b>입니다. 쇼퍼는 배포 명령의 검증 단계에서 실험 서버로만 돌고, 여기서는 실행하지 않습니다.</p></div>
+<div id="counts" class="op-counts"></div>
+</section>
+<section class="box"><h3 class="ag-h3">배포 흐름에서 쇼퍼가 도는 곳</h3><div id="flow" class="ms-flow"></div></section>
+<section class="box"><h3 class="ag-h3">가상 고객 5명</h3><div class="scroll"><table id="shoppers"></table></div><p class="note">처음 회차(M4~M6, 배포 v19)는 앞의 4명으로 돌았고, &#39;주문 버튼 두 번&#39;은 12-27 저녁에 더해 M8부터 함께 돕니다.</p></section>
+<section class="box"><h3 class="ag-h3">회차 결과</h3><div id="rounds" class="ms-rounds"></div></section>
+<section class="box"><h3 class="ag-h3">한계</h3><ul id="limits" class="ms-list"></ul>
+<p class="note" id="source"></p></section>
+</main>
+<script src="admin.js"></script>
+<script src="mystery.js"></script>
+</body>
+</html>

@@ -74,7 +74,7 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  */
 const NAV = [
   ['home', '홈', [[null, [['dashboard', '홈', null], ['todo', '오늘 할 일', null]]]]],
-  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN']]],   // 2026-12-28 사용자: 큰 메뉴로 따로
+  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN'], ['mystery', '미스터리 쇼퍼', 'ADMIN']]],   // 미스터리 쇼퍼: 배포 검증 기록 보기 전용(2026-12-28)   // 2026-12-28 사용자: 큰 메뉴로 따로
     ['에이전트', [['agent?code=RECONCILE', '거래 정합성 감사관', 'ADMIN'], ['agent?code=SECURITY', 'AI 보안 관제관', 'ADMIN'], ['agent?code=GOVERNANCE', 'AI 행동 감사관', 'ADMIN'],
       ['agent?code=RECOVERY', '주문 복구', 'ADMIN'], ['agent?code=INCIDENT', '장애 원인 분석', 'ADMIN'], ['agent?code=PRIVACY', '개인정보 보호', 'ADMIN'],
       ['agent?code=RELEASE', '배포 안전 검증', 'ADMIN'], ['agent?code=TWIN', '디지털 트윈', 'ADMIN']]]]],   // 2026-12-28 사용자: 에이전트마다 하위 메뉴(이름은 /agents와 같게)
@@ -102,6 +102,7 @@ const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns',
 const HELP = {
   operations: '내 실행 기록과 근거를 확인합니다. 분석은 로컬 규칙으로 실행하며 외부 AI를 호출하지 않습니다.',
   dashboard: '매출·주문·회원 그래프와 매출 요약, 주문 처리 현황을 먼저 봅니다. 처리할 일은 \'오늘 할 일\'에 있습니다.',
+  mystery: '배포 전에 가상 고객이 지금 버전과 새 버전에서 똑같이 쇼핑해 본 결과입니다. 기록 보기 전용이고, 실행은 배포 단계에서 합니다.',
   todo: '지금 처리할 일과 메뉴별 건수를 봅니다. 빨간 숫자는 처리할 일이고, 누르면 그 목록으로 갑니다.',
   stats: '기간을 고르면 매출·주문·많이 팔린 상품·반품·회원을 그림으로 봅니다. 막대나 점에 마우스를 올리면 숫자가 나옵니다.',
   orders: '주문을 찾고, 주문번호를 눌러 상세에서 취소·메모·결제 보류를 합니다.',
@@ -127,7 +128,7 @@ const HELP = {
 
 /** 메뉴 찾기에서 함께 맞춰 볼 비슷한 말 */
 const ALIAS = {
-  dashboard: '홈 첫화면 대시보드 요약 통계 그래프', todo: '오늘 할일 처리할 일 업무 건수', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
+  dashboard: '홈 첫화면 대시보드 요약 통계 그래프', todo: '오늘 할일 처리할 일 업무 건수', mystery: '미스터리쇼퍼 가상고객 배포검증 shadow 섀도 블록', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
   issues: '분실 파손 오배송 주소오류 배송사고', returns: '반품 교환 회수 검수', refunds: '환불 돈 돌려주기 계좌', products: '상품조회 상품수정 가격',
   product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
   members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점', faqs: 'faq 자주묻는질문 도움말 질문답변',

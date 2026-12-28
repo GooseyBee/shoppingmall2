@@ -109,3 +109,14 @@ button.ag-trial small{font-size:10.5px;font-weight:700;margin-right:6px;padding:
 button.ag-trial.real{background:#fff;border-color:#d0d5dd}button.ag-trial.real small{background:#ecfdf3;color:#067647}
 .vz-limit{display:grid;grid-template-columns:96px 1fr 80px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}.vz-limit>div{height:12px;background:#f2f0f9;border-radius:6px;overflow:hidden}.vz-limit i{display:block;height:100%;background:#b8a8fa;border-radius:6px}.vz-limit.over i{background:#f04438}.vz-limit.over em{color:#b42318;font-weight:700}.vz-limit em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:#6b7280}
 .vz-input{background:#f1edff!important;color:#5b3fd1!important;border-color:#e4def7!important}
+/* 미스터리 쇼퍼 기록 화면(mystery.html) */
+.ms-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ms-step{display:inline-flex;flex-direction:column;align-items:center;padding:8px 12px;border:1px solid #e4def7;border-radius:10px;background:#faf9ff;font-size:12.5px;font-weight:600;color:#374151}
+.ms-step small{font-weight:400;color:#6b7280;font-size:11.5px}.ms-step.on{background:var(--ag);border-color:var(--ag);color:#fff}.ms-step.on small{color:#e9e4ff}
+.ms-arrow{color:#9ca3af}.ms-flow .note{flex-basis:100%;margin:8px 0 0}
+.ms-rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ms-round{border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;background:#fff}
+.ms-round.bad{border-color:#fecdca;background:#fffbfa}.ms-round.ok{border-color:#d1fadf}
+.ms-head{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.ms-round dl{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;margin:0;font-size:13px}.ms-round dt{color:#6b7280}.ms-round dd{margin:0}
+.ms-list{margin:0;padding-left:18px;line-height:1.8;font-size:13.5px}
