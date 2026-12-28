@@ -54,4 +54,4 @@ async function refreshOps() {
   $('#agents').replaceChildren(...agents.map(a => agentCard(a, history)));
   opTable();
 }
-header('AI 운영센터').then(refreshOps).catch(e => say(e.message));
+header('AI 에이전트').then(refreshOps).catch(e => say(e.message));

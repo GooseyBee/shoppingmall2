@@ -74,7 +74,7 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  */
 const NAV = [
   ['home', '홈', [[null, [['dashboard', '홈', null], ['todo', '오늘 할 일', null]]]]],
-  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 운영센터', 'ADMIN']]]]],   // 2026-12-28 사용자: 큰 메뉴로 따로
+  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN']]]]],   // 2026-12-28 사용자: 큰 메뉴로 따로
   ['truck', '주문', [['주문 관리', [['orders', '주문 목록', 'ORDER']]],
     ['배송 관리', [['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'], ['issues', '배송 문제', 'DELIVERY']]],
     ['취소·교환·반품·환불', [['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]]]],

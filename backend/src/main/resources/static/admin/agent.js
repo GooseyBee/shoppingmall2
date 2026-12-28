@@ -146,7 +146,7 @@ async function reload() {
 }
 
 // 처음 열 때: 실행 번호만 왔으면 그 실행의 에이전트를 찾고, 소개·지시 칸·기록을 그린 뒤 실행 번호가 있으면 결과를 엶
-header('AI 운영센터').then(async () => {
+header('AI 에이전트').then(async () => {
   const runId = params.get('run');
   if (!agState.code && runId) agState.code = (await api('GET', '/agent-runs/' + runId)).code;
   if (!agState.code) { location.href = 'operations.html'; return; }
