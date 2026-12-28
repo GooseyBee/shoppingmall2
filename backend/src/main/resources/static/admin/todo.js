@@ -1,6 +1,6 @@
 // '오늘 할 일'(◆ 설계에 없는 화면, 2026-12-20 Claude 추가, 2026-12-28 사용자 요청으로 홈에서 따로 뗌). 새 규칙 없이 이미 있는 목록 API의 건수만 모아 보여 줌.
 // 맡은 메뉴(보기 권한)의 카드만 부름. 각 목록 API가 접속기록에 '찾아본 것'으로 남김
-// 화면을 열면 실행: 인사말, 역할별 바로 가기, 지금 처리할 일 목록, 메뉴별 건수 카드
+// 화면을 열면 실행: 인사말, 역할별 바로 가기, 메뉴별 건수 카드, 맨 아래 지금 처리할 일 목록(2026-12-28 사용자 요청)
 (async () => {
   const me = await header('오늘 할 일', 'HOME');
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
@@ -39,7 +39,7 @@
   if (!groups.length) { say(`${me.name}(${me.roleName})님이 맡은 메뉴에는 아직 첫 화면에 보일 숫자가 없습니다. 위 메뉴에서 고르세요.`, true); return; }
   // 숫자를 한꺼번에 불러옴(빨라짐)
   const counts = await Promise.all(groups.map(([, , items]) => Promise.all(items.map(([, path]) => total(path).catch(() => null)))));
-  // 맨 위: 지금 처리할 일(0이 아닌 빨간 숫자만, 한 줄에 무엇을 하면 되는지) ◆
+  // 맨 아래: 지금 처리할 일(0이 아닌 빨간 숫자만, 한 줄에 무엇을 하면 되는지) ◆
   const WHAT = {'계좌 받을 환불(늦은 입금)': '손님께 환불 계좌를 받아 적어 주세요', '처리할 환불': '환불을 실행하세요', '기한 넘긴 환불': '가장 먼저 처리하세요',
     '실패한 환불': '실패 사유를 보고 다시 시도하세요', '처리 중인 배송 문제': '택배사·손님과 확인한 내용을 적으세요', '출고 기한 지난 주문': '가장 먼저 송장을 만들어 보내세요', '새 신청': '반품·교환 신청을 확인하세요',
     '검수할 것(도착)': '도착한 상품을 검수하세요', '마칠 것(검수완료)': '환불·교환 출고로 마무리하세요', '주문보다 모자란 단품': '입고하거나 주문을 조정하세요',
@@ -50,7 +50,7 @@
     if (warn && n > 0) todo.push(el('a', {href}, el('span', {className: 'n'}, Number(n).toLocaleString()),
       el('span', {className: 't'}, `${title} · ${name}`, el('small', {}, WHAT[name] || '목록에서 확인하세요')), el('span', {className: 'go'}, '처리하러 가기 →')));
   }));
-  $('#cards').before(el('section', {className: 'todo'}, el('h2', {}, `지금 처리할 일 ${todo.length ? todo.length + '가지' : ''}`),
+  $('#cards').after(el('section', {className: 'todo', style: 'margin-top:24px'}, el('h2', {}, `지금 처리할 일 ${todo.length ? todo.length + '가지' : ''}`),
     todo.length ? todo : el('div', {className: 'none'}, '✓ 지금 처리할 일이 없습니다.')));
   groups.forEach(([, title, items], gi) => {
     const list = el('div', {className: 'stats'});

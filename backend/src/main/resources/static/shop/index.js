@@ -29,14 +29,13 @@
     if (!photos.length) return null;
     const wide = n++ % 2 === 1 && photos.length >= 3;
     (wide ? photos.slice(0, 3) : photos.slice(0, 1)).forEach(p => used.add(p.imageUrl));
-    const lead = /OUTER/i.test(g.displayGroupName) ? [band()] : [];   // 2026-12-28 사용자: 맨 아래 흐르는 로고를 OUTERWEAR 위로
+    const lead = /OUTER/i.test(g.displayGroupName) ? [band()] : [];   // 2026-12-28 사용자: 흐르는 로고를 OUTERWEAR 위에도(바닥 띠는 그대로)
     if (wide) return [...lead, el('a', {className: 'wide3', href: go(g)}, photos.slice(0, 3).map(p => el('img', {src: p.imageUrl, alt: ''})), el('div', {className: 'over'}, title(g)))];
     return [...lead, el('section', {className: 'feature'},
       el('div', {className: 'txt'}, el('a', {href: go(g)}, title(g))),
       el('a', {className: 'img', href: go(g)}, el('img', {src: photos[0].imageUrl, alt: photos[0].productName})))];
   });
   const items = parts.filter(Boolean).flat();
-  if (items.some(x => x.classList.contains('band'))) document.querySelector('footer.foot .band')?.remove();   // 위로 옮겼으면 바닥 띠는 뺌(같은 띠 두 번 안 보이게)
   $('#sections').replaceChildren(...items);
   reveal(items.filter(x => !x.classList.contains('band')));
 })().catch(e => say(e.message));

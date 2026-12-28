@@ -251,7 +251,7 @@ function footer() {
     el('div', {}, '배송', el('div', {className: 'n'}, '5만원 이상 무료 배송 · 도서·산간 추가 배송비'), el('div', {className: 'n'}, '결제 후 3영업일 안 출고'))),
     band());
 }
-/** 천천히 흐르는 브랜드 띠. 첫 화면에서는 OUTERWEAR 위로 옮겨 씀(2026-12-28 사용자 요청, index.js) */
+/** 천천히 흐르는 브랜드 띠. 첫 화면에서는 OUTERWEAR 위에도 한 번 더 씀(2026-12-28 사용자 요청, index.js) */
 function band() {
   return el('div', {className: 'band', 'aria-label': 'ORAE'},
     el('div', {className: 'track', 'aria-hidden': 'true'}, ...[0, 1].map(() => el('span', {}, 'ORAE — SEOUL — 2026 — ORAE — SEOUL — 2026 — '))));
