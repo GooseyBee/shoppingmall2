@@ -414,13 +414,15 @@ main.pdp .buy button.main:not(:disabled) { background: var(--accent); border-col
 main.plp .subnav a.on, main.plp .subnav .on { color: var(--accent); }
 
 /* 바닥: 큰 글자 대신 천천히 흐르는 띠 */
-footer.foot .band { margin: 96px calc(-1 * var(--pad)) 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); overflow: hidden; padding: 18px 0 14px; }
-footer.foot .band .track { display: flex; width: max-content; animation: band 38s linear infinite; }
-footer.foot .band span { font-family: var(--display); font-weight: 700; font-size: clamp(40px, 6vw, 96px); letter-spacing: -.02em; line-height: 1; white-space: pre; }
-footer.foot .band:hover .track { animation-play-state: paused; }
+footer.foot .band, main .band { margin: 96px calc(-1 * var(--pad)) 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); overflow: hidden; padding: 18px 0 14px; }
+footer.foot .band .track, main .band .track { display: flex; width: max-content; animation: band 38s linear infinite; }
+footer.foot .band span, main .band span { font-family: var(--display); font-weight: 700; font-size: clamp(40px, 6vw, 96px); letter-spacing: -.02em; line-height: 1; white-space: pre; }
+footer.foot .band:hover .track, main .band:hover .track { animation-play-state: paused; }
 footer.foot { padding-bottom: 40px; }
 @keyframes band { to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { footer.foot .band .track { animation: none; } }
+/* 첫 화면: 띠를 NEW ARRIVALS와 OUTERWEAR 사이에 둠(2026-12-28) */
+main .band { margin: 0 calc(-1 * var(--pad)); }
+@media (prefers-reduced-motion: reduce) { footer.foot .band .track, main .band .track { animation: none; } }
 @media (max-width: 760px) { main.plp .grid > .card:nth-child(5n+3) .pic { aspect-ratio: 4 / 3; } .grid > .card .info { grid-template-columns: 1fr; padding-right: 10px; } .grid > .card .info > .price, .grid > .card .info > .state { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
 
 /* ── 위쪽 가운데 로고(2026-12-21, 사용자 "add sticky logo for every page") ◆ — 위쪽 줄은 이미 sticky ── */
