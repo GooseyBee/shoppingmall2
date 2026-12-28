@@ -90,7 +90,7 @@ $('#issue').addEventListener('submit', e => {
 
 // 처음 열 때: 위쪽 메뉴를 그리고 역할 목록을 불러와 발급 칸·계정 목록을 채움
 (async () => {
-  me = await header('관리자 계정');
+  me = await header('관리자 계정관리');
   roles = (await api('GET', '/roles')).roles;
   $('#roles').replaceChildren(...roleBoxes([]));
   await load();

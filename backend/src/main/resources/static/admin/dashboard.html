@@ -7,17 +7,35 @@
 <title>홈 - 관리자</title>
 <link rel="stylesheet" href="admin.css">
 </head>
-<body>
-<main>
+<body data-title="홈">
+<main class="statpage">
 <div id="msg" class="msg" role="status"></div>
-<p class="note" id="today"></p>
+<form id="range" class="stat-range" aria-label="기간">
+  <div class="seg" role="group" aria-label="빠른 기간">
+    <button type="button" data-days="7">7일</button><button type="button" data-days="30">30일</button><button type="button" data-days="90">90일</button><button type="button" data-months="12">12개월</button><button type="button" data-all="1">전체</button>
+  </div>
+  <label for="from">기간</label><input id="from" type="date"> ~ <input id="to" type="date" aria-label="기간 끝">
+  <label for="unit">묶음</label><select id="unit"><option value="DAY">일별</option><option value="WEEK">주별</option><option value="MONTH">월별</option></select>
+  <button class="main">보기</button>
+  <span class="note" id="compare"></span>
+</form>
+<section id="kpis" class="kpis" aria-label="요약 숫자"></section>
+<div class="stat-grid">
+  <section class="box chart wide" id="salesBox" hidden><h2>매출 흐름 <small>결제된 금액 − 돌려준 금액</small></h2><div class="plot" id="salesPlot"></div><details><summary>표로 보기</summary><div class="scroll" id="salesTable"></div></details></section>
+  <section class="box chart" id="ordersBox" hidden><h2>결제된 주문 수</h2><div class="plot" id="ordersPlot"></div><details><summary>표로 보기</summary><div class="scroll" id="ordersTable"></div></details></section>
+  <section class="box chart" id="membersBox" hidden><h2>새로 가입한 회원</h2><div class="plot" id="membersPlot"></div><details><summary>표로 보기</summary><div class="scroll" id="membersTable"></div></details></section>
+  <section class="box chart" id="productsBox" hidden><h2>많이 팔린 상품 10 <small>수량 기준, 취소 뺌</small></h2><div id="productsPlot"></div></section>
+  <section class="box chart" id="returnsBox" hidden><h2>반품·교환 <small>신청 기준, 철회 뺌</small></h2><div id="returnsPlot"></div></section>
+  <section class="box chart" id="methodsBox" hidden><h2>결제 수단별 금액</h2><div id="methodsPlot"></div></section>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
 <section id="sales" class="box sales" hidden></section>
 <section id="flow" class="box flowbox" hidden></section>
-<div id="cards" class="cards"></div>
 <h2 id="recentTitle" hidden>최근 주문 <a href="orders.html" class="more">모두 보기 →</a></h2>
 <div class="scroll"><table id="recent" hidden><thead><tr><th>주문번호</th><th>주문일시</th><th>주문자</th><th>상품</th><th>총 결제액</th><th>상품 상태</th></tr></thead><tbody id="recentRows"></tbody></table></div>
 </main>
 <script src="admin.js"></script>
+<script src="stats.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

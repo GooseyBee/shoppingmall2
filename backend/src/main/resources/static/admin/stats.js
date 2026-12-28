@@ -3,7 +3,8 @@
 // 그림 규칙(dataviz): 한 그림에 축 하나, 막대 24px 이하·끝 4px 둥글게, 선 2px, 격자선은 흐리게, 마우스를 올리면 숫자, 표로 보기.
 // 화면을 열면 실행: 위쪽 메뉴를 그리고 기간 단추·그림 함수를 준비한 뒤 처음 통계를 불러옴
 (async () => {
-  const me = await header('통계', 'HOME');
+  // 홈(dashboard)에서도 이 그림을 먼저 보여 줌(2026-12-28 사용자): 위쪽 메뉴는 한 번만 그림(HEADER_ONCE를 같이 씀)
+  const me = await (window.HEADER_ONCE ||= header(document.body.dataset.title || '통계', 'HOME'));
   // can: 그 메뉴 보기 권한이 있나, svg: SVG 요소 만들기
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const NS = 'http://www.w3.org/2000/svg';

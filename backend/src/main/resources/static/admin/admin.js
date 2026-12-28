@@ -73,7 +73,8 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  * [아이콘, 대분류, [[중분류(없으면 null), [[화면, 이름, 필요한 권한]...]]...]]
  */
 const NAV = [
-  ['home', '홈', [[null, [['dashboard', '홈', null], ['operations', 'AI 운영센터', 'ADMIN']]]]],
+  ['home', '홈', [[null, [['dashboard', '홈', null], ['todo', '오늘 할 일', null]]]]],
+  ['spark', 'AI 운영센터', [[null, [['operations', 'AI 운영센터', 'ADMIN']]]]],   // 2026-12-28 사용자: 큰 메뉴로 따로
   ['truck', '주문', [['주문 관리', [['orders', '주문 목록', 'ORDER']]],
     ['배송 관리', [['shipping', '출고 대상', 'DELIVERY'], ['deliveries', '송장', 'DELIVERY'], ['issues', '배송 문제', 'DELIVERY']]],
     ['취소·교환·반품·환불', [['returns', '반품·교환', 'RETURN'], ['refunds', '환불 처리', 'PAYMENT']]]]],
@@ -84,7 +85,7 @@ const NAV = [
   ['chart', '통계', [[null, [['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]]]],
   ['gear', '설정', [['운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
     ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
-    ['관리자', [['accounts', '관리자 계정', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]]]
+    ['관리자', [['accounts', '관리자 계정관리', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]]]
 ];
 /** 화면 하나씩 펼친 목록: {p 화면, t 이름, need 권한, cat 대분류, sub 중분류} */
 const PAGES = NAV.flatMap(([, cat, subs]) => subs.flatMap(([sub, items]) => items.map(([p, t, need]) => ({p, t, need, cat, sub}))));
@@ -95,7 +96,8 @@ const PARENT_PAGE = {order: 'orders', delivery: 'deliveries', return: 'returns',
 /** 화면마다 '여기서 하는 일' 한 줄 */
 const HELP = {
   operations: '내 실행 기록과 근거를 확인합니다. 분석은 로컬 규칙으로 실행하며 외부 AI를 호출하지 않습니다.',
-  dashboard: '지금 처리할 일, 매출 요약, 주문 처리 현황을 한 화면에서 봅니다. 빨간 숫자는 처리할 일이고, 숫자나 줄을 누르면 그 목록으로 갑니다.',
+  dashboard: '매출·주문·회원 그래프와 매출 요약, 주문 처리 현황을 먼저 봅니다. 처리할 일은 \'오늘 할 일\'에 있습니다.',
+  todo: '지금 처리할 일과 메뉴별 건수를 봅니다. 빨간 숫자는 처리할 일이고, 누르면 그 목록으로 갑니다.',
   stats: '기간을 고르면 매출·주문·많이 팔린 상품·반품·회원을 그림으로 봅니다. 막대나 점에 마우스를 올리면 숫자가 나옵니다.',
   orders: '주문을 찾고, 주문번호를 눌러 상세에서 취소·메모·결제 보류를 합니다.',
   order: '주문 한 건의 상품·결제·배송·이력을 봅니다. 출고 전이면 아래에서 바로 취소할 수 있습니다.',
@@ -120,7 +122,7 @@ const HELP = {
 
 /** 메뉴 찾기에서 함께 맞춰 볼 비슷한 말 */
 const ALIAS = {
-  dashboard: '홈 첫화면 대시보드 요약', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
+  dashboard: '홈 첫화면 대시보드 요약 통계 그래프', todo: '오늘 할일 처리할 일 업무 건수', stats: '통계 매출 리포트 분석 그래프 차트 판매량 순위 베스트', orders: '주문조회 결제 취소 주문서', shipping: '출고 발송 포장 송장만들기', deliveries: '운송장 택배 배송조회',
   issues: '분실 파손 오배송 주소오류 배송사고', returns: '반품 교환 회수 검수', refunds: '환불 돈 돌려주기 계좌', products: '상품조회 상품수정 가격',
   product: '새상품 상품추가 등록', display: '카테고리 메뉴 기획전 진열 전시 노출', stock: '재고 입고 수량 품절',
   members: '회원조회 고객 손님', consultations: '상담 문의 전화 1대1 cs', inquiries: '상품문의 질문 qna', reviews: '후기 리뷰 별점', faqs: 'faq 자주묻는질문 도움말 질문답변',
@@ -139,7 +141,8 @@ function icon(name) {
     shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
     board: 'M4 4h16v12H8l-4 4zM8 8h8M8 12h5',
     chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3',
-    menu: 'M4 6h16M4 12h16M4 18h16'
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z'
   };
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
