@@ -23,6 +23,8 @@ final class AgentLab {
             case "NORMAL" -> old;
             case "DRIFT" -> new Receipt(62000,5000,1000,3000,59100,old.shares,"PAID");
             case "POLICY","ALLOCATION" -> new Receipt(62000,5000,1000,3000,59000,List.of(500,500),"PAID");
+            case "SHIPPING" -> new Receipt(62000,5000,1000,0,56000,old.shares,"PAID");   // ◆ preset: 새 버전이 배송비를 빼먹음
+            case "STATUS" -> new Receipt(62000,5000,1000,3000,59000,old.shares,"PENDING");   // ◆ preset: 결제 뒤 상태가 그대로
             default -> throw ApiException.badRequest("SCENARIO","비교 시나리오를 선택하세요");
         };
         r.facts.put("고정 기준",old);
@@ -52,7 +54,32 @@ final class AgentLab {
      * 합성 고객 1000명이 재고 10개를 동시에 사는 장면을 서버 안에서만 흉내 내고 결과(Trial)를 돌려줌.
      * fault가 true면 결제 응답이 유실된 경우로 만들어, 증거 점검(OrderEvidence)이 문제를 찾는 데 걸린 시간도 잼.
      */
-    static Trial simulate(boolean fault) {
+    static Trial simulate(boolean fault) { return simulate(fault ? "LOSS" : "NORMAL"); }
+
+    /** 합성 고장 종류(preset ◆ 시험용 고정값): 이름 → 마지막 사건 글. NORMAL은 고장 없음 */
+    static final Map<String,String> FAULTS = new LinkedHashMap<>(Map.of(
+            "NORMAL","응답 수신","LOSS","응답 유실","DOUBLE","같은 결제 두 번 승인","AMOUNT","승인 금액 100원 적음",
+            "POINT","부분 반품 · 적립금 복원 빠짐","STOCK","송장 수량과 출고 이력 다름","STATE","승인됐지만 수납 상태 미반영"));
+
+    /**
+     * 고장 종류(kind)마다 주문 한 건의 증거 스냅숏을 만듦(◆ 시험용 고정값). 점검(inspect) 결과가 종류마다 다르게 나오도록
+     * 한 칸씩만 어긋나게 함: LOSS 응답 대기, DOUBLE 승인 2번, AMOUNT 금액, POINT 복원 누락, STOCK 출고 차이, STATE 수납 상태
+     */
+    static OrderEvidence.Snapshot faultSnapshot(String kind,long approvedAmount,long allocated) {
+        return switch (kind) {
+            case "LOSS" -> new OrderEvidence.Snapshot(null,59000,0,0,false,true,false,1,1000,allocated,1000,0,0,0);
+            case "DOUBLE" -> new OrderEvidence.Snapshot(null,59000,59000,2,true,false,true,0,1000,allocated,1000,0,0,0);
+            case "AMOUNT" -> new OrderEvidence.Snapshot(null,59000,58900,1,true,false,true,0,1000,allocated,1000,0,0,0);
+            case "POINT" -> new OrderEvidence.Snapshot(null,59000,59000,1,true,false,true,0,1000,allocated,1000,500,0,0);
+            case "STOCK" -> new OrderEvidence.Snapshot(null,59000,59000,1,true,false,true,0,1000,allocated,1000,0,0,1);
+            case "STATE" -> new OrderEvidence.Snapshot(null,59000,59000,1,false,true,false,0,1000,allocated,1000,0,0,0);
+            default -> new OrderEvidence.Snapshot(null,59000,approvedAmount,1,true,false,true,0,1000,allocated,1000,0,0,0);
+        };
+    }
+
+    /** 합성 고객 1000명 동시 주문을 흉내 내고, 고장 종류(kind)대로 첫 주문의 증거를 만들어 점검함 */
+    static Trial simulate(String kind) {
+        if (!FAULTS.containsKey(kind)) throw ApiException.badRequest("CONFIRM_TWIN","합성 시나리오를 확인하세요");
         var ids = new ArrayList<>(IntStream.range(0,1000).boxed().toList());
         Collections.shuffle(ids,new Random(1225));
         var stock = new AtomicInteger(10);
@@ -92,7 +119,7 @@ final class AgentLab {
                             sales.incrementAndGet();
                             if (slot==10) {
                                 events.add(new Event(Instant.now(),"SYSTEM","모의 승인"));
-                                events.add(new Event(Instant.now(),"SYSTEM",fault ? "응답 유실" : "응답 수신"));
+                                events.add(new Event(Instant.now(),"SYSTEM",FAULTS.get(kind)));
                             }
                         }
                     } finally {
@@ -114,8 +141,7 @@ final class AgentLab {
         long nanos=System.nanoTime()-began;
         Arrays.sort(times);
         var shares=PointService.allocate(1000,new int[]{30000,30000});
-        var snapshot=new OrderEvidence.Snapshot(null,59000,fault ? 0 : approvals.get(10),fault ? 0 : 1,
-                !fault,fault,!fault,fault ? 1 : 0,1000,Arrays.stream(shares).sum(),1000,0,0,0);
+        var snapshot=faultSnapshot(kind,approvals.get(10),Arrays.stream(shares).sum());
         var check = new Report();
         snapshot.inspect(check);
         long detection=0;

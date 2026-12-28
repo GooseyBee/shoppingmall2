@@ -17,26 +17,25 @@ const AGENT_INFO = {
   RECOVERY: {tag: '꼬인 주문의 복구 계획을 세우고 승인 뒤 모의 실행', steps: ['주문(또는 합성 주문)의 증거를 모음', '복구 동작과 복구 전 상태로 계획을 세움', '사람이 승인하면 모의로만 실행하고 전후를 비교'], menus: '주문·결제·재고·회원·반품·배송 보기 + 결제 수정', target: true, approval: true},
   INCIDENT: {tag: '서버 지표로 장애 원인 가설 세우기', steps: ['HTTP·결제 대기·로그인·주문·DB 연결 지표를 모음', '기준을 넘은 숫자로 가설을 남김', '주문 번호를 주면 그 주문의 타임머신도 붙임'], menus: '주문·결제·재고·회원·반품·배송 보기', target: true},
   PRIVACY: {tag: '개인정보 보관·파기 상태 점검', steps: ['탈퇴·분리 보관 회원의 보관 기한을 확인', '파기할 때가 지난 정보가 남았는지 찾음', '근거와 함께 처리할 일을 보고'], menus: '회원 보기'},
-  RELEASE: {tag: '새 버전이 같은 영수증을 내는지 비교', steps: ['고정 기준 영수증을 준비', '시나리오별 후보 영수증을 칸마다 비교', '다른 칸을 발견으로 보고(배포 판정 근거)'], menus: '관리자 보기', scenarios: {NORMAL: '일치', DRIFT: '100원 차이', ALLOCATION: '배분 차이', POLICY: '정책 변경'}},
-  TWIN: {tag: '합성 고객 1,000명 동시 주문을 서버 안에서 재현', steps: ['격리된 메모리에서 재고 10개에 1,000건 동시 주문', '초과 판매·중복 결제·응답 시간을 잼', '결제 응답 유실을 넣으면 찾는 데 걸린 시간도 잼'], menus: '관리자 보기', scenarios: {LOSS: '결제 응답 유실', NORMAL: '정상 주문'}}
+  RELEASE: {tag: '새 버전이 같은 영수증을 내는지 비교', steps: ['고정 기준 영수증을 준비', '시나리오별 후보 영수증을 칸마다 비교', '다른 칸을 발견으로 보고(배포 판정 근거)'], menus: '관리자 보기', scenarios: {NORMAL: '일치', DRIFT: '100원 차이', ALLOCATION: '배분 차이', POLICY: '정책 변경', SHIPPING: '배송비 빠짐', STATUS: '상태 차이'}},
+  TWIN: {tag: '합성 고객 1,000명 동시 주문을 서버 안에서 재현', steps: ['격리된 메모리에서 재고 10개에 1,000건 동시 주문', '초과 판매·중복 결제·응답 시간을 잼', '결제 응답 유실을 넣으면 찾는 데 걸린 시간도 잼'], menus: '관리자 보기', scenarios: {NORMAL: '정상', LOSS: '결제 응답 유실', DOUBLE: '중복 승인', AMOUNT: '금액 불일치', POINT: '적립금 복원 누락', STOCK: '재고 출고 불일치'}}
 };
-/** 실험 예시: 누르면 그대로 실행. twin이 있으면 디지털 트윈으로 합성 주문(그 시나리오)을 먼저 만들고 그 번호로 실행. 실제 주문·재고는 바꾸지 않음 */
-const LOSS = '합성 주문 · 결제 응답 유실', CALM = '합성 주문 · 정상';
+/** Preset: 누르면 그대로 실행. real=실제 기록을 봄, 나머지는 합성 입력(서버 AgentPresets·AgentLab, DB 안 바꿈).
+ *  twin이 있으면 디지털 트윈으로 그 고장의 합성 주문을 먼저 만들고 그 번호로 실행 */
+const TWIN_FAULT = {NORMAL: '정상', LOSS: '결제 응답 유실', DOUBLE: '중복 승인', AMOUNT: '금액 불일치', POINT: '적립금 복원 누락', STOCK: '재고 출고 불일치', STATE: '결제 상태 어긋남'};
+const tw = (k, tail = '') => ({label: TWIN_FAULT[k] + tail, twin: k});
+const sc = (scenario, label) => ({label, body: {scenario}});
 const AGENT_TRIALS = {
-  RECONCILE: [{label: '오늘 주문 전체 감사', body: {}}, {label: LOSS, twin: 'LOSS'}, {label: CALM, twin: 'NORMAL'}],
-  INCIDENT: [{label: '지금 서버 지표로 진단', body: {}}, {label: LOSS, twin: 'LOSS'}, {label: CALM, twin: 'NORMAL'}],
-  RECOVERY: [{label: LOSS + ' → 복구 계획', twin: 'LOSS'}, {label: CALM + ' → 복구할 것 없음 확인', twin: 'NORMAL'}],
-  RELEASE: Object.entries(AGENT_INFO.RELEASE.scenarios).map(([k, v]) => ({label: '후보 영수증 · ' + v, body: {scenario: k}})),
-  TWIN: [{label: '결제 응답 유실 넣기', body: {scenario: 'LOSS', confirm: true}}, {label: '정상 1,000건', body: {scenario: 'NORMAL', confirm: true}}],
-  SECURITY: [{label: '최근 접속기록 점검', body: {}}],
-  GOVERNANCE: [{label: '최근 도구 호출 500개 감사', body: {}}],
-  PRIVACY: [{label: '보관·파기 상태 점검', body: {}}]
+  TWIN: ['NORMAL', 'LOSS', 'DOUBLE', 'AMOUNT', 'POINT', 'STOCK'].map(k => ({label: TWIN_FAULT[k], body: {scenario: k, confirm: true}})),
+  RECONCILE: [{label: '오늘 주문 전체', body: {}, real: true}, tw('LOSS'), tw('DOUBLE'), tw('AMOUNT'), tw('POINT'), tw('STOCK')],
+  RECOVERY: [tw('LOSS', ' → 조회 승인'), tw('STATE', ' → 상태 동기화'), tw('POINT', ' → 적립금 복원'), tw('DOUBLE', ' → 사람 판단'), tw('NORMAL', ' → 복구 불필요')],
+  INCIDENT: [{label: '지금 서버 지표', body: {}, real: true}, sc('PG_SLOW', '결제 응답 2.5초'), sc('PG_LOSS', '결제 응답 유실'), sc('LOGIN', '로그인 실패 급증'), sc('ORDER_ERROR', '주문 오류'), sc('MIXED', '복합 장애')],
+  RELEASE: Object.entries(AGENT_INFO.RELEASE.scenarios).map(([k, v]) => sc(k, v)),
+  SECURITY: [{label: '최근 접속기록', body: {}, real: true}, sc('LOGIN_SPIKE', '로그인 실패 급증'), sc('DENIALS', '권한 거절 반복'), sc('DATA_VIEWS', '개인정보 대량 조회'), sc('BULK_DOWNLOAD', '대량 내려받기'), sc('ROLE_CHANGE', '권한 변경 직후 작업')],
+  GOVERNANCE: [{label: '최근 도구 호출 500개', body: {}, real: true}, sc('UNREGISTERED', '등록 안 된 도구'), sc('DUPLICATE', '중복 호출'), sc('SENSITIVE', '민감정보 포함'), sc('NO_APPROVAL', '승인 없이 변경'), sc('OWNER', '다른 사람이 실행')],
+  PRIVACY: [{label: '지금 보관·파기 상태', body: {}, real: true}, sc('ARCHIVE', '분리보관 기한 경과'), sc('ORDER', '주문 파기 지연'), sc('RAW', '결제 원문 파기 지연'), sc('SESSION', '상담 삭제 지연'), sc('CLEAN', '모두 정상')]
 };
-const TRIAL_NOTE = {
-  SECURITY: '실제 접속기록에 이상(5분 안에 로그인 실패 10번, 개인정보 조회 100번 등)이 있을 때만 발견이 나옵니다.',
-  PRIVACY: '보관 기한이 지난 정보나 파기 실패가 있을 때만 발견이 나옵니다.',
-  GOVERNANCE: 'AI 도우미가 쓴 도구 호출 기록을 대상으로 합니다.'
-};
+const TRIAL_NOTE = {};
 const RUN_STATE = {RUNNING: '실행 중', DONE: '완료', FAILED: '실패', INTERRUPTED: '중단'};
 const approvalLabel = status => ({
   ASKED: '승인 대기', DONE: '모의 실행 완료', REJECTED: '거절', EXPIRED: '만료',

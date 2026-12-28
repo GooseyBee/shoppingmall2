@@ -93,12 +93,13 @@ async function runAgent(scope, target, scenario) {
   await finishRun(await startRun(code, body));
 }
 
-// 실험 예시 실행: twin이면 디지털 트윈으로 합성 주문을 먼저 만들고 그 번호로 이 에이전트를 실행
+// Preset 실행: twin이면 디지털 트윈으로 합성 주문을 먼저 만들고 그 번호로 이 에이전트를 실행
 async function runTrial(t) {
   $('#log').replaceChildren();
   $('#detail').replaceChildren();
-  logLine('실험: ' + t.label);
+  logLine('Preset: ' + (t.real ? '실제 · ' : '합성 · ') + t.label);
   let body = {...(t.body || {})};
+  if (!t.real && !t.twin && agState.code !== 'TWIN') logLine('합성 입력을 같은 판정 규칙에 넣습니다(DB는 그대로)');
   if (t.twin) {
     logLine('디지털 트윈이 격리된 메모리에서 합성 주문 1,000건을 만듭니다(실제 주문·재고는 그대로)');
     const twin = await startRun('TWIN', {scenario: t.twin, confirm: true});
@@ -109,11 +110,11 @@ async function runTrial(t) {
   await finishRun(await startRun(agState.code, body));
 }
 
-// 실험 예시 단추 줄
+// Preset 단추 줄: 앞에 '실제'·'합성' 꼬리표
 function drawTrials() {
   const list = AGENT_TRIALS[agState.code] || [];
   const enabled = agState.agent.enabled;
-  $('#trials').replaceChildren(...list.map(t => opButton(t.label, () => runTrial(t), {className: 'ag-trial', disabled: !enabled})),
+  $('#trials').replaceChildren(...list.map(t => el('button', {type: 'button', className: 'ag-trial' + (t.real ? ' real' : ''), disabled: !enabled, onclick: e => act(e.currentTarget, () => runTrial(t))}, el('small', {}, t.real ? '실제' : '합성'), t.label)),
     ...(TRIAL_NOTE[agState.code] ? [el('p', {className: 'note'}, TRIAL_NOTE[agState.code])] : []));   // replaceChildren은 null을 'null' 글자로 그려서 빼고 넣음
 }
 

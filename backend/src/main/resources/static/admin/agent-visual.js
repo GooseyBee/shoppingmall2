@@ -8,7 +8,12 @@ const SNAP = {expected: '주문 금액', approved: '결제 승인 금액', appro
 
 // 자주 나오는 발견 코드의 한글 이름(서버 코드 이름 그대로 옆에 함께 보임)
 const FINDING = {PAYMENT_UNKNOWN: '결제 결과 미확인', PG_DELAY: '결제사 응답 지연', TOTAL: '결제 합계 차이', ALLOCATION: '적립금 배분 차이',
-  RETENTION: '보관·파기 지연', ARCHIVE_OVERDUE: '분리보관 기한 경과', AUDIT_INPUT_INTEGRITY: '도구 입력 변조 의심'};
+  RETENTION: '보관·파기 지연', ARCHIVE_OVERDUE: '분리보관 기한 경과', AUDIT_INPUT_INTEGRITY: '도구 입력 변조 의심',
+  MULTIPLE_APPROVALS: '중복 승인', AMOUNT: '승인 금액 차이', PAYMENT_STATE: '결제 상태 어긋남', POINT_TOTAL: '적립금 합 차이', POINT_RETURN: '적립금 복원 누락',
+  STOCK: '출고 재고 차이', LOGIN_SPIKE: '로그인 실패 급증', DENIALS: '권한 거절 반복', DATA_VIEWS: '개인정보 대량 조회', BULK_DOWNLOAD: '대량 내려받기',
+  ROLE_CHANGE: '권한 변경 직후 작업', LOGIN_FAILURE: '인증 실패 집중', ORDER_ERROR: '주문 처리 장애', SHIPPING: '배송비 차이', STATUS: '상태 차이',
+  AUDIT_TOOL: '등록 안 된 도구', AUDIT_DUPLICATE: '중복 호출', AUDIT_SENSITIVE: '민감정보 노출', AUDIT_APPROVAL: '승인 없는 변경', AUDIT_OWNER: '주인 불일치',
+  AUDIT_ADMIN_GATE: '관리자 권한 불일치', AUDIT_RESULT: '업무 기록 불일치', AUDIT_ORDER_OWNER: '남의 주문 조회', REFUND_AMOUNT: '환불 금액 차이', REFUND_UNKNOWN: '환불 결과 미확인'};
 // 위쪽 판정 띠: 문제 수에 따라 정상(초록)·확인 필요(주황)·위험(빨강), 오른쪽에 걸린 시간 등 작은 정보
 function verdict(run, extra = []) {
   const f = run.report ? run.report.findings : [];
@@ -18,7 +23,7 @@ function verdict(run, extra = []) {
   return el('div', {className: 'vz-verdict ' + kind},
     el('span', {className: 'vz-mark', 'aria-hidden': 'true'}, !f.length ? '✓' : '!'),
     el('div', {}, el('b', {}, title), el('small', {}, f.length ? f.map(x => (FINDING[x.code] ? FINDING[x.code] + ' · ' : '') + x.code).join('  /  ') : '규칙 검사를 모두 통과했습니다')),
-    el('div', {className: 'vz-meta'}, ...extra, el('span', {}, '외부 AI 호출 0')));
+    el('div', {className: 'vz-meta'}, ...extra, run.report.facts && run.report.facts['입력'] ? el('span', {className: 'vz-input'}, run.report.facts['입력']) : null, el('span', {}, '외부 AI 호출 0')));
 }
 // 큰 숫자 칸 하나(이름·값·작은 설명). tone: ok·bad·warn·plain
 const tile = (label, value, sub, tone = 'plain') => el('div', {className: 'vz-tile ' + tone}, el('small', {}, label), el('b', {}, value), sub ? el('span', {}, sub) : null);
@@ -115,6 +120,24 @@ const VISUAL = {
     const names = {failures: '로그인 실패', views: '개인정보 조회', downloads: '내려받기', denials: '권한 거절'};
     return [el('div', {className: 'vz-block'}, el('h4', {}, '최근 ' + (lim.minutes || '') + '분 관리자 접속기록 ' + num(f['접속 기록 수']) + '건 검사'),
       tiles(Object.entries(names).map(([k, n]) => tile(n + ' 기준', num(lim[k]) + '회', '넘으면 경보')))),
+      ...Object.entries(f).filter(([k, v]) => k.endsWith('최근 기록') && Array.isArray(v)).map(([k, list]) => {
+        // 서버 detect와 같은 방식으로 세어 기준 대비 막대로(거절은 따로, 개인정보 메뉴 조회만, 내려받기는 건수 합)
+        const c = {failures: 0, denials: 0, views: 0, downloads: 0};
+        for (const e of list) {
+          if (e.denied) { c.denials++; continue; }
+          if (e.task === 'LOGIN_FAIL') c.failures++;
+          if (e.task === 'VIEW' && ['MEMBER', 'ORDER', 'RETURN', 'DELIVERY', 'INQUIRY'].includes(e.menu)) c.views += e.quantity;
+          if (e.task === 'DOWNLOAD') c.downloads += e.quantity;
+        }
+        const changed = list.filter(e => e.changed && ['EDIT', 'DELETE', 'DOWNLOAD'].includes(e.task)).length;
+        return el('div', {className: 'vz-block'}, el('h4', {}, k.replace(' 최근 기록', '') + ' · 기준 대비'),
+          ...Object.entries(names).map(([m, n]) => {
+            const over = c[m] >= (lim[m] || Infinity);
+            return el('div', {className: 'vz-limit' + (over ? ' over' : '')}, el('span', {}, n),
+              el('div', {}, el('i', {style: 'width:' + Math.min(100, c[m] / (lim[m] || 1) * 100) + '%'})), el('em', {}, num(c[m]) + ' / ' + num(lim[m])));
+          }),
+          changed ? el('p', {className: 'vz-hyp'}, el('b', {}, '권한 변경'), '권한이 바뀐 직후 ' + changed + '번 작업') : null);
+      }),
       el('p', {className: 'note'}, '관리자마다 묶어 급증·반복·대량 조회와 권한이 바뀐 직후의 작업을 찾습니다.')];
   },
   GOVERNANCE(run, f) {

@@ -50,7 +50,7 @@ class OperationsRunner {
                     && !Set.of(Role.RECONCILE,Role.INCIDENT,Role.RECOVERY).contains(role)
                     || twinRunId!=null && production || role==Role.RECOVERY && twinRunId==null && orderId==null)
                 throw ApiException.badRequest("INVALID_TARGET","주문 또는 합성 실행 하나를 선택하세요");
-            if (role==Role.TWIN && (!Boolean.TRUE.equals(confirm) || !("NORMAL".equals(scenario) || "LOSS".equals(scenario))))
+            if (role==Role.TWIN && (!Boolean.TRUE.equals(confirm) || !AgentLab.FAULTS.containsKey(String.valueOf(scenario))))
                 throw ApiException.badRequest("CONFIRM_TWIN","합성 시나리오를 확인하세요");
         }
     }
@@ -103,10 +103,12 @@ class OperationsRunner {
                     INSERT INTO agent_finding(agent_run_id,order_id,agent_finding_code,agent_severity_code,agent_finding_evidence,agent_recommendation)
                     VALUES (?,?,?,?,?,?)
                     """,run,f.orderId(),f.code(),f.severity(),f.evidence(),f.advice());
-                if (!report.evaluations.isEmpty()) db.batchUpdate("""
+                // preset의 합성 호출(번호가 음수)은 실제 도구 호출이 아니라 평가 표에 넣지 않음(보고서 JSON에만 남음)
+                var saved=report.evaluations.stream().filter(e -> e.callId()==null || e.callId()>0).toList();
+                if (!saved.isEmpty()) db.batchUpdate("""
                     INSERT INTO agent_evaluation(agent_run_id,agent_tool_call_id,agent_evaluation_code,agent_evaluation_result)
                     VALUES (?,?,?,?)
-                    """,report.evaluations.stream().map(e -> new Object[]{run,e.callId(),e.rule(),e.result()}).toList());
+                    """,saved.stream().map(e -> new Object[]{run,e.callId(),e.rule(),e.result()}).toList());
                 db.update("UPDATE agent_run SET agent_run_status_code='DONE',agent_run_result=? WHERE agent_run_id=?",
                         json.writeValueAsString(report),run);
             });
@@ -164,11 +166,13 @@ class OperationsRunner {
                 }
                 if (role==Role.RECOVERY) recovery.plan(run,owner,req.twinRunId,target,trial==null?null:trial.providerAmount(),r);
             }
-            case SECURITY -> checks.security(r);
-            case GOVERNANCE -> audit.run(r);
-            case PRIVACY -> checks.lifecycle(r);
+            // scenario가 있으면 preset(합성 입력, DB 쓰기 없음), 없으면 실제 기록 점검
+            case SECURITY -> { if (req.scenario!=null) AgentPresets.security(req.scenario,r); else checks.security(r); }
+            case GOVERNANCE -> { if (req.scenario!=null) AgentPresets.governance(req.scenario,audit,r); else audit.run(r); }
+            case PRIVACY -> { if (req.scenario!=null) AgentPresets.privacy(req.scenario,r); else checks.lifecycle(r); }
             case INCIDENT -> {
                 if (trial!=null) OperationalChecks.diagnose(r,0,trial.snapshot().inFlight(),0,0);
+                else if (req.scenario!=null && req.orderId==null) AgentPresets.incident(req.scenario,r);
                 else {
                     checks.incident(r);
                     if (req.orderId!=null) r.facts.put("타임머신",orders.timeline(req.orderId,owner,role==Role.RECOVERY));
@@ -176,7 +180,7 @@ class OperationsRunner {
             }
             case RELEASE -> AgentLab.compare(r,req.scenario==null?"NORMAL":req.scenario);
             case TWIN -> {
-                var result=AgentLab.simulate("LOSS".equals(req.scenario));
+                var result=AgentLab.simulate(req.scenario);
                 r.facts.put("trial",result);
                 result.snapshot().inspect(r);
             }

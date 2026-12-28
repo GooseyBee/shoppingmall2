@@ -222,4 +222,35 @@ class OperationsTest {
                 new OperationalChecks.Limits(5,10,100,500,5),r);
         assertThat(r.findings).extracting(Finding::code).containsExactly("ROLE_CHANGE");
     }
+
+    /**
+     * AI 운영센터 preset(합성 입력, DB 없이): 종류마다 기대한 발견 코드가 나오고, 주문 복구는 종류마다 맞는 복구 동작을 고르는지 검사한다.
+     */
+    @Test void presetsGiveExpectedFindings() {
+        Map<String,List<String>> twin=Map.of("NORMAL",List.of(),"LOSS",List.of("PAYMENT_UNKNOWN"),"DOUBLE",List.of("MULTIPLE_APPROVALS"),
+                "AMOUNT",List.of("AMOUNT"),"POINT",List.of("POINT_RETURN"),"STOCK",List.of("STOCK"),"STATE",List.of("PAYMENT_STATE"));
+        Map<String,String> action=Map.of("LOSS","LOOKUP_APPROVED","STATE","SYNC_PAID","POINT","RESTORE_POINTS");
+        twin.forEach((kind,codes) -> {
+            var s=AgentLab.faultSnapshot(kind,59000,1000);
+            var r=new Report();
+            s.inspect(r);
+            assertThat(r.findings).as(kind).extracting(Finding::code).containsExactlyElementsOf(codes);
+            assertThat(RecoverySimulation.action(s,r.findings,59000)).as(kind).isEqualTo(action.get(kind));
+        });
+        Map<String,String> security=Map.of("LOGIN_SPIKE","LOGIN_SPIKE","DENIALS","DENIALS","DATA_VIEWS","DATA_VIEWS","BULK_DOWNLOAD","BULK_DOWNLOAD","ROLE_CHANGE","ROLE_CHANGE");
+        security.forEach((p,code) -> { var r=new Report(); AgentPresets.security(p,r); assertThat(r.findings).as(p).extracting(Finding::code).containsExactly(code); });
+        Map<String,List<String>> incident=Map.of("PG_SLOW",List.of("PG_DELAY"),"PG_LOSS",List.of("PG_DELAY"),"LOGIN",List.of("LOGIN_FAILURE"),
+                "ORDER_ERROR",List.of("ORDER_ERROR"),"MIXED",List.of("PG_DELAY","LOGIN_FAILURE","ORDER_ERROR"));
+        incident.forEach((p,codes) -> { var r=new Report(); AgentPresets.incident(p,r); assertThat(r.findings).as(p).extracting(Finding::code).containsExactlyElementsOf(codes); });
+        Map<String,List<String>> privacy=Map.of("ARCHIVE",List.of("ARCHIVE_OVERDUE"),"ORDER",List.of("RETENTION"),"RAW",List.of("RETENTION"),"SESSION",List.of("RETENTION"),"CLEAN",List.of());
+        privacy.forEach((p,codes) -> { var r=new Report(); AgentPresets.privacy(p,r); assertThat(r.findings).as(p).extracting(Finding::code).containsExactlyElementsOf(codes); });
+        var audit=new ToolAudit(null);
+        Map<String,List<String>> governance=Map.of("UNREGISTERED",List.of("AUDIT_TOOL"),"DUPLICATE",List.of("AUDIT_DUPLICATE"),"SENSITIVE",List.of("AUDIT_SENSITIVE"),
+                "NO_APPROVAL",List.of("AUDIT_APPROVAL","AUDIT_RESULT"),"OWNER",List.of("AUDIT_OWNER"));
+        governance.forEach((p,codes) -> { var r=new Report(); AgentPresets.governance(p,audit,r); assertThat(r.findings).as(p).extracting(Finding::code).containsExactlyElementsOf(codes); });
+        Map<String,List<String>> release=Map.of("SHIPPING",List.of("SHIPPING","TOTAL"),"STATUS",List.of("STATUS"));
+        release.forEach((p,codes) -> { var r=new Report(); AgentLab.compare(r,p); assertThat(r.findings).as(p).extracting(Finding::code).containsExactlyElementsOf(codes); });
+        assertThatThrownBy(() -> AgentPresets.security("NOPE",new Report())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> AgentLab.simulate("NOPE")).isInstanceOf(ApiException.class);
+    }
 }

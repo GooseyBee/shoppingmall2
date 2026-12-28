@@ -86,11 +86,9 @@ class OperationalChecks {
      * 분리·파기 작업 실패 수를 세어 보고서에 적고, 지연·실패가 있으면 RETENTION 발견을 남김
      */
     void lifecycle(Report r) {
-        for (var table : List.of("order_archive","payment_archive","delivery_archive")) {
-            long overdue = count("SELECT COUNT(*) FROM " + table + " WHERE retention_until_date<CURDATE()");
-            r.facts.put(table + " 기한 경과",overdue);
-            if (overdue>0) r.flag("ARCHIVE_OVERDUE",table + " " + overdue,"파기 배치 결과 확인");
-        }
+        var archive = new LinkedHashMap<String,Long>();
+        for (var table : List.of("order_archive","payment_archive","delivery_archive"))
+            archive.put(table,count("SELECT COUNT(*) FROM " + table + " WHERE retention_until_date<CURDATE()"));
         long due = db.queryForList("""
             SELECT order_id FROM orders o WHERE personal_data_removed_at IS NULL AND
              (ordered_at<NOW()-INTERVAL 5 YEAR OR NOT EXISTS
@@ -108,12 +106,24 @@ class OperationalChecks {
         r.facts.put("상담 삭제 지연",delayed);
         long raw = count("SELECT COUNT(*) FROM payment_provider_request WHERE raw_text_destroy_due_at<NOW() AND (provider_request_raw_text IS NOT NULL OR provider_response_raw_text IS NOT NULL)");
         r.facts.put("결제 원문 지연",raw);
-        r.facts.put("분리·파기 개별 처리 실패 · 기동 이후",jobs.failuresSinceStartup());
-        if (due+raw+jobs.failuresSinceStartup()+((Number)delayed.get("delayed_count")).longValue()>0)
-            r.flag("RETENTION","지연 또는 처리 실패 집계 참조","보관 정책과 작업 실패 이력 확인");
+        retention(r,archive,due,raw,jobs.failuresSinceStartup(),((Number)delayed.get("delayed_count")).longValue());
         r.facts.put("백업 / 외부 AI 삭제","미검증");
         r.facts.put("개발 문자",sms instanceof LogSmsSender ? "모의 발송 · 본문 로그 제외" : "외부 구현 확인 필요");
         r.facts.put("SQL 바인딩 로그",org.slf4j.LoggerFactory.getLogger("org.hibernate.orm.jdbc.bind").isTraceEnabled());
+    }
+
+    /**
+     * 보관·파기 판정(실제 점검과 preset이 같이 씀): 분리보관 표마다 기한 지난 줄이 있으면 ARCHIVE_OVERDUE,
+     * 파기 지연 주문·결제 원문 지연·처리 실패·상담 삭제 지연의 합이 0보다 크면 RETENTION
+     */
+    static void retention(Report r,Map<String,Long> archive,long due,long raw,long failures,long delayedSessions) {
+        archive.forEach((table,overdue) -> {
+            r.facts.put(table + " 기한 경과",overdue);
+            if (overdue>0) r.flag("ARCHIVE_OVERDUE",table + " " + overdue,"파기 배치 결과 확인");
+        });
+        r.facts.put("분리·파기 개별 처리 실패 · 기동 이후",failures);
+        if (due+raw+failures+delayedSessions>0)
+            r.flag("RETENTION","지연 또는 처리 실패 집계 참조","보관 정책과 작업 실패 이력 확인");
     }
 
     /** 숫자 하나를 돌려주는 SQL을 돌려 그 수를 돌려줌 */
