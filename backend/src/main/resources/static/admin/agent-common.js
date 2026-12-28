@@ -20,6 +20,23 @@ const AGENT_INFO = {
   RELEASE: {tag: '새 버전이 같은 영수증을 내는지 비교', steps: ['고정 기준 영수증을 준비', '시나리오별 후보 영수증을 칸마다 비교', '다른 칸을 발견으로 보고(배포 판정 근거)'], menus: '관리자 보기', scenarios: {NORMAL: '일치', DRIFT: '100원 차이', ALLOCATION: '배분 차이', POLICY: '정책 변경'}},
   TWIN: {tag: '합성 고객 1,000명 동시 주문을 서버 안에서 재현', steps: ['격리된 메모리에서 재고 10개에 1,000건 동시 주문', '초과 판매·중복 결제·응답 시간을 잼', '결제 응답 유실을 넣으면 찾는 데 걸린 시간도 잼'], menus: '관리자 보기', scenarios: {LOSS: '결제 응답 유실', NORMAL: '정상 주문'}}
 };
+/** 실험 예시: 누르면 그대로 실행. twin이 있으면 디지털 트윈으로 합성 주문(그 시나리오)을 먼저 만들고 그 번호로 실행. 실제 주문·재고는 바꾸지 않음 */
+const LOSS = '합성 주문 · 결제 응답 유실', CALM = '합성 주문 · 정상';
+const AGENT_TRIALS = {
+  RECONCILE: [{label: '오늘 주문 전체 감사', body: {}}, {label: LOSS, twin: 'LOSS'}, {label: CALM, twin: 'NORMAL'}],
+  INCIDENT: [{label: '지금 서버 지표로 진단', body: {}}, {label: LOSS, twin: 'LOSS'}, {label: CALM, twin: 'NORMAL'}],
+  RECOVERY: [{label: LOSS + ' → 복구 계획', twin: 'LOSS'}, {label: CALM + ' → 복구할 것 없음 확인', twin: 'NORMAL'}],
+  RELEASE: Object.entries(AGENT_INFO.RELEASE.scenarios).map(([k, v]) => ({label: '후보 영수증 · ' + v, body: {scenario: k}})),
+  TWIN: [{label: '결제 응답 유실 넣기', body: {scenario: 'LOSS', confirm: true}}, {label: '정상 1,000건', body: {scenario: 'NORMAL', confirm: true}}],
+  SECURITY: [{label: '최근 접속기록 점검', body: {}}],
+  GOVERNANCE: [{label: '최근 도구 호출 500개 감사', body: {}}],
+  PRIVACY: [{label: '보관·파기 상태 점검', body: {}}]
+};
+const TRIAL_NOTE = {
+  SECURITY: '실제 접속기록에 이상(5분 안에 로그인 실패 10번, 개인정보 조회 100번 등)이 있을 때만 발견이 나옵니다.',
+  PRIVACY: '보관 기한이 지난 정보나 파기 실패가 있을 때만 발견이 나옵니다.',
+  GOVERNANCE: 'AI 도우미가 쓴 도구 호출 기록을 대상으로 합니다.'
+};
 const RUN_STATE = {RUNNING: '실행 중', DONE: '완료', FAILED: '실패', INTERRUPTED: '중단'};
 const approvalLabel = status => ({
   ASKED: '승인 대기', DONE: '모의 실행 완료', REJECTED: '거절', EXPIRED: '만료',

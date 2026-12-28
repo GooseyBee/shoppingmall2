@@ -52,7 +52,30 @@ function drawOrder() {
   $('#steps').replaceChildren(...i.steps.map(s => el('li', {}, s)));
 }
 
-// 실행: 대상 번호를 확인해 POST /agents/{code}/runs, 진행은 EventSource로 듣고 끝나면 결과를 그림
+// 실행 하나를 맡기고 끝날 때까지 기다림(POST /agents/{code}/runs → EventSource done). 끝난 실행 번호와 결과(DONE 등)를 돌려줌
+function startRun(code, body) {
+  return api('POST', '/agents/' + code + '/runs', body).then(({id}) => new Promise(done => {
+    logLine((code === agState.code ? '' : opNameOf(code) + ' ') + '실행 #' + id + ' 분석 중…');
+    agState.watching?.close();
+    const stream = new EventSource('/api/admin/agent-runs/' + id + '/events');
+    agState.watching = stream;
+    stream.addEventListener('done', e => { stream.close(); agState.watching = null; done({id, state: e.data}); });
+    stream.onerror = () => { stream.close(); agState.watching = null; done({id, state: 'DISCONNECTED'}); };
+  }));
+}
+const opNameOf = code => ({TWIN: '디지털 트윈'})[code] || code;
+
+// 실행 뒤 결과를 그리고 로그에 끝 줄, 주소·기록을 새로 고침
+async function finishRun({id, state}) {
+  const run = await renderRun(id, $('#detail'), reload);
+  const n = run.report ? run.report.findings.length : 0;
+  if (state === 'DONE') logLine('완료 · 찾은 문제 ' + n + '건' + (run.approval === 'ASKED' ? ' · 사람 승인을 기다립니다' : ''), 'done');
+  else logLine('끝나지 않았습니다(' + state + '). 권한과 대상 번호를 확인하세요.', 'bad');
+  history.replaceState(null, '', 'agent.html?code=' + agState.code + '&run=' + id);
+  await reload();
+}
+
+// 작업 지시 칸에서 실행: 대상 번호를 확인해 실행
 async function runAgent(scope, target, scenario) {
   const code = agState.code, body = {scenario: scenario?.value};
   if (target) {
@@ -67,24 +90,31 @@ async function runAgent(scope, target, scenario) {
   $('#log').replaceChildren();
   $('#detail').replaceChildren();
   logLine('작업을 받았습니다' + (body.orderId ? ' · 주문 #' + body.orderId : body.twinRunId ? ' · 합성 실행 #' + body.twinRunId : ''));
-  const {id} = await api('POST', '/agents/' + code + '/runs', body);
-  logLine('실행 #' + id + ' 분석 중…');
-  agState.watching?.close();
-  const stream = new EventSource('/api/admin/agent-runs/' + id + '/events');
-  agState.watching = stream;
-  stream.addEventListener('done', async event => {
-    stream.close();
-    agState.watching = null;
-    try {
-      const run = await renderRun(id, $('#detail'), reload);
-      const n = run.report ? run.report.findings.length : 0;
-      if (event.data === 'DONE') logLine('완료 · 찾은 문제 ' + n + '건' + (run.approval === 'ASKED' ? ' · 사람 승인을 기다립니다' : ''), 'done');
-      else logLine('끝나지 않았습니다(' + event.data + '). 권한과 대상 번호를 확인하세요.', 'bad');
-      history.replaceState(null, '', 'agent.html?code=' + code + '&run=' + id);
-      await reload();
-    } catch (error) { say(error.message); }
-  });
-  stream.onerror = () => { stream.close(); agState.watching = null; logLine('연결이 끊겼습니다. 실행 기록을 새로고침하세요.', 'bad'); };
+  await finishRun(await startRun(code, body));
+}
+
+// 실험 예시 실행: twin이면 디지털 트윈으로 합성 주문을 먼저 만들고 그 번호로 이 에이전트를 실행
+async function runTrial(t) {
+  $('#log').replaceChildren();
+  $('#detail').replaceChildren();
+  logLine('실험: ' + t.label);
+  let body = {...(t.body || {})};
+  if (t.twin) {
+    logLine('디지털 트윈이 격리된 메모리에서 합성 주문 1,000건을 만듭니다(실제 주문·재고는 그대로)');
+    const twin = await startRun('TWIN', {scenario: t.twin, confirm: true});
+    if (twin.state !== 'DONE') { logLine('합성 주문을 만들지 못했습니다(' + twin.state + ')', 'bad'); return; }
+    logLine('합성 실행 #' + twin.id + ' 준비 완료 → 이 번호로 분석', 'done');
+    body = {twinRunId: twin.id};
+  }
+  await finishRun(await startRun(agState.code, body));
+}
+
+// 실험 예시 단추 줄
+function drawTrials() {
+  const list = AGENT_TRIALS[agState.code] || [];
+  const enabled = agState.agent.enabled;
+  $('#trials').replaceChildren(...list.map(t => opButton(t.label, () => runTrial(t), {className: 'ag-trial', disabled: !enabled})),
+    TRIAL_NOTE[agState.code] ? el('p', {className: 'note'}, TRIAL_NOTE[agState.code]) : null);
 }
 
 // 기록 표에서 실행을 고르면 로그 자리에 요약, 아래에 결과
@@ -121,5 +151,6 @@ header('AI 운영센터').then(async () => {
   if (!agState.code) { location.href = 'operations.html'; return; }
   await reload();
   drawOrder();
+  drawTrials();
   if (runId) await showRun(runId);
 }).catch(e => say(e.message));
