@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f3f3f1">
+<title>시안 6-다 — 크기 바꾸는 상품 격자 (시험용) | ORAE</title>
+<!--
+  시안 6-다 (2026-12-29, Claude가 만든 안). 첫 화면부터 상품. 위에 한 줄 문장, 그 아래 보기 크기(크게·보통·작게)와 옷 종류.
+  보기 크기를 바꾸면 사진이 제자리에서 미끄러지듯 다시 놓임(View Transitions, 지원 안 하면 바로 바뀜).
+  참고한 구조: 5000.WORLD (Awwwards Nominee 2026-12-27, 'adjustable boutique grid')
+-->
+<link rel="stylesheet" href="draft6.css">
+<style>
+.intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding: 56px var(--pad) 28px; }
+.intro h1 { margin: 0; font: 600 clamp(28px, 3.6vw, 52px)/1.12 var(--body); letter-spacing: -.03em; max-width: 14em; }
+.intro h1 span { color: var(--graphite); }
+.intro p { margin: 0; font-size: 14px; color: var(--graphite); text-align: right; }
+.bar { position: sticky; top: var(--top); z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 var(--pad); background: var(--paper); border-top: 1px solid var(--seam); border-bottom: 1px solid var(--seam); }
+.kinds { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.kinds button { min-height: 48px; font-size: 14px; color: var(--graphite); white-space: nowrap; }
+.kinds button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; }
+.view { display: flex; gap: 2px; align-items: center; flex: none; }
+.view span { font-size: 13px; color: var(--graphite); margin-right: 8px; }
+.view button { width: 44px; height: 44px; display: grid; place-items: center; }
+.view button svg { width: 18px; height: 18px; fill: var(--graphite); }
+.view button[aria-pressed="true"] svg { fill: var(--ink); }
+.view button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--ink); }
+.grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 32px 2px; padding: 2px 0 96px; }
+.grid .card .pic { aspect-ratio: 2 / 3; }
+.grid .card .nm, .grid .card .pr { padding: 0 12px; }
+.grid .card .nm { margin-top: 10px; }
+.grid[data-v="s"] .card .nm, .grid[data-v="s"] .card .pr { font-size: 13px; }
+.grid .card { view-transition-class: card; }
+::view-transition-group(*.card) { animation-duration: .55s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+.grid .tile { grid-column: span 2; position: relative; background: var(--ink); color: var(--paper); overflow: hidden; aspect-ratio: auto; min-height: 100%; }
+.grid .tile video { position: absolute; inset: 0; }
+.grid .tile .t { position: absolute; left: 20px; bottom: 20px; right: 20px; z-index: 1; }
+.grid .tile::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(14,13,12,.5) 40%, rgba(14,13,12,.76)); }
+.grid .tile b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 4px; }
+.grid .tile span { font-size: 14px; }
+.grid[data-v="l"] .tile { grid-column: span 1; }
+@media (max-width: 760px) {
+  .intro { grid-template-columns: 1fr; padding-top: 32px; }
+  .intro p { text-align: left; }
+  .view span { display: none; }
+  .grid { gap: 24px 2px; }
+  .grid .tile { grid-column: span var(--cols, 2); aspect-ratio: 4 / 5; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<section class="intro" aria-labelledby="h1">
+  <h1 id="h1">오래 입을 옷을 먼저 보여 드립니다. <span id="sum">이번 시즌 새로 들어온 옷</span></h1>
+  <p>실측 사이즈 · 소재 · 관리 방법을<br>옷마다 적어 두었습니다.</p>
+</section>
+<div class="bar">
+  <div class="kinds" role="group" aria-label="옷 종류" id="kinds"></div>
+  <div class="view" role="group" aria-label="보기 크기"><span>보기</span>
+    <button data-v="l" aria-label="크게 보기" aria-pressed="false"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="7" height="16"/><rect x="10" y="1" width="7" height="16"/></svg></button>
+    <button data-v="m" aria-label="보통 보기" aria-pressed="true"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="3" height="16"/><rect x="5.3" y="1" width="3" height="16"/><rect x="9.6" y="1" width="3" height="16"/><rect x="14" y="1" width="3" height="16"/></svg></button>
+    <button data-v="s" aria-label="작게 보기" aria-pressed="false"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="4" height="4"/><rect x="7" y="1" width="4" height="4"/><rect x="13" y="1" width="4" height="4"/><rect x="1" y="7" width="4" height="4"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="1" y="13" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/></svg></button>
+  </div>
+</div>
+<div class="grid" id="grid" data-v="m" aria-live="polite"></div>
+</main>
+<script src="draft6.js"></script>
+<script>
+D6.header(false); D6.footer(); D6.tag('6-다 크기 바꾸는 격자');
+const grid = D6.$('#grid');
+const COLS = {d: {l: 2, m: 4, s: 6}, m: {l: 1, m: 2, s: 3}};
+const narrow = matchMedia('(max-width: 760px)');
+let view = 'm', kind = '전체', all = [];
+// 옷 종류: 이름에 든 낱말로 나눔(시안용. 실제로는 진열 카테고리 API를 씀)
+const KINDS = [['전체', /./], ['아우터', /코트|자켓|재킷|봄버|점퍼|패딩|다운/], ['상의', /셔츠|티셔츠|니트|카디건|스웨트|트레이너|후디/], ['하의', /팬츠|진|스커트|슬랙스|쇼츠/], ['가방·소품', /백|가방|캡|모자|머플러|벨트/]];
+D6.$('#kinds').innerHTML = KINDS.map(([n], i) => `<button aria-pressed="${!i}">${n}</button>`).join('');
+const tile = '<a class="tile" href="product.html?id=605"><video muted playsinline loop autoplay preload="metadata" poster="img/P109/P109_1.jpg" aria-hidden="true"><source src="img/P109/P109_video.mp4" type="video/mp4"></video><div class="t"><b>코트, 움직이는 모습</b><span>404,100원 · 보러 가기</span></div></a>';
+function draw() {
+  const list = all.filter(c => KINDS.find(k => k[0] === kind)[1].test(c.productName)).slice(0, view === 's' ? 24 : 16);
+  const cards = list.map(D6.card);
+  const at = COLS[narrow.matches ? 'm' : 'd'][view];
+  if (kind === '전체' && cards.length > at) cards.splice(at, 0, tile);
+  grid.innerHTML = cards.join('');
+  grid.querySelectorAll('.card').forEach((c, i) => c.style.viewTransitionName = 'c' + c.getAttribute('href').replace(/\D/g, ''));
+  if (D6.still) grid.querySelectorAll('video').forEach(v => v.removeAttribute('autoplay'));
+  D6.$('#sum').textContent = `${kind === '전체' ? '이번 시즌 새로 들어온 옷' : kind} ${list.length}벌`;
+}
+function layout() { grid.style.setProperty('--cols', COLS[narrow.matches ? 'm' : 'd'][view]); grid.dataset.v = view; }
+const go = fn => (document.startViewTransition && !D6.still) ? document.startViewTransition(fn) : fn();
+D6.$('.view').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === view) return; view = b.dataset.v; D6.$('.view').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); go(() => { layout(); draw(); }); });
+D6.$('#kinds').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; kind = b.textContent; D6.$('#kinds').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); go(draw); });
+narrow.addEventListener('change', layout);
+D6.api('/display-groups/49/products').then(cs => { all = cs.filter(c => c.imageUrl); layout(); draw(); });
+</script>
+</body>
+</html>

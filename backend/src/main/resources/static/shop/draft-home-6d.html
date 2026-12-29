@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f3f3f1">
+<title>시안 6-라 — 오래 입은 해 (시험용) | ORAE</title>
+<!--
+  시안 6-라 (2026-12-29, Claude가 만든 안, 참고 사이트 없음 — 표어 "오래 입는 옷"에서 나옴).
+  왼쪽 큰 숫자(입은 해)가 내릴수록 1년 → 3년 → 5년 → 10년으로 바뀌고, 오른쪽 옷 사진은 그 단계에 맞는 부분(핏·옷감·안감·전체)을 확대.
+  단계 문구는 이미 있는 상품 정보(실측 사이즈·소재·관리 방법)에 맞춤. 수선 서비스처럼 없는 기능은 쓰지 않음.
+  스크롤을 가로채지 않음: 구역이 화면 3개 높이이고, 안쪽 칸이 sticky로 서 있는 동안 내린 만큼 단계가 바뀜
+-->
+<link rel="preload" href="img/P109/P109_1.jpg" as="image">
+<link rel="stylesheet" href="draft6.css">
+<style>
+.years { position: relative; height: 340svh; }
+.stick { position: sticky; top: var(--top); height: calc(100svh - var(--top)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.left { display: grid; grid-template-rows: auto 1fr auto; padding: 28px var(--pad) 36px; }
+.left small { font-size: 14px; color: var(--graphite); }
+.num { align-self: center; display: flex; align-items: baseline; gap: .08em; font: 700 clamp(140px, 19vw, 300px)/.8 var(--mark); letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.num .u { font: 600 clamp(28px, 3vw, 44px)/1 var(--body); letter-spacing: -.02em; }
+.num .d { display: inline-block; min-width: 1.15em; text-align: right; transition: transform .6s var(--out), opacity .6s var(--out); }
+.num .d.out { transform: translateY(-18%); opacity: 0; transition-duration: .2s; }
+.steps { list-style: none; margin: 0 0 28px; padding: 0; border-top: 1px solid var(--seam); }
+.steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--seam); color: var(--graphite); font-size: 15px; transition: color .4s var(--out); }
+.steps li b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.steps li.on { color: var(--ink); }
+.buy { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.buy .nm { font-size: 16px; font-weight: 600; } .buy .pr { font-size: 14px; color: var(--graphite); }
+.right { position: relative; overflow: hidden; background: var(--concrete); }
+.right img { position: absolute; inset: 0; transform-origin: var(--ox, 50%) var(--oy, 40%); transform: scale(var(--z, 1)); transition: transform 1.4s var(--out), transform-origin 1.4s var(--out); }
+.right .cap { position: absolute; left: 20px; bottom: 18px; z-index: 1; padding: 6px 10px; background: var(--paper); font-size: 13px; }
+.bar6 { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--seam); z-index: 2; }
+.bar6 i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--p, 0)); }
+@media (max-width: 760px) {
+  .stick { grid-template-columns: 1fr; grid-template-rows: 46% 54%; }
+  .right { grid-row: 1; }
+  .left { grid-row: 2; padding: 16px var(--pad) 20px; grid-template-rows: auto auto 1fr auto; gap: 8px; }
+  .num { font-size: 96px; align-self: start; }
+  .steps { margin-bottom: 12px; } .steps li { padding: 8px 0; font-size: 14px; }
+  .steps li:not(.on) { display: none; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<section class="years" id="years" aria-labelledby="yh">
+  <div class="stick">
+    <div class="left">
+      <small id="yh">오래 입는 옷 — 코트 한 벌의 시간</small>
+      <div class="num" aria-live="polite"><span class="d" id="d">1</span><span class="u">년</span></div>
+      <div>
+        <ol class="steps" id="steps">
+          <li class="on"><b>1년</b><span>실측 사이즈로 고른 핏, 어깨가 남지 않게</span></li>
+          <li><b>3년</b><span>소재 혼용률을 보고 고른 옷감</span></li>
+          <li><b>5년</b><span>적어 둔 관리 방법대로 세탁하고 보관</span></li>
+          <li><b>10년</b><span>그래도 꺼내 입고 싶은 모양</span></li>
+        </ol>
+        <div class="buy"><div><div class="nm">코트</div><div class="pr">404,100원</div></div><a class="btn" href="product.html?id=605">이 코트 보기</a></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="bar6" aria-hidden="true"><i id="pbar"></i></div>
+      <img id="img" src="img/P109/P109_1.jpg" alt="코트를 입은 모델" fetchpriority="high">
+      <span class="cap" id="cap">전체 모양</span>
+    </div>
+  </div>
+</section>
+<section class="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<script src="draft6.js"></script>
+<script>
+D6.header(false); D6.footer(); D6.tag('6-라 오래 입은 해');
+// 단계마다: 숫자, 사진 확대 배율·중심, 사진 설명
+const ST = [
+  {y: 1, z: 1, ox: '50%', oy: '40%', cap: '전체 모양'},
+  {y: 3, z: 2.1, ox: '56%', oy: '30%', cap: '어깨와 깃'},
+  {y: 5, z: 2.6, ox: '46%', oy: '55%', cap: '옷감'},
+  {y: 10, z: 1.15, ox: '50%', oy: '45%', cap: '다시, 전체 모양'},
+];
+const sec = D6.$('#years'), img = D6.$('#img'), d = D6.$('#d'), li = [...D6.$('#steps').children];
+let at = -1;
+function set(i) {
+  if (i === at) return; at = i;
+  const s = ST[i];
+  img.style.setProperty('--z', s.z); img.style.setProperty('--ox', s.ox); img.style.setProperty('--oy', s.oy);
+  D6.$('#cap').textContent = s.cap;
+  li.forEach((l, j) => l.classList.toggle('on', j === i));
+  d.classList.add('out'); setTimeout(() => { d.textContent = s.y; d.classList.remove('out'); }, D6.still ? 0 : 200);
+}
+function onScroll() {
+  const r = sec.getBoundingClientRect(), H = sec.offsetHeight - innerHeight;
+  const p = Math.min(1, Math.max(0, -r.top / H));
+  D6.$('#pbar').style.setProperty('--p', p);
+  set(Math.min(ST.length - 1, Math.floor(p * ST.length * .999)));
+}
+addEventListener('scroll', onScroll, {passive: true}); addEventListener('resize', onScroll);
+at = 0; onScroll();
+D6.newin(D6.$('#cards'), 4, [605]);
+</script>
+</body>
+</html>

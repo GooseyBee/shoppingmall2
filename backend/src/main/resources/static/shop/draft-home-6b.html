@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f3f3f1">
+<title>시안 6-나 — 잡지 표지 (시험용) | ORAE</title>
+<!--
+  시안 6-나 (2026-12-29, Claude가 만든 안). 화면 폭만 한 ORAE 글자 + 그 앞에 세로 사진 한 장이 겹치는 잡지 표지.
+  내리면 큰 글자가 위로 올라가며 작아져 위쪽 로고 자리로 들어감(스크롤을 가로채지 않음, 그리는 값만 따라감).
+  참고한 구조: Vonder (Awwwards Site of the Day 2026-12-28) — 그쪽은 인물 누끼가 글자 앞. 우리는 누끼가 없어 사진 칸을 글자 아래쪽에 겹침
+-->
+<link rel="preload" href="img/P21/P21_1.jpg" as="image">
+<link rel="stylesheet" href="draft6.css">
+<style>
+.top .logo { opacity: 0; transition: opacity .3s var(--out); }
+.top.show-logo .logo { opacity: 1; }
+.cover { position: relative; height: calc(100svh - var(--top)); min-height: 620px; padding: calc(var(--top) + 8px) var(--pad) 32px; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+.mast { position: relative; margin: 0; font: 700 clamp(120px, 41vw, 680px)/.78 var(--mark); letter-spacing: -.045em; text-align: center; transform-origin: 50% 0; will-change: transform; white-space: nowrap; }
+.meta { position: absolute; top: calc(var(--top) + 8px); left: var(--pad); right: var(--pad); display: flex; justify-content: space-between; font-size: 13px; color: var(--graphite); pointer-events: none; }
+.shot { position: absolute; left: 0; right: 0; margin: 0 auto; bottom: 0; width: min(30vw, 420px); aspect-ratio: 2 / 3; overflow: hidden; background: var(--concrete); }
+.shot img { transform: scale(1.04); transition: transform 1.6s var(--out); }
+.cover.ready .shot img { transform: none; }
+.side { position: absolute; bottom: 40px; max-width: 300px; }
+.side.l { left: var(--pad); }
+.side.r { right: var(--pad); text-align: right; }
+.side h1 { margin: 0 0 16px; font: 600 clamp(24px, 2.4vw, 34px)/1.25 var(--body); letter-spacing: -.025em; }
+.side p { margin: 0 0 20px; color: var(--graphite); font-size: 15px; }
+.side .nm { font-size: 15px; } .side .pr { font-size: 14px; color: var(--graphite); margin-bottom: 8px; }
+.cover .rise { opacity: 0; transform: translateY(16px); transition: opacity 1s var(--out), transform 1s var(--out); }
+.cover.ready .rise { opacity: 1; transform: none; }
+.cover.ready .rise.d2 { transition-delay: .12s; } .cover.ready .rise.d3 { transition-delay: .24s; }
+@media (max-width: 760px) {
+  .cover { height: auto; min-height: calc(100svh - var(--top)); padding-top: calc(var(--top) + 4px); padding-bottom: 0; display: block; }
+  .mast { font-size: 40vw; margin-top: 18px; }
+  .shot { position: relative; width: 64vw; margin-top: -12vw; bottom: auto; }
+  .side.l { position: relative; left: auto; right: auto; bottom: auto; padding: 20px 0 28px; }
+  .side.l { max-width: none; }
+  .side.l h1 { font-size: 22px; margin-bottom: 12px; }
+  .side.l p { display: none; }
+  .side.r { display: none; }
+  .meta { font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<section class="cover" data-hero aria-label="2026 가을 겨울">
+  <div class="meta rise" aria-hidden="true"><span>2026 가을 겨울</span><span>오래 입는 옷</span></div>
+  <p class="mast" id="mast" translate="no" aria-hidden="true">ORAE</p>
+  <div class="shot rise d2"><img src="img/P21/P21_1.jpg" alt="데일리 레이어드 다운 자켓을 입은 모델" fetchpriority="high"></div>
+  <div class="side l rise d3">
+    <h1>한 벌을 고르면,<br>여러 해를 입습니다.</h1>
+    <p>실측 사이즈와 소재, 관리 방법을 옷마다 적어 두었습니다.</p>
+    <a class="btn" href="list.html?g=49">새로 들어온 옷 보기</a>
+  </div>
+  <a class="side r rise d3" href="product.html?id=48"><div class="nm">데일리 레이어드 다운 자켓</div><div class="pr">440,300원</div><span class="link">이 옷 보기</span></a>
+</section>
+<section class="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<script src="draft6.js"></script>
+<script>
+const top6 = D6.header(false); D6.footer(); D6.tag('6-나 잡지 표지');
+const cover = D6.$('.cover'), mast = D6.$('#mast'), logo = D6.$('.top .logo');
+requestAnimationFrame(() => cover.classList.add('ready'));
+// 내리는 만큼 큰 글자를 위쪽 로고 크기·자리로(지수 감쇠로 부드럽게 따라감)
+let cur = 0, tgt = 0, raf = 0;
+function measure() {
+  const H = cover.offsetHeight * .45;
+  tgt = Math.min(1, Math.max(0, scrollY / H));
+  if (!raf) raf = requestAnimationFrame(step);
+}
+function step() {
+  cur += (tgt - cur) * (D6.still ? 1 : .16);
+  if (Math.abs(tgt - cur) < .001) cur = tgt;
+  const mw = mast.offsetWidth, lw = logo.offsetWidth || 60;
+  const s = 1 - cur * (1 - lw / (mast.scrollWidth || mw));
+  const lr = logo.getBoundingClientRect(), mr0 = mast.offsetTop;
+  const dy = cur * (lr.top + scrollY - mr0 - cover.offsetTop - 2);
+  mast.style.transform = `translateY(${dy}px) scale(${s})`;
+  mast.style.opacity = cur > .96 ? 0 : 1;
+  mast.style.zIndex = cur > .02 ? 3 : '';   // 줄어드는 동안은 사진 위로(사진에 가려 조각나 보이지 않게)
+  top6.classList.toggle('show-logo', cur > .96);
+  raf = cur === tgt ? 0 : requestAnimationFrame(step);
+}
+addEventListener('scroll', measure, {passive: true});
+addEventListener('resize', measure);
+measure();
+D6.newin(D6.$('#cards'), 4, [48]);
+</script>
+</body>
+</html>
