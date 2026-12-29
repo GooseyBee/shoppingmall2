@@ -56,8 +56,8 @@
 <script>
 D6.header(true); D6.footer(); D6.tag('7-가 세 벌 나란히');
 // 맨 왼쪽: 맨 오른쪽(붉은 배경·어두운 니트)과 비슷한 영상(사용자: "맨왼쪽 동영상을 맨오른쪽과 비슷한걸로 찾아서 바꿔")
-const its = [{id: 584, dir: 'P75', name: '오버사이즈 자켓', price: 377100}, D7.ITEMS[1], D7.ITEMS[2]], tri = D6.$('#tri');
-// 영상 칸 안에서 .tri 위 고정 요소(lead/멈춤)가 같이 있도록 tri 안에 넣지 않고 wrap에 둠
+const its = [{id: 584, dir: 'P75', name: '오버사이즈 자켓', price: 377100}, {id: 344, dir: 'P86', name: '박시 스터드 카디건', price: 290000}, D7.ITEMS[2]], tri = D6.$('#tri');
+// 멈춤 단추는 옆으로 넘기는 칸(.tri) 밖, wrap에 둠
 tri.innerHTML = its.map(it => `<a class="col" href="product.html?id=${it.id}" aria-label="${it.name} ${D6.won(it.price)} 보러 가기"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}</a>`).join('');
 const cols = [...tri.children], vids = cols.map(c => c.querySelector('video'));
 D6.$('#dots').innerHTML = its.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
