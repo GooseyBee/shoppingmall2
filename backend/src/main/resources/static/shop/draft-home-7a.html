@@ -7,7 +7,9 @@
 <title>시안 7-가 — 세 벌 나란히 (시험용) | ORAE</title>
 <!--
   시안 7-가 (2026-12-29, Claude가 만든 안). 6-가(영상 한 벌)에서 출발.
-  첫 화면 = 세로 영상 세 개가 나란히 화면 가득. 마우스를 올리거나 단추에 초점이 가면 그 칸이 넓어짐.
+  첫 화면 = 세로 영상 세 개가 나란히 화면 가득. 마우스를 올리면 그 칸이 넓어짐.
+  사용자 수정(2026-12-29): "맨밑 글씨와 버튼들 다 삭제 / 맨왼쪽 영상 바꿔주고 헤더에는 로고만 남기고 다른 요소들은 마우스 가까이 갈때만 나타나게"
+  → 칸 전체가 상품 링크, 맨 왼쪽은 칼라 MA-1 봄버 영상, 메뉴·아이콘·멈춤 단추는 마우스가 위쪽에 오거나 키보드 초점이 갈 때만(터치 화면은 항상 보임).
   휴대폰은 옆으로 넘기는 칸(한 칸씩), 보이는 칸만 재생. 멈춤 단추 하나로 셋 다 멈춤.
 -->
 <link rel="stylesheet" href="draft6.css">
@@ -15,17 +17,16 @@
 .tri { position: relative; height: 100svh; min-height: 560px; display: flex; gap: 2px; background: var(--ink); color: var(--paper); }
 .col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transition: flex-grow .9s var(--out); }
 .col video, .col img { position: absolute; inset: 0; }
-.col::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(to bottom, rgba(14,13,12,0), rgba(14,13,12,.36) 30%, rgba(14,13,12,.7) 62%, rgba(14,13,12,.78)); pointer-events: none; }
+.col:focus-visible { outline-offset: -4px; }
 .wrap::before { content: ''; position: absolute; inset: 0 0 auto; height: 240px; background: linear-gradient(rgba(14,13,12,.68), rgba(14,13,12,.66) 52%, rgba(14,13,12,0)); z-index: 2; pointer-events: none; }
 @media (hover: hover) and (min-width: 761px) { .tri:hover .col { flex-grow: .8; } .tri .col:hover, .tri .col:focus-within { flex-grow: 1.6; } }
-.cap { position: absolute; z-index: 1; left: clamp(16px, 2.2vw, 32px); right: clamp(16px, 2.2vw, 32px); bottom: clamp(28px, 5vh, 56px); }
-.cap small { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
-.cap h2 { margin: 6px 0 2px; font: 600 clamp(22px, 2.2vw, 32px)/1.15 var(--body); letter-spacing: -.02em; }
-.cap .pr { font-size: 15px; font-variant-numeric: tabular-nums; margin-bottom: 16px; }
-.cap .btn { min-height: 44px; padding: 0 20px; }
 .lead { position: absolute; z-index: 3; left: var(--pad); top: calc(var(--top) + 20px); margin: 0; font: 600 clamp(15px, 1.2vw, 18px)/1.4 var(--body); letter-spacing: -.01em; }
 .wrap .vpause { position: absolute; z-index: 3; right: calc(var(--pad) - 2px); top: calc(var(--top) + 8px); }
 .wrap { position: relative; color: var(--paper); }
+@media (hover: hover) and (min-width: 761px) {
+  .top.on-photo:not(.solid) .menu, .top.on-photo:not(.solid) .icons, .wrap .vpause { opacity: 0; transition: opacity .45s var(--out); }
+  .top.on-photo.near .menu, .top.on-photo.near .icons, .top.on-photo:focus-within .menu, .top.on-photo:focus-within .icons, .wrap.near .vpause, .wrap .vpause:focus-visible { opacity: 1; }
+}
 .dots { display: none; }
 @media (max-width: 760px) {
   .tri { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 4px; }
@@ -56,9 +57,9 @@
 <script src="draft7.js"></script>
 <script>
 D6.header(true); D6.footer(); D6.tag('7-가 세 벌 나란히');
-const its = D7.ITEMS.slice(0, 3), tri = D6.$('#tri');
+const its = [D7.ITEMS[3], D7.ITEMS[1], D7.ITEMS[2]], tri = D6.$('#tri');
 // 영상 칸 안에서 .tri 위 고정 요소(lead/멈춤)가 같이 있도록 tri 안에 넣지 않고 wrap에 둠
-tri.innerHTML = its.map((it, i) => `<article class="col"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<div class="cap"><small>${i + 1} / ${its.length}</small><h2>${it.name}</h2><div class="pr">${D6.won(it.price)}</div><a class="btn light" href="product.html?id=${it.id}">보러 가기<span class="vh"> — ${it.name}</span></a></div></article>`).join('');
+tri.innerHTML = its.map(it => `<a class="col" href="product.html?id=${it.id}" aria-label="${it.name} ${D6.won(it.price)} 보러 가기"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}</a>`).join('');
 const cols = [...tri.children], vids = cols.map(c => c.querySelector('video'));
 D6.$('#dots').innerHTML = its.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
 const seen = new Set();
@@ -71,6 +72,10 @@ const io = new IntersectionObserver(es => es.forEach(e => {
 }), {root: matchMedia('(max-width: 760px)').matches ? tri : null, threshold: [0, .6]});
 cols.forEach(c => io.observe(c));
 document.addEventListener('visibilitychange', () => vids.forEach((v, i) => document.hidden || isPaused() ? v.pause() : seen.has(i) && D7.play(v)));
+// 마우스가 위쪽 150px 안으로 오면 메뉴·아이콘·멈춤 단추가 나타남
+const hd = D6.$('.top'), wrap = D6.$('.wrap');
+addEventListener('mousemove', e => { const n = e.clientY < 150; hd.classList.toggle('near', n); wrap.classList.toggle('near', n); }, {passive: true});
+document.addEventListener('mouseleave', () => { hd.classList.remove('near'); wrap.classList.remove('near'); });
 D6.newin(D6.$('#cards'), 4);
 </script>
 </body>
