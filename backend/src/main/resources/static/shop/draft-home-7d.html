@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#161615">
+<title>시안 7-라 — 한 화면에 한 벌씩 (시험용) | ORAE</title>
+<!--
+  시안 7-라 (2026-12-29, Claude가 만든 안). 6-가(영상 한 벌)에서 출발.
+  자동으로 넘기지 않고, 손님이 내릴 때마다 한 화면에 한 벌씩(영상 4개). 화면에 걸리면 멈춤(scroll-snap proximity, 막지는 않음).
+  화면에 보이는 영상만 재생. 오른쪽에 몇 번째인지 표시(누르면 그 옷으로). 4벌 뒤에 새로 들어온 옷.
+-->
+<link rel="preload" href="img/P109/P109_1.jpg" as="image">
+<link rel="stylesheet" href="draft6.css">
+<style>
+html { scroll-snap-type: y proximity; }
+.reel { position: relative; color: var(--paper); background: var(--ink); }
+.pan { position: relative; height: 100svh; min-height: 560px; overflow: hidden; scroll-snap-align: start; }
+.pan video, .pan img { position: absolute; inset: 0; }
+.pan::after { content: ''; position: absolute; inset: 36% 0 0; background: linear-gradient(to bottom, rgba(14,13,12,0), rgba(14,13,12,.34) 25%, rgba(14,13,12,.66) 52%, rgba(14,13,12,.76)); pointer-events: none; }
+.pan::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; z-index: 1; background: linear-gradient(rgba(14,13,12,.66), rgba(14,13,12,.62) 40%, rgba(14,13,12,0)); pointer-events: none; }
+.cap { position: absolute; z-index: 1; left: var(--pad); bottom: clamp(32px, 7vh, 72px); max-width: 620px; }
+.cap small { font-size: 14px; font-variant-numeric: tabular-nums; }
+.cap h1, .cap h2 { margin: 8px 0 6px; font: 600 clamp(32px, 4.6vw, 64px)/1.06 var(--body); letter-spacing: -.035em; }
+.cap .pr { font-size: 16px; font-variant-numeric: tabular-nums; margin-bottom: 22px; }
+.cap > * { transform: translateY(16px); opacity: 0; transition: transform .9s var(--out), opacity .9s var(--out); }
+.pan.in .cap > * { transform: none; opacity: 1; }
+.pan.in .cap > :nth-child(2) { transition-delay: .06s; } .pan.in .cap > :nth-child(3) { transition-delay: .12s; } .pan.in .cap > :nth-child(4) { transition-delay: .18s; }
+.next { position: absolute; z-index: 1; right: var(--pad); bottom: clamp(32px, 7vh, 72px); font-size: 14px; }
+.rail { position: fixed; z-index: 20; right: calc(var(--pad) - 12px); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; color: var(--paper); background: rgba(14,13,12,.72); transition: opacity .4s var(--out); }
+.rail.off { opacity: 0; pointer-events: none; }
+.rail a { width: 44px; height: 44px; display: grid; place-items: center; font: 500 13px/1 var(--body); font-variant-numeric: tabular-nums; color: rgba(243,243,241,.78); }
+.rail a[aria-current] { color: var(--paper); font-weight: 700; }
+.rail a[aria-current]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 9px; height: 1px; background: currentColor; }
+.rail a { position: relative; }
+@media (max-width: 760px) {
+  .rail { top: auto; bottom: 18px; transform: none; right: calc(var(--pad) - 12px); grid-auto-flow: column; }
+  .cap { right: var(--pad); bottom: 86px; }
+  .next { display: none; }
+  .pan::after { inset: 30% 0 0; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<div class="reel" id="reel" data-hero aria-label="이번 시즌 옷 네 벌"></div>
+<nav class="rail" id="rail" aria-label="몇 번째 옷"></nav>
+<section class="newin" id="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<button class="vpause" id="vp" style="position:fixed;z-index:21;left:calc(var(--pad) - 10px);top:calc(var(--top) + 6px);color:var(--paper)"></button>
+<script src="draft6.js"></script>
+<script src="draft7.js"></script>
+<script>
+const IT = D7.ITEMS;
+D6.header(true); D6.footer(); D6.tag('7-라 한 화면에 한 벌씩');
+const reel = D6.$('#reel'), rail = D6.$('#rail');
+reel.innerHTML = IT.map((it, i) => { const H = i ? 'h2' : 'h1'; return `<section class="pan" id="pan${i + 1}" aria-label="${i + 1}번째 옷"><img src="${D7.poster(it)}" alt="">${D7.video(it, i ? 'none' : 'auto')}<div class="cap"><small>${i + 1} / ${IT.length}</small><${H}>${it.name}</${H}><div class="pr">${D6.won(it.price)}</div><a class="btn light" href="product.html?id=${it.id}">보러 가기<span class="vh"> — ${it.name}</span></a></div><a class="link next" href="${i < IT.length - 1 ? '#pan' + (i + 2) : '#newin'}">${i < IT.length - 1 ? '다음 옷' : '새로 들어온 옷'}</a></section>`; }).join('');
+rail.innerHTML = IT.map((it, i) => `<a href="#pan${i + 1}" aria-label="${i + 1}번째 옷 ${it.name}"${i ? '' : ' aria-current="true"'}>${String(i + 1).padStart(2, '0')}</a>`).join('');
+const P = [...reel.children], V = P.map(p => p.querySelector('video')), R = [...rail.children];
+const vis = new Set();
+const isPaused = D7.pauseButton(D6.$('#vp'), p => V.forEach((v, i) => p ? v.pause() : vis.has(i) && D7.play(v)));
+const io = new IntersectionObserver(es => es.forEach(e => {
+  const i = P.indexOf(e.target);
+  if (e.intersectionRatio >= .04) { vis.add(i); if (!isPaused()) D7.play(V[i]); const n = V[i + 1]; if (n) n.preload = 'auto'; } else { vis.delete(i); V[i].pause(); }
+  if (e.intersectionRatio > .55) { P[i].classList.add('in'); R.forEach((a, j) => a.toggleAttribute('aria-current', j === i)); }
+}), {threshold: [0, .04, .55]});
+P.forEach(p => io.observe(p));
+// 영상 구간을 지나면 오른쪽 번호·멈춤 단추 숨김
+new IntersectionObserver(([e]) => { rail.classList.toggle('off', !e.isIntersecting); D6.$('#vp').style.visibility = e.isIntersecting ? '' : 'hidden'; }, {rootMargin: '-50% 0px -50% 0px'}).observe(reel);
+document.addEventListener('visibilitychange', () => V.forEach((v, i) => document.hidden || isPaused() ? v.pause() : vis.has(i) && D7.play(v)));
+D6.newin(D6.$('#cards'), 4);
+</script>
+</body>
+</html>

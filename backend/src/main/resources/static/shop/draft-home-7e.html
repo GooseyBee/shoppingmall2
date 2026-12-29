@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 7-마 — 영상과 옷 정보 반반 (시험용) | ORAE</title>
+<!--
+  시안 7-마 (2026-12-29, Claude가 만든 안). 6-가(영상 한 벌)에서 출발.
+  첫 화면 = 왼쪽 반 영상, 오른쪽 반 종이에 그 옷의 이름·가격·색·사이즈·소재(지금 API: GET /api/products/{번호}의 variants·materials).
+  아래 작은 목록으로 다른 옷을 고름. 8초마다 다음, 멈춤 단추. 사진 위 글자가 없어 대비 걱정이 없음.
+-->
+<link rel="preload" href="img/P109/P109_1.jpg" as="image">
+<link rel="stylesheet" href="draft6.css">
+<style>
+.split { display: grid; grid-template-columns: 1fr 1fr; height: calc(100svh - var(--top)); min-height: 560px; }
+.media { position: relative; overflow: hidden; background: var(--ink); }
+.media .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1s var(--out); }
+.media .slide.on { opacity: 1; }
+.media video, .media img { position: absolute; inset: 0; }
+.media .vpause { position: absolute; right: 10px; bottom: 10px; color: var(--paper); background: rgba(14,13,12,.5); z-index: 2; }
+.side { display: flex; flex-direction: column; justify-content: space-between; padding: clamp(28px, 6vh, 64px) var(--pad) clamp(20px, 4vh, 40px); }
+.det small { font-size: 14px; color: var(--graphite); font-variant-numeric: tabular-nums; }
+.det h1 { margin: 10px 0 6px; font: 600 clamp(32px, 3.6vw, 56px)/1.08 var(--body); letter-spacing: -.035em; }
+.det .pr { font-size: 17px; font-variant-numeric: tabular-nums; }
+.det .pr s { color: var(--graphite); font-size: 14px; margin-left: 6px; }
+.det dl { display: grid; grid-template-columns: 56px 1fr; gap: 10px 16px; margin: 28px 0 28px; font-size: 14px; max-width: 460px; }
+.det dt { color: var(--graphite); } .det dd { margin: 0; }
+.det .desc { max-width: 440px; margin: 0 0 28px; color: var(--graphite); font-size: 15px; }
+.det .row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.det > * { transition: opacity .5s var(--out), transform .5s var(--out); }
+.det.swap > * { opacity: 0; transform: translateY(-8px); transition-duration: .25s; }
+.list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; border-top: 1px solid var(--seam); padding-top: 14px; }
+.list button { text-align: left; display: grid; gap: 8px; position: relative; padding-top: 0; }
+.list button .th { aspect-ratio: 4 / 5; overflow: hidden; background: var(--concrete); opacity: .55; transition: opacity .35s var(--out); }
+.list button:hover .th, .list button[aria-current] .th { opacity: 1; }
+.list button span { font-size: 13px; line-height: 1.35; color: var(--graphite); }
+.list button[aria-current] span { color: var(--ink); font-weight: 600; }
+.list button i { position: absolute; left: 0; right: 0; top: -15px; height: 2px; background: var(--ink); transform: scaleX(0); transform-origin: left; }
+.list button.done i { transform: scaleX(0); }
+.list button[aria-current] i { animation: fill var(--dur, 8s) linear forwards; }
+.split.paused .list button[aria-current] i { animation-play-state: paused; }
+@keyframes fill { to { transform: scaleX(1); } }
+@media (max-width: 860px) {
+  .split { grid-template-columns: 1fr; height: auto; }
+  .media { height: 64svh; }
+  .side { padding-top: 24px; gap: 28px; }
+  .det dl { margin: 20px 0; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<section class="split" aria-label="이번 시즌 옷">
+  <div class="media" id="media"><button class="vpause" id="vp"></button></div>
+  <div class="side">
+    <div class="det" id="det" aria-live="polite"></div>
+    <div class="list" id="list" role="group" aria-label="다른 옷 고르기"></div>
+  </div>
+</section>
+<section class="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<script src="draft6.js"></script>
+<script src="draft7.js"></script>
+<script>
+const IT = D7.ITEMS, DUR = 8000;
+D6.header(false); D6.footer(); D6.tag('7-마 영상과 옷 정보 반반');
+const split = D6.$('.split'), media = D6.$('#media'), det = D6.$('#det'), list = D6.$('#list');
+media.insertAdjacentHTML('afterbegin', IT.map((it, i) => `<div class="slide${i ? '' : ' on'}"><img src="${D7.poster(it)}" alt="">${D7.video(it, i ? 'none' : 'auto')}</div>`).join(''));
+list.innerHTML = IT.map((it, i) => `<button${i ? '' : ' aria-current="true"'}><i></i><div class="th"><img src="${D7.poster(it)}" alt=""></div><span>${it.name}</span></button>`).join('');
+split.style.setProperty('--dur', DUR / 1000 + 's');
+const S = [...media.querySelectorAll('.slide')], L = [...list.children];
+// 옷 정보는 지금 API에서(색·사이즈·소재·설명)
+const detail = IT.map(it => D6.api('/products/' + it.id).catch(() => null));
+async function fill(i) {
+  const it = IT[i], d = await detail[i];
+  const colors = d ? [...new Map(d.variants.map(v => [v.color.code, v.color.name])).values()].join(', ') : '';
+  const sizes = d ? [...new Set(d.variants.map(v => v.size.name))].join(' · ') : '';
+  const pr = d ? d.price : {salePrice: it.price};
+  det.innerHTML = `<small>${i + 1} / ${IT.length} · 2026 가을 겨울</small><h1>${it.name}</h1>
+    <div class="pr">${D6.won(pr.salePrice)}${pr.normalPrice && pr.normalPrice > pr.salePrice ? `<s>${D6.won(pr.normalPrice)}</s>` : ''}</div>
+    <dl>${colors ? `<dt>색</dt><dd>${D6.esc(colors)}</dd>` : ''}${sizes ? `<dt>사이즈</dt><dd>${D6.esc(sizes)}</dd>` : ''}${d && d.materials.length ? `<dt>소재</dt><dd>${D6.esc(D7.materials(d.materials))}</dd>` : ''}</dl>
+    ${d && d.productDescription ? `<p class="desc">${D6.esc(d.productDescription)}</p>` : ''}
+    <div class="row"><a class="btn" href="product.html?id=${it.id}">보러 가기<span class="vh"> — ${it.name}</span></a><a class="link" href="list.html?g=49">새로 들어온 옷 전체</a></div>`;
+}
+let k = 0, timer = 0;
+const isPaused = D7.pauseButton(D6.$('#vp'), p => { split.classList.toggle('paused', p); const v = S[k].querySelector('video'); if (p) { v.pause(); clearTimeout(timer); } else show((k + 1) % IT.length); });
+split.classList.toggle('paused', isPaused());
+function show(i, first) {
+  S[k].classList.remove('on'); S[k].querySelector('video').pause();
+  L.forEach((b, j) => b.toggleAttribute('aria-current', j === i));
+  k = i; S[k].classList.add('on');
+  const v = S[k].querySelector('video'); if (!isPaused()) { v.currentTime = 0; D7.play(v); }
+  const bi = L[k].querySelector('i'); bi.style.animation = 'none'; void bi.offsetWidth; bi.style.animation = '';
+  if (first) fill(k); else { det.classList.add('swap'); setTimeout(() => fill(k).then(() => det.classList.remove('swap')), 250); }
+  clearTimeout(timer); if (!isPaused()) timer = setTimeout(() => show((k + 1) % IT.length), DUR);
+  S[(k + 1) % S.length].querySelector('video').preload = 'auto';
+}
+L.forEach((b, i) => b.addEventListener('click', () => show(i)));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); S[k].querySelector('video').pause(); } else if (!isPaused()) show(k); });
+show(0, true);
+D6.newin(D6.$('#cards'), 4);
+</script>
+</body>
+</html>

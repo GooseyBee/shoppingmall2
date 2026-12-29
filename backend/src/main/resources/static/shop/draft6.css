@@ -75,3 +75,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 /* 시안 비교용 이름표(시안에만, 실제 화면에는 없음) */
 .tag6 { position: fixed; z-index: 90; left: 12px; bottom: 12px; padding: 6px 10px; background: var(--ink); color: var(--paper); font-size: 12px; font-weight: 600; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* 시안 7 공통: 사진·영상 위 멈춤 단추 */
+.vpause { width: 44px; height: 44px; display: grid; place-items: center; background: rgba(14,13,12,.6); color: var(--paper); }
+.vpause svg { width: 18px; height: 18px; fill: currentColor; }

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#161615">
+<title>시안 7-나 — 상품 띠로 고르기 (시험용) | ORAE</title>
+<!--
+  시안 7-나 (2026-12-29, Claude가 만든 안). 6-가(영상 한 벌)에서 출발.
+  첫 화면 = 영상 화면 가득. 6-가의 진행 막대 대신 아래에 상품 4개 띠(작은 사진·이름·가격)가 있어 눌러서 고름.
+  지금 재생 중인 상품은 띠 위 선이 차오름. 7초마다 다음, 멈춤 단추.
+-->
+<link rel="preload" href="img/P109/P109_1.jpg" as="image">
+<link rel="stylesheet" href="draft6.css">
+<style>
+.hero { position: relative; height: 100svh; min-height: 620px; overflow: hidden; background: var(--ink); color: var(--paper); }
+.slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s var(--out); }
+.slide.on { opacity: 1; }
+.slide video, .slide img { position: absolute; inset: 0; }
+.hero::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(rgba(14,13,12,.66), rgba(14,13,12,.62) 40%, rgba(14,13,12,0)); z-index: 1; pointer-events: none; }
+.hero::after { content: ''; position: absolute; inset: 30% 0 0; background: linear-gradient(to bottom, rgba(14,13,12,0), rgba(14,13,12,.34) 22%, rgba(14,13,12,.68) 48%, rgba(14,13,12,.8)); pointer-events: none; z-index: 1; }
+.info { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: 172px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+.info h1 { margin: 0 0 4px; font: 600 clamp(34px, 5vw, 72px)/1.04 var(--body); letter-spacing: -.035em; }
+.info .pr { font-size: 16px; font-variant-numeric: tabular-nums; }
+.info .in > * { transition: transform .8s var(--out), opacity .8s var(--out); }
+.hero.swap .info .in > * { transform: translateY(-10px); opacity: 0; transition-duration: .3s; }
+.strip { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: clamp(20px, 4vh, 40px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+.chip { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: center; text-align: left; padding-top: 14px; position: relative; opacity: .72; transition: opacity .4s var(--out); }
+.chip:hover, .chip[aria-current] { opacity: 1; }
+.chip::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: rgba(243,243,241,.35); }
+.chip i { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--paper); transform: scaleX(0); transform-origin: left; }
+.chip.done i { transform: scaleX(1); }
+.chip[aria-current] i { animation: fill var(--dur, 7s) linear forwards; }
+.hero.paused .chip[aria-current] i { animation-play-state: paused; }
+@keyframes fill { to { transform: scaleX(1); } }
+.chip .th { width: 56px; height: 72px; overflow: hidden; background: #333; }
+.chip b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.chip span { font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .hero { min-height: 600px; }
+  .info { bottom: 136px; flex-direction: column; align-items: flex-start; gap: 16px; }
+  .strip { grid-template-columns: repeat(4, 64px) 1fr; gap: 8px; }
+  .chip { grid-template-columns: 1fr; padding-top: 10px; }
+  .chip .th { width: 64px; height: 80px; }
+  .chip b, .chip span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .strip .vpause { justify-self: end; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<section class="hero" data-hero aria-roledescription="회전 영상" aria-label="이번 시즌 옷">
+  <div id="slides"></div>
+  <div class="info"><div class="in" id="info" aria-live="polite"></div><a class="btn light" id="go" href="#">보러 가기</a></div>
+  <div class="strip"><div style="display:contents" id="chips" role="group" aria-label="영상 고르기"></div><button class="vpause" id="vp"></button></div>
+</section>
+<section class="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<script src="draft6.js"></script>
+<script src="draft7.js"></script>
+<script>
+const IT = D7.ITEMS, DUR = 7000;
+D6.header(true); D6.footer(); D6.tag('7-나 상품 띠로 고르기');
+const hero = D6.$('.hero'), slides = D6.$('#slides'), chips = D6.$('#chips'), info = D6.$('#info');
+slides.innerHTML = IT.map((it, i) => `<div class="slide${i ? '' : ' on'}"><img src="${D7.poster(it)}" alt="">${D7.video(it, i ? 'none' : 'auto')}</div>`).join('');
+chips.innerHTML = IT.map((it, i) => `<button class="chip"${i ? '' : ' aria-current="true"'}><i></i><div class="th"><img src="${D7.poster(it)}" alt=""></div><div><b>${it.name}</b><span>${D6.won(it.price)}</span></div></button>`).join('');
+hero.style.setProperty('--dur', DUR / 1000 + 's');
+const S = [...slides.children], C = [...chips.children];
+let k = 0, timer = 0;
+const isPaused = D7.pauseButton(D6.$('#vp'), p => { hero.classList.toggle('paused', p); const v = S[k].querySelector('video'); if (p) { v.pause(); clearTimeout(timer); } else show((k + 1) % IT.length); });
+hero.classList.toggle('paused', isPaused());
+const text = it => `<h1>${it.name}</h1><div class="pr">${D6.won(it.price)}</div>`;
+function show(i, first) {
+  S[k].classList.remove('on'); S[k].querySelector('video').pause();
+  C.forEach((c, j) => { c.classList.toggle('done', j < i); c.toggleAttribute('aria-current', j === i); });
+  k = i; S[k].classList.add('on');
+  const v = S[k].querySelector('video'); if (!isPaused()) { v.currentTime = 0; D7.play(v); }
+  const ci = C[k].querySelector('i'); ci.style.animation = 'none'; void ci.offsetWidth; ci.style.animation = '';
+  D6.$('#go').href = `product.html?id=${IT[k].id}`; D6.$('#go').innerHTML = `보러 가기<span class="vh"> — ${IT[k].name}</span>`;
+  if (first) info.innerHTML = text(IT[k]);
+  else { hero.classList.add('swap'); setTimeout(() => { info.innerHTML = text(IT[k]); hero.classList.remove('swap'); }, 300); }
+  clearTimeout(timer); if (!isPaused()) timer = setTimeout(() => show((k + 1) % IT.length), DUR);
+  S[(k + 1) % S.length].querySelector('video').preload = 'auto';
+}
+C.forEach((c, i) => c.addEventListener('click', () => show(i)));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); S[k].querySelector('video').pause(); } else if (!isPaused()) show(k); });
+show(0, true);
+D6.newin(D6.$('#cards'), 4);
+</script>
+</body>
+</html>

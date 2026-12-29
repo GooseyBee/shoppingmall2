@@ -74,13 +74,13 @@
 const ITEMS = [
   {id: 605, dir: 'P109', season: '2026 가을 겨울', name: '코트', price: 404100},
   {id: 48, dir: 'P21', season: '2026 가을 겨울', name: '데일리 레이어드 다운 자켓', price: 440300},
-  {id: 337, dir: 'P26', season: '2026 가을 겨울', name: '칼라 MA-1 봄버', price: 449000},
+  {id: 337, dir: 'P26', ext: 'png', season: '2026 가을 겨울', name: '칼라 MA-1 봄버', price: 449000},
   {id: 823, dir: 'P760', season: '2026 가을 겨울', name: '트위드 칼라 카디건', price: 159000},
 ];
 const DUR = 6000;
 D6.header(true); D6.footer(); D6.tag('6-가 영상 한 벌');
 const hero = D6.$('.hero'), slides = D6.$('#slides'), bars = D6.$('#bars'), info = D6.$('#info');
-slides.innerHTML = ITEMS.map((it, i) => `<div class="slide${i ? '' : ' on'}"><img src="img/${it.dir}/${it.dir}_1.jpg" alt=""><video muted playsinline loop preload="${i ? 'none' : 'auto'}" poster="img/${it.dir}/${it.dir}_1.jpg" aria-hidden="true"><source src="img/${it.dir}/${it.dir}_video.mp4" type="video/mp4"></video></div>`).join('');
+slides.innerHTML = ITEMS.map((it, i) => `<div class="slide${i ? '' : ' on'}"><img src="img/${it.dir}/${it.dir}_1.${it.ext || 'jpg'}" alt=""><video muted playsinline loop preload="${i ? 'none' : 'auto'}" poster="img/${it.dir}/${it.dir}_1.${it.ext || 'jpg'}" aria-hidden="true"><source src="img/${it.dir}/${it.dir}_video.mp4" type="video/mp4"></video></div>`).join('');
 bars.innerHTML = ITEMS.map((it, i) => `<button aria-label="${it.name} 영상 보기"${i ? '' : ' aria-current="true"'}><i></i></button>`).join('');
 bars.style.setProperty('--dur', DUR / 1000 + 's');
 let k = 0, timer = 0, paused = D6.still;
