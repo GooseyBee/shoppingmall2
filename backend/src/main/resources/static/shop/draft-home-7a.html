@@ -18,9 +18,8 @@
 .col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transition: flex-grow .9s var(--out); }
 .col video, .col img { position: absolute; inset: 0; }
 .col:focus-visible { outline-offset: -4px; }
-.wrap::before { content: ''; position: absolute; inset: 0 0 auto; height: 240px; background: linear-gradient(rgba(14,13,12,.68), rgba(14,13,12,.66) 52%, rgba(14,13,12,0)); z-index: 2; pointer-events: none; }
+.wrap::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(rgba(14,13,12,.66), rgba(14,13,12,.62) 40%, rgba(14,13,12,0)); z-index: 2; pointer-events: none; }
 @media (hover: hover) and (min-width: 761px) { .tri:hover .col { flex-grow: .8; } .tri .col:hover, .tri .col:focus-within { flex-grow: 1.6; } }
-.lead { position: absolute; z-index: 3; left: var(--pad); top: calc(var(--top) + 20px); margin: 0; font: 600 clamp(15px, 1.2vw, 18px)/1.4 var(--body); letter-spacing: -.01em; }
 .wrap .vpause { position: absolute; z-index: 3; right: calc(var(--pad) - 2px); top: calc(var(--top) + 8px); }
 .wrap { position: relative; color: var(--paper); }
 @media (hover: hover) and (min-width: 761px) {
@@ -33,7 +32,7 @@
   .tri::-webkit-scrollbar { display: none; }
   .col { flex: 0 0 86vw; scroll-snap-align: start; }
   .col:last-child { flex-basis: 100vw; }
-  .wrap::before { height: 210px; }
+  .wrap::before { height: 140px; }
   .dots { display: flex; position: absolute; z-index: 3; left: 0; right: 0; bottom: 12px; justify-content: center; gap: 6px; pointer-events: none; }
   .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(243,243,241,.45); transition: width .4s var(--out), background .4s; }
   .dots i.on { width: 18px; background: var(--paper); }
@@ -44,7 +43,6 @@
 <main id="main" tabindex="-1">
 <div class="wrap" data-hero>
   <section class="tri" id="tri" aria-label="이번 시즌 옷 세 벌"></section>
-  <p class="lead">이번 겨울에 오래 입을 세 벌</p>
   <button class="vpause" id="vp"></button>
   <div class="dots" id="dots" aria-hidden="true"></div>
 </div>
