@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORAE</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!--
+  첫 화면 9 (2026-12-30). 사용자: "sonder 사이트처럼 최대한 index page 구현해봐"
+  sondertattoolondon.com의 구성과 움직임 방식을 우리 내용으로 옮김(2026-12-30 직접 읽음). 그림·글·글꼴·코드는 가져오지 않음.
+  구성(위→아래): 큰 이름 + 겹친 영상 3장 / 먹색 판 + 낱말이 또렷해지는 글 / 붙어 있는 낱말 목록 / 크게 흐르는 글 + 기울어진 카드 줄
+               / 한 벌 소개 판 / 카테고리 줄 / 큰 낱말 뒤 후기 카드 / 자주 묻는 질문 / 펼쳐지는 사진 띠 / 먹색 바닥 + 영상이 비치는 큰 이름
+  글은 이미 있는 것만 씀: about.html의 문장, 카테고리·상품·후기·FAQ는 API. 영상 경로는 videoUrl이 비어 있어 직접 적음(draft7.js와 같음).
+  API(읽기만): /display-groups/{g}/products, /products/{id}, /products/{id}/reviews, /categories, /faqs, /cart
+-->
+<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="draft8.css">
+<style>
+:root { --r: 14px; --gut: 18px; --big: 'Familjen Grotesk', var(--body); }
+body { overflow-x: clip; }
+.top { background: rgba(243,243,241,.82); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--seam); }
+.kick { display: inline-flex; align-items: center; gap: 14px; font-size: 14px; font-weight: 600; }
+.kick::before, .kick::after { content: ''; width: 28px; height: 1px; background: currentColor; }
+
+/* 1. 큰 이름 + 겹친 영상 */
+.h9 { position: relative; height: calc(100svh - var(--top)); min-height: 600px; overflow: hidden; display: grid; place-items: center; }
+.h9 .kick { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); white-space: nowrap; z-index: 4; }
+.h9 h1 { margin: 0; position: relative; z-index: 2; display: flex; font-family: var(--big); font-weight: 700; font-size: 29vw; line-height: .8; letter-spacing: -.02em; color: var(--ink); pointer-events: none; user-select: none; }
+.h9 h1 span { display: block; overflow: hidden; padding-bottom: .04em; }
+.h9 h1 i { display: block; font-style: normal; transform: translateY(105%); transition: transform 1.3s var(--out); }
+.h9.in h1 i { transform: none; }
+.h9 h1 span:nth-child(2) i { transition-delay: .08s; } .h9 h1 span:nth-child(3) i { transition-delay: .16s; } .h9 h1 span:nth-child(4) i { transition-delay: .24s; }
+#hvs { position: absolute; inset: 0; }
+.hv { position: absolute; width: 19vw; aspect-ratio: 3 / 4; }
+.hv .in { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r); background: var(--concrete); clip-path: inset(100% 0 0 0 round var(--r)); transition: clip-path 1.4s var(--out), transform .8s var(--out); }
+.h9.in .hv .in { clip-path: inset(0 round var(--r)); }
+.hv img, .hv video { position: absolute; inset: 0; transition: transform 1.2s var(--out); }
+.hv.a .tagl, .hv.c .tagl { bottom: auto; top: 10px; }
+.hv .tagl { position: absolute; left: 10px; bottom: 10px; z-index: 2; padding: 6px 10px; border-radius: 99px; background: rgba(14,13,12,.78); color: var(--paper); font-size: 13px; font-weight: 600; }
+.hv.a { left: 7vw; top: 14%; z-index: 1; } .hv.a .in { transition-delay: .25s, 0s; transform: rotate(-3deg); }
+.hv.b { left: 40.5vw; top: 30%; z-index: 3; } .hv.b .in { transition-delay: .4s, 0s; transform: rotate(1.5deg); }
+.hv.c { right: 7vw; top: 9%; z-index: 1; } .hv.c .in { transition-delay: .55s, 0s; transform: rotate(3deg); }
+@media (hover: hover) { .hv:hover .in { transform: rotate(0) scale(1.04); } .hv:hover video, .hv:hover img { transform: scale(1.05); } }
+.h9 .vpause { position: absolute; right: var(--pad); bottom: 20px; z-index: 5; border-radius: 50%; }
+
+/* 2·5. 먹색 판 */
+.pan { position: relative; margin: 0 var(--gut); border-radius: var(--r); background: var(--ink); color: var(--paper); overflow: hidden; }
+.pan.say { min-height: 108vh; display: grid; place-items: center; padding: 16vh var(--pad); text-align: center; }
+.pan.say .mid9 { max-width: 46vw; position: relative; z-index: 2; }
+.pan.say p.lead { margin: 22px 0 0; font-size: clamp(24px, 2.9vw, 46px); font-weight: 600; line-height: 1.3; letter-spacing: -.035em; word-break: keep-all; }
+.pan .ph { position: absolute; width: 19vw; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: #2a2a28; }
+.pan .ph.p1 { left: 5vw; top: 9%; } .pan .ph.p2 { right: 4vw; top: 6%; width: 21vw; } .pan .ph.p3 { left: 3vw; bottom: -4%; } .pan .ph.p4 { right: 6vw; bottom: 2%; width: 17vw; }
+
+/* 3. 붙어 있는 낱말 목록 */
+.val { position: relative; height: 300vh; }
+.val .stick { position: sticky; top: var(--top); height: calc(100vh - var(--top)); overflow: hidden; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4vw; padding: 0 var(--pad); }
+.val .lft { justify-self: end; font-size: 15px; font-weight: 600; }
+.val .rgt { max-width: 24ch; font-size: 15px; font-weight: 600; line-height: 1.5; word-break: keep-all; transition: opacity .3s; }
+.val ul { list-style: none; margin: 0; padding: 0; text-align: center; transition: transform .9s var(--out); }
+.val li { font-size: clamp(44px, 7.4vw, 118px); font-weight: 700; line-height: 1.18; letter-spacing: -.05em; color: #d2d2ce; transition: color .5s var(--out); white-space: nowrap; }
+.val li.on { color: var(--ink); }
+.val .fl { position: absolute; width: 13vw; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--concrete); }
+.val .fl.f1 { left: 6vw; top: 8%; } .val .fl.f2 { right: 7vw; bottom: 9%; }
+
+/* 4. 흐르는 글 + 카드(draft8.css) — 카드를 판 모양으로 */
+.bigflow { padding-top: 24px; }
+.fcard { padding: 8px; border-radius: var(--r); background: var(--concrete); }
+.fcard .pic { border-radius: 8px; } .fcard .cap { background: transparent; padding: 10px 6px 6px; }
+.fcard { transition: transform .7s var(--out), opacity .45s var(--out), background-color .35s, color .35s; }
+@media (hover: hover) { .fcard:hover, .fcard:focus-visible { background: var(--ink); color: var(--paper); } .fcard:hover .cap, .fcard:focus-visible .cap { background: transparent; } }
+
+/* 5. 한 벌 소개 판 */
+.pan.feat { min-height: 112vh; padding: 28px var(--pad) 0; display: grid; grid-template-rows: auto 1fr; }
+.feat .bar { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; }
+.feat .stage { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 3vw; padding-top: 10vh; }
+.feat .name { position: absolute; left: 0; right: 0; top: 13vh; text-align: center; font-size: clamp(48px, 11.5vw, 190px); font-weight: 700; line-height: .95; letter-spacing: -.06em; white-space: nowrap; color: rgba(243,243,241,.42); }
+.feat .name b { color: var(--paper); font-weight: 700; }
+.feat .shot9 { position: relative; z-index: 2; width: 27vw; aspect-ratio: 3 / 4; border-radius: var(--r) var(--r) 0 0; overflow: hidden; background: #2a2a28; margin-top: 6vh; }
+.feat .shot9 img, .feat .shot9 video { position: absolute; inset: 0; }
+.feat .l, .feat .rr { padding-bottom: 14vh; position: relative; z-index: 2; }
+.feat .l { font-size: clamp(17px, 1.6vw, 24px); line-height: 1.45; max-width: 22ch; word-break: keep-all; }
+.feat .rr { justify-self: end; text-align: right; font-size: clamp(20px, 2.2vw, 34px); font-weight: 600; line-height: 1.3; letter-spacing: -.03em; }
+.feat .rr small { display: block; margin-top: 10px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: #c9c9c4; }
+
+/* 6. 카테고리 줄 */
+.rows { padding: 96px 0 40px; }
+.rows .kick { display: flex; justify-content: center; margin-bottom: 40px; }
+.row9 { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 3.2vw var(--pad); border-top: 1px solid var(--seam); transition: background-color .45s var(--out), color .45s var(--out); }
+.rows .row9:last-child { border-bottom: 1px solid var(--seam); }
+.row9 .cnt { justify-self: start; padding: 8px 14px; border-radius: 99px; background: var(--concrete); color: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.row9 .nm9 { font-family: var(--big); font-size: clamp(34px, 6.2vw, 100px); font-weight: 700; line-height: 1; letter-spacing: -.04em; transition: letter-spacing .6s var(--out); }
+.row9 .go { display: block; height: 0; overflow: hidden; text-align: center; font-family: var(--body); font-size: 13px; font-weight: 600; letter-spacing: 0; opacity: 0; transition: height .45s var(--out), opacity .3s; }
+.row9 .th { justify-self: end; display: flex; }
+.row9 .th img { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--paper); margin-left: -8px; background: var(--concrete); }
+.row9 .pop { position: absolute; top: 50%; z-index: 3; width: 14vw; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--concrete); pointer-events: none; opacity: 0; transform: translateY(-50%) scale(.8) rotate(var(--rot)); transition: opacity .35s, transform .6s var(--out); }
+.row9 .pop.l { left: 11vw; --rot: -4deg; } .row9 .pop.r { right: 11vw; --rot: 3deg; }
+@media (hover: hover) {
+  .row9:hover, .row9:focus-visible { background: var(--ink); color: var(--paper); z-index: 2; }
+  .row9:hover .nm9, .row9:focus-visible .nm9 { letter-spacing: .01em; }
+  .row9:hover .go, .row9:focus-visible .go { height: 26px; opacity: 1; padding-top: 8px; }
+  .row9:hover .pop, .row9:focus-visible .pop { opacity: 1; transform: translateY(-50%) scale(1) rotate(var(--rot)); }
+  .row9:hover .th img, .row9:focus-visible .th img { border-color: var(--ink); }
+}
+
+/* 7. 큰 낱말 뒤 후기 카드. 바탕에 세로 줄 */
+.love { position: relative; padding: 40px var(--pad) 120px; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--seam) calc(25% - 1px) 25%); }
+.love .word { position: sticky; top: calc(var(--top) + 6vh); height: 0; z-index: 0; text-align: center; font-size: 34vw; font-weight: 700; line-height: .9; letter-spacing: -.07em; color: var(--ink); pointer-events: none; }
+.love .list9 { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(12, 1fr); row-gap: 20vh; padding-top: 22vh; }
+.rv { grid-column: span 4; padding: 10px; border-radius: var(--r); background: var(--concrete); box-shadow: 0 18px 40px rgba(22,22,21,.14); rotate: var(--t, -3deg); }
+.rv:nth-child(3n+1) { grid-column: 1 / span 4; --t: -3deg; } .rv:nth-child(3n+2) { grid-column: 8 / span 4; --t: 2.5deg; } .rv:nth-child(3n) { grid-column: 4 / span 4; --t: -1.5deg; }
+.rv .box { border: 1px solid var(--ink); border-radius: 8px; }
+.rv blockquote { margin: 0; padding: 22px 20px 26px; font-size: clamp(17px, 1.5vw, 22px); line-height: 1.45; letter-spacing: -.02em; word-break: keep-all; }
+.rv blockquote::before { content: '\201C'; display: block; font-size: 44px; line-height: .7; font-weight: 700; margin-bottom: 6px; }
+.rv .who { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--ink); font-size: 14px; }
+.rv .who b { font-weight: 600; } .rv .who a { display: inline-block; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; }
+.rv .stars { white-space: nowrap; letter-spacing: 2px; }
+
+/* 8. 자주 묻는 질문 */
+.faq9 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6vw; padding: 110px var(--pad) 96px; border-top: 1px solid var(--seam); }
+.faq9 h2 { margin: 0 0 20px; font-size: clamp(34px, 4.6vw, 72px); font-weight: 700; line-height: 1; letter-spacing: -.05em; }
+.faq9 details { border-top: 1px solid var(--ink); } .faq9 details:last-of-type { border-bottom: 1px solid var(--ink); }
+.faq9 summary { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 22px 0; font-size: clamp(17px, 1.6vw, 22px); font-weight: 600; letter-spacing: -.02em; list-style: none; cursor: pointer; }
+.faq9 summary::-webkit-details-marker { display: none; }
+.faq9 summary::after { content: ''; flex: none; width: 14px; height: 14px; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; transition: rotate .45s var(--out); }
+.faq9 details[open] summary::after { rotate: 135deg; }
+.faq9 details p { margin: 0; padding: 0 40px 24px 0; max-width: 60ch; font-size: 16px; line-height: 1.65; color: var(--graphite); }
+
+/* 9. 마지막 글 + 펼쳐지는 사진 띠 */
+.last { padding: 40px var(--pad) 28px; }
+.last p.say9 { margin: 0 0 40px; font-family: var(--big); font-size: clamp(44px, 8.4vw, 136px); font-weight: 700; line-height: .95; letter-spacing: -.05em; }
+.strip { display: flex; gap: 14px; height: 74vh; min-height: 420px; }
+.strip a { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--r); background: var(--ink); transition: flex-grow .9s var(--out); }
+.strip img { position: absolute; inset: 0; opacity: .32; filter: grayscale(1); transition: opacity .6s var(--out), filter .6s; }
+.strip .plate { position: absolute; left: 14px; top: 14px; padding: 7px 12px; border-radius: 99px; background: rgba(243,243,241,.94); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.strip a.on { flex-grow: 3.2; } .strip a.on img { opacity: 1; filter: none; } .strip a.on .plate { opacity: 1; }
+
+/* 10. 바닥 */
+.foot9 { margin-top: 56px; background: var(--ink); color: var(--paper); padding: 56px var(--pad) 28px; }
+.foot9 .cols { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 4vw; }
+.foot9 h3 { margin: 0 0 22px; font-size: 13px; font-weight: 600; color: #c9c9c4; }
+.foot9 .bigl a { display: block; width: fit-content; font-size: clamp(34px, 5vw, 76px); font-weight: 700; line-height: 1.06; letter-spacing: -.05em; }
+.foot9 .sm a, .foot9 .sm p { display: block; width: fit-content; margin: 0; font-size: 15px; line-height: 1.9; }
+.foot9 a { background: linear-gradient(currentColor, currentColor) left bottom / 0 1.5px no-repeat; transition: background-size .5s var(--out); }
+.foot9 a:hover, .foot9 a:focus-visible { background-size: 100% 1.5px; }
+/* 큰 이름 글자 모양으로 영상을 오려 냄(SVG clipPath, 크기는 스크립트가 맞춤) */
+.wm { position: relative; margin-top: 40px; height: 25vw; }
+.wm #wmv { position: absolute; inset: 0; clip-path: url(#wmc); background: #3a3a37; }
+.wm video, .wm img { position: absolute; inset: 0; }
+.wm svg { position: absolute; width: 0; height: 0; }
+.foot9 .end { display: flex; justify-content: space-between; gap: 16px; margin-top: 22px; font-size: 13px; color: #c9c9c4; }
+.dock .btn { border-radius: 4px; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  :root { --gut: 8px; }
+  .h9 h1 { font-size: 33vw; } .h9 .kick { top: 4%; } .hv { width: 30vw; } .hv.a { left: 4vw; top: 16%; } .hv.b { left: 35vw; top: 60%; } .hv.c { right: 4vw; top: 12%; }
+  .dock .btn { padding: 0 18px; min-height: 48px; }
+  .pan .ph { width: 30vw; } .pan .ph.p2 { width: 32vw; } .pan .ph.p4 { width: 28vw; } .pan .ph.p3 { bottom: -2%; }
+  .pan.say { min-height: 120vh; } .pan.say .mid9 { max-width: none; }
+  .val .stick { grid-template-columns: 1fr; align-content: center; gap: 18px; text-align: center; } .val .lft { justify-self: center; } .val .rgt { justify-self: center; max-width: 28ch; } .val .fl { width: 24vw; opacity: .5; }
+  .pan.feat { min-height: 0; } .feat .stage { grid-template-columns: 1fr; padding-top: 12vh; gap: 20px; justify-items: center; } .feat .name { position: static; white-space: normal; font-size: 15vw; } .feat .shot9 { width: 62vw; order: 3; margin-top: 4vh; } .feat .l, .feat .rr { padding-bottom: 0; text-align: center; justify-self: center; }
+  .row9 { grid-template-columns: 1fr auto; padding: 22px var(--pad); } .row9 .cnt { display: none; } .row9 .pop { display: none; } .row9 .nm9 { text-align: left; }
+  .love .list9 { row-gap: 9vh; } .rv:nth-child(n) { grid-column: 1 / -1; }
+  .faq9 { grid-template-columns: 1fr; padding: 72px var(--pad) 64px; }
+  .strip { height: auto; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; } .strip a, .strip a.on { flex: 0 0 68vw; height: 62vh; scroll-snap-align: start; } .strip img { opacity: 1; filter: none; } .strip .plate { opacity: 1; }
+  .foot9 .cols { grid-template-columns: 1fr; gap: 36px; } .wm { height: 30vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .h9 h1 i { transform: none; transition: none; } .hv .in { clip-path: inset(0 round var(--r)); transition: none; }
+  .val { height: auto; } .val .stick { position: static; height: auto; padding: 80px var(--pad); } .val li { color: var(--ink); } .val ul { transform: none !important; }
+  .strip a, .strip img, .row9 .pop, .fcard { transition: none; }
+}
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+
+  <section class="h9" id="hero" aria-label="ORAE">
+    <span class="kick">오래 — long, lasting</span>
+    <h1 aria-label="ORAE" translate="no"><span><i>O</i></span><span><i>R</i></span><span><i>A</i></span><span><i>E</i></span></h1>
+    <div id="hvs"></div>
+    <button class="vpause" id="vp"></button>
+  </section>
+
+  <section class="pan say" id="say" aria-labelledby="say-k">
+    <div class="ph p1" data-par=".10"></div><div class="ph p2" data-par="-.08"></div><div class="ph p3" data-par=".16"></div><div class="ph p4" data-par="-.05"></div>
+    <div class="mid9">
+      <span class="kick" id="say-k">이름</span>
+      <p class="lead" data-words data-span=".85">ORAE는 한국어 ‘오래’를 소리 나는 대로 적은 이름입니다. 한 계절 입고 넣어 두는 옷이 아니라, 몇 해가 지나도 다시 꺼내 입게 되는 옷을 만들자는 뜻을 담았습니다.</p>
+    </div>
+  </section>
+
+  <section class="val" id="val" aria-labelledby="val-k">
+    <div class="stick">
+      <div class="fl f1" data-par=".12"></div><div class="fl f2" data-par="-.10"></div>
+      <div class="lft" id="val-k">만드는 방식</div>
+      <ul id="vlist">
+        <li data-d="유행하는 장식보다, 몇 년 뒤에도 어색하지 않은 실루엣을 먼저 정합니다.">형태가 먼저</li>
+        <li data-d="자주 빨고 오래 입어도 모양이 무너지지 않는 원단과 마감을 고릅니다.">버티는 소재</li>
+        <li data-d="시즌마다 많이 만들기보다, 다시 찾는 옷을 조금씩 더 만듭니다.">필요한 만큼</li>
+      </ul>
+      <div class="rgt" id="vdesc" aria-live="off"></div>
+    </div>
+  </section>
+
+  <div class="bigflow" aria-hidden="true"><div class="track" id="big"></div></div>
+  <section class="flow" id="flow" aria-labelledby="flow-h">
+    <div class="head"><h2 id="flow-h" data-words>새로 들어온 옷</h2><button class="fpause" id="fp" aria-label="흐르는 줄 멈춤"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button></div>
+    <div class="track" id="track"></div>
+  </section>
+
+  <section class="pan feat" id="feat" aria-labelledby="feat-n">
+    <div class="bar"><span id="feat-path"></span><span translate="no">ORAE</span></div>
+    <div class="stage">
+      <h2 class="name" id="feat-n"></h2>
+      <p class="l" id="feat-d"></p>
+      <a class="shot9" id="feat-shot" href="product.html?id=584" data-par="-.06"></a>
+      <p class="rr" id="feat-p"></p>
+    </div>
+  </section>
+
+  <section class="rows" aria-labelledby="rows-k">
+    <span class="kick" id="rows-k">옷 고르기</span>
+    <div id="rows"></div>
+  </section>
+
+  <section class="love" id="love" aria-labelledby="love-w">
+    <div class="word" id="love-w">후기</div>
+    <div class="list9" id="revs"></div>
+  </section>
+
+  <section class="faq9" aria-labelledby="faq-h">
+    <div><h2 id="faq-h" data-words>자주 묻는 질문</h2><a class="link" href="faq.html">전체 보기</a></div>
+    <div id="faqs"></div>
+  </section>
+
+  <section class="last" aria-label="옷 둘러보기">
+    <p class="say9" data-words translate="no">Made to stay.</p>
+    <div class="strip" id="strip"></div>
+  </section>
+</main>
+
+<footer class="foot9" id="foot">
+  <div class="cols">
+    <div class="bigl"><h3>둘러보기</h3><a href="list.html?g=49">새로 들어온 옷</a><a href="list.html?g=2">옷</a><a href="about.html">브랜드</a><a href="faq.html">자주 묻는 질문</a></div>
+    <div class="sm"><h3>카테고리</h3><div id="fcats"></div></div>
+    <div class="sm"><h3>고객센터</h3><p>평일 10:00–17:00 (점심 12:30–13:30)</p><p>주말과 공휴일은 쉽니다.</p><p style="margin-top:14px">5만 원 이상 무료 배송</p><p>결제 후 3영업일 안에 출고</p></div>
+  </div>
+  <div class="wm" aria-hidden="true"><svg><clipPath id="wmc" clipPathUnits="userSpaceOnUse"><text id="wmt" text-anchor="middle" font-family="'Familjen Grotesk', Pretendard, sans-serif" font-weight="700" letter-spacing="-.02em">ORAE</text></clipPath></svg><div id="wmv"></div></div>
+  <div class="end"><span>오래 입는 옷을 만듭니다.</span><span translate="no">ORAE — SEOUL — 2026</span></div>
+</footer>
+<div class="dock" id="dock"><a class="btn" href="list.html?g=49"><span class="lab">새로 들어온 옷 보기</span></a></div>
+
+<script src="draft6.js"></script>
+<script src="draft7.js"></script>
+<script src="draft8.js"></script>
+<script>
+D6.header(false);
+const $ = D6.$, esc = D6.esc, won = D6.won, get = p => D6.api(p).catch(() => null);
+const pic = (c, alt) => `<img src="${esc(c.imageUrl)}" alt="${alt ? esc(c.productName) : ''}" loading="lazy">`;
+
+// 1. 큰 이름 + 영상 3장(구역 이름은 영상 속 옷이 속한 진열: 584→2, 344→19, 823→49에도 있음)
+const its = [
+  {id: 584, dir: 'P75', sec: '아우터', g: 2, cls: 'a', par: '.10'},
+  {id: 344, dir: 'P86', sec: '니트', g: 19, cls: 'b', par: '-.07'},
+  {id: 823, dir: 'P760', sec: '새로 들어온 옷', g: 49, cls: 'c', par: '.16'},
+];
+$('#hvs').innerHTML = its.map(it => `<a class="hv ${it.cls}" href="list.html?g=${it.g}" aria-label="${it.sec} 보러 가기" data-par="${it.par}"><span class="in"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<span class="tagl">${it.sec}</span></span></a>`).join('');
+$('#wmv').innerHTML = `<img src="${D7.poster(its[1])}" alt="">` + D7.video(its[1]);
+const wmFit = () => { const b = $('#wmv').getBoundingClientRect(), t = $('#wmt'); t.setAttribute('x', b.width / 2); t.setAttribute('y', b.height * .5 + b.width * .105); t.setAttribute('font-size', b.width * .3); };
+wmFit(); addEventListener('resize', wmFit); document.fonts && document.fonts.ready.then(wmFit);
+const hero = $('#hero'), hvids = [...hero.querySelectorAll('video')], wmvid = $('#wmv video');
+requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add('in')));
+// 영상은 보일 때만 재생. 멈춤 단추는 이 화면의 영상을 모두 멈춤
+const seen = new Set(), allVids = () => [...document.querySelectorAll('main video, .wm video')];
+const isPaused = D7.pauseButton($('#vp'), p => allVids().forEach(v => p ? v.pause() : seen.has(v) && D7.play(v)));
+const vio = new IntersectionObserver(es => es.forEach(e => { const v = e.target; if (e.isIntersecting) { seen.add(v); if (!isPaused()) D7.play(v); } else { seen.delete(v); v.pause(); } }), {threshold: .1});
+[...hvids, wmvid].forEach(v => vio.observe(v));
+document.addEventListener('visibilitychange', () => allVids().forEach(v => document.hidden || isPaused() ? v.pause() : seen.has(v) && D7.play(v)));
+
+// 3. 붙어 있는 낱말 목록: 스크롤한 만큼 다음 낱말이 켜지고 가운데로 옴
+const val = $('#val'), vlis = [...$('#vlist').children], vdesc = $('#vdesc');
+let von = -1;
+function valTick() {
+  const r = val.getBoundingClientRect(), p = Math.max(0, Math.min(.999, -r.top / Math.max(1, r.height - innerHeight)));
+  const i = D6.still ? -1 : Math.floor(p * vlis.length);
+  if (i === von) return; von = i;
+  vlis.forEach((li, k) => li.classList.toggle('on', k === i));
+  if (i < 0) return;
+  $('#vlist').style.transform = `translateY(${(1 - i) * vlis[0].offsetHeight}px)`;
+  vdesc.style.opacity = 0; setTimeout(() => { vdesc.textContent = vlis[i].dataset.d; vdesc.style.opacity = 1; }, 160);
+}
+if (D6.still) vdesc.innerHTML = vlis.map(li => `<p><b>${li.textContent}</b> — ${li.dataset.d}</p>`).join(''); else { addEventListener('scroll', valTick, {passive: true}); valTick(); }
+
+// 4. 흐르는 글 + 카드 줄 / 2·3의 떠 있는 사진 / 9. 사진 띠 — 새로 들어온 옷(진열 49)에서
+const flow = $('#flow'), fp = $('#fp');
+fp.addEventListener('click', () => { const p = flow.classList.toggle('paused'); fp.setAttribute('aria-label', p ? '흐르는 줄 다시 움직이기' : '흐르는 줄 멈춤'); fp.querySelector('svg').innerHTML = p ? '<path d="M8 5l11 7-11 7z"/>' : '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'; });
+$('#big').innerHTML = Array(8).fill('<span>오래 입는 옷</span>').join('');
+D8.marquee($('#big'), {speed: 70, boost: .35});
+(async () => {
+  const cs = ((await get('/display-groups/49/products')) || []).filter(c => c.imageUrl);
+  const one = (c, dup) => `<a class="fcard" href="product.html?id=${c.productId}"${dup ? ' aria-hidden="true" tabindex="-1"' : ''}><div class="pic">${pic(c, !dup)}</div><div class="cap"><div class="nm">${esc(c.productName)}</div><div class="pr">${won(c.price.salePrice)}</div></div></a>`;
+  const row = cs.slice(0, 12);
+  $('#track').innerHTML = row.map(c => one(c)).join('') + row.map(c => one(c, true)).join('');
+  D8.marquee($('#track'), {speed: 36, boost: .1, drag: true, hold: () => flow.classList.contains('paused') || flow.matches(':focus-within') || $('#track').matches(':hover')});
+  [...document.querySelectorAll('.pan .ph, .val .fl')].forEach((b, i) => { const c = cs[12 + i]; if (c) b.innerHTML = pic(c); });
+  // 사진 띠: 올린(또는 초점이 간) 칸이 넓어짐. 처음엔 셋째 칸
+  const st = cs.slice(18, 25), strip = $('#strip');
+  strip.innerHTML = st.map(c => `<a href="product.html?id=${c.productId}" aria-label="${esc(c.productName)} ${won(c.price.salePrice)}">${pic(c)}<span class="plate">${esc(c.productName)} · ${won(c.price.salePrice)}</span></a>`).join('');
+  const on = a => [...strip.children].forEach(x => x.classList.toggle('on', x === a));
+  if (strip.children[2]) on(strip.children[2]);
+  strip.addEventListener('mouseover', e => { const a = e.target.closest('a'); if (a) on(a); });
+  strip.addEventListener('focusin', e => { const a = e.target.closest('a'); if (a) on(a); });
+})();
+
+// 5. 한 벌 소개(상품 584, 영상 P75)
+(async () => {
+  const p = await get('/products/584'); if (!p) { $('#feat').hidden = true; return; }
+  const ws = p.productName.split(' ');
+  $('#feat-path').textContent = (p.path || []).map(x => x.displayGroupName).join(' · ');
+  $('#feat-n').innerHTML = ws.length > 1 ? `${esc(ws.slice(0, -1).join(' '))} <b>${esc(ws[ws.length - 1])}</b>` : `<b>${esc(p.productName)}</b>`;
+  $('#feat-d').textContent = p.productDescription || '';
+  $('#feat-p').innerHTML = `${won(p.price.salePrice)}<small>${esc(D7.materials(p.materials))}</small>`;
+  const shot = $('#feat-shot'); shot.setAttribute('aria-label', `${p.productName} 보러 가기`);
+  shot.innerHTML = `<img src="${D7.poster(its[0])}" alt="">` + D7.video(its[0]);
+  vio.observe(shot.querySelector('video'));
+  // 아래 고정 단추의 글이 이 판에서는 이 옷으로 바뀜
+  const btn = $('#dock .btn'), set = (t, h) => { if (btn.getAttribute('href') === h) return; btn.classList.add('swap'); setTimeout(() => { btn.href = h; btn.firstElementChild.textContent = t; btn.classList.remove('swap'); }, 220); };
+  new IntersectionObserver(([e]) => set(...(e.isIntersecting ? [`${p.productName} 보기`, 'product.html?id=584'] : ['새로 들어온 옷 보기', 'list.html?g=49'])), {rootMargin: '-45% 0px -45% 0px'}).observe($('#feat'));
+})();
+
+// 6. 카테고리 줄(맨 위 카테고리 전부). 올리면 먹색 띠 + 양옆에 그 카테고리 사진
+(async () => {
+  const cats = (await get('/categories')) || [];
+  $('#fcats').innerHTML = cats.map(c => `<a href="list.html?g=${c.displayGroupId}" translate="no">${esc(c.displayGroupName)}</a>`).join('');
+  const lists = await Promise.all(cats.map(c => get(`/display-groups/${c.displayGroupId}/products`)));
+  $('#rows').innerHTML = cats.map((c, i) => { const ps = (lists[i] || []).filter(x => x.imageUrl); if (!ps.length) return '';
+    return `<a class="row9" href="list.html?g=${c.displayGroupId}" aria-label="${esc(c.displayGroupName)} 상품 ${ps.length}개 보러 가기">
+      <span class="cnt">상품 ${ps.length}개</span>
+      <span class="nm9" translate="no">${esc(c.displayGroupName)}<span class="go">보러 가기</span></span>
+      <span class="th">${ps.slice(2, 5).map(x => pic(x)).join('')}</span>
+      ${ps[0] ? `<span class="pop l">${pic(ps[0])}</span>` : ''}${ps[1] ? `<span class="pop r">${pic(ps[1])}</span>` : ''}</a>`; }).join('');
+})();
+
+// 7. 후기: 영상에 나온 세 옷의 가장 최근 후기 두 개씩(고르는 기준은 설계 필요)
+(async () => {
+  const names = {584: '오버사이즈 자켓', 344: '박시 스터드 카디건', 823: '트위드 칼라 카디건'};
+  const rs = await Promise.all(Object.keys(names).map(id => get(`/products/${id}/reviews?page=1`).then(r => ((r && r.rows) || []).slice(0, 2).map(x => ({...x, id})))));
+  const all = [0, 1].flatMap(k => rs.map(a => a[k]).filter(Boolean));
+  if (!all.length) { $('#love').hidden = true; return; }
+  $('#revs').innerHTML = all.map((r, i) => `<figure class="rv" data-par="${[.05, -.06, .03][i % 3]}"><div class="box"><blockquote>${esc(r.content)}</blockquote>
+    <figcaption class="who"><span><b>${esc(r.writer)}</b> · <a href="product.html?id=${r.id}">${esc(names[r.id])}</a></span><span class="stars" role="img" aria-label="별점 ${r.rating}점">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></figcaption></div></figure>`).join('');
+})();
+
+// 8. 자주 묻는 질문(앞에서 다섯 개)
+(async () => {
+  const r = await get('/faqs'), fs = ((r && r.faqs) || []).filter(f => f.displayed !== false).slice(0, 5);
+  $('#faqs').innerHTML = fs.map(f => `<details><summary>${esc(f.question)}</summary><p>${esc(f.answer)}</p></details>`).join('');
+})();
+
+// 아래 고정 단추: 첫 화면을 지나면 나타나고 바닥에서 숨음
+new IntersectionObserver(([e]) => $('#dock').classList.toggle('on', !e.isIntersecting && scrollY > 100), {threshold: 0}).observe(hero);
+new IntersectionObserver(([e]) => { if (e.isIntersecting) $('#dock').classList.remove('on'); else if (scrollY > innerHeight) $('#dock').classList.add('on'); }, {threshold: .15}).observe($('#foot'));
+D8.cursor('arrow'); D8.scrub();
+</script>
+</body>
+</html>

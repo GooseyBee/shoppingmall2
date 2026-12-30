@@ -3,10 +3,10 @@ const D8 = (() => {
   // 마우스 포인터(마우스가 있는 화면만). data-cur="view"인 곳에선 글자가 든 원, 누를 수 있는 곳에선 고리
   // 포인터 모양(시안에서 고름). 주소의 ?cur= 또는 지난번 고른 것, 없으면 재단 십자
   const KINDS = [['arrow', '화살표'], ['plus', '재단 십자'], ['frame', '모서리 틀'], ['button', '단추'], ['stitch', '박음질'], ['dot', '점']];
-  function cursor() {
+  function cursor(force) {   // force: 모양을 정해 주면 고르기 줄 없이 그 모양만(실제 화면용)
     if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     const root = document.documentElement, ask = new URLSearchParams(location.search).get('cur');
-    let kind = KINDS.some(k => k[0] === ask) ? ask : (localStorage.getItem('d8cur2') || 'arrow');
+    let kind = force ? force : KINDS.some(k => k[0] === ask) ? ask : (localStorage.getItem('d8cur2') || 'arrow');
     if (!KINDS.some(k => k[0] === kind)) kind = 'arrow';
     const c = document.createElement('div'); c.className = 'cur'; c.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span'); c.append(label); document.body.append(c);
@@ -15,7 +15,7 @@ const D8 = (() => {
     const pick = document.createElement('div'); pick.className = 'curpick'; pick.setAttribute('role', 'group'); pick.setAttribute('aria-label', '마우스 포인터 모양 고르기(시안)');
     pick.innerHTML = KINDS.map(([k, n]) => `<button data-k="${k}" aria-pressed="${k === kind}">${n}</button>`).join('');
     pick.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; root.dataset.cur = b.dataset.k; localStorage.setItem('d8cur2', b.dataset.k); pick.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
-    document.body.append(pick);
+    if (!force) document.body.append(pick);
     let x = 0, y = 0, tx = 0, ty = 0, on = false;
     addEventListener('mousemove', e => {
       tx = e.clientX; ty = e.clientY; if (!on) { x = tx; y = ty; on = true; }
@@ -77,7 +77,7 @@ const D8 = (() => {
     if (D6.still) return;
     const prog = (el, span) => Math.max(0, Math.min(1, (innerHeight * .95 - el.getBoundingClientRect().top) / (innerHeight * span)));
     add(() => {
-      document.querySelectorAll('[data-words]').forEach(h => { const p = prog(h, .45), ws = h.children, n = ws.length;
+      document.querySelectorAll('[data-words]').forEach(h => { const p = prog(h, Number(h.dataset.span) || .45), ws = h.children, n = ws.length;
         for (let i = 0; i < n; i++) { const q = Math.max(0, Math.min(1, p * (n + 1) - i)); ws[i].style.filter = q >= 1 ? '' : `blur(${(1 - q) * 12}px)`; ws[i].style.opacity = .15 + .85 * q; } });
       document.querySelectorAll('[data-rise]').forEach(box => { const p = prog(box, .55), cs = box.children, n = cs.length;
         for (let i = 0; i < n; i++) { const q = Math.max(0, Math.min(1, p * (1 + n * .18) - i * .18)), e = 1 - Math.pow(1 - q, 3);
