@@ -55,16 +55,17 @@
   <div class="mid" id="mid" aria-hidden="true"></div>
   <div class="dots" id="dots" aria-hidden="true"></div>
 </div>
+<div class="bigflow" aria-hidden="true"><div class="track" id="big"></div></div>
 <section class="flow" id="flow" aria-labelledby="flow-h">
-  <div class="head"><h2 id="flow-h" class="sharp">지금 많이 보는 옷</h2><button class="fpause" id="fp" aria-label="흐르는 줄 멈춤"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button></div>
+  <div class="head"><h2 id="flow-h" data-words>지금 많이 보는 옷</h2><button class="fpause" id="fp" aria-label="흐르는 줄 멈춤"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button></div>
   <div class="track" id="track"></div>
 </section>
 <section class="newin" aria-labelledby="new-h">
-  <div class="head"><h2 id="new-h" class="sharp">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
-  <div class="cards" id="cards"></div>
+  <div class="head"><h2 id="new-h" data-words>새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards" data-rise></div>
 </section>
 </main>
-<div class="dock" id="dock"><a class="btn" href="list.html?g=49">새로 들어온 옷 보기</a></div>
+<div class="dock" id="dock"><a class="btn" href="list.html?g=2"><span class="lab">아우터 보기</span></a></div>
 <script src="draft6.js"></script>
 <script src="draft7.js"></script>
 <script src="draft8.js"></script>
@@ -102,7 +103,7 @@ const labels = [...D6.$('#mid').children];
 // 왼쪽으로 흘러가는 상품 줄(진열 49번 12개를 두 번 이어 붙여 끊김 없이). 마우스를 올리거나 단추로 멈춤
 (async () => {
   const cs = (await D6.api('/display-groups/49/products').catch(() => [])).filter(c => c.imageUrl).slice(4, 16);
-  const one = (c, dup) => `<a class="fcard" href="product.html?id=${c.productId}"${dup ? ' aria-hidden="true" tabindex="-1"' : ''}><div class="pic"><img src="${D6.esc(c.imageUrl)}" alt="${dup ? '' : D6.esc(c.productName)}" loading="lazy"></div><div class="nm">${D6.esc(c.productName)}</div><div class="pr">${D6.won(c.price.salePrice)}</div></a>`;
+  const one = (c, dup) => `<a class="fcard" href="product.html?id=${c.productId}"${dup ? ' aria-hidden="true" tabindex="-1"' : ''}><div class="pic"><img src="${D6.esc(c.imageUrl)}" alt="${dup ? '' : D6.esc(c.productName)}" loading="lazy"></div><div class="cap"><div class="nm">${D6.esc(c.productName)}</div><div class="pr">${D6.won(c.price.salePrice)}</div></div></a>`;
   D6.$('#track').innerHTML = cs.map(c => one(c)).join('') + cs.map(c => one(c, true)).join('');
 })();
 const flow = D6.$('#flow'), fp = D6.$('#fp');
@@ -110,7 +111,14 @@ fp.addEventListener('click', () => { const p = flow.classList.toggle('paused'); 
 // 아래 고정 단추: 첫 화면을 지나면 나타나고, 바닥에 닿으면 숨음
 new IntersectionObserver(([e]) => D6.$('#dock').classList.toggle('on', !e.isIntersecting && scrollY > 100), {threshold: 0}).observe(D6.$('.wrap'));
 new IntersectionObserver(([e]) => { if (e.isIntersecting) D6.$('#dock').classList.remove('on'); }, {threshold: .2}).observe(D6.$('.foot'));
-D8.cursor(); D8.sharp();
+// 움직임: 크게 흐르는 표어 + 상품 줄(끌 수 있음, 올리면 멈춤) + 스크롤에 묶인 등장 + 영상 시차 + 구역마다 바뀌는 고정 단추
+D6.$('#big').innerHTML = Array(8).fill('<span>오래 입는 옷</span>').join('');
+D8.marquee(D6.$('#big'), {speed: 70, boost: .35});
+D8.marquee(D6.$('#track'), {speed: 36, boost: .1, drag: true, hold: () => flow.classList.contains('paused') || flow.matches(':focus-within') || D6.$('#track').matches(':hover')});
+if (matchMedia('(min-width: 761px)').matches) tri.querySelectorAll('img, video').forEach(m => m.dataset.par = '.14');
+const dockBtn = D6.$('#dock .btn'), dockSet = (text, href) => { if (dockBtn.getAttribute('href') === href) return; dockBtn.classList.add('swap'); setTimeout(() => { dockBtn.href = href; dockBtn.firstElementChild.textContent = text; dockBtn.classList.remove('swap'); }, 220); };
+new IntersectionObserver(([e]) => dockSet(...(e.isIntersecting ? ['새로 들어온 옷 보기', 'list.html?g=49'] : ['아우터 보기', 'list.html?g=2'])), {rootMargin: '0px 0px -45% 0px'}).observe(D6.$('.newin'));
+D8.cursor(); D8.scrub();
 D6.newin(D6.$('#cards'), 4);
 </script>
 </body>

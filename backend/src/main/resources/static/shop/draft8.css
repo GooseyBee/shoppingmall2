@@ -5,7 +5,7 @@
    html[data-cur]로 고름: plus 재단 십자 / frame 모서리 틀 / button 단추 / stitch 박음질 / dot 점. 마우스가 있는 화면에서만 */
 .cur, .curpick { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  html.cur-on, html.cur-on a, html.cur-on button { cursor: none; }
+  html.cur-on:not([data-cur="arrow"]), html.cur-on:not([data-cur="arrow"]) :is(a, button) { cursor: none; }
   .cur { display: grid; place-items: center; position: fixed; z-index: 200; left: 0; top: 0; box-sizing: border-box; width: var(--s, 20px); height: var(--s, 20px); color: #f3f3f1; mix-blend-mode: difference; pointer-events: none; opacity: 0; font: 600 13px/1 var(--body); white-space: nowrap;
     transition: width .35s var(--out), height .35s var(--out), rotate .45s var(--out), scale .2s var(--out), background-color .25s, border-radius .35s var(--out), opacity .25s; }
   .cur::before, .cur::after { content: ''; position: absolute; transition: opacity .2s, inset .35s var(--out); }
@@ -65,6 +65,15 @@
   [data-cur="dot"] .cur.hit { --s: 34px; background: transparent; box-shadow: inset 0 0 0 1.5px #f3f3f1; }
   [data-cur="dot"] .cur.view { width: 88px; height: 88px; padding: 0; background: #f3f3f1; color: #161615; }
 
+  /* 6. 화살표(2026-12-30 사용자: "포인터도 sonder 처럼"). sondertattoolondon.com 방식만 참고: 브라우저 커서를 우리 그림으로 바꾸고(따라오는 지연 없음),
+     상태마다 그림이 다름 — 평소(종이색) / 누를 수 있는 곳(먹색으로 채움) / 글(I자) / 끌 수 있는 곳(꺾쇠와 네모) / 끄는 중. 그림은 우리가 그린 것 */
+  html[data-cur="arrow"] .cur { display: none; }
+  html[data-cur="arrow"], html[data-cur="arrow"] * { cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22%3E%3Cpath d=%22M4 3L4 24L10 18.5L14 28L18 26.2L14 17L22 17Z%22 fill=%22%23f3f3f1%22 stroke=%22%23f3f3f1%22 stroke-width=%224.5%22 stroke-linejoin=%22miter%22/%3E%3Cpath d=%22M4 3L4 24L10 18.5L14 28L18 26.2L14 17L22 17Z%22 fill=%22%23f3f3f1%22 stroke=%22%23161615%22 stroke-width=%221.6%22 stroke-linejoin=%22miter%22/%3E%3C/svg%3E") 4 3, auto; }
+  html[data-cur="arrow"] :is(p, h1, h2, h3, h4, h5, h6, input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea) { cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22%3E%3Cpath d=%22M12 5H20M16 5V27M12 27H20%22 stroke=%22%23f3f3f1%22 stroke-width=%224.6%22 stroke-linecap=%22square%22/%3E%3Cpath d=%22M12 5H20M16 5V27M12 27H20%22 stroke=%22%23161615%22 stroke-width=%221.8%22 stroke-linecap=%22square%22/%3E%3C/svg%3E") 16 16, text; }
+  html[data-cur="arrow"] :is(a, a *, button, button *, select, label, summary, [role="button"]) { cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22%3E%3Cpath d=%22M4 3L4 24L10 18.5L14 28L18 26.2L14 17L22 17Z%22 fill=%22%23f3f3f1%22 stroke=%22%23f3f3f1%22 stroke-width=%224.5%22 stroke-linejoin=%22miter%22/%3E%3Cpath d=%22M4 3L4 24L10 18.5L14 28L18 26.2L14 17L22 17Z%22 fill=%22%23161615%22 stroke=%22%23161615%22 stroke-width=%221.6%22 stroke-linejoin=%22miter%22/%3E%3C/svg%3E") 4 3, pointer; }
+  html[data-cur="arrow"] :is([data-drag], [data-drag] *) { cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22%3E%3Cpath d=%22M9 11L5 16L9 21M23 11L27 16L23 21%22 stroke=%22%23f3f3f1%22 stroke-width=%224.6%22 stroke-linecap=%22square%22/%3E%3Cpath d=%22M9 11L5 16L9 21M23 11L27 16L23 21%22 stroke=%22%23161615%22 stroke-width=%221.8%22 stroke-linecap=%22square%22/%3E%3Crect x=%2211.6%22 y=%2211.6%22 width=%228.8%22 height=%228.8%22 fill=%22%23f3f3f1%22/%3E%3Crect x=%2213.0%22 y=%2213.0%22 width=%226%22 height=%226%22 fill=%22%23f3f3f1%22 stroke=%22%23161615%22 stroke-width=%221.6%22/%3E%3C/svg%3E") 16 16, grab; }
+  html[data-cur="arrow"] :is([data-drag].dragging, [data-drag].dragging *) { cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22%3E%3Cpath d=%22M11 12L8 16L11 20M21 12L24 16L21 20%22 stroke=%22%23f3f3f1%22 stroke-width=%224.6%22 stroke-linecap=%22square%22/%3E%3Cpath d=%22M11 12L8 16L11 20M21 12L24 16L21 20%22 stroke=%22%23161615%22 stroke-width=%221.8%22 stroke-linecap=%22square%22/%3E%3Crect x=%2211.6%22 y=%2211.6%22 width=%228.8%22 height=%228.8%22 fill=%22%23f3f3f1%22/%3E%3Crect x=%2213.0%22 y=%2213.0%22 width=%226%22 height=%226%22 fill=%22%23161615%22 stroke=%22%23161615%22 stroke-width=%221.6%22/%3E%3C/svg%3E") 16 16, grabbing; }
+
   /* 시안에서만: 포인터 고르는 단추 줄 */
   .curpick { display: flex; position: fixed; z-index: 90; left: 12px; bottom: 52px; background: var(--ink); color: var(--paper); font-size: 13px; }
   .curpick button { height: 36px; padding: 0 12px; color: inherit; opacity: .6; }
@@ -75,20 +84,40 @@
 .sharp { filter: blur(10px); opacity: 0; transform: translateY(12px); transition: filter 1s var(--out), opacity 1s var(--out), transform 1s var(--out); }
 .sharp.in { filter: none; opacity: 1; transform: none; }
 
-/* 왼쪽으로 흘러가는 상품 줄 */
-.flow { position: relative; padding: 72px 0 24px; overflow: hidden; }
-.flow .head { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--pad); margin-bottom: 24px; }
+/* 왼쪽으로 흘러가는 상품 줄 (움직임은 draft8.js의 marquee: 스크롤하면 빨라지고, 위로 스크롤하면 거꾸로, 손으로 끌 수 있음) */
+.flow { position: relative; padding: 72px 0 40px; overflow: hidden; }
+.flow .head { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--pad); margin-bottom: 32px; }
 .flow h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
-.flow .track { display: flex; gap: 16px; width: max-content; animation: flow var(--flow, 60s) linear infinite; }
-.flow:hover .track, .flow:focus-within .track, .flow.paused .track { animation-play-state: paused; }
-@keyframes flow { to { transform: translateX(calc(-50% - 8px)); } }
-.fcard { flex: 0 0 clamp(200px, 20vw, 300px); transition: opacity .45s var(--out), transform .6s var(--out); }
+.flow .track { display: flex; gap: 20px; width: max-content; padding: 16px 0 24px; will-change: transform; touch-action: pan-y; user-select: none; }
+.fcard { flex: 0 0 clamp(200px, 20vw, 300px); transform-origin: 50% 100%; transition: transform .7s var(--out), opacity .45s var(--out); }
+.fcard:nth-child(4n+1) { transform: rotate(-2.2deg) translateY(8px); } .fcard:nth-child(4n+2) { transform: rotate(1.4deg); }
+.fcard:nth-child(4n+3) { transform: rotate(-.8deg) translateY(12px); } .fcard:nth-child(4n) { transform: rotate(2deg) translateY(4px); }
 .fcard .pic { aspect-ratio: 3 / 4; overflow: hidden; background: var(--concrete); }
-.fcard .nm { margin-top: 10px; font-size: 14px; } .fcard .pr { font-size: 13px; color: var(--graphite); font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .flow .track:hover .fcard { opacity: .45; } .flow .track .fcard:hover { opacity: 1; transform: translateY(-8px) rotate(-1.2deg); } }
+.fcard .pic img { pointer-events: none; transition: transform 1.1s var(--out); }
+.fcard .cap { padding: 10px 12px 12px; background: var(--concrete); transition: background-color .35s, color .35s; }
+.fcard .nm { font-size: 14px; } .fcard .pr { font-size: 13px; color: var(--graphite); font-variant-numeric: tabular-nums; transition: color .35s; }
+@media (hover: hover) {
+  .flow .track:hover .fcard { opacity: .5; }
+  .flow .track .fcard:hover, .flow .track .fcard:focus-visible { opacity: 1; transform: rotate(0) translateY(-14px) scale(1.03); }
+  .fcard:hover .cap, .fcard:focus-visible .cap { background: var(--ink); color: var(--paper); } .fcard:hover .pr, .fcard:focus-visible .pr { color: var(--paper); }
+  .fcard:hover .pic img { transform: scale(1.05); }
+}
 .flow .fpause { width: 44px; height: 44px; display: grid; place-items: center; }
 .flow .fpause svg { width: 18px; height: 18px; fill: currentColor; }
-@media (prefers-reduced-motion: reduce) { .flow .track { animation: none; } .flow { overflow-x: auto; } .sharp { filter: none; opacity: 1; transform: none; } }
+
+/* 크게 흐르는 표어(꾸밈). 스크롤 속도·방향에 반응 */
+.bigflow { overflow: hidden; padding: 56px 0 8px; }
+.bigflow .track { display: flex; width: max-content; will-change: transform; }
+.bigflow span { flex: none; padding-right: .42em; font-size: clamp(72px, 13.5vw, 220px); font-weight: 700; line-height: 1; letter-spacing: -.045em; white-space: nowrap; }
+.bigflow span:nth-child(even) { color: var(--paper); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }   /* 획이 겹치는 안쪽 선은 종이색 채움이 덮음 */
+
+/* 스크롤에 맞춰 낱말이 하나씩 또렷해짐 / 카드가 차례로 올라옴 (값은 draft8.js의 scrub이 넣음) */
+[data-words] .w { display: inline-block; will-change: filter, opacity; }
+[data-rise] > * { will-change: transform, opacity; }
+/* 아래 고정 단추의 글이 구역마다 바뀜 */
+.dock .btn .lab { display: inline-block; transition: transform .35s var(--out), opacity .25s; }
+.dock .btn.swap .lab { transform: translateY(8px); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .flow { overflow-x: auto; } .sharp { filter: none; opacity: 1; transform: none; } .fcard, .fcard:nth-child(n) { transform: none; } }
 
 /* 아래 고정 단추(첫 화면을 지나면 나타남) */
 .dock { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translate(-50%, 90px); transition: transform .6s var(--out); }
