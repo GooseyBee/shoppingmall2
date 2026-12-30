@@ -78,7 +78,7 @@ const its = [
   {id: 823, dir: 'P760', name: '트위드 칼라 카디건', price: 159000, sec: '새로 들어온 옷', g: 49},
 ], tri = D6.$('#tri');
 // 멈춤 단추는 옆으로 넘기는 칸(.tri) 밖, wrap에 둠
-tri.innerHTML = its.map(it => `<a class="col" data-cur="${it.sec} 보기" href="list.html?g=${it.g}" aria-label="${it.sec} 보러 가기"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<span class="mlabel">${it.sec}</span></a>`).join('');
+tri.innerHTML = its.map(it => `<a class="col" data-cur-label="${it.sec} 보기" href="list.html?g=${it.g}" aria-label="${it.sec} 보러 가기"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<span class="mlabel">${it.sec}</span></a>`).join('');
 D6.$('#mid').innerHTML = its.map((it, i) => `<span data-i="${i}">${it.sec}</span>`).join('');
 const cols = [...tri.children], vids = cols.map(c => c.querySelector('video'));
 D6.$('#dots').innerHTML = its.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');

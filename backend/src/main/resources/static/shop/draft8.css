@@ -1,16 +1,74 @@
 /* 시안 8 공통 (2026-12-30). 사용자: "디자인을 또 다시해볼거야 … 마우스 포인터 디자인, 호버했을때 동적인것, 목록에서 사이즈 선택하면 바로 카트, 첫페이지 세 섹션, 왼쪽으로 흘러가는 캐러셀"
    구조만 참고(그림·문구·글꼴은 안 가져옴): sondertattoolondon.com · offform.net · deadlyponies.com · vonder.ai. draft6.css 위에 얹음 */
 
-/* 마우스 포인터: 종이색 점(바탕과 색 반전). 누를 수 있는 곳에선 고리, 영상 칸에선 글자가 든 원. 마우스가 있는 화면에서만 */
-.cur { display: none; }
+/* 마우스 포인터 (2026-12-30 사용자: "마우스 포인터를 점 말고 다른 디자인으로 바꿔봐"). 옷 만드는 곳의 표시에서 가져온 4가지 + 비교용 점.
+   html[data-cur]로 고름: plus 재단 십자 / frame 모서리 틀 / button 단추 / stitch 박음질 / dot 점. 마우스가 있는 화면에서만 */
+.cur, .curpick { display: none; }
 @media (hover: hover) and (pointer: fine) {
   html.cur-on, html.cur-on a, html.cur-on button { cursor: none; }
-  .cur { display: block; position: fixed; z-index: 200; left: 0; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #f3f3f1; mix-blend-mode: difference; pointer-events: none; opacity: 0;
-    transition: width .35s var(--out), height .35s var(--out), margin .35s var(--out), background .25s, opacity .25s; display: grid; place-items: center; font: 600 13px/1 var(--body); color: transparent; white-space: nowrap; }
+  .cur { display: grid; place-items: center; position: fixed; z-index: 200; left: 0; top: 0; box-sizing: border-box; width: var(--s, 20px); height: var(--s, 20px); color: #f3f3f1; mix-blend-mode: difference; pointer-events: none; opacity: 0; font: 600 13px/1 var(--body); white-space: nowrap;
+    transition: width .35s var(--out), height .35s var(--out), rotate .45s var(--out), scale .2s var(--out), background-color .25s, border-radius .35s var(--out), opacity .25s; }
+  .cur::before, .cur::after { content: ''; position: absolute; transition: opacity .2s, inset .35s var(--out); }
+  .cur span { display: none; }
   .cur.show { opacity: 1; }
-  .cur.link { width: 34px; height: 34px; margin: -17px 0 0 -17px; background: transparent; box-shadow: inset 0 0 0 1.5px #f3f3f1; }
-  .cur.view { width: 88px; height: 88px; margin: -44px 0 0 -44px; background: #f3f3f1; color: #161615; mix-blend-mode: normal; }
-  .cur.down { transform-origin: center; scale: .82; }
+  .cur.down { scale: .8; }
+  /* 영상 칸 위: 글자가 든 판(공통). 섞기 끔, 글자는 먹색 위 종이색 또는 종이 위 먹색 */
+  .cur.view { mix-blend-mode: normal; width: auto; height: 44px; padding: 0 18px; }
+  .cur.view span { display: block; }
+
+  /* 1. 재단 십자: 가는 십자. 누를 수 있는 곳에선 45도 돌아 X(초크 표시), 영상 위에선 종이색 판 */
+  [data-cur="plus"] .cur { --s: 22px; }
+  [data-cur="plus"] .cur::before { left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; background: currentColor; }
+  [data-cur="plus"] .cur::after { top: 0; bottom: 0; left: 50%; width: 1.5px; margin-left: -.75px; background: currentColor; }
+  [data-cur="plus"] .cur.hit { --s: 30px; rotate: 45deg; }
+  [data-cur="plus"] .cur.view { background: #f3f3f1; color: #161615; }
+  [data-cur="plus"] .cur.view::before, [data-cur="plus"] .cur.view::after { opacity: 0; }
+
+  /* 2. 모서리 틀: 네 귀퉁이 꺾쇠. 누를 수 있는 곳에선 넓어지고, 영상 위에선 글자를 감쌈 */
+  [data-cur="frame"] .cur { --s: 22px; --c: 7px; background:
+    linear-gradient(currentColor, currentColor) left top / var(--c) 1.5px, linear-gradient(currentColor, currentColor) left top / 1.5px var(--c),
+    linear-gradient(currentColor, currentColor) right top / var(--c) 1.5px, linear-gradient(currentColor, currentColor) right top / 1.5px var(--c),
+    linear-gradient(currentColor, currentColor) left bottom / var(--c) 1.5px, linear-gradient(currentColor, currentColor) left bottom / 1.5px var(--c),
+    linear-gradient(currentColor, currentColor) right bottom / var(--c) 1.5px, linear-gradient(currentColor, currentColor) right bottom / 1.5px var(--c);
+    background-repeat: no-repeat; }
+  [data-cur="frame"] .cur::before { left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; background: currentColor; }
+  [data-cur="frame"] .cur.hit { --s: 46px; --c: 10px; }
+  [data-cur="frame"] .cur.hit::before { opacity: 0; }
+  [data-cur="frame"] .cur.view { background-color: rgba(14,13,12,.78); --c: 9px; }
+  [data-cur="frame"] .cur.view::before { opacity: 0; }
+
+  /* 3. 단추: 구멍 네 개 난 단추. 누를 수 있는 곳에선 커지며 반 바퀴, 영상 위에선 종이색 큰 단추 */
+  [data-cur="button"] .cur { --s: 24px; border: 1.5px solid currentColor; border-radius: 50%; }
+  [data-cur="button"] .cur::before { inset: 0; border-radius: 50%; background:
+    radial-gradient(circle, currentColor 1.4px, transparent 1.9px) calc(50% - 3.5px) calc(50% - 3.5px) / 6px 6px,
+    radial-gradient(circle, currentColor 1.4px, transparent 1.9px) calc(50% + 3.5px) calc(50% - 3.5px) / 6px 6px,
+    radial-gradient(circle, currentColor 1.4px, transparent 1.9px) calc(50% - 3.5px) calc(50% + 3.5px) / 6px 6px,
+    radial-gradient(circle, currentColor 1.4px, transparent 1.9px) calc(50% + 3.5px) calc(50% + 3.5px) / 6px 6px; background-repeat: no-repeat; }
+  [data-cur="button"] .cur.hit { --s: 38px; rotate: 180deg; }
+  [data-cur="button"] .cur.view { width: 92px; height: 92px; padding: 0; background: #f3f3f1; color: #161615; border-color: #f3f3f1; box-shadow: inset 0 0 0 5px #f3f3f1, inset 0 0 0 6px #161615; }
+  [data-cur="button"] .cur.view::before { opacity: 0; }
+
+  /* 4. 박음질: 점선 고리가 천천히 돎. 누를 수 있는 곳에선 넓어지고, 영상 위에선 글자를 둘러쌈 */
+  [data-cur="stitch"] .cur { --s: 26px; }
+  [data-cur="stitch"] .cur::before { inset: 0; border: 1.5px dashed currentColor; border-radius: 50%; animation: stitch 9s linear infinite; }
+  [data-cur="stitch"] .cur::after { left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%; background: currentColor; }
+  [data-cur="stitch"] .cur.hit { --s: 44px; }
+  [data-cur="stitch"] .cur.hit::after { opacity: 0; }
+  [data-cur="stitch"] .cur.view { width: 96px; height: 96px; padding: 0; border-radius: 50%; background: rgba(14,13,12,.78); }
+  [data-cur="stitch"] .cur.view::before { inset: 5px; }
+  [data-cur="stitch"] .cur.view::after { opacity: 0; }
+  @keyframes stitch { to { rotate: 360deg; } }
+  @media (prefers-reduced-motion: reduce) { [data-cur="stitch"] .cur::before { animation: none; } .cur { transition: opacity .25s; } }
+
+  /* 5. 점(처음 안, 비교용) */
+  [data-cur="dot"] .cur { --s: 10px; border-radius: 50%; background: #f3f3f1; }
+  [data-cur="dot"] .cur.hit { --s: 34px; background: transparent; box-shadow: inset 0 0 0 1.5px #f3f3f1; }
+  [data-cur="dot"] .cur.view { width: 88px; height: 88px; padding: 0; background: #f3f3f1; color: #161615; }
+
+  /* 시안에서만: 포인터 고르는 단추 줄 */
+  .curpick { display: flex; position: fixed; z-index: 90; left: 12px; bottom: 52px; background: var(--ink); color: var(--paper); font-size: 13px; }
+  .curpick button { height: 36px; padding: 0 12px; color: inherit; opacity: .6; }
+  .curpick button[aria-pressed="true"] { opacity: 1; box-shadow: inset 0 -2px 0 var(--paper); }
 }
 
 /* 글자가 흐림에서 또렷하게(한 번) */
