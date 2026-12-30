@@ -16,7 +16,14 @@
 <link rel="stylesheet" href="draft6.css">
 <link rel="stylesheet" href="draft8.css">
 <style>
-:root { --r: 14px; --gut: 18px; --big: 'Familjen Grotesk', var(--body); }
+/* 큰 글자는 세리프(2026-12-30 사용자 승인). 영문 Instrument Serif, 한글 Noto Serif KR — 둘 다 OFL, 파일은 fonts/ */
+@font-face { font-family: 'Instrument Serif'; src: url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Instrument Serif'; src: url('fonts/instrument-serif-latin-400-italic.woff2') format('woff2'); font-weight: 400 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Noto Serif KR'; src: url('fonts/noto-serif-kr-korean-700-normal.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+:root { --r: 14px; --gut: 18px; --big: 'Instrument Serif', 'Noto Serif KR', 'AppleMyungjo', serif; }
+.pan.say p.lead, .val li, .feat .name, .love .word, .foot9 .bigl a, .faq9 h2, .bigflow span, .flow h2, .rv blockquote { font-family: var(--big); }
+.bigflow span:nth-child(even) { font-style: italic; }
+@media (hover: hover) { .row9:hover .nm9, .row9:focus-visible .nm9 { font-style: italic; } .row9 .go { font-style: normal; } }
 body { overflow-x: clip; }
 .top { background: rgba(243,243,241,.82); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--seam); }
 .kick { display: inline-flex; align-items: center; gap: 14px; font-size: 14px; font-weight: 600; }
@@ -25,7 +32,7 @@ body { overflow-x: clip; }
 /* 1. 큰 이름 + 겹친 영상 */
 .h9 { position: relative; height: calc(100svh - var(--top)); min-height: 600px; overflow: hidden; display: grid; place-items: center; }
 .h9 .kick { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); white-space: nowrap; z-index: 4; }
-.h9 h1 { margin: 0; position: relative; z-index: 2; display: flex; font-family: var(--big); font-weight: 700; font-size: 29vw; line-height: .8; letter-spacing: -.02em; color: var(--ink); pointer-events: none; user-select: none; }
+.h9 h1 { margin: 0; position: relative; z-index: 2; display: flex; font-family: var(--big); font-weight: 400; font-size: 34vw; line-height: .8; letter-spacing: .01em; color: var(--ink); pointer-events: none; user-select: none; }
 .h9 h1 span { display: block; overflow: hidden; padding-bottom: .04em; }
 .h9 h1 i { display: block; font-style: normal; transform: translateY(105%); transition: transform 1.3s var(--out); }
 .h9.in h1 i { transform: none; }
@@ -143,7 +150,7 @@ body { overflow-x: clip; }
 .foot9 a { background: linear-gradient(currentColor, currentColor) left bottom / 0 1.5px no-repeat; transition: background-size .5s var(--out); }
 .foot9 a:hover, .foot9 a:focus-visible { background-size: 100% 1.5px; }
 /* 큰 이름 글자 모양으로 영상을 오려 냄(SVG clipPath, 크기는 스크립트가 맞춤) */
-.wm { position: relative; margin-top: 40px; height: 25vw; }
+.wm { position: relative; margin-top: 40px; height: 27vw; }
 .wm #wmv { position: absolute; inset: 0; clip-path: url(#wmc); background: #3a3a37; }
 .wm video, .wm img { position: absolute; inset: 0; }
 .wm svg { position: absolute; width: 0; height: 0; }
@@ -152,7 +159,7 @@ body { overflow-x: clip; }
 
 @media (max-width: 760px) {
   :root { --gut: 8px; }
-  .h9 h1 { font-size: 33vw; } .h9 .kick { top: 4%; } .hv { width: 30vw; } .hv.a { left: 4vw; top: 16%; } .hv.b { left: 35vw; top: 60%; } .hv.c { right: 4vw; top: 12%; }
+  .h9 h1 { font-size: 36vw; } .h9 .kick { top: 4%; } .hv { width: 30vw; } .hv.a { left: 4vw; top: 16%; } .hv.b { left: 35vw; top: 60%; } .hv.c { right: 4vw; top: 12%; }
   .dock .btn { padding: 0 18px; min-height: 48px; }
   .pan .ph { width: 30vw; } .pan .ph.p2 { width: 32vw; } .pan .ph.p4 { width: 28vw; } .pan .ph.p3 { bottom: -2%; }
   .pan.say { min-height: 120vh; } .pan.say .mid9 { max-width: none; }
@@ -245,7 +252,7 @@ body { overflow-x: clip; }
     <div class="sm"><h3>카테고리</h3><div id="fcats"></div></div>
     <div class="sm"><h3>고객센터</h3><p>평일 10:00–17:00 (점심 12:30–13:30)</p><p>주말과 공휴일은 쉽니다.</p><p style="margin-top:14px">5만 원 이상 무료 배송</p><p>결제 후 3영업일 안에 출고</p></div>
   </div>
-  <div class="wm" aria-hidden="true"><svg><clipPath id="wmc" clipPathUnits="userSpaceOnUse"><text id="wmt" text-anchor="middle" font-family="'Familjen Grotesk', Pretendard, sans-serif" font-weight="700" letter-spacing="-.02em">ORAE</text></clipPath></svg><div id="wmv"></div></div>
+  <div class="wm" aria-hidden="true"><svg><clipPath id="wmc" clipPathUnits="userSpaceOnUse"><text id="wmt" text-anchor="middle" font-family="'Instrument Serif', serif" font-weight="400" letter-spacing="0">ORAE</text></clipPath></svg><div id="wmv"></div></div>
   <div class="end"><span>오래 입는 옷을 만듭니다.</span><span translate="no">ORAE — SEOUL — 2026</span></div>
 </footer>
 <div class="dock" id="dock"><a class="btn" href="list.html?g=49"><span class="lab">새로 들어온 옷 보기</span></a></div>
@@ -266,7 +273,7 @@ const its = [
 ];
 $('#hvs').innerHTML = its.map(it => `<a class="hv ${it.cls}" href="list.html?g=${it.g}" aria-label="${it.sec} 보러 가기" data-par="${it.par}"><span class="in"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<span class="tagl">${it.sec}</span></span></a>`).join('');
 $('#wmv').innerHTML = `<img src="${D7.poster(its[1])}" alt="">` + D7.video(its[1]);
-const wmFit = () => { const b = $('#wmv').getBoundingClientRect(), t = $('#wmt'); t.setAttribute('x', b.width / 2); t.setAttribute('y', b.height * .5 + b.width * .105); t.setAttribute('font-size', b.width * .3); };
+const wmFit = () => { const b = $('#wmv').getBoundingClientRect(), t = $('#wmt'); t.setAttribute('x', b.width / 2); t.setAttribute('y', b.height * .5 + b.width * .115); t.setAttribute('font-size', b.width * .34); };
 wmFit(); addEventListener('resize', wmFit); document.fonts && document.fonts.ready.then(wmFit);
 const hero = $('#hero'), hvids = [...hero.querySelectorAll('video')], wmvid = $('#wmv video');
 requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add('in')));
