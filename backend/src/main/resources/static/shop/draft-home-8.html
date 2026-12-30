@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#161615">
+<title>시안 8 — 세 구역 영상 + 흐르는 줄 (시험용) | ORAE</title>
+<!--
+  시안 8 첫 화면 (2026-12-30, Claude가 만든 안). 지금 첫 화면(7-가) 위에: 세 구역 이름(가운데 선), 왼쪽으로 흐르는 상품 줄, 마우스 포인터, 글자 또렷해지는 등장, 아래 고정 단추.
+  첫 화면 = 세로 영상 세 개가 나란히 화면 가득. 마우스를 올리면 그 칸이 넓어짐.
+  사용자 수정(2026-12-29): "맨밑 글씨와 버튼들 다 삭제 / 맨왼쪽 영상 바꿔주고 헤더에는 로고만 남기고 다른 요소들은 마우스 가까이 갈때만 나타나게"
+  → 칸 전체가 상품 링크, 맨 왼쪽은 칼라 MA-1 봄버 영상, 메뉴·아이콘·멈춤 단추는 마우스가 위쪽에 오거나 키보드 초점이 갈 때만(터치 화면은 항상 보임).
+  휴대폰은 옆으로 넘기는 칸(한 칸씩), 보이는 칸만 재생. 멈춤 단추 하나로 셋 다 멈춤.
+-->
+<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="draft8.css">
+<style>
+.tri { position: relative; height: 100svh; min-height: 560px; display: flex; gap: 2px; background: var(--ink); color: var(--paper); }
+.col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transition: flex-grow .9s var(--out); }
+.col video, .col img { position: absolute; inset: 0; }
+.col:focus-visible { outline-offset: -4px; }
+.wrap::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(rgba(14,13,12,.66), rgba(14,13,12,.62) 40%, rgba(14,13,12,0)); z-index: 2; pointer-events: none; }
+@media (hover: hover) and (min-width: 761px) { .tri:hover .col { flex-grow: .8; } .tri .col:hover, .tri .col:focus-within { flex-grow: 1.6; } }
+.wrap .vpause { position: absolute; z-index: 3; right: calc(var(--pad) - 2px); top: calc(var(--top) + 8px); }
+.wrap { position: relative; color: var(--paper); }
+@media (hover: hover) and (min-width: 761px) {
+  .top.on-photo:not(.solid) .menu, .top.on-photo:not(.solid) .icons, .wrap .vpause { opacity: 0; transition: opacity .45s var(--out); }
+  .top.on-photo.near .menu, .top.on-photo.near .icons, .top.on-photo:focus-within .menu, .top.on-photo:focus-within .icons, .wrap.near .vpause, .wrap .vpause:focus-visible { opacity: 1; }
+}
+.dots { display: none; }
+@media (max-width: 760px) {
+  .tri { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 4px; }
+  .tri::-webkit-scrollbar { display: none; }
+  .col { flex: 0 0 86vw; scroll-snap-align: start; }
+  .col:last-child { flex-basis: 100vw; }
+  .wrap::before { height: 140px; }
+  .dots { display: flex; position: absolute; z-index: 3; left: 0; right: 0; bottom: 12px; justify-content: center; gap: 6px; pointer-events: none; }
+  .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(243,243,241,.45); transition: width .4s var(--out), background .4s; }
+  .dots i.on { width: 18px; background: var(--paper); }
+}
+/* 시안 8: 가운데를 가로지르는 선과 구역 이름(offform 구조 참고) */
+.mid { position: absolute; z-index: 3; left: 0; right: 0; top: 50%; height: 1px; background: rgba(243,243,241,.55); pointer-events: none; }
+.mid span { position: absolute; top: 10px; padding: 4px 8px; background: rgba(14,13,12,.72); color: var(--paper); font-size: 13px; line-height: 1.3; white-space: nowrap; }
+.mid span::before { content: ''; position: absolute; left: 0; top: -10px; width: 1px; height: 10px; background: rgba(243,243,241,.8); }
+@media (max-width: 760px) { .mid { display: none; } .col .mlabel { position: absolute; left: 16px; bottom: 36px; padding: 4px 8px; background: rgba(14,13,12,.72); color: var(--paper); font-size: 13px; } }
+@media (min-width: 761px) { .col .mlabel { display: none; } }
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+<div class="wrap" data-hero>
+  <section class="tri" id="tri" aria-label="이번 시즌 옷 세 벌"></section>
+  <button class="vpause" id="vp"></button>
+  <div class="mid" id="mid" aria-hidden="true"></div>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+</div>
+<section class="flow" id="flow" aria-labelledby="flow-h">
+  <div class="head"><h2 id="flow-h" class="sharp">지금 많이 보는 옷</h2><button class="fpause" id="fp" aria-label="흐르는 줄 멈춤"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button></div>
+  <div class="track" id="track"></div>
+</section>
+<section class="newin" aria-labelledby="new-h">
+  <div class="head"><h2 id="new-h" class="sharp">새로 들어온 옷</h2><a class="link" href="list.html?g=49">전체 보기</a></div>
+  <div class="cards" id="cards"></div>
+</section>
+</main>
+<div class="dock" id="dock"><a class="btn" href="list.html?g=49">새로 들어온 옷 보기</a></div>
+<script src="draft6.js"></script>
+<script src="draft7.js"></script>
+<script src="draft8.js"></script>
+<script>
+D6.header(true); D6.footer(); D6.tag('시안 8 첫 화면');
+// 맨 왼쪽: 맨 오른쪽(붉은 배경·어두운 니트)과 비슷한 영상(사용자: "맨왼쪽 동영상을 맨오른쪽과 비슷한걸로 찾아서 바꿔")
+// 세 구역(Claude 제안, 사용자 결정 전): 영상 속 옷이 속한 진열 그룹으로 감. g 번호는 GET /api/products/{번호}의 path에서 확인
+const its = [
+  {id: 584, dir: 'P75', name: '오버사이즈 자켓', price: 377100, sec: '아우터', g: 2},
+  {id: 344, dir: 'P86', name: '박시 스터드 카디건', price: 290000, sec: '니트', g: 19},
+  {id: 823, dir: 'P760', name: '트위드 칼라 카디건', price: 159000, sec: '새로 들어온 옷', g: 49},
+], tri = D6.$('#tri');
+// 멈춤 단추는 옆으로 넘기는 칸(.tri) 밖, wrap에 둠
+tri.innerHTML = its.map(it => `<a class="col" data-cur="${it.sec} 보기" href="list.html?g=${it.g}" aria-label="${it.sec} 보러 가기"><img src="${D7.poster(it)}" alt="">${D7.video(it, 'metadata')}<span class="mlabel">${it.sec}</span></a>`).join('');
+D6.$('#mid').innerHTML = its.map((it, i) => `<span data-i="${i}">${it.sec}</span>`).join('');
+const cols = [...tri.children], vids = cols.map(c => c.querySelector('video'));
+D6.$('#dots').innerHTML = its.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
+const seen = new Set();
+const isPaused = D7.pauseButton(D6.$('#vp'), p => vids.forEach((v, i) => p ? v.pause() : seen.has(i) && D7.play(v)));
+// 보이는 칸만 재생(휴대폰에서 한 칸씩)
+const io = new IntersectionObserver(es => es.forEach(e => {
+  const i = cols.indexOf(e.target);
+  if (e.isIntersecting) { seen.add(i); if (!isPaused()) D7.play(vids[i]); } else { seen.delete(i); vids[i].pause(); }
+  if (e.isIntersecting && e.intersectionRatio > .6) [...D6.$('#dots').children].forEach((d, j) => d.classList.toggle('on', j === i));
+}), {root: matchMedia('(max-width: 760px)').matches ? tri : null, threshold: [0, .6]});
+cols.forEach(c => io.observe(c));
+document.addEventListener('visibilitychange', () => vids.forEach((v, i) => document.hidden || isPaused() ? v.pause() : seen.has(i) && D7.play(v)));
+// 마우스가 위쪽 150px 안으로 오면 메뉴·아이콘·멈춤 단추가 나타남
+const hd = D6.$('.top'), wrap = D6.$('.wrap');
+addEventListener('mousemove', e => { const n = e.clientY < 150; hd.classList.toggle('near', n); wrap.classList.toggle('near', n); }, {passive: true});
+document.addEventListener('mouseleave', () => { hd.classList.remove('near'); wrap.classList.remove('near'); });
+// 가운데 선 위 구역 이름은 칸이 넓어져도 그 칸 왼쪽에 붙어 다님
+const labels = [...D6.$('#mid').children];
+(function place() { cols.forEach((c, i) => labels[i].style.left = c.offsetLeft + 24 + 'px'); requestAnimationFrame(place); })();
+// 왼쪽으로 흘러가는 상품 줄(진열 49번 12개를 두 번 이어 붙여 끊김 없이). 마우스를 올리거나 단추로 멈춤
+(async () => {
+  const cs = (await D6.api('/display-groups/49/products').catch(() => [])).filter(c => c.imageUrl).slice(4, 16);
+  const one = (c, dup) => `<a class="fcard" href="product.html?id=${c.productId}"${dup ? ' aria-hidden="true" tabindex="-1"' : ''}><div class="pic"><img src="${D6.esc(c.imageUrl)}" alt="${dup ? '' : D6.esc(c.productName)}" loading="lazy"></div><div class="nm">${D6.esc(c.productName)}</div><div class="pr">${D6.won(c.price.salePrice)}</div></a>`;
+  D6.$('#track').innerHTML = cs.map(c => one(c)).join('') + cs.map(c => one(c, true)).join('');
+})();
+const flow = D6.$('#flow'), fp = D6.$('#fp');
+fp.addEventListener('click', () => { const p = flow.classList.toggle('paused'); fp.setAttribute('aria-label', p ? '흐르는 줄 다시 움직이기' : '흐르는 줄 멈춤'); fp.querySelector('svg').innerHTML = p ? '<path d="M8 5l11 7-11 7z"/>' : '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'; });
+// 아래 고정 단추: 첫 화면을 지나면 나타나고, 바닥에 닿으면 숨음
+new IntersectionObserver(([e]) => D6.$('#dock').classList.toggle('on', !e.isIntersecting && scrollY > 100), {threshold: 0}).observe(D6.$('.wrap'));
+new IntersectionObserver(([e]) => { if (e.isIntersecting) D6.$('#dock').classList.remove('on'); }, {threshold: .2}).observe(D6.$('.foot'));
+D8.cursor(); D8.sharp();
+D6.newin(D6.$('#cards'), 4);
+</script>
+</body>
+</html>

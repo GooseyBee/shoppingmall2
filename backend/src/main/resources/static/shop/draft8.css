@@ -1,0 +1,40 @@
+/* 시안 8 공통 (2026-12-30). 사용자: "디자인을 또 다시해볼거야 … 마우스 포인터 디자인, 호버했을때 동적인것, 목록에서 사이즈 선택하면 바로 카트, 첫페이지 세 섹션, 왼쪽으로 흘러가는 캐러셀"
+   구조만 참고(그림·문구·글꼴은 안 가져옴): sondertattoolondon.com · offform.net · deadlyponies.com · vonder.ai. draft6.css 위에 얹음 */
+
+/* 마우스 포인터: 종이색 점(바탕과 색 반전). 누를 수 있는 곳에선 고리, 영상 칸에선 글자가 든 원. 마우스가 있는 화면에서만 */
+.cur { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  html.cur-on, html.cur-on a, html.cur-on button { cursor: none; }
+  .cur { display: block; position: fixed; z-index: 200; left: 0; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #f3f3f1; mix-blend-mode: difference; pointer-events: none; opacity: 0;
+    transition: width .35s var(--out), height .35s var(--out), margin .35s var(--out), background .25s, opacity .25s; display: grid; place-items: center; font: 600 13px/1 var(--body); color: transparent; white-space: nowrap; }
+  .cur.show { opacity: 1; }
+  .cur.link { width: 34px; height: 34px; margin: -17px 0 0 -17px; background: transparent; box-shadow: inset 0 0 0 1.5px #f3f3f1; }
+  .cur.view { width: 88px; height: 88px; margin: -44px 0 0 -44px; background: #f3f3f1; color: #161615; mix-blend-mode: normal; }
+  .cur.down { transform-origin: center; scale: .82; }
+}
+
+/* 글자가 흐림에서 또렷하게(한 번) */
+.sharp { filter: blur(10px); opacity: 0; transform: translateY(12px); transition: filter 1s var(--out), opacity 1s var(--out), transform 1s var(--out); }
+.sharp.in { filter: none; opacity: 1; transform: none; }
+
+/* 왼쪽으로 흘러가는 상품 줄 */
+.flow { position: relative; padding: 72px 0 24px; overflow: hidden; }
+.flow .head { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--pad); margin-bottom: 24px; }
+.flow h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.flow .track { display: flex; gap: 16px; width: max-content; animation: flow var(--flow, 60s) linear infinite; }
+.flow:hover .track, .flow:focus-within .track, .flow.paused .track { animation-play-state: paused; }
+@keyframes flow { to { transform: translateX(calc(-50% - 8px)); } }
+.fcard { flex: 0 0 clamp(200px, 20vw, 300px); transition: opacity .45s var(--out), transform .6s var(--out); }
+.fcard .pic { aspect-ratio: 3 / 4; overflow: hidden; background: var(--concrete); }
+.fcard .nm { margin-top: 10px; font-size: 14px; } .fcard .pr { font-size: 13px; color: var(--graphite); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .flow .track:hover .fcard { opacity: .45; } .flow .track .fcard:hover { opacity: 1; transform: translateY(-8px) rotate(-1.2deg); } }
+.flow .fpause { width: 44px; height: 44px; display: grid; place-items: center; }
+.flow .fpause svg { width: 18px; height: 18px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .flow .track { animation: none; } .flow { overflow-x: auto; } .sharp { filter: none; opacity: 1; transform: none; } }
+
+/* 아래 고정 단추(첫 화면을 지나면 나타남) */
+.dock { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translate(-50%, 90px); transition: transform .6s var(--out); }
+.dock.on { transform: translate(-50%, 0); }
+.dock .btn { min-height: 52px; padding: 0 30px; box-shadow: 0 0 0 1px var(--paper), 0 0 0 2px var(--ink); gap: 14px; }
+.dock .btn::before, .dock .btn::after { content: ''; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; transition: background .3s; }
+.dock .btn:hover::before, .dock .btn:hover::after { background: currentColor; }

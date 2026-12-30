@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 8 — 목록에서 바로 담기 (시험용) | ORAE</title>
+<!--
+  시안 8 상품 목록 (2026-12-30, Claude가 만든 안). 사용자: "상품 목록에서 사이즈, 컬러선택하면 바로 카트에담기는 방식 사용하기"
+  구조 참고(구조만): deadlyponies.com/collections/sale — 카드에 마우스를 올리면 사진 아래 띠.
+  카드에 마우스를 올리면(휴대폰은 "담기"를 누르면) 사이즈 줄이 나오고, 사이즈를 누르면 바로 장바구니에 담김.
+  지금 API만 씀: 목록 GET /api/display-groups/{g}/products(sizes·colors), 단품 번호 GET /api/products/{번호}(variants), 담기 POST /api/cart/items {productVariantId, quantity}.
+  색이 여러 개인 상품은 색을 먼저 고름(우리 설계: 색상=단품). 품절 사이즈는 눌리지 않음.
+-->
+<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="draft8.css">
+<style>
+.lhead { display: flex; justify-content: space-between; align-items: baseline; padding: 40px var(--pad) 20px; }
+.lhead h1 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); font-weight: 600; letter-spacing: -.03em; }
+.lhead span { font-size: 14px; color: var(--graphite); font-variant-numeric: tabular-nums; }
+.grid8 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 12px; padding: 0 var(--pad) 96px; }
+.pc { position: relative; }
+.pc .shot { position: relative; overflow: hidden; }
+.pc .pic { position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; background: var(--concrete); }
+.pc .pic img { transition: transform 1s var(--out); }
+.pc:hover .pic img { transform: scale(1.03); }
+.pc .meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 14px; }
+.pc .meta .pr { color: var(--graphite); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 바로 담기 띠 */
+.qb { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(243,243,241,.94); padding: 10px 12px 12px; transform: translateY(101%); transition: transform .45s var(--out); }
+.pc:hover .qb, .pc:focus-within .qb, .pc.open .qb { transform: none; }
+.qb .t { font-size: 13px; color: var(--graphite); margin-bottom: 6px; min-height: 20px; }
+.qb .t b { color: var(--ink); font-weight: 600; }
+.qb .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.qb button { min-width: 44px; height: 40px; padding: 0 10px; border: 1px solid var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background .2s, color .2s; }
+.qb button:hover:not(:disabled), .qb button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.qb button:disabled { border-color: var(--seam); color: #8a8a85; text-decoration: line-through; cursor: not-allowed; }
+.qb .colors { margin-bottom: 8px; }
+.tap { display: none; position: absolute; z-index: 2; right: 8px; top: 8px; height: 44px; padding: 0 14px; background: rgba(243,243,241,.94); font-size: 13px; font-weight: 600; }
+@media (hover: none) { .tap { display: block; } }
+@media (max-width: 760px) { .grid8 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 8px; } .pc .meta { flex-direction: column; gap: 0; } .qb button { height: 44px; } }
+.toast { position: fixed; z-index: 60; right: var(--pad); top: calc(var(--top) + 12px); max-width: 320px; padding: 14px 16px; background: var(--ink); color: var(--paper); font-size: 14px; transform: translateY(-20px); opacity: 0; pointer-events: none; transition: transform .45s var(--out), opacity .45s var(--out); }
+.toast.on { transform: none; opacity: 1; pointer-events: auto; }
+.toast a { text-decoration: underline; text-underline-offset: 3px; margin-left: 10px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1">
+  <div class="lhead"><h1 id="title" class="sharp">새로 들어온 옷</h1><span id="count"></span></div>
+  <div class="grid8" id="grid"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="draft6.js"></script>
+<script src="draft8.js"></script>
+<script>
+D6.header(false); D6.footer(); D6.tag('시안 8 목록 바로 담기');
+const g = Number(new URLSearchParams(location.search).get('g')) || 49;
+const grid = D6.$('#grid'), toast = D6.$('#toast');
+const post = (p, body) => fetch('/api' + p, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+  .then(async r => { const d = await r.json().catch(() => ({})); if (r.ok) return d; throw new Error(d.message || `담지 못했습니다(${r.status})`); });
+const detail = new Map();   // 상품 번호 → 단품 목록(처음 올렸을 때 한 번만 가져옴)
+const variants = id => { if (!detail.has(id)) detail.set(id, D6.api('/products/' + id).then(d => d.variants)); return detail.get(id); };
+let tt = 0;
+function say(html) { toast.innerHTML = html; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 5000); }
+
+function card(c) {
+  const multi = (c.colors || []).length > 1, sizes = c.sizes || [];
+  const a = document.createElement('article'); a.className = 'pc'; a.dataset.id = c.productId; a.dataset.color = multi ? '' : (c.colors[0] || {}).code || '';
+  a.innerHTML = `<div class="shot"><a class="pic" href="product.html?id=${c.productId}"><img src="${D6.esc(c.imageUrl)}" alt="${D6.esc(c.productName)}" loading="lazy"></a>
+    ${c.purchasable && !c.soldOut ? `<button class="tap" aria-expanded="false">담기</button>
+    <div class="qb" role="group" aria-label="${D6.esc(c.productName)} 바로 담기">
+      <div class="t" aria-live="polite">${multi ? '색을 고르세요' : '사이즈를 누르면 담깁니다'}</div>
+      ${multi ? `<div class="row colors">${c.colors.map(x => `<button data-color="${x.code}" aria-pressed="false">${D6.esc(x.name)}</button>`).join('')}</div>` : ''}
+      <div class="row sizes">${sizes.map(s => `<button data-size="${s.code}"${s.soldOut ? ' disabled aria-label="' + D6.esc(s.name) + ' 품절"' : ' aria-label="' + D6.esc(s.name) + ' 사이즈 담기"'}>${D6.esc(s.name)}</button>`).join('')}</div>
+    </div>` : `<div class="qb" style="transform:none"><div class="t">품절</div></div>`}</div>
+    <div class="meta"><a href="product.html?id=${c.productId}">${D6.esc(c.productName)}</a><span class="pr">${D6.won(c.price.salePrice)}</span></div>`;
+  return a;
+}
+
+grid.addEventListener('mouseover', e => { const pc = e.target.closest('.pc'); if (pc) variants(Number(pc.dataset.id)).catch(() => {}); });
+grid.addEventListener('click', async e => {
+  const pc = e.target.closest('.pc'); if (!pc) return;
+  const tap = e.target.closest('.tap'), colorBtn = e.target.closest('button[data-color]'), sizeBtn = e.target.closest('button[data-size]');
+  const t = pc.querySelector('.qb .t'), id = Number(pc.dataset.id);
+  if (tap) { const o = pc.classList.toggle('open'); tap.setAttribute('aria-expanded', String(o)); tap.textContent = o ? '닫기' : '담기'; return; }
+  if (colorBtn) {   // 색을 고르면 그 색에서 품절인 사이즈를 막음
+    pc.dataset.color = colorBtn.dataset.color;
+    pc.querySelectorAll('button[data-color]').forEach(b => b.setAttribute('aria-pressed', String(b === colorBtn)));
+    const vs = await variants(id);
+    pc.querySelectorAll('[data-size]').forEach(b => { const v = vs.find(v => v.color.code === pc.dataset.color && v.size.code === b.dataset.size); b.disabled = !v || v.soldOut || v.saleStopped; });
+    t.textContent = '사이즈를 누르면 담깁니다'; return;
+  }
+  if (!sizeBtn || sizeBtn.disabled) return;
+  if (!pc.dataset.color) { t.textContent = '색을 먼저 고르세요'; return; }
+  const name = pc.querySelector('.meta a').textContent;
+  sizeBtn.disabled = true; t.textContent = '담는 중';
+  try {
+    const v = (await variants(id)).find(v => v.color.code === pc.dataset.color && v.size.code === sizeBtn.dataset.size);
+    if (!v || v.soldOut || v.saleStopped) throw new Error('지금은 담을 수 없는 사이즈입니다');
+    await post('/cart/items', {productVariantId: v.productVariantId, quantity: 1});
+    await D8.bag();
+    t.innerHTML = `<b>${D6.esc(sizeBtn.textContent)}</b> 담았습니다`;
+    say(`${D6.esc(name)} ${D6.esc(sizeBtn.textContent)} 사이즈를 담았습니다<a href="cart.html">장바구니 보기</a>`);
+    sizeBtn.disabled = false;
+  } catch (err) { t.textContent = err.message; say(D6.esc(err.message)); sizeBtn.disabled = false; }
+});
+
+(async () => {
+  const cs = (await D6.api(`/display-groups/${g}/products`).catch(() => [])).filter(c => c.imageUrl);
+  D6.$('#count').textContent = `상품 ${cs.length}개`;
+  grid.append(...cs.slice(0, 40).map(card));
+})();
+D8.cursor(); D8.sharp();
+</script>
+</body>
+</html>
