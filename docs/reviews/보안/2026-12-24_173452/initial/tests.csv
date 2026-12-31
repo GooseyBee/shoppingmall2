@@ -1,0 +1,31 @@
+﻿클래스,메서드,상태,비고
+AllowedIpTest,비우면_모두_적으면_그_IP만(),SUCCESSFUL,-
+ProdSettingsCheckTest,비었거나_개발용_값이_남으면_모두_알려줌(),SUCCESSFUL,-
+ProdSettingsCheckTest,AI_상담을_켜면_번호와_키가_있어야_함(),SUCCESSFUL,-
+ProdSettingsCheckTest,연습용_AI_상담은_운영에서_못_씀(),SUCCESSFUL,-
+ProdSettingsCheckTest,필수_값이_다_있으면_통과(),SUCCESSFUL,-
+AgentGatewayTest,스위치가_꺼져_있으면_바깥으로_나가지_않고_바로_거절(),SUCCESSFUL,-
+AgentGatewayTest,켰는데_환경_번호가_없으면_서버를_켤_때_알림(),SUCCESSFUL,-
+AgentGatewayTest,글과_멈춤_이벤트(),SUCCESSFUL,-
+AgentGatewayTest,승인_메아리는_처리됐는지와_가리키는_호출을_읽음(),SUCCESSFUL,-
+AgentGatewayTest,도구_호출_이벤트는_이름_입력_권한을_꺼냄(),SUCCESSFUL,-
+AgentGatewayTest,거절된_도구_호출은_denied(),SUCCESSFUL,-
+AdminPermissionMatrixTest,손님_로그인이나_로그인_없이는_관리자_API에_못_들어간다(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+AdminPermissionMatrixTest,모든_관리자_API는_역할의_권한대로만_열린다(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+OtherMemberAccessTest,다른_손님의_번호로는_보지도_바꾸지도_못한다(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,취소한_뒤_늦게_들어온_돈이_남아_있으면_기다림(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,끝난_주문만_있으면_탈퇴할때_바로_옮기고_비움_금액은_남음(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,예시_주문의_끝난날은_보존기한과_맞음_반품중이거나_환불실패면_끝나지_않음(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,보관_기한_다음날부터_보관줄_3종을_지움(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,환불이_끝나지_않았으면_기다림(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,이름없는_회원은_받는분_이름으로_보관(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,옮긴_주문의_불량_반품은_관리자가_받고_끝나면_다시_비우고_기한을_늘림(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,비회원_철회는_진행중이면_끝날때까지_조회되고_끝나면_옮겨져_조회할수_없음(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,진행중_주문이_있으면_아무것도_옮기지_않고_마지막_주문이_끝나면_모두_옮김_미결제는_옮기지_않고_비움(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,끝난_주문은_5년이_지나면_비우고_그때_탈퇴하면_옮기지_않음(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,미결제_취소는_직접_취소했어도_30일_뒤에_비움(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+PrivacyFlowTest,예시_주문을_모두_비워도_DB제약에_걸리지_않고_개인정보가_남지_않음(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+SecurityProbeTest,다른_사이트에서_보낸_바꾸는_요청은_Origin을_보고_거절(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+SecurityProbeTest,SQL_주입_글자를_넣어도_서버_오류가_없고_다른_사람_자료가_안_나온다(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+SecurityProbeTest,이미지인_척하는_파일은_막고_앞부분만_이미지인_파일도_이미지로만_내보낸다(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가
+SecurityProbeTest,모든_응답에_보안_머리글이_붙고_관리자는_더_좁은_CSP(),NOT_RUN,Docker 소켓 접근 거부로 격리 MySQL 생성 불가

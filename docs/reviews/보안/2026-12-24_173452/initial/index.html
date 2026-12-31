@@ -1,0 +1,13 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>3차 보안 점검 | shoppingmall2</title>
+<style>body{max-width:840px;margin:4% auto;padding:0 18px;color:#142f49;font:17px/1.65 system-ui;overflow-wrap:anywhere}img{width:100%;margin:10px 0}a{color:#00695c}small{color:#506277}</style>
+<small>shoppingmall2　/　2026-12-24 17:34:52 +0900　/　부분 검증</small><h1>3차 보안 점검</h1>
+<p><b>30건 중 11건 실행, 모두 통과</b>　실행률 36.7% · 실행분 통과율 100%</p>
+<p>Docker 소켓 접근이 거부되어 격리 MySQL을 만들지 못했습니다. 기존 DB에는 접속하지 않았습니다. 통합 테스트 19건은 세 회차 모두 미실행으로, 해당 영역의 보안 상태는 판단할 수 없습니다.</p>
+<a href="trend.svg"><img src="trend.svg" alt="1~3차 각각 통과 11, 실패 0, 미실행 19"></a>
+<p>1·2차와 클래스 및 메서드 목록이 같고 통과·실패·미실행 건수도 같습니다. 기준 커밋은 e4d91a5에서 669f14a로 바뀌었습니다.</p>
+<a href="results.svg"><img src="results.svg" alt="단위 3개 클래스 통과, 통합 4개 클래스 미실행"></a>
+<h2>설정 및 Git 확인 5건</h2><ul><li>루트와 backend의 .env 모두 Git 제외</li><li>Git 추적 중인 *.env, *.pem, *.p12, *.jks 파일 0개</li><li>Git 추적 중인 backend/uploads 하위 파일 0개</li><li>운영 설정에 세션 쿠키 secure: true 명시</li><li>운영 설정에 two-factor-required: true 명시</li></ul>
+<p>파일 기준으로 확인했으며 운영 환경의 실제 적용 여부는 확인하지 않았습니다.</p>
+<h2>실행 기록</h2><p>임시 복사본을 JDK 21과 Gradle 로컬 캐시 JAR로 직접 컴파일했습니다. MySQL 드라이버를 제외했고 Gradle 전체 빌드와 클래스 경로가 다를 수 있습니다. JUnit Platform 6.1.3으로 7개 클래스를 탐색하고 단위 테스트 3개 클래스만 실행했습니다.</p>
+<small>커밋 669f14a9554abfc44e35d62e6e6be898dc80c9dc · 미커밋 변경 있음<br>Java SHA-256 8fa57e80e4a9317bef7605b08cac781222157e1b44f21d8e2166055742a4f51f<br>저장소 기준 backend/src/main 및 backend/src/test 아래 Java 파일의 상대 경로순으로 경로, 널 문자, 파일 내용을 해시했습니다.</small>
+<p><a href="tests.csv">테스트별 결과</a> · <a href="configuration.csv">설정 확인</a> · <a href="history.csv">누적 기록</a> · <a href="../../2026-12-24_171033/index.html">1차</a> · <a href="../../2026-12-24_171503/index.html">2차</a></p></html>

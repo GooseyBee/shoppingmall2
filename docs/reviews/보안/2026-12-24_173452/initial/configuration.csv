@@ -1,0 +1,6 @@
+﻿점검 항목,판정
+루트와 backend의 .env 모두 Git 제외,확인
+"Git 추적 중인 *.env, *.pem, *.p12, *.jks 파일 0개",확인
+Git 추적 중인 backend/uploads 하위 파일 0개,확인
+운영 설정에 세션 쿠키 secure: true 명시,확인
+운영 설정에 two-factor-required: true 명시,확인

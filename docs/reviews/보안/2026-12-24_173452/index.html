@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>3차 보안 점검 | shoppingmall2</title>
+<style>body{max-width:840px;margin:4% auto;padding:0 18px;color:#142f49;font:17px/1.65 system-ui;overflow-wrap:anywhere}img{width:100%;margin:10px 0}a{color:#00695c}small{color:#506277}</style>
+<small>shoppingmall2　/　2026-12-24 17:46:19 +0900　/　3차 후속 실행</small><h1>3차 보안 점검</h1>
+<p><b>30건 모두 통과</b>　실패 0건 · 미실행 0건 · 실행률 100% · 실행분 통과율 100%</p>
+<p>17시 34분에 미실행으로 남았던 통합 테스트 19건이 모두 통과했습니다. 관리자 권한 2건, 회원 간 접근 분리 1건, 개인정보 처리 12건, 웹 보안 4건입니다.</p>
+<a href="trend.svg"><img src="trend.svg" alt="1·2차 각각 11건 통과, 19건 미실행. 3차 30건 통과. 전 회차 실패 0건"></a>
+<p>세 회차의 테스트 목록은 같습니다. 1·2차보다 실행률이 63.3%p 올랐습니다. 앞선 회차에서 통합 테스트를 실행하지 않아 해당 영역의 보안 수준 변화를 비교할 수는 없습니다.</p>
+<a href="results.svg"><img src="results.svg" alt="단위 테스트 11건과 통합 테스트 19건 모두 통과"></a>
+<a href="results.svg"><img src="results.svg" alt="단위 3개 클래스 통과, 통합 4개 클래스 미실행"></a>
+<h2>설정 및 Git 확인 5건</h2><ul><li>루트와 backend의 .env 모두 Git 제외</li><li>Git 추적 중인 *.env, *.pem, *.p12, *.jks 파일 0개</li><li>Git 추적 중인 backend/uploads 하위 파일 0개</li><li>운영 설정에 세션 쿠키 secure: true 명시</li><li>운영 설정에 two-factor-required: true 명시</li></ul>
+<p>파일 기준으로 확인했으며 운영 환경의 실제 적용 여부는 확인하지 않았습니다.</p>
+<h2>실행 기록</h2>
+<p><a href="initial/index.html">3차 최초 기록(17:34)</a>과 커밋은 같지만 Java 소스 지문이 달라 단위 테스트 11건도 다시 실행했습니다. 최종 집계에는 17:46:19~17:46:52 KST에 실행한 7개 클래스의 JUnit 결과만 반영했습니다.</p>
+<p>임시 복사본에서 JDK 21과 Gradle 9.9.4 오프라인 모드를 사용했습니다. Docker MySQL 8.4.13의 임시 저장소에 Flyway로 스키마와 예시 데이터를 만들었습니다. 기존 DB와 기존 .env는 사용하지 않았으며 실행 후 컨테이너를 삭제했습니다.</p>
+<p>준비 중 암호화 키 누락과 V53 예시 데이터의 정렬 규칙 충돌로 초기화가 두 차례 중단됐습니다. 임시 키를 생성하고 프로젝트 설정과 같은 utf8mb4_0900_as_cs로 새 스키마를 만들어 해결했습니다.</p>
+<small>커밋 669f14a9554abfc44e35d62e6e6be898dc80c9dc · 미커밋 변경 있음<br>Java SHA-256 c6e99803f5f86ff497c17b4ce62f9159f0c8a3c337368475925e5823c0c8e414<br>저장소 기준 backend/src/main 및 backend/src/test 아래 Java 파일의 상대 경로순으로 경로, 널 문자, 파일 내용을 해시했습니다.</small>
+<p><a href="tests.csv">테스트별 결과</a> · <a href="configuration.csv">설정 확인</a> · <a href="../history.csv">누적 기록</a> · <a href="../2026-12-24_171033/index.html">1차</a> · <a href="../2026-12-24_171503/index.html">2차</a></p></html>

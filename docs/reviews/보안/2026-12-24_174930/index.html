@@ -1,0 +1,18 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>4차 보안 점검 | shoppingmall2</title>
+<style>body{max-width:840px;margin:4% auto;padding:0 18px;color:#142f49;font:17px/1.65 system-ui;overflow-wrap:anywhere}img{width:100%;margin:10px 0}a{color:#00695c}small{color:#506277}</style>
+<small>shoppingmall2　/　2026-12-24 17:49:30 KST</small>
+<h1>4차 보안 점검 · 회원정보와 관리자 로그인</h1>
+<p><b>68건 모두 통과</b>　실패 0건 · 미실행 0건 · 실행률 100% · 실행분 통과율 100%</p>
+<p>3차와 동일한 30건을 다시 실행하고 회원 및 관리자 기능을 다루는 기존 테스트 4개 클래스 전체를 추가했습니다. 추가 38건에는 배송지와 등급 이력 등 일반 기능도 포함됩니다.</p>
+<h2>추가로 확인한 보호 기능</h2>
+<ul><li>회원 계정과 정보 11건 중 계정 복구, 비밀번호 오류 잠금, 인증번호 사용 및 발송 제한, 탈퇴 처리 등을 확인했습니다.</li>
+<li>관리자 기능 21건 중 첫 로그인 시 2단계 인증 등록과 비밀번호 변경, 반복 실패 시 잠금, 인증 초기화 후 기존 세션 해제, 회원 세션 분리와 권한 변경 등을 확인했습니다.</li>
+<li>회원 관리 3건에서 정지 회원의 로그인 제한, 조회 권한과 등급 이력을 확인했습니다.</li>
+<li>다운로드 3건에서 조회 전용 계정의 다운로드 거부, 접근 기록과 스프레드시트 수식 실행 방지를 확인했습니다.</li></ul>
+<a href="results.svg"><img src="results.svg" alt="11개 클래스별 통과 건수"></a>
+<a href="trend.svg"><img src="trend.svg" alt="1·2차 각 11건, 3차 30건, 4차 68건 통과"></a>
+<h2>범위와 환경</h2>
+<p>JDK 21과 Gradle 9.9.4로 임시 복사본에서 기존 회귀 테스트를 실행했습니다. Docker MySQL 8.4.13의 임시 저장소에 예시 데이터를 생성하고 일회용 키와 계정을 사용했습니다. 기존 DB와 운영 서비스는 사용하지 않았습니다.</p>
+<p>Git 제외 및 추적 상태, 운영 설정 파일의 보안 쿠키와 2단계 인증 설정 등 5건도 다시 확인했습니다. 운영 환경의 실제 적용 상태와 테스트 밖의 침입 가능성은 판단할 수 없습니다.</p>
+<small>커밋 1b9502690d010fc6424ecf1c8396e220bb3888ba · 미커밋 변경 있음<br>Java SHA-256 c6e99803f5f86ff497c17b4ce62f9159f0c8a3c337368475925e5823c0c8e414</small>
+<p><a href="tests.csv">테스트별 결과</a> · <a href="configuration.csv">설정 확인</a> · <a href="../history.csv">누적 기록</a> · <a href="../2026-12-24_173452/index.html">3차 보고서</a></p></html>
