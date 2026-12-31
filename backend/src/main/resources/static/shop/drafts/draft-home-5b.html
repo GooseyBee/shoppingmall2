@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f3f1">
-<title>시안 5-가 — 사진 아래를 어둡게 (시험용) | ORAE</title>
+<title>시안 5-나 — 문구를 사진 밖으로 (시험용) | ORAE</title>
 <!--
   시험용 시안 5 (2026-12-29). 사용자: "입자가 더 곱고 퀄리티 높게". 시안 4를 바탕으로 알갱이를 WebGL로 바꿈(글자 안 2px 간격, 데스크톱 약 2만 개).
   시안 4 (2026-12-28). 사용자: "동적이지만 seamless, 스크롤해도 자연스러운 transition,
@@ -201,19 +202,23 @@ dialog.qa::backdrop { background: rgba(22, 22, 21, .42); }
   .caption { pointer-events: auto; }
 }
 
-/* 시안 5-가: 사진 아래쪽을 천천히 어둡게(문구 대비 확보). 사진 위 흰 글씨는 그대로 */
-.full::after { inset: 36% 0 0; background: linear-gradient(to bottom, rgba(14,13,12,0) 0%, rgba(14,13,12,.06) 18%, rgba(14,13,12,.22) 40%, rgba(14,13,12,.46) 66%, rgba(14,13,12,.62) 100%); }
-@media (max-width: 760px) { .full::after { inset: 28% 0 0; } }
+/* 시안 5-나: 문구를 사진 밖, 아래 종이 띠로 뺌. 사진은 같은 자리 그대로(앞 장면과 어긋나지 않게) 두고 띠가 아래에서 올라와 덮음 */
+.full::after { display: none; }
+.caption { left: 0; right: 0; bottom: 0; align-items: flex-end; padding: 28px var(--pad) clamp(24px, 4.5vh, 44px); background: var(--paper); color: var(--ink); transform: translateY(calc((1 - var(--c, 0)) * 100%)); }
+.caption small { color: var(--graphite); opacity: 1; }
+.caption .btn { background: var(--ink); color: var(--paper); }
+.caption .btn:hover { background: #000; }
+@media (max-width: 760px) { .caption { align-items: flex-start; padding-top: 22px; gap: 18px; } }
 </style>
 </head>
 <body>
-<a class="skip" href="#main">본문 바로가기</a>
+<a class="skip" href="drafts/draft-home-5b.html#main">본문 바로가기</a>
 <header class="top">
   <button class="burger" aria-label="메뉴 열기"><svg viewBox="0 0 24 24"><path d="M3 7.5h18M3 12h18M3 16.5h18"/></svg></button>
-  <a class="logo" href="draft-home-5.html" translate="no">ORAE</a>
-  <nav class="menu" aria-label="주 메뉴"><a href="list.html?g=2">Shop</a><a href="list.html?g=49">New</a><a href="#">Best</a><a href="#">Collection</a><a href="about.html">About</a></nav>
+  <a class="logo" href="drafts/draft-home-5.html" translate="no">ORAE</a>
+  <nav class="menu" aria-label="주 메뉴"><a href="list.html?g=2">Shop</a><a href="list.html?g=49">New</a><a href="drafts/draft-home-5b.html#">Best</a><a href="drafts/draft-home-5b.html#">Collection</a><a href="about.html">About</a></nav>
   <div class="icons">
-    <a class="search" href="#" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+    <a class="search" href="drafts/draft-home-5b.html#" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
     <a href="mypage.html" aria-label="내 정보"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4-5.8 7.5-5.8s6.3 1.8 7.5 5.8"/></svg></a>
     <a class="bag" href="cart.html" aria-label="장바구니"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12.5H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="count" hidden>0</span></a>
   </div>

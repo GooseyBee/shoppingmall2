@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f3f1">
@@ -12,7 +13,7 @@
   스크롤을 가로채지 않음: 구역이 화면 3개 높이이고, 안쪽 칸이 sticky로 서 있는 동안 내린 만큼 단계가 바뀜
 -->
 <link rel="preload" href="img/P109/P109_1.jpg" as="image">
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .years { position: relative; height: 340svh; }
 .stick { position: sticky; top: var(--top); height: calc(100svh - var(--top)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -72,7 +73,7 @@
   <div class="cards" id="cards"></div>
 </section>
 </main>
-<script src="draft6.js"></script>
+<script src="home.js"></script>
 <script>
 D6.header(false); D6.footer(); D6.tag('6-라 오래 입은 해');
 // 단계마다: 숫자, 사진 확대 배율·중심, 사진 설명

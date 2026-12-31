@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ORAE</title>
@@ -10,11 +11,11 @@
   sondertattoolondon.com의 구성과 움직임 방식을 우리 내용으로 옮김(2026-12-30 직접 읽음). 그림·글·글꼴·코드는 가져오지 않음.
   구성(위→아래): 큰 이름 + 겹친 영상 3장 / 먹색 판 + 낱말이 또렷해지는 글 / 붙어 있는 낱말 목록 / 크게 흐르는 글 + 기울어진 카드 줄
                / 한 벌 소개 판 / 카테고리 줄 / 큰 낱말 뒤 후기 카드 / 자주 묻는 질문 / 펼쳐지는 사진 띠 / 먹색 바닥 + 영상이 비치는 큰 이름
-  글은 이미 있는 것만 씀: about.html의 문장, 카테고리·상품·후기·FAQ는 API. 영상 경로는 videoUrl이 비어 있어 직접 적음(draft7.js와 같음).
+  글은 이미 있는 것만 씀: about.html의 문장, 카테고리·상품·후기·FAQ는 API. 영상 경로는 videoUrl이 비어 있어 직접 적음(home-video.js와 같음).
   API(읽기만): /display-groups/{g}/products, /products/{id}, /products/{id}/reviews, /categories, /faqs, /cart
 -->
-<link rel="stylesheet" href="draft6.css">
-<link rel="stylesheet" href="draft8.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="home-motion.css">
 <style>
 /* 큰 글자는 세리프(2026-12-30 사용자 승인). 영문 Instrument Serif, 한글 Noto Serif KR — 둘 다 OFL, 파일은 fonts/ */
 @font-face { font-family: 'Instrument Serif'; src: url('fonts/instrument-serif-latin-400-normal.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
@@ -69,7 +70,7 @@ body { overflow-x: clip; }
 .val .fl { position: absolute; width: 13vw; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--concrete); }
 .val .fl.f1 { left: 6vw; top: 8%; } .val .fl.f2 { right: 7vw; bottom: 9%; }
 
-/* 4. 흐르는 글 + 카드(draft8.css) — 카드를 판 모양으로 */
+/* 4. 흐르는 글 + 카드(home-motion.css) — 카드를 판 모양으로 */
 .bigflow { padding-top: 24px; }
 .fcard { padding: 8px; border-radius: var(--r); background: var(--concrete); }
 .fcard .pic { border-radius: 8px; } .fcard .cap { background: transparent; padding: 10px 6px 6px; }
@@ -257,9 +258,9 @@ body { overflow-x: clip; }
 </footer>
 <div class="dock" id="dock"><a class="btn" href="list.html?g=49"><span class="lab">새로 들어온 옷 보기</span></a></div>
 
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
-<script src="draft8.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
+<script src="home-motion.js"></script>
 <script>
 D6.header(false);
 const $ = D6.$, esc = D6.esc, won = D6.won, get = p => D6.api(p).catch(() => null);

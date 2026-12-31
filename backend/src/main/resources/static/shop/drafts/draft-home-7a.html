@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#161615">
@@ -12,7 +13,7 @@
   → 칸 전체가 상품 링크, 맨 왼쪽은 칼라 MA-1 봄버 영상, 메뉴·아이콘·멈춤 단추는 마우스가 위쪽에 오거나 키보드 초점이 갈 때만(터치 화면은 항상 보임).
   휴대폰은 옆으로 넘기는 칸(한 칸씩), 보이는 칸만 재생. 멈춤 단추 하나로 셋 다 멈춤.
 -->
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .tri { position: relative; height: 100svh; min-height: 560px; display: flex; gap: 2px; background: var(--ink); color: var(--paper); }
 .col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transition: flex-grow .9s var(--out); }
@@ -51,8 +52,8 @@
   <div class="cards" id="cards"></div>
 </section>
 </main>
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
 <script>
 D6.header(true); D6.footer(); D6.tag('7-가 세 벌 나란히');
 // 맨 왼쪽: 맨 오른쪽(붉은 배경·어두운 니트)과 비슷한 영상(사용자: "맨왼쪽 동영상을 맨오른쪽과 비슷한걸로 찾아서 바꿔")

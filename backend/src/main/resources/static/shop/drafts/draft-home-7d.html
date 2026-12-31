@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#161615">
@@ -11,7 +12,7 @@
   화면에 보이는 영상만 재생. 오른쪽에 몇 번째인지 표시(누르면 그 옷으로). 4벌 뒤에 새로 들어온 옷.
 -->
 <link rel="preload" href="img/P109/P109_1.jpg" as="image">
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 html { scroll-snap-type: y proximity; }
 .reel { position: relative; color: var(--paper); background: var(--ink); }
@@ -51,14 +52,14 @@ html { scroll-snap-type: y proximity; }
 </section>
 </main>
 <button class="vpause" id="vp" style="position:fixed;z-index:21;left:calc(var(--pad) - 10px);top:calc(var(--top) + 6px);color:var(--paper)"></button>
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
 <script>
 const IT = D7.ITEMS;
 D6.header(true); D6.footer(); D6.tag('7-라 한 화면에 한 벌씩');
 const reel = D6.$('#reel'), rail = D6.$('#rail');
 reel.innerHTML = IT.map((it, i) => { const H = i ? 'h2' : 'h1'; return `<section class="pan" id="pan${i + 1}" aria-label="${i + 1}번째 옷"><img src="${D7.poster(it)}" alt="">${D7.video(it, i ? 'none' : 'auto')}<div class="cap"><small>${i + 1} / ${IT.length}</small><${H}>${it.name}</${H}><div class="pr">${D6.won(it.price)}</div><a class="btn light" href="product.html?id=${it.id}">보러 가기<span class="vh"> — ${it.name}</span></a></div><a class="link next" href="${i < IT.length - 1 ? '#pan' + (i + 2) : '#newin'}">${i < IT.length - 1 ? '다음 옷' : '새로 들어온 옷'}</a></section>`; }).join('');
-rail.innerHTML = IT.map((it, i) => `<a href="#pan${i + 1}" aria-label="${i + 1}번째 옷 ${it.name}"${i ? '' : ' aria-current="true"'}>${String(i + 1).padStart(2, '0')}</a>`).join('');
+rail.innerHTML = IT.map((it, i) => `<a href="drafts/draft-home-7d.html#pan${i + 1}" aria-label="${i + 1}번째 옷 ${it.name}"${i ? '' : ' aria-current="true"'}>${String(i + 1).padStart(2, '0')}</a>`).join('');
 const P = [...reel.children], V = P.map(p => p.querySelector('video')), R = [...rail.children];
 const vis = new Set();
 const isPaused = D7.pauseButton(D6.$('#vp'), p => V.forEach((v, i) => p ? v.pause() : vis.has(i) && D7.play(v)));

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,8 +14,8 @@
   → 칸 전체가 상품 링크, 맨 왼쪽은 칼라 MA-1 봄버 영상, 메뉴·아이콘·멈춤 단추는 마우스가 위쪽에 오거나 키보드 초점이 갈 때만(터치 화면은 항상 보임).
   휴대폰은 옆으로 넘기는 칸(한 칸씩), 보이는 칸만 재생. 멈춤 단추 하나로 셋 다 멈춤.
 -->
-<link rel="stylesheet" href="draft6.css">
-<link rel="stylesheet" href="draft8.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="home-motion.css">
 <style>
 .tri { position: relative; height: 100svh; min-height: 560px; display: flex; gap: 2px; background: var(--ink); color: var(--paper); }
 .col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; transition: flex-grow .9s var(--out); }
@@ -66,9 +67,9 @@
 </section>
 </main>
 <div class="dock" id="dock"><a class="btn" href="list.html?g=2"><span class="lab">아우터 보기</span></a></div>
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
-<script src="draft8.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
+<script src="home-motion.js"></script>
 <script>
 D6.header(true); D6.footer(); D6.tag('시안 8 첫 화면');
 // 맨 왼쪽: 맨 오른쪽(붉은 배경·어두운 니트)과 비슷한 영상(사용자: "맨왼쪽 동영상을 맨오른쪽과 비슷한걸로 찾아서 바꿔")

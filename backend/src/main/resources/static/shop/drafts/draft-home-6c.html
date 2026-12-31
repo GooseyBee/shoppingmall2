@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f3f1">
@@ -10,7 +11,7 @@
   보기 크기를 바꾸면 사진이 제자리에서 미끄러지듯 다시 놓임(View Transitions, 지원 안 하면 바로 바뀜).
   참고한 구조: 5000.WORLD (Awwwards Nominee 2026-12-27, 'adjustable boutique grid')
 -->
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding: 56px var(--pad) 28px; }
 .intro h1 { margin: 0; font: 600 clamp(28px, 3.6vw, 52px)/1.12 var(--body); letter-spacing: -.03em; max-width: 14em; }
@@ -65,7 +66,7 @@
 </div>
 <div class="grid" id="grid" data-v="m" aria-live="polite"></div>
 </main>
-<script src="draft6.js"></script>
+<script src="home.js"></script>
 <script>
 D6.header(false); D6.footer(); D6.tag('6-다 크기 바꾸는 격자');
 const grid = D6.$('#grid');

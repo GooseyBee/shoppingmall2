@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시안 7-다 — 액자에서 화면 가득 (시험용) | ORAE</title>
@@ -10,7 +11,7 @@
   그 위에 한 줄 문장. 스크롤은 막지 않음(내리는 만큼만 넓어짐). 움직임 줄이기 설정이면 액자 그대로.
 -->
 <link rel="preload" href="img/P109/P109_1.jpg" as="image">
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .stage { position: relative; height: 230svh; }
 .pin { position: sticky; top: var(--top); height: calc(100svh - var(--top)); overflow: hidden; }
@@ -45,11 +46,11 @@
       <small>2026 가을 겨울</small>
       <h1 id="nm"></h1>
       <div class="pr" id="pr"></div>
-      <div class="row"><a class="btn" id="go" href="#">보러 가기</a><a class="link" href="list.html?g=49">새로 들어온 옷 전체</a></div>
+      <div class="row"><a class="btn" id="go" href="drafts/draft-home-7c.html#">보러 가기</a><a class="link" href="list.html?g=49">새로 들어온 옷 전체</a></div>
       <p class="note">실측 사이즈와 소재, 관리 방법을 옷마다 적어 두었습니다.</p>
     </div>
     <div class="frame" id="frame"></div>
-    <div class="after" id="after" aria-hidden="true"><p>한 벌을 고르면,<br>여러 해를 입습니다.</p><a class="btn light" id="go2" href="#" tabindex="-1">이 옷 보기</a></div>
+    <div class="after" id="after" aria-hidden="true"><p>한 벌을 고르면,<br>여러 해를 입습니다.</p><a class="btn light" id="go2" href="drafts/draft-home-7c.html#" tabindex="-1">이 옷 보기</a></div>
     <button class="vpause" id="vp"></button>
   </div>
 </section>
@@ -58,8 +59,8 @@
   <div class="cards" id="cards"></div>
 </section>
 </main>
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
 <script>
 const it = D7.ITEMS[0];
 D6.header(false); D6.footer(); D6.tag('7-다 액자에서 화면 가득');

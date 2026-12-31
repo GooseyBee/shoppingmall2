@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f3f3f1">
@@ -11,7 +12,7 @@
   참고한 구조: Vonder (Awwwards Site of the Day 2026-12-28) — 그쪽은 인물 누끼가 글자 앞. 우리는 누끼가 없어 사진 칸을 글자 아래쪽에 겹침
 -->
 <link rel="preload" href="img/P21/P21_1.jpg" as="image">
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .top .logo { opacity: 0; transition: opacity .3s var(--out); }
 .top.show-logo .logo { opacity: 1; }
@@ -61,7 +62,7 @@
   <div class="cards" id="cards"></div>
 </section>
 </main>
-<script src="draft6.js"></script>
+<script src="home.js"></script>
 <script>
 const top6 = D6.header(false); D6.footer(); D6.tag('6-나 잡지 표지');
 const cover = D6.$('.cover'), mast = D6.$('#mast'), logo = D6.$('.top .logo');

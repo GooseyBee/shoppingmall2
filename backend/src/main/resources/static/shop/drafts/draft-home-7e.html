@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시안 7-마 — 영상과 옷 정보 반반 (시험용) | ORAE</title>
@@ -10,7 +11,7 @@
   아래 작은 목록으로 다른 옷을 고름. 8초마다 다음, 멈춤 단추. 사진 위 글자가 없어 대비 걱정이 없음.
 -->
 <link rel="preload" href="img/P109/P109_1.jpg" as="image">
-<link rel="stylesheet" href="draft6.css">
+<link rel="stylesheet" href="home.css">
 <style>
 .split { display: grid; grid-template-columns: 1fr 1fr; height: calc(100svh - var(--top)); min-height: 560px; }
 .media { position: relative; overflow: hidden; background: var(--ink); }
@@ -62,8 +63,8 @@
   <div class="cards" id="cards"></div>
 </section>
 </main>
-<script src="draft6.js"></script>
-<script src="draft7.js"></script>
+<script src="home.js"></script>
+<script src="home-video.js"></script>
 <script>
 const IT = D7.ITEMS, DUR = 8000;
 D6.header(false); D6.footer(); D6.tag('7-마 영상과 옷 정보 반반');

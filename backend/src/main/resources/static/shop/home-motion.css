@@ -1,5 +1,5 @@
 /* 시안 8 공통 (2026-12-30). 사용자: "디자인을 또 다시해볼거야 … 마우스 포인터 디자인, 호버했을때 동적인것, 목록에서 사이즈 선택하면 바로 카트, 첫페이지 세 섹션, 왼쪽으로 흘러가는 캐러셀"
-   구조만 참고(그림·문구·글꼴은 안 가져옴): sondertattoolondon.com · offform.net · deadlyponies.com · vonder.ai. draft6.css 위에 얹음 */
+   구조만 참고(그림·문구·글꼴은 안 가져옴): sondertattoolondon.com · offform.net · deadlyponies.com · vonder.ai. home.css 위에 얹음 */
 
 /* 마우스 포인터 (2026-12-30 사용자: "마우스 포인터를 점 말고 다른 디자인으로 바꿔봐"). 옷 만드는 곳의 표시에서 가져온 4가지 + 비교용 점.
    html[data-cur]로 고름: plus 재단 십자 / frame 모서리 틀 / button 단추 / stitch 박음질 / dot 점. 마우스가 있는 화면에서만 */
@@ -84,7 +84,7 @@
 .sharp { filter: blur(10px); opacity: 0; transform: translateY(12px); transition: filter 1s var(--out), opacity 1s var(--out), transform 1s var(--out); }
 .sharp.in { filter: none; opacity: 1; transform: none; }
 
-/* 왼쪽으로 흘러가는 상품 줄 (움직임은 draft8.js의 marquee: 스크롤하면 빨라지고, 위로 스크롤하면 거꾸로, 손으로 끌 수 있음) */
+/* 왼쪽으로 흘러가는 상품 줄 (움직임은 home-motion.js의 marquee: 스크롤하면 빨라지고, 위로 스크롤하면 거꾸로, 손으로 끌 수 있음) */
 .flow { position: relative; padding: 72px 0 40px; overflow: hidden; }
 .flow .head { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--pad); margin-bottom: 32px; }
 .flow h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
@@ -111,7 +111,7 @@
 .bigflow span { flex: none; padding-right: .42em; font-size: clamp(72px, 13.5vw, 220px); font-weight: 700; line-height: 1; letter-spacing: -.045em; white-space: nowrap; }
 .bigflow span:nth-child(even) { color: var(--paper); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }   /* 획이 겹치는 안쪽 선은 종이색 채움이 덮음 */
 
-/* 스크롤에 맞춰 낱말이 하나씩 또렷해짐 / 카드가 차례로 올라옴 (값은 draft8.js의 scrub이 넣음) */
+/* 스크롤에 맞춰 낱말이 하나씩 또렷해짐 / 카드가 차례로 올라옴 (값은 home-motion.js의 scrub이 넣음) */
 [data-words] .w { display: inline-block; will-change: filter, opacity; }
 [data-rise] > * { will-change: transform, opacity; }
 /* 아래 고정 단추의 글이 구역마다 바뀜 */

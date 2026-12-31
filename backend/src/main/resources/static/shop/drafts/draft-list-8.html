@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시안 8 — 목록에서 바로 담기 (시험용) | ORAE</title>
@@ -11,8 +12,8 @@
   지금 API만 씀: 목록 GET /api/display-groups/{g}/products(sizes·colors), 단품 번호 GET /api/products/{번호}(variants), 담기 POST /api/cart/items {productVariantId, quantity}.
   색이 여러 개인 상품은 색을 먼저 고름(우리 설계: 색상=단품). 품절 사이즈는 눌리지 않음.
 -->
-<link rel="stylesheet" href="draft6.css">
-<link rel="stylesheet" href="draft8.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="home-motion.css">
 <style>
 .lhead { display: flex; justify-content: space-between; align-items: baseline; padding: 40px var(--pad) 20px; }
 .lhead h1 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); font-weight: 600; letter-spacing: -.03em; }
@@ -49,8 +50,8 @@
   <div class="grid8" id="grid"></div>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="draft6.js"></script>
-<script src="draft8.js"></script>
+<script src="home.js"></script>
+<script src="home-motion.js"></script>
 <script>
 D6.header(false); D6.footer(); D6.tag('시안 8 목록 바로 담기');
 const g = Number(new URLSearchParams(location.search).get('g')) || 49;

@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f3f3f1">
-<title>시안 5-나 — 문구를 사진 밖으로 (시험용) | ORAE</title>
+<title>시안 4 — 첫 화면 (시험용) | ORAE</title>
 <!--
-  시험용 시안 5 (2026-12-29). 사용자: "입자가 더 곱고 퀄리티 높게". 시안 4를 바탕으로 알갱이를 WebGL로 바꿈(글자 안 2px 간격, 데스크톱 약 2만 개).
-  시안 4 (2026-12-28). 사용자: "동적이지만 seamless, 스크롤해도 자연스러운 transition,
+  시험용 시안 4 (2026-12-28). 사용자: "동적이지만 seamless, 스크롤해도 자연스러운 transition,
   첫 화면 스크롤을 내릴 때 조그마한 particle들이 모여서 쌓인다는 느낌" (모토: 오래 입는 옷)
   첫 장면: 흩어진 실오라기(사진 색) → 아래부터 차곡차곡 쌓여 ORAE → 같은 자리 사진으로 이어짐 → 글자 가운데서 사진이 퍼져 화면 가득
   매끄럽게: 스크롤을 가로채지 않고, 화면에 그리는 값만 스크롤을 부드럽게 따라감(지수 감쇠)
@@ -32,9 +31,6 @@
 html { -webkit-text-size-adjust: 100%; }
 html, body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.6 var(--body); letter-spacing: -.005em; overflow-x: clip; word-break: keep-all; }
 a { color: inherit; text-decoration: none; }
-a, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.skip { position: fixed; z-index: 100; left: 12px; top: -60px; padding: 10px 16px; background: var(--ink); color: var(--paper); font-size: 14px; transition: top .3s var(--out); }
-.skip:focus { top: 12px; }
 img { display: block; width: 100%; height: 100%; object-fit: cover; }
 button { font: inherit; color: inherit; cursor: pointer; }
 ::selection { background: var(--ink); color: var(--paper); }
@@ -61,15 +57,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* 첫 장면: 실오라기가 쌓여 글자 → 사진 */
 .hero { position: relative; height: 340vh; }
 .stage { position: sticky; top: var(--top); height: calc(100svh - var(--top)); overflow: hidden; background: var(--paper); }
-.full { position: absolute; inset: 0; clip-path: circle(0 at 50% 50%); }
+.full { position: absolute; inset: 0; clip-path: inset(50%); }
 .full img { object-position: 50% 24%; }
 .full::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(10, 10, 9, .5)); opacity: var(--c, 0); }
-#word, #dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-#word { opacity: 0; }
-#dust { z-index: 2; }
+#dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .cue { position: absolute; z-index: 2; left: var(--pad); right: var(--pad); bottom: 22px; display: grid; grid-template-columns: 1fr auto; gap: 10px 24px; font-size: 13px; color: var(--graphite); opacity: var(--q, 1); }
-.cue a { color: var(--ink); margin: -12px -8px; padding: 12px 8px; background-image: linear-gradient(var(--ink), var(--ink)); background-size: calc(100% - 16px) 1px; background-position: 8px calc(100% - 10px); background-repeat: no-repeat; }
-.cue a:hover { background-size: 0 1px; transition: background-size .4s var(--out); }
 .cue i { grid-column: 1 / -1; height: 1px; background: var(--seam); overflow: hidden; }
 .cue i::before { content: ''; display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--a, 0)); }
 .caption { position: absolute; z-index: 3; left: var(--pad); right: var(--pad); bottom: clamp(24px, 5vh, 56px); display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; color: var(--paper); opacity: var(--c, 0); pointer-events: none; }
@@ -125,7 +117,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card figure img { transition: transform 1.2s var(--out); }
 .card:hover figure img { transform: scale(1.035); }
 .card .meta { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0 28px; font-size: 14px; }
-.card .meta span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .card .meta span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .card .sold { color: var(--graphite); }
 .quick { position: absolute; right: 10px; top: calc(100% - 46px - 70px); width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--paper); display: grid; place-items: center; opacity: 0; transform: translateY(6px); transition: opacity .3s var(--out), transform .4s var(--out); }
@@ -145,7 +136,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .foot b { display: block; margin-bottom: 6px; color: var(--ink); font-weight: 600; }
 
 /* 빠른 담기 창 */
-dialog.qa { overscroll-behavior: contain; width: min(760px, calc(100vw - 32px)); padding: 0; border: 0; background: var(--paper); color: var(--ink); }
+dialog.qa { width: min(760px, calc(100vw - 32px)); padding: 0; border: 0; background: var(--paper); color: var(--ink); }
 dialog.qa[open] { animation: qa-in .32s var(--out); }
 dialog.qa::backdrop { background: rgba(22, 22, 21, .42); }
 @keyframes qa-in { from { opacity: 0; transform: translateY(14px); } }
@@ -197,40 +188,30 @@ dialog.qa::backdrop { background: rgba(22, 22, 21, .42); }
   .hero { height: auto; }
   .stage { position: relative; top: 0; --c: 1; }
   .full { clip-path: none; }
-  #dust, #word, .cue { display: none; }
+  #dust, .cue { display: none; }
   .caption { pointer-events: auto; }
 }
-
-/* 시안 5-나: 문구를 사진 밖, 아래 종이 띠로 뺌. 사진은 같은 자리 그대로(앞 장면과 어긋나지 않게) 두고 띠가 아래에서 올라와 덮음 */
-.full::after { display: none; }
-.caption { left: 0; right: 0; bottom: 0; align-items: flex-end; padding: 28px var(--pad) clamp(24px, 4.5vh, 44px); background: var(--paper); color: var(--ink); transform: translateY(calc((1 - var(--c, 0)) * 100%)); }
-.caption small { color: var(--graphite); opacity: 1; }
-.caption .btn { background: var(--ink); color: var(--paper); }
-.caption .btn:hover { background: #000; }
-@media (max-width: 760px) { .caption { align-items: flex-start; padding-top: 22px; gap: 18px; } }
 </style>
 </head>
 <body>
-<a class="skip" href="#main">본문 바로가기</a>
 <header class="top">
   <button class="burger" aria-label="메뉴 열기"><svg viewBox="0 0 24 24"><path d="M3 7.5h18M3 12h18M3 16.5h18"/></svg></button>
-  <a class="logo" href="draft-home-5.html" translate="no">ORAE</a>
-  <nav class="menu" aria-label="주 메뉴"><a href="list.html?g=2">Shop</a><a href="list.html?g=49">New</a><a href="#">Best</a><a href="#">Collection</a><a href="about.html">About</a></nav>
+  <a class="logo" href="drafts/draft-home-4.html">ORAE</a>
+  <nav class="menu" aria-label="주 메뉴"><a href="list.html?g=2">Shop</a><a href="list.html?g=49">New</a><a href="drafts/draft-home-4.html#">Best</a><a href="drafts/draft-home-4.html#">Collection</a><a href="about.html">About</a></nav>
   <div class="icons">
-    <a class="search" href="#" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
+    <a class="search" href="drafts/draft-home-4.html#" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a>
     <a href="mypage.html" aria-label="내 정보"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-4 4-5.8 7.5-5.8s6.3 1.8 7.5 5.8"/></svg></a>
     <a class="bag" href="cart.html" aria-label="장바구니"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12.5H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="count" hidden>0</span></a>
   </div>
 </header>
 
-<main id="main" tabindex="-1">
+<main>
 <section class="hero" id="hero" aria-label="2026 가을 겨울">
   <div class="stage" id="stage">
-    <h1 class="vh" translate="no">ORAE</h1>
+    <h1 class="vh">ORAE</h1>
     <div class="full" id="full"><img id="heroImg" src="img/P22/P22_1.jpg" alt="퍼 소매 다운 재킷을 입은 모델" fetchpriority="high"></div>
-    <canvas id="word" aria-hidden="true"></canvas>
     <canvas id="dust" aria-hidden="true"></canvas>
-    <div class="cue"><span aria-hidden="true">내려서 보기</span><a href="list.html?g=49">신상품 바로 보기</a><i aria-hidden="true"></i></div>
+    <div class="cue" aria-hidden="true"><span>2026 가을 겨울</span><span>내려서 보기</span><i></i></div>
     <div class="caption" id="caption">
       <div><small class="ln"><span>2026 가을 겨울</span></small><h2><span class="ln"><span>한 번의 선택이,</span></span><span class="ln"><span>더 오래 함께하는 옷</span></span></h2></div>
       <a class="btn" href="list.html?g=49" tabindex="-1">신상품 보기</a>
@@ -272,159 +253,119 @@ dialog.qa::backdrop { background: rgba(22, 22, 21, .42); }
 // 데이터: GET /categories, GET /display-groups/{id}/products, GET /products/{id}, POST /cart/items, GET /cart (새 데이터 없음)
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 첫 장면 — 고운 알갱이(WebGL). 한 가지 방법: 스크롤(목표) → 그리는 값 p가 매 프레임 부드럽게 따라감 → GPU가 알갱이 위치를 계산
-// p 구간: 0~.52 알갱이가 아래부터 쌓임 · .46~.60 같은 자리 사진 글자로 이어짐 · .60~.84 글자 가운데서 사진이 퍼짐 · .80~.93 문구
+// 첫 장면 — 한 가지 방법: 스크롤 위치(목표) → 그리는 값 p가 매 프레임 부드럽게 따라감 → 캔버스와 CSS 값
+// p 구간: 0~.52 실오라기가 아래부터 쌓임 · .46~.60 같은 자리 사진 글자로 이어짐 · .60~.86 글자 가운데서 사진이 퍼짐 · .84~1 문구
 document.documentElement.classList.toggle('js', !reduce);
-const heroFallback = () => { const s = $('#stage'); $('#dust').remove(); $('#word').remove(); $('.cue').remove(); $('#full').style.clipPath = 'none'; s.style.setProperty('--c', 1); $('#caption').classList.add('on'); $('#hero').style.height = 'auto'; s.style.position = 'relative'; s.style.top = '0'; };
 if (!reduce) (async () => {
-  const hero = $('#hero'), stage = $('#stage'), cv = $('#dust'), wcv = $('#word'), full = $('#full'), cap = $('#caption'), img = $('#heroImg'), cue = $('.cue');
-  const gl = cv.getContext('webgl', {premultipliedAlpha: true, antialias: false, alpha: true});
-  if (!gl) return heroFallback();                                  // WebGL이 없으면 사진과 문구를 바로 보여 줌
+  const hero = $('#hero'), stage = $('#stage'), cv = $('#dust'), full = $('#full'), cap = $('#caption'), img = $('#heroImg');
+  const ctx = cv.getContext('2d');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const span = (v, a, b) => clamp((v - a) / (b - a));
   const expo = t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
   const smooth = t => t * t * (3 - 2 * t);
+  let W = 0, H = 0, dpr = 1, N = 0, P = null, word = null, wb = null, cx0 = 0, cy0 = 0;
+  let target = 0, p = 0, last = performance.now(), visible = true, raf = 0, ready = false;
 
-  const VS = `
-attribute vec2 aS; attribute vec2 aK; attribute vec2 aT; attribute vec4 aM; attribute vec3 aC;
-uniform float uA, uTime, uDpr, uSettle, uMote; uniform vec2 uRes;
-varying vec3 vC; varying float vAl, vU;
-void main() {
-  float mote = step(9.0, aM.x);
-  float t = clamp((uA * 1.16 - aM.x) / 0.34, 0.0, 1.0);
-  float u = (1.0 - mote) * (t >= 1.0 ? 1.0 : 1.0 - pow(2.0, -10.0 * t));   // 빨리 떨어지고 살며시 멈춤
-  float v = 1.0 - u;
-  vec2 p = v * v * aS + 2.0 * v * u * aK + u * u * aT;
-  float amp = v * v * (mote > 0.5 ? 14.0 : 7.0);
-  p += vec2(sin(uTime * (0.35 + aM.y * 0.4) + aM.z), cos(uTime * (0.28 + aM.y * 0.3) + aM.z * 1.7)) * amp;
-  if (mote > 0.5) p.y = mod(p.y + uTime * (4.0 + aM.y * 8.0), uRes.y + 20.0) - 10.0;  // 떠다니는 먼지는 아주 천천히 내려감
-  vec2 c = p / uRes * 2.0 - 1.0; c.y = -c.y;
-  gl_Position = vec4(c, 0.0, 1.0);
-  gl_PointSize = mix(aM.w, uSettle, u) * uDpr;
-  vC = aC; vU = u;
-  vAl = mote > 0.5 ? (0.18 + aM.y * 0.3) * uMote : 0.22 + 0.78 * u;
-}`;
-  const FS = `
-precision mediump float;
-uniform float uFade; varying vec3 vC; varying float vAl, vU;
-void main() {
-  vec2 q = gl_PointCoord - 0.5;
-  float r = length(q);
-  float soft = 1.0 - smoothstep(0.28, 0.5, r);                 // 떠 있을 땐 둥근 알갱이
-  float sq = 1.0 - smoothstep(0.46, 0.5, max(abs(q.x), abs(q.y)));  // 내려앉으면 빈틈없이 맞물림
-  float a = mix(soft, sq, vU) * vAl * uFade;
-  gl_FragColor = vec4(vC * a, a);
-}`;
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  let prog;
-  try { prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog)); }
-  catch (e) { console.warn(e); return heroFallback(); }
-  gl.useProgram(prog);
-  const U = n => gl.getUniformLocation(prog, n);
-  const uA = U('uA'), uTime = U('uTime'), uDpr = U('uDpr'), uSettle = U('uSettle'), uMote = U('uMote'), uRes = U('uRes'), uFade = U('uFade');
-  const buf = gl.createBuffer(), STRIDE = 13;
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-  let W = 0, H = 0, dpr = 1, N = 0, cx0 = 0, cy0 = 0, ready = false;
-  let target = 0, p = 0, last = performance.now(), visible = true, raf = 0;
   await Promise.all([document.fonts.load('700 100px "Familjen Grotesk"'), img.decode().catch(() => {})]);
 
   function build() {
     const r = stage.getBoundingClientRect();
     W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = wcv.width = Math.round(W * dpr); cv.height = wcv.height = Math.round(H * dpr);
-    gl.viewport(0, 0, cv.width, cv.height);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const mobile = W < 760;
-    // 사진을 object-fit: cover, 50% 24%와 똑같이 놓음 → 알갱이 색·사진 글자·실제 사진이 같은 자리
+    // 사진을 object-fit: cover, 50% 24%와 똑같이 놓음 → 실오라기 색·사진 글자·실제 사진이 같은 자리
     const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1, sc = Math.max(W / iw, H / ih);
     const dw = iw * sc, dh = ih * sc, dx = (W - dw) * .5, dy = (H - dh) * .24;
-    const photo = document.createElement('canvas'); photo.width = Math.round(W); photo.height = Math.round(H);
-    const pc = photo.getContext('2d', {willReadFrequently: true}); pc.drawImage(img, dx, dy, dw, dh);
+    const photo = new OffscreenCanvas(Math.round(W), Math.round(H)), pc = photo.getContext('2d');
+    pc.drawImage(img, dx, dy, dw, dh);
+    // 글자 모양
     const size = mobile ? W * .36 : Math.min(W * .3, H * .5);
-    const t = document.createElement('canvas'); t.width = photo.width; t.height = photo.height;
-    const tc = t.getContext('2d', {willReadFrequently: true});
+    const t = new OffscreenCanvas(Math.round(W), Math.round(H)), tc = t.getContext('2d');
     tc.font = `700 ${size}px "Familjen Grotesk"`; if ('letterSpacing' in tc) tc.letterSpacing = `${-size * .05}px`;
     tc.textAlign = 'center'; tc.textBaseline = 'alphabetic';
     const m = tc.measureText('ORAE'), asc = m.actualBoundingBoxAscent, des = m.actualBoundingBoxDescent;
-    const midY = mobile ? H * .4 : H * .47, base = midY + (asc - des) / 2;
+    const midY = mobile ? H * .4 : H * .47;
+    const base = midY + (asc - des) / 2;
     tc.fillText('ORAE', W / 2, base);
-    const wb = {x: W / 2 - m.width / 2, y: base - asc, w: m.width, h: asc + des};
+    wb = {x: W / 2 - m.width / 2, y: base - asc, w: m.width, h: asc + des};
     cx0 = W / 2; cy0 = midY;
-    // 사진 글자(쌓인 뒤 이어질 모습): 고해상도로 한 번만 그림
-    const wc = wcv.getContext('2d'); wc.setTransform(dpr, 0, 0, dpr, 0, 0); wc.clearRect(0, 0, W, H);
-    wc.font = tc.font; if ('letterSpacing' in wc) wc.letterSpacing = tc.letterSpacing; wc.textAlign = 'center'; wc.textBaseline = 'alphabetic';
-    wc.fillText('ORAE', W / 2, base); wc.globalCompositeOperation = 'source-in'; wc.drawImage(img, dx, dy, dw, dh); wc.globalCompositeOperation = 'source-over';
-    // 알갱이 목표점: 글자 안을 아주 촘촘히(사진 화소 하나하나가 알갱이 하나)
-    const stepPx = mobile ? 1.6 : 2.2, a = tc.getImageData(0, 0, t.width, t.height).data, c = pc.getImageData(0, 0, photo.width, photo.height).data;
-    const pts = [];
-    for (let y = wb.y; y < wb.y + wb.h; y += stepPx) for (let x = wb.x; x < wb.x + wb.w; x += stepPx) {
-      const xi = x | 0, yi = y | 0, i = (yi * t.width + xi) * 4;
-      if (a[i + 3] > 127) pts.push(x + (Math.random() - .5) * stepPx * .3, y + (Math.random() - .5) * stepPx * .3, c[i] / 255, c[i + 1] / 255, c[i + 2] / 255);
+    // 사진 글자(쌓인 뒤 이어질 모습)
+    word = new OffscreenCanvas(Math.round(W), Math.round(H));
+    const wc = word.getContext('2d'); wc.drawImage(t, 0, 0); wc.globalCompositeOperation = 'source-in'; wc.drawImage(photo, 0, 0);
+    // 실오라기 목표점: 글자 안을 촘촘히
+    const step = mobile ? 3 : 5, a = tc.getImageData(0, 0, t.width, t.height).data, c = pc.getImageData(0, 0, photo.width, photo.height).data, pts = [];
+    for (let y = Math.floor(wb.y); y < wb.y + wb.h; y += step) for (let x = Math.floor(wb.x); x < wb.x + wb.w; x += step) {
+      const i = (y * t.width + x) * 4; if (a[i + 3] > 140) pts.push(x, y, `rgb(${c[i]},${c[i + 1]},${c[i + 2]})`);
     }
-    const nT = pts.length / 5, nM = mobile ? 700 : 1600;      // 글자 알갱이 + 허공의 먼지
-    N = nT + nM;
-    const d = new Float32Array(N * STRIDE);
-    for (let n = 0; n < nT; n++) {
-      const k = n * 5, tx = pts[k], ty = pts[k + 1], o = n * STRIDE;
-      const sx = Math.random() * W, sy = Math.random() * H * 1.2 - H * .2;
-      const fromBottom = 1 - (ty - wb.y) / wb.h;
-      d[o] = sx; d[o + 1] = sy;
-      d[o + 2] = (sx + tx) / 2 + (Math.random() - .5) * 140; d[o + 3] = Math.min(sy, ty) - 30 - Math.random() * 140;   // 살짝 떴다가 내려앉음
-      d[o + 4] = tx; d[o + 5] = ty;
-      d[o + 6] = fromBottom * .64 + Math.random() * .18;      // 아래 줄부터 쌓임
-      d[o + 7] = Math.random(); d[o + 8] = Math.random() * 6.283; d[o + 9] = (.7 + Math.random() * 1.1) * (mobile ? .75 : 1);
-      d[o + 10] = pts[k + 2]; d[o + 11] = pts[k + 3]; d[o + 12] = pts[k + 4];
+    const max = mobile ? 2600 : 4800, all = pts.length / 3, keep = Math.min(max, all);
+    const idx = [...Array(all).keys()]; for (let i = all - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    N = keep;
+    P = {sx: new Float32Array(N), sy: new Float32Array(N), tx: new Float32Array(N), ty: new Float32Array(N), kx: new Float32Array(N), ky: new Float32Array(N),
+         d: new Float32Array(N), a0: new Float32Array(N), ph: new Float32Array(N), len: new Float32Array(N), col: new Array(N), w: step * 1.05, L: step * 1.9};
+    for (let n = 0; n < N; n++) {
+      const k = idx[n] * 3, tx = pts[k], ty = pts[k + 1];
+      const sx = Math.random() * W, sy = Math.random() * H * 1.1 - H * .1;
+      P.tx[n] = tx; P.ty[n] = ty; P.sx[n] = sx; P.sy[n] = sy; P.col[n] = pts[k + 2];
+      P.kx[n] = (sx + tx) / 2 + (Math.random() - .5) * 160; P.ky[n] = Math.min(sy, ty) - 40 - Math.random() * 160;  // 위로 살짝 떴다가 내려앉음
+      const fromBottom = 1 - (ty - wb.y) / wb.h;                                                                     // 아래 줄부터 쌓임
+      P.d[n] = fromBottom * .62 + Math.random() * .2;
+      P.a0[n] = (Math.random() - .5) * Math.PI * 1.6; P.ph[n] = Math.random() * 6.283; P.len[n] = 2 + Math.random() * 5;
     }
-    for (let n = nT; n < N; n++) {
-      const o = n * STRIDE, sx = Math.random() * W, sy = Math.random() * H;
-      d[o] = d[o + 2] = d[o + 4] = sx; d[o + 1] = d[o + 3] = d[o + 5] = sy;
-      d[o + 6] = 10; d[o + 7] = Math.random(); d[o + 8] = Math.random() * 6.283; d[o + 9] = .6 + Math.random() * .9;
-      const g = .36 + Math.random() * .12; d[o + 10] = g; d[o + 11] = g * .97; d[o + 12] = g * .9;   // 따뜻한 회색 먼지
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
-    const attr = (name, size, off) => { const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, STRIDE * 4, off * 4); };
-    attr('aS', 2, 0); attr('aK', 2, 2); attr('aT', 2, 4); attr('aM', 4, 6); attr('aC', 3, 10);
-    gl.uniform2f(uRes, W, H); gl.uniform1f(uDpr, dpr); gl.uniform1f(uSettle, stepPx * 1.5);
     ready = true;
   }
 
   function draw(now) {
     const A = span(p, 0, .52), Q = smooth(span(p, .46, .60)), E = span(p, .60, .84), C = smooth(span(p, .80, .93));
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const tm = now * .001;
     if (Q < 1) {
-      gl.uniform1f(uA, A); gl.uniform1f(uTime, now * .001); gl.uniform1f(uFade, 1 - Q); gl.uniform1f(uMote, 1 - span(p, .3, .58));
-      gl.drawArrays(gl.POINTS, 0, N);
+      ctx.globalAlpha = 1 - Q; ctx.lineCap = 'butt';
+      const k = A * 1.18;                                        // 마지막 줄까지 다 내려앉도록 조금 더
+      for (let n = 0; n < N; n++) {
+        const u = expo(clamp((k - P.d[n]) / .36)), v = 1 - u;
+        const drift = v * v * 9;                                  // 아직 떠 있는 것만 바람에 흔들림
+        const x = v * v * P.sx[n] + 2 * v * u * P.kx[n] + u * u * P.tx[n] + Math.sin(tm * .7 + P.ph[n]) * drift;
+        const y = v * v * P.sy[n] + 2 * v * u * P.ky[n] + u * u * P.ty[n] + Math.cos(tm * .5 + P.ph[n] * 1.3) * drift;
+        const ang = P.a0[n] * v + Math.sin(tm + P.ph[n]) * .3 * v;  // 내려앉으면 가로로 눕힘(씨실처럼)
+        const L = P.len[n] * v + P.L * u, hw = L / 2, ca = Math.cos(ang) * hw, sa = Math.sin(ang) * hw;
+        ctx.strokeStyle = P.col[n]; ctx.lineWidth = .8 * v + P.w * u;
+        ctx.globalAlpha = (1 - Q) * (.28 + .72 * u);
+        ctx.beginPath(); ctx.moveTo(x - ca, y - sa); ctx.lineTo(x + ca, y + sa); ctx.stroke();
+      }
     }
-    wcv.style.opacity = E < 1 ? Q : 0;
+    if (Q > 0 && E < 1) { ctx.globalAlpha = Q; ctx.drawImage(word, 0, 0, W, H); }
+    ctx.globalAlpha = 1;
+    // 글자 가운데에서 사진이 퍼짐: 같은 자리라 글자 속 사진과 이어짐
     const e = smooth(E);
-    if (E <= 0) full.style.clipPath = 'circle(0px at 50% 50%)';
-    else full.style.clipPath = `circle(${(Math.hypot(Math.max(cx0, W - cx0), Math.max(cy0, H - cy0)) * e).toFixed(1)}px at ${cx0}px ${cy0}px)`;  // 글자 가운데서 둥글게 번짐
+    if (E <= 0) full.style.clipPath = 'inset(50%)';
+    else {
+      const t = cy0 * (1 - e), b = (H - cy0) * (1 - e), l = cx0 * (1 - e), r = (W - cx0) * (1 - e);
+      full.style.clipPath = `inset(${t}px ${r}px ${b}px ${l}px)`;
+    }
     stage.style.setProperty('--a', A.toFixed(4));
-    const q = 1 - span(p, .3, .5); stage.style.setProperty('--q', q.toFixed(3)); cue.style.visibility = q < .02 ? 'hidden' : '';
+    stage.style.setProperty('--q', (1 - span(p, .3, .5)).toFixed(3));
     stage.style.setProperty('--c', C.toFixed(4));
     cap.classList.toggle('on', C > .6); cap.querySelector('a').tabIndex = C > .6 ? 0 : -1;
   }
 
   // 처음 열면 맨 아랫줄만 스스로 조금 내려앉음(무엇이 쌓이는지 보여 주고, 나머지는 스크롤로)
-  const INTRO = .12, introStart = performance.now() + 400;
-  const intro = now => INTRO * expo(clamp((now - introStart) / 2800));
+  const INTRO = .13, introStart = performance.now() + 500;
+  const intro = now => INTRO * expo(clamp((now - introStart) / 2600));
   function read(now = performance.now()) { const r = hero.getBoundingClientRect(), run = hero.offsetHeight - stage.offsetHeight; target = Math.max(clamp(-r.top / run), intro(now)); }
   function frame(now) {
     raf = 0;
     const dt = Math.min(64, now - last); last = now; read(now);
-    p += (target - p) * (1 - Math.exp(-dt / 160));            // 부드럽게 따라감(스크롤은 그대로)
-    if (Math.abs(target - p) < .0003) p = target;
+    p += (target - p) * (1 - Math.exp(-dt / 140));            // 부드럽게 따라감(스크롤은 그대로)
+    if (Math.abs(target - p) < .0004) p = target;
     if (ready) draw(now);
-    const rest = p === target && p >= .6;                      // 사진이 된 뒤 멈춰 있으면 그리기 쉼
-    if (visible && !rest) raf = requestAnimationFrame(frame);
+    const settledStill = p === target && (p >= .6);            // 다 쌓인 뒤 멈춰 있으면 그리기 쉼
+    if (visible && !settledStill) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  addEventListener('scroll', kick, {passive: true});
-  let rt, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (Math.abs(innerWidth - lastW) < 2 && Math.abs(stage.offsetHeight - H) < 120) return; lastW = innerWidth; build(); kick(); }, 180); });  // 휴대폰 주소창이 접힐 때는 다시 만들지 않음
-  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); heroFallback(); });
+  addEventListener('scroll', () => { read(); kick(); }, {passive: true});
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { build(); read(); kick(); }, 150); });
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) kick(); }).observe(hero);
-  try { build(); } catch (e) { console.warn(e); return heroFallback(); }
-  read(); p = target; kick();
+  build(); read(); p = target; kick();
 })();
 
 // 아래 구역: 화면에 들어올 때 한 번
