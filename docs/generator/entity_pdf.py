@@ -1,12 +1,12 @@
 """핵심 엔티티와 파생 엔티티를 테이블별로 정리한 PDF(사용자 요청 2026-12-04).
 구분(핵심·파생과 그 종류)은 각 테이블 설명의 첫 줄(5. 엔티티 정의에서 승인한 것)을 그대로 읽는다. 지어내지 않는다.
-실행: python3 docs/generator/entity_pdf.py   결과: 테이블간 관계도/핵심_파생_엔티티.pdf
+실행: python3 docs/generator/entity_pdf.py   결과: docs/design/erd/핵심_파생_엔티티.pdf
 """
 import html, importlib, os, re, subprocess, tempfile
 from table_summary import SUMMARY
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "테이블간 관계도", "핵심_파생_엔티티.pdf")
+OUT = os.path.join(ROOT, "docs", "design", "erd", "핵심_파생_엔티티.pdf")
 AREAS = [("customer", "고객"), ("product", "상품·전시"), ("order", "주문"), ("payment", "결제"), ("delivery", "배송"), ("common", "공통")]
 TB, AREA = {}, {}
 for a, _ in AREAS:

@@ -3,7 +3,7 @@ CHECK·FK·중복 금지에 걸리는 줄을 찾는다.
 실행: python3 docs/generator/mysql_test.py
 - 시험용 DB는 구현 창 DB와 따로: Docker 컨테이너 sm2-design-test(127.0.0.1:3308, 데이터는 메모리, 끄면 사라짐)
 - 표 만들기는 FK 검사를 끄고(파일 순서와 FK 순서가 달라서), 데이터 넣기는 FK 검사를 켠 채 FK 순서대로
-- 결과: docs/점검/MySQL_시험.md"""
+- 결과: docs/reviews/MySQL_시험.md"""
 import contextlib, glob, io, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -79,7 +79,7 @@ NEG = [
 
 
 def main():
-    """SQL 파일로 표를 모두 만들고, 예시 데이터를 FK 순서대로 한 줄씩 넣어 막힌 줄을 찾은 뒤 결과를 docs/점검/MySQL_시험.md에 적는다."""
+    """SQL 파일로 표를 모두 만들고, 예시 데이터를 FK 순서대로 한 줄씩 넣어 막힌 줄을 찾은 뒤 결과를 docs/reviews/MySQL_시험.md에 적는다."""
     files = sorted(glob.glob(os.path.join(ROOT, "sql", "테이블", "*", "*.sql")))
     create = ["SET NAMES utf8mb4;", "SET FOREIGN_KEY_CHECKS = 0;"]
     for f in files:
@@ -122,7 +122,7 @@ def main():
     if fails:
         out += ["## 거부된 줄", "", "| 표 | 몇 번째 줄 | MySQL 오류 |", "|---|---|---|"]
         out += [f"| {n} | {i} | {msg.replace('|', '/')} |" for n, i, msg, _ in fails]
-    open(os.path.join(ROOT, "docs", "점검", "MySQL_시험.md"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+    open(os.path.join(ROOT, "docs", "reviews", "MySQL_시험.md"), "w", encoding="utf-8").write("\n".join(out) + "\n")
     print("\n".join(out[4:9]))
     for e in err_create[:20]: print("CREATE:", e)
     for n, i, msg, r in fails[:60]: print(f"{n} #{i}: {msg}")

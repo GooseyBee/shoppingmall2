@@ -1,4 +1,4 @@
-"""재고 관련 테이블 관계도(글자 그림). 결과: 테이블간 관계도/재고_관계도.txt, 테이블간 관계도/재고_관계도.pdf
+"""재고 관련 테이블 관계도(글자 그림). 결과: docs/design/erd/재고_관계도.txt, docs/design/erd/재고_관계도.pdf
 관계(FK)와 관계수, 재고 칸이 바뀌는 때는 *_tables.py의 FK·조건·칸 설명에서 확인한 것만 그렸다(2026-12-13, D247~D257).
 실행: python3 docs/generator/inventory_relation_ascii.py
 """
@@ -6,7 +6,7 @@ import os
 from ascii_grid import Grid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(os.path.dirname(ROOT), "테이블간 관계도")  # 관계도 모음 폴더(사용자가 정함)
+OUT = os.path.join(ROOT, "design", "erd")  # 관계도 모음 폴더(사용자가 정함)
 G = Grid(150, 64)
 put, box, hline, vline, g = G.put, G.box, G.hline, G.vline, G.g
 

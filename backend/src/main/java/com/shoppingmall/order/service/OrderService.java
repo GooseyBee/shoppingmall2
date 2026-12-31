@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 주문하기·주문 조회·입금 전 취소·비회원 주문 이어붙이기. 규칙 번호는 주문 설계의 무결성 조건.
- * 대조표: docs/구현/설계_구현_대조_5-3_주문.md
+ * 대조표: docs/implementation/checks/설계_구현_대조_5-3_주문.md
  */
 @Service
 @RequiredArgsConstructor

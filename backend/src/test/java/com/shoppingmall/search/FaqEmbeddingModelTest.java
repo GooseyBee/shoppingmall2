@@ -16,7 +16,7 @@ import com.shoppingmall.faq.FaqService.Faq;
 /**
  * 진짜 임베딩 모델로 하는 시험(모델 폴더 EMBEDDING_MODEL_DIR이 있을 때만 돎. 모델 파일은 저장소에 없음).
  * 시험 세트 src/test/resources/search/faq-eval.tsv(상관있는 말 + 상관없는 말, dev/test 반씩. 줄 수는 파일 참고)를 실제 검색 경로로 돌림.
- * 성공 = 상관있는 말은 1위가 맞는 FAQ, 상관없는 말은 결과 없음. 수치는 docs/구현/AI에이전트/유사검색_실험기록.md
+ * 성공 = 상관있는 말은 1위가 맞는 FAQ, 상관없는 말은 결과 없음. 수치는 docs/implementation/AI에이전트/유사검색_실험기록.md
  */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "EMBEDDING_MODEL_DIR", matches = ".+")
@@ -50,7 +50,7 @@ class FaqEmbeddingModelTest {
         int lines = all[0] + all[1] + all[2] + all[3];
         AccuracyLog.record(lines + "줄(조정" + (all[0] + all[1]) + "/확인" + (all[2] + all[3]) + ")", search.method(), search.minScore(),
                 new int[]{ok[0], all[0], ok[1], all[1], ok[2], all[2], ok[3], all[3]}, "3위 안 확인 " + top3[1] + "/" + all[2] + " 조정 " + top3[0] + "/" + all[0] + ". " + System.getenv().getOrDefault("ACCURACY_MEMO", "시험 실행"));
-        // 바닥선(◆): 확인용·조정용 각각 70% 이상(438줄 세트 실측 확인용 79%, 2026-12-24 10차)(지금 실측은 docs/구현/AI에이전트/유사검색_정리.md 그래프). 정확도를 떨어뜨리는 바꿈을 막는 선
+        // 바닥선(◆): 확인용·조정용 각각 70% 이상(438줄 세트 실측 확인용 79%, 2026-12-24 10차)(지금 실측은 docs/implementation/AI에이전트/유사검색_정리.md 그래프). 정확도를 떨어뜨리는 바꿈을 막는 선
         assertThat(ok[2] + ok[3]).isGreaterThanOrEqualTo((int) Math.ceil((all[2] + all[3]) * 0.7));
         assertThat(ok[0] + ok[1]).isGreaterThanOrEqualTo((int) Math.ceil((all[0] + all[1]) * 0.7));
     }

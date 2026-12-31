@@ -1,5 +1,5 @@
 """주문 표에 비회원 칸을 두는 세 방법(자료 67쪽 슈퍼타입·서브타입) 비교 그림.
-결과: docs/주문_비회원칸_세방법.txt, docs/주문_비회원칸_세방법.pdf
+결과: docs/design/methods/주문_비회원칸_세방법.txt, docs/design/methods/주문_비회원칸_세방법.pdf
 실행: python3 docs/generator/order_subtype_ascii.py
 """
 import os

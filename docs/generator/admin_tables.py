@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 관리자 테이블을 Numbers로 만듦.
-실행: python3 docs/generator/admin_tables.py  → docs/[테이블]/관리자_테이블.numbers
-근거: docs/설계_기록.md (D272~D281, Q134~Q140), 개인정보의 안전성 확보조치 기준(개인정보보호위원회고시 제2026-9호) 제2·5·6·7·8조.
+실행: python3 docs/generator/admin_tables.py  → docs/design/tables/관리자_테이블.numbers
+근거: docs/design/설계_기록.md (D272~D281, Q134~Q140), 개인정보의 안전성 확보조치 기준(개인정보보호위원회고시 제2026-9호) 제2·5·6·7·8조.
 모든 표의 등록·수정사용자번호와 작업자 칸 14개가 admin을 가리킨다(D280).
 """
 from table_builder import SYS, build

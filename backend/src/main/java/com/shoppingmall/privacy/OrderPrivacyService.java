@@ -13,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 주문에 딸린 개인정보를 분리보관으로 옮기거나 비움(주문·결제·배송에 걸친 일이라 따로 둔다).
- * 주문 내역과 금액은 남긴다. 대조표: docs/구현/설계_구현_대조_5-6_분리보관.md
+ * 주문 내역과 금액은 남긴다. 대조표: docs/implementation/checks/설계_구현_대조_5-6_분리보관.md
  */
 @Service
 @RequiredArgsConstructor

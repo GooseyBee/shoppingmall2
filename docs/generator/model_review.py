@@ -1,6 +1,6 @@
 """6. 데이터 모델 검토(자료 56쪽): 요구사항 추적표 + ER 모델 질적 특성 7가지(자료 6쪽) 자체 검토(D240).
 요구사항 글은 설계_기록.md의 요구사항정의 표에서 읽는다. 담는 곳(표·칸)은 아래 TRACE에 적고, 프로그램이 지금 설계에 그 표·칸이 있는지 확인한다.
-실행: python3 docs/generator/model_review.py   결과: docs/점검/모델_검토.md
+실행: python3 docs/generator/model_review.py   결과: docs/reviews/모델_검토.md
 """
 import importlib, os, re
 from collections import defaultdict
@@ -11,7 +11,7 @@ TB, AREA = {}, {}
 for a in AREAS:
     for t in importlib.import_module(a + "_tables").T: TB[t["name"]], AREA[t["name"]] = t, a
 COLS = {n: [c[1] for c in t["cols"]] for n, t in TB.items()}
-REC = open(os.path.join(DOCS, "설계_기록.md"), encoding="utf-8").read()
+REC = open(os.path.join(DOCS, "design", "설계_기록.md"), encoding="utf-8").read()
 REQ = {}
 for m in re.finditer(r"^\| ((?:PRD|CUS|ORD|PAY|DLV|RFD|ADM|INV)-\d+) \| ([^|]+) \| ([^|]+) \|", REC, re.M):
     REQ.setdefault(m[1], (m[2].strip(), m[3].strip()))
@@ -203,7 +203,7 @@ out += [f"| {k} | {' / '.join(v)} |" for k, v in sorted(diff_kor.items())] or ["
 out += ["", "### 표현성: 같은 한글 이름, 다른 영문", "", "| 한글 | 영문들 |", "|---|---|"]
 out += [f"| {k} | {' / '.join(v)} |" for k, v in sorted(diff_phys.items())] or ["| 없음 | |"]
 out += ["", "### 자명성: 설명이 빈 칸", "", ", ".join(no_desc) or "없음", ""]
-P = os.path.join(DOCS, "점검", "모델_검토.md"); open(P, "w").write("\n".join(out) + "\n")
+P = os.path.join(DOCS, "reviews", "모델_검토.md"); open(P, "w").write("\n".join(out) + "\n")
 print(f"요구사항 {len(REQ)}: ✅{cnt['✅']} ⏸{cnt['⏸']} ⚠{cnt['⚠']} ❔{cnt['❔']}, 추적표에 없음 {miss}, 없는 이름 {bad}")
 print("요구사항이 안 가리키는 표:", orphan)
 print("설명 빈 칸:", len(no_desc), "| 같은 영문 다른 한글:", len(diff_kor), "| 같은 한글 다른 영문:", len(diff_phys), "| 여러 표 같은 칸:", len(dup))

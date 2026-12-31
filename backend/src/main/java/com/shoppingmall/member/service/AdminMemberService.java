@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 관리자 회원 메뉴(5-17): 회원 찾기·보기, 정지·해제와 사유(CUS-07), 등급 조정(CUS-06, 사유 MANUAL), 로그인 기록으로 도용 확인(CUS-10).
- * 규칙은 docs/구현/설계_구현_대조_5-17_회원관리.md.
+ * 규칙은 docs/implementation/checks/설계_구현_대조_5-17_회원관리.md.
  * 목록에는 이름·연락처를 넣지 않고(아이디만) 상세에서만 복호화해 보여 줌(주문 목록과 같은 방식 ◆).
  */
 @Service

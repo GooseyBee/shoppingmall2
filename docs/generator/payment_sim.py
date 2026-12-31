@@ -1,7 +1,7 @@
 """결제 시험판: 브라우저 안에서 돌아가는 작은 결제 시스템(사용자 요청 2026-11-26 "실제로 작동하는 시스템을 직접 보고싶다", ①).
 테이블·컬럼·코드·검증 조건 글은 설계 자료(payment_tables.py, code_data.py)에서 그대로 가져와 페이지에 넣는다.
 조건 검사는 페이지의 자바스크립트가 한다(MySQL이 아님, D116). 토스는 가짜 버튼으로 흉내 낸다.
-실행: python3 docs/generator/payment_sim.py   결과: docs/시험판/결제_시험판.html
+실행: python3 docs/generator/payment_sim.py   결과: docs/prototypes/결제_시험판.html
 """
 import contextlib, io, json, os, re, sys
 sys.dont_write_bytecode = True
@@ -20,6 +20,6 @@ for n in ("87", "95"):   # 주문 결제 조건(설계 기록 Q73)
     assert n in schema["rules"], n
 tpl = open(os.path.join(HERE, "payment_sim_template.html"), encoding="utf-8").read()
 out = tpl.replace("/*SCHEMA*/null", json.dumps(schema, ensure_ascii=False))
-os.makedirs(os.path.join(DOCS, "시험판"), exist_ok=True)
-p = os.path.join(DOCS, "시험판", "결제_시험판.html"); open(p, "w", encoding="utf-8").write(out)
+os.makedirs(os.path.join(DOCS, "prototypes"), exist_ok=True)
+p = os.path.join(DOCS, "prototypes", "결제_시험판.html"); open(p, "w", encoding="utf-8").write(out)
 print(p, len(out), "bytes,", len(schema["tables"]), "tables,", sum(len(t["cols"]) for t in schema["tables"]), "cols,", len(schema["rules"]), "rules")

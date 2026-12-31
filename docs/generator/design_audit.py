@@ -22,7 +22,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     import code_data
 CODES = defaultdict(set)
 for g, c, *_ in code_data.codes: CODES[g].add(c)
-REC = open(os.path.join(os.path.dirname(HERE), "설계_기록.md"), encoding="utf-8").read()
+REC = open(os.path.join(os.path.dirname(HERE), "design", "설계_기록.md"), encoding="utf-8").read()
 DROWS = set(int(x) for x in re.findall(r"^\| D(\d+) \|", REC, re.M))
 
 out = defaultdict(list)

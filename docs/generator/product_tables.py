@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 상품·전시 테이블을 xlsx로 만들고 Numbers로 바꿈.
-실행: python3 docs/generator/product_tables.py  → docs/[테이블]/상품_전시_테이블.numbers
-근거: docs/설계_기록.md (D1~D52). 이름은 줄이지 않은 영어(D51, D52)
+실행: python3 docs/generator/product_tables.py  → docs/design/tables/상품_전시_테이블.numbers
+근거: docs/design/설계_기록.md (D1~D52). 이름은 줄이지 않은 영어(D51, D52)
 """
 from table_builder import SYS, build
 

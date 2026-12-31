@@ -14,7 +14,7 @@ import com.shoppingmall.faq.FaqService;
 import com.shoppingmall.faq.FaqService.Faq;
 
 /**
- * 유사 검색 방법 비교 실험(EMBED_EXPERIMENT=1 + 모델 폴더가 있을 때만). 결과는 docs/구현/AI에이전트/유사검색_실험기록.md
+ * 유사 검색 방법 비교 실험(EMBED_EXPERIMENT=1 + 모델 폴더가 있을 때만). 결과는 docs/implementation/AI에이전트/유사검색_실험기록.md
  * 시험 세트 src/test/resources/search/faq-eval.tsv: dev(조정용)로 점수 기준을 고르고, test(확인용)는 그 기준으로 한 번만 잼
  * 지표: 맞힘 = 상관있는 말에서 1위가 맞고 기준 이상, 거름 = 상관없는 말이 기준 미만. 기준은 dev에서 (맞힘+거름) 최대인 값
  */

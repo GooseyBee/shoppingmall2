@@ -3,7 +3,7 @@
 DB를 처음 만들 때 SQL INSERT로 넣을 값과 같다(SQL은 D116에 따라 모든 영역 뒤)."""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
-s = open(os.path.join(ROOT, "설계_기록.md"), encoding="utf-8").read()
+s = open(os.path.join(ROOT, "design", "설계_기록.md"), encoding="utf-8").read()
 sec = s[s.index("### 표준코드"):s.index("## 대화 기록")]
 groups, codes, skipped = [], [], []
 for line in sec.splitlines():

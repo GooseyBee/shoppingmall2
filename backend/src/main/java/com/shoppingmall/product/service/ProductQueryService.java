@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 손님이 보는 상품 화면: 카테고리·기획전 메뉴, 목록, 상세.
- * 규칙의 근거는 docs/구현/설계_구현_대조_5-2_상품.md.
+ * 규칙의 근거는 docs/implementation/checks/설계_구현_대조_5-2_상품.md.
  */
 @Service
 @RequiredArgsConstructor

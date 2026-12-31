@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 관리자 주문 관리(5-11): 주문 찾기·보기, 주문메모. 취소는 OrderService·PaymentService의 관리자 취소.
- * 규칙은 docs/구현/설계_구현_대조_5-11_주문관리.md.
+ * 규칙은 docs/implementation/checks/설계_구현_대조_5-11_주문관리.md.
  * 목록에는 이름·연락처를 넣지 않고(회원 아이디·비회원만) 상세에서만 보여 줌(◆).
  */
 @Service

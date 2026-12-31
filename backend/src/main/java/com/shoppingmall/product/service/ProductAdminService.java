@@ -18,7 +18,7 @@ import com.shoppingmall.member.service.Rules;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 관리자 상품 등록(5-9, PRD-01~04). 규칙은 docs/구현/설계_구현_대조_5-9_상품등록.md.
+ * 관리자 상품 등록(5-9, PRD-01~04). 규칙은 docs/implementation/checks/설계_구현_대조_5-9_상품등록.md.
  * - 상품은 지우지 않고 판매종료로(D33). 처음 저장은 준비중(READY, D58)
  * - 판매 예약·판매중으로 바꿀 때 고시·가격·단품·대표 이미지를 모두 검사(D64)
  * - 단품코드 = 상품코드 + 색상코드 + 사이즈코드, 바꾸지 않음(D39)

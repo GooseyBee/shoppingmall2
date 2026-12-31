@@ -1,7 +1,7 @@
 """CRUD 표: 장면마다 각 테이블을 만듦(C)·읽음(R)·고침(U)·지움(D)·개인정보 비움(X) 중 무엇을 하는지(D234).
 칸마다 근거(조건 번호·D번호·설명)를 적는다. 근거가 없으면 '출처 없음(Claude 생각)'.
 그리고 개인정보 칸이 두 길(탈퇴·철회한 사람 / 탈퇴하지 않은 사람) 모두에서 언젠가 비워지는지 프로그램으로 본다.
-실행: python3 docs/generator/crud_matrix.py   결과: docs/점검/CRUD_표.md
+실행: python3 docs/generator/crud_matrix.py   결과: docs/reviews/CRUD_표.md
 """
 import importlib, os
 from collections import defaultdict
@@ -181,7 +181,7 @@ for (s, t), (op, src, cols) in C.items(): out.append(f"| {s} | {t} | {op} | {src
 out += ["", "## 4. 이 표가 보지 못한 것", "",
         "- 장면은 16개입니다. 관리자 화면(상품 등록·진열·정책 변경), 회원정보 변경, 결제 보류, 일부 취소는 넣지 않았습니다.",
         "- 읽음(R)은 대표적인 것만 적었습니다.", "- 개인정보 칸은 도메인(암호문·해시값·전화번호·IP주소·가린번호·URL)과 이름(…_name, …_content)으로 골랐습니다. 법 기준으로 고른 것은 아닙니다."]
-P = os.path.join(os.path.dirname(HERE), "점검", "CRUD_표.md"); open(P, "w").write("\n".join(out) + "\n")
+P = os.path.join(os.path.dirname(HERE), "reviews", "CRUD_표.md"); open(P, "w").write("\n".join(out) + "\n")
 print(f"장면 {len(SCENES)}개, 칸 {len(C)}개 → {P}")
 print("끝까지 남는 칸:"); [print(" ", t, l, c) for t, l, c in gaps]
 print("때가 안 정해진 칸:"); [print(" ", t, l, c) for t, l, c in unset]

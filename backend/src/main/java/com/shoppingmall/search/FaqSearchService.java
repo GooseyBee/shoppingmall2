@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * FAQ 유사 검색(◆ 2026-12-24 사용자 "유사성검사 할수있는 기능 vector search, embedding").
  * 흐름: FAQ 질문 + 같은 뜻 다른 말(V61) + 답 → 글마다 임베딩 → faq_embedding 표에 저장 + 메모리 색인(FAQ마다 순위용·통과용 평균 벡터, FaqVectorIndex).
- *       묻는 말 → 임베딩 → FAQ 평균 벡터와 코사인으로 순위 → 점수가 기준(minScore, 모델마다 다름) 넘는 것만. 근거는 docs/구현/AI에이전트/유사검색_실험기록.md
+ *       묻는 말 → 임베딩 → FAQ 평균 벡터와 코사인으로 순위 → 점수가 기준(minScore, 모델마다 다름) 넘는 것만. 근거는 docs/implementation/AI에이전트/유사검색_실험기록.md
  * 다시 만들기: 글의 SHA-256 해시가 바뀌었거나 모델이 바뀐 FAQ만(서버 켤 때 + FAQ를 고친 직후). 숨긴 FAQ는 색인에서 뺌.
  * 모델이 꺼져 있으면 FaqService의 낱말 검색으로 대신함 → 화면은 같은 API를 씀.
  */

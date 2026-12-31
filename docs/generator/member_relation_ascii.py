@@ -1,5 +1,5 @@
 """회원 관련 테이블 관계도(글자 그림). 한글이 2칸을 차지해도 줄이 어긋나지 않게
-칸(격자) 단위로 그린다. 결과: 테이블간 관계도/회원_관계도.txt, 회원_관계도.pdf
+칸(격자) 단위로 그린다. 결과: docs/design/erd/회원_관계도.txt, 회원_관계도.pdf
 PDF는 글자를 한 칸씩 위치를 정해 찍으므로 어떤 글꼴에서도 깨지지 않는다.
 관계(FK)는 *_tables.py에서 확인한 것만 그렸다(2026-12-03).
 실행: python3 docs/generator/member_relation_ascii.py
@@ -7,7 +7,7 @@ PDF는 글자를 한 칸씩 위치를 정해 찍으므로 어떤 글꼴에서도
 import html, os, subprocess, tempfile, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(os.path.dirname(ROOT), "테이블간 관계도")  # 관계도 모음 폴더(사용자가 정함)
+OUT = os.path.join(ROOT, "design", "erd")  # 관계도 모음 폴더(사용자가 정함)
 W, H = 150, 60
 grid = [[" "] * W for _ in range(H)]
 CONT = None  # 넓은 글자의 둘째 칸

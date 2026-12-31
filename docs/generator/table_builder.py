@@ -99,9 +99,9 @@ def osa(script):
 
 
 def build(T, base):
-    """docs/[테이블]/<base>.numbers를 만든다. 그 파일이 Numbers에 열려 있으면 멈춘다(--reopen이면 닫고 바꾼 뒤 다시 연다)."""
+    """docs/design/tables/<base>.numbers를 만든다. 그 파일이 Numbers에 열려 있으면 멈춘다(--reopen이면 닫고 바꾼 뒤 다시 연다)."""
     XLSX = os.path.join(os.environ.get("TMPDIR", "/tmp"), base + ".xlsx")
-    NUMBERS = os.path.join(DOCS, "[테이블]", base + ".numbers")
+    NUMBERS = os.path.join(DOCS, "design", "tables", base + ".numbers")
     make_xlsx(T, XLSX, base)
     if "--xlsx" in sys.argv:
         return print("xlsx only →", XLSX)

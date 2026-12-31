@@ -34,7 +34,7 @@ def collect():
         if name in SCHEMA:
             data[name] = rows
     data.update(CP.D)
-    # 설계 예시가 설계 CHECK(조건 63: 사유 ETC면 내용 필수)에 걸리는 2줄(이력 34·92번)을 보정. 설계 창에 알릴 것(docs/구현/설계에_알릴것.md)
+    # 설계 예시가 설계 CHECK(조건 63: 사유 ETC면 내용 필수)에 걸리는 2줄(이력 34·92번)을 보정. 설계 창에 알릴 것(docs/implementation/설계에_알릴것.md)
     for r in data["order_item_status_history"]:
         if r[7] == "ETC" and r[8] is None:
             r[8] = "기타 사유(구현 예시 보정)"

@@ -21,7 +21,7 @@ import com.shoppingmall.member.service.Rules;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 배송 문제·되돌아옴·다시 보냄(5-18, DLV-08·09·16~18, D298). 규칙은 docs/구현/설계_구현_대조_5-18_배송문제.md.
+ * 배송 문제·되돌아옴·다시 보냄(5-18, DLV-08·09·16~18, D298). 규칙은 docs/implementation/checks/설계_구현_대조_5-18_배송문제.md.
  * - 문제(delivery_issue): 유형·책임·처리방법·택배사 확인·배상 청구/수령·해결
  * - 되돌아옴: 물건이 창고에 도착할 때 배송 RETURNED + 재고 DLV_BACK(창고 +) 한 트랜잭션, 상한 것은 DFCT(묶인 +)
  * - 분실(D306~D310): 택배사 확인 뒤 LOST, 창고로 돌아오면 RETURNED, 뒤늦게 고객에게 가서 그냥 드리면 DELIVERED.

@@ -1,14 +1,14 @@
 """결제 영역 자동 점검(사용자 요청 2026-11-26: "이 부분만 시스템 만들어서 돌려봐").
-설계 자료(payment_tables.py)·설계 기록(docs/설계_기록.md)·예시 데이터(payment_example.py)·코드 사전(code_data.py)을 서로 맞춰 본다.
+설계 자료(payment_tables.py)·설계 기록(docs/design/설계_기록.md)·예시 데이터(payment_example.py)·코드 사전(code_data.py)을 서로 맞춰 본다.
 MySQL에 넣는 시험이 아님(D116). 글과 표끼리 맞는지만 본다.
-실행: python3 docs/generator/payment_audit.py   결과: docs/점검/결제_자동점검.md
+실행: python3 docs/generator/payment_audit.py   결과: docs/reviews/결제_자동점검.md
 """
 import contextlib, io, os, re, subprocess, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); DOCS = os.path.dirname(HERE)
 with contextlib.redirect_stdout(io.StringIO()):
     import payment_tables as M, example_data as X, code_data as CD, table_builder as TB
-LOG = open(os.path.join(DOCS, "설계_기록.md"), encoding="utf-8").read()
+LOG = open(os.path.join(DOCS, "design", "설계_기록.md"), encoding="utf-8").read()
 with contextlib.redirect_stdout(io.StringIO()):
     import delivery_tables as DT
 ALL = dict(X.TABLES); ALL.update({t["name"]: t for t in DT.T}); ALL.update({t["name"]: t for t in M.T})
@@ -159,8 +159,8 @@ out = ["# 결제 영역 자동 점검 결과", "", f"실행: `python3 docs/gener
 order = {"문제": 0, "확인 필요": 1, "통과": 2}
 for r in sorted(R, key=lambda r: (order[r[1]], r[0])): out.append("| " + " | ".join(x.replace("|", "/") for x in r) + " |")
 out += ["", "## 이 점검이 보지 못하는 것", "- 토스 문서와 맞는지(Q111·Q113에서 사람이 대조함)", "- 실제 DB에 넣어 보는 시험(D116, 모든 영역 뒤)", "- 요구사항이 '뜻으로' 담겼는지(번호로 이어졌는지만 봄)", "- 배송·환불처럼 아직 없는 영역과의 연결"]
-os.makedirs(os.path.join(DOCS, "점검"), exist_ok=True)
-open(os.path.join(DOCS, "점검", "결제_자동점검.md"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+os.makedirs(os.path.join(DOCS, "reviews"), exist_ok=True)
+open(os.path.join(DOCS, "reviews", "결제_자동점검.md"), "w", encoding="utf-8").write("\n".join(out) + "\n")
 for r in sorted(R, key=lambda r: (order[r[1]], r[0])):
     if r[1] != "통과": print(r[1], "|", r[0], "|", r[2], "|", r[3][:300])
 print(out[4]); print(out[5])
@@ -244,7 +244,7 @@ code {{ font-family:var(--mono); font-size:.85rem; background:var(--bg); border:
 </div>
 {"".join(cards)}
 <div class="how"><h2>이 점검이 보지 못하는 것</h2><ul><li>토스 문서와 맞는지 (사람이 대조함, Q111·Q113)</li><li>실제 DB에 넣어 보는 시험 (D116, 모든 영역을 만든 뒤)</li><li>요구사항이 뜻으로 담겼는지 (번호로 이어졌는지만 봄)</li><li>배송·환불처럼 아직 없는 영역과의 연결</li></ul>
-<h2>다시 돌리는 방법</h2><p style="margin:0">터미널에서 <code>python3 docs/generator/payment_audit.py</code> → 결과는 <code>docs/점검/결제_자동점검.md</code>와 이 페이지</p></div>
+<h2>다시 돌리는 방법</h2><p style="margin:0">터미널에서 <code>python3 docs/generator/payment_audit.py</code> → 결과는 <code>docs/reviews/결제_자동점검.md</code>와 이 페이지</p></div>
 </div>
 <script>
 const bs=[...document.querySelectorAll('.filter button')];
@@ -253,4 +253,4 @@ document.querySelectorAll('.row').forEach(r=>r.hidden=!(f==='all'||r.dataset.s==
 document.querySelectorAll('.grp').forEach(g=>g.hidden=![...g.querySelectorAll('.row')].some(r=>!r.hidden));}}));
 </script>
 '''
-open(os.path.join(DOCS, "점검", "결제_자동점검.html"), "w", encoding="utf-8").write(page)
+open(os.path.join(DOCS, "reviews", "결제_자동점검.html"), "w", encoding="utf-8").write(page)

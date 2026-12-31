@@ -8,7 +8,7 @@ import com.shoppingmall.common.web.ApiException;
 
 /**
  * 고객 입력 규칙. 근거는 설계(고객_테이블.numbers 무결성 표, D번호, 컬럼 설명)이고,
- * 설계가 정하지 않은 값(★ 표시)은 임시값이다. 대조표: docs/구현/설계_구현_대조_5-1.md
+ * 설계가 정하지 않은 값(★ 표시)은 임시값이다. 대조표: docs/implementation/checks/설계_구현_대조_5-1.md
  */
 public final class Rules {
 

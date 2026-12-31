@@ -1,6 +1,6 @@
 """7. 물리 모델링 — 주문 테이블을 Numbers로 만듦. guest_order(D227)는 SQL 파일 번호를 바꾸지 않으려고 맨 끝에 둠.
-실행: python3 docs/generator/order_tables.py  → docs/[테이블]/주문_테이블.numbers
-근거: docs/설계_기록.md (D81~D110). 조건 번호(1~43)는 승인받은 무결성 목록의 번호
+실행: python3 docs/generator/order_tables.py  → docs/design/tables/주문_테이블.numbers
+근거: docs/design/설계_기록.md (D81~D110). 조건 번호(1~43)는 승인받은 무결성 목록의 번호
 """
 from table_builder import SYS, build
 
