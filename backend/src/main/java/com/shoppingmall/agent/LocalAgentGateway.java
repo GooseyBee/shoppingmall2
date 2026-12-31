@@ -20,7 +20,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 바깥(Anthropic)으로 아무것도 보내지 않고, 우리 서버 안에서 낱말을 보고 도구를 고르는 아주 단순한 규칙으로 대답함.
  * 진짜 Managed Agents와 같은 순서로 일을 냄(글 → 도구 호출 → requires_action 멈춤 → 결과를 받으면 정리 글 → end_turn,
  * 바꾸는 도구는 ask → 승인 메아리 → 실행). 그래서 AgentService·도구·승인 카드·화면은 진짜와 같은 길을 지남.
- * 똑똑함은 없음: 화면과 서버 흐름 확인·면접 시연용. 운영(prod)에서는 쓰지 못하게 ProdSettingsCheck가 막음.
+ * 화면과 서버 흐름을 확인하는 로컬 구현. 운영 환경에서는 ProdSettingsCheck가 사용을 차단한다.
  */
 public class LocalAgentGateway implements AgentGateway {
 
