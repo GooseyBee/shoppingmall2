@@ -93,6 +93,28 @@ erDiagram
 | 같은 정상 버전끼리 15회 비교 | 매회 66개 규칙 모두 통과 | [반복 실행](docs/implementation/무중단배포/미스터리쇼퍼/repeat-v21-15회/report.md) |
 | 로그인 사용자 20명, 80초간 서버 전환 | 서버별 메모리 세션에서 401 응답 19,489/56,570건, Redis 공유 세션에서 0/53,640건 | [조건별 1회 측정](docs/implementation/무중단배포/README.md) |
 
+## 저장소 구조
+
+```
+backend/                  Spring Boot 애플리케이션
+  src/main/java/          서버 코드 (업무별 패키지)
+  src/main/resources/
+    static/shop/          고객 화면 (drafts/ 는 시안)
+    static/admin/         관리자 화면
+    db/migration/         Flyway 마이그레이션
+  src/test/java/          테스트
+  db/                     스키마·예시 데이터 생성 스크립트
+  ops/                    모니터링·실험 구성
+docs/
+  design/                 설계 기록, 설계 방법, 테이블 설계, 관계도
+  implementation/         구현 기록, 설계-구현 대조표, 실험 기록
+  reviews/                점검 결과
+  generator/              설계 자료에서 문서·SQL을 만드는 스크립트
+sql/                      테이블별 SQL
+```
+
+[문서 안내](docs/README.md) · [작업 규칙](CONTRIBUTING.md)
+
 ## 로컬 실행
 
 JDK 21, Docker Compose, Bash, OpenSSL이 필요합니다. 저장소 루트에서 시작합니다.
