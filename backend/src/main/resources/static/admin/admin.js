@@ -73,7 +73,7 @@ const options = (map, first) => [first && el('option', {value: ''}, first), ...O
  * [아이콘, 대분류, [[중분류(없으면 null), [[화면, 이름, 필요한 권한]...]]...]]
  */
 const NAV = [
-  ['home', '홈', [[null, [['dashboard', '홈', null], ['todo', '오늘 할 일', null]]]]],
+  ['home', '대시보드', [[null, [['dashboard', '대시보드', null], ['todo', '오늘 할 일', null]]]]],
   ['spark', 'AI 운영센터', [[null, [['operations', 'AI 에이전트', 'ADMIN'], ['mystery', '미스터리 쇼퍼', 'ADMIN']]],   // 미스터리 쇼퍼: 배포 검증 기록 보기 전용(2026-12-28)   // 2026-12-28 사용자: 큰 메뉴로 따로
     ['에이전트', [['agent?code=RECONCILE', '거래 정합성 감사관', 'ADMIN'], ['agent?code=SECURITY', 'AI 보안 관제관', 'ADMIN'], ['agent?code=GOVERNANCE', 'AI 행동 감사관', 'ADMIN'],
       ['agent?code=RECOVERY', '주문 복구', 'ADMIN'], ['agent?code=INCIDENT', '장애 원인 분석', 'ADMIN'], ['agent?code=PRIVACY', '개인정보 보호', 'ADMIN'],
@@ -85,7 +85,26 @@ const NAV = [
     ['진열', [['display', '카테고리·기획전', 'DISPLAY']]], ['재고', [['stock', '재고 목록', 'STOCK']]]]],
   ['people', '고객', [[null, [['members', '회원 목록', 'MEMBER'], ['consultations', '상담·1:1 문의', 'INQUIRY']]]]],
   ['board', '게시판', [[null, [['inquiries', '상품 문의', 'INQUIRY'], ['reviews', '후기', 'INQUIRY'], ['faqs', 'FAQ', 'INQUIRY']]]]],
-  ['chart', '통계', [[null, [['stats', '통계', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]]]],
+  ['chart', '통계', [
+    [null, [['stats', '통계 개요', ['PAYMENT', 'ORDER', 'RETURN', 'MEMBER']]]],
+    ['매출 분석', [
+      ['stats?view=sales', '기간별 매출', 'PAYMENT'], ['stats?view=methods', '결제 수단별 매출', 'PAYMENT'],
+      ['stats?view=orders', '주문·객단가', 'ORDER'], ['stats?view=channel', '기기별 주문', 'ORDER'],
+      ['stats?view=source', '구매 경로별 주문', 'ORDER']]],
+    ['상품 분석', [
+      ['stats?view=products', '판매 상품 순위', 'ORDER'], ['stats?view=category', '판매 분류 순위', 'ORDER'],
+      ['stats?view=options', '판매 옵션 순위', 'ORDER'], ['stats?view=maker', '제조사 순위', 'ORDER'],
+      ['stats?view=canceled', '취소 상품 순위', 'ORDER'], ['stats?view=claims', '반품·교환 상품', 'RETURN'],
+      ['stats?view=returns', '반품·교환 사유', 'RETURN']]],
+    ['관심 상품 분석', [
+      ['stats?view=cart', '장바구니 순위', 'PRODUCT'], ['stats?view=cartOptions', '장바구니 상세', 'PRODUCT'],
+      ['stats?view=wishlist', '관심 상품 순위', 'PRODUCT'], ['stats?view=likes', '좋아요 순위', 'PRODUCT']]],
+    ['고객 분석', [
+      ['stats?view=weekday', '요일별 주문', 'ORDER'], ['stats?view=hour', '시간대별 주문', 'ORDER'],
+      ['stats?view=zone', '배송 권역별 주문', 'ORDER'], ['stats?view=buyer', '회원·비회원 주문', 'ORDER'],
+      ['stats?view=members', '회원 가입 추이', 'MEMBER'], ['stats?view=grade', '회원 등급 분포', 'MEMBER'],
+      ['stats?view=points', '적립금 변동', 'MEMBER']]]
+  ]],
   ['gear', '설정', [['운영 기준', [['order-policy', '주문 기준', 'ORDER'], ['payment-policy', '결제 기한', 'PAYMENT'], ['return-policy', '반품·교환 기준', 'RETURN'],
     ['delivery-policy', '배송비·지역', 'DELIVERY'], ['carriers', '택배사', 'DELIVERY'], ['grades', '등급 기준', 'MEMBER'], ['point-policy', '적립금 기준', 'MEMBER']]],
     ['관리자', [['accounts', '관리자 계정관리', 'FULL'], ['roles', '역할과 권한', 'ADMIN'], ['permission-history', '권한변경이력', 'ADMIN'], ['access-log', '접속기록', 'ADMIN']]]]]
@@ -182,14 +201,15 @@ async function header(title, area = 'ADMIN') {
   const page = location.pathname.split('/').pop().replace('.html', '');
   const editing = page === 'product' && new URLSearchParams(location.search).has('id');
   const agentKey = page === 'agent' && 'agent?code=' + new URLSearchParams(location.search).get('code');   // 에이전트 화면은 그 에이전트 메뉴를 켬
-  const here = editing ? 'products' : agentKey && PAGES.some(x => x.p === agentKey) ? agentKey : PARENT_PAGE[page] || page;
+  const statsKey = page === 'stats' && 'stats?view=' + new URLSearchParams(location.search).get('view');
+  const here = statsKey && PAGES.some(x => x.p === statsKey) ? statsKey : editing ? 'products' : agentKey && PAGES.some(x => x.p === agentKey) ? agentKey : PARENT_PAGE[page] || page;
   const cur = PAGES.find(x => x.p === here) || null;
   const group = cur && cur.cat, sub = cur && cur.sub, label = cur && cur.t;
   // 대분류 띠(rail): 누르면 그 대분류의 첫 번째 하위 메뉴(보기 권한 있는 것 중) 화면으로 감(2026-12-28 사용자 요청)
   const cats = NAV.map(([ico, g, subs]) => [ico, g, subs.map(([s2, items]) => [s2, items.filter(([, , need]) => can(need))]).filter(([, items]) => items.length)]).filter(([, , subs]) => subs.length);
   let openCat = group && cats.some(c => c[1] === group) ? group : cats[0] && cats[0][1];
   const railBtns = new Map();
-  const rail = el('nav', {className: 'rail', 'aria-label': '대분류'}, el('a', {className: 'brand', href: '/admin/dashboard.html', title: 'ORAE 관리자 홈'}, 'O'),
+  const rail = el('nav', {className: 'rail', 'aria-label': '대분류'}, el('a', {className: 'brand', href: '/admin/dashboard.html', title: 'ORAE 관리자 대시보드'}, 'O'),
     cats.map(([ico, g, subs]) => {
       const first = subs[0][1][0][0];
       const b = el('a', {href: pageHref(first)}, icon(ico), el('span', {}, g));
@@ -240,6 +260,7 @@ async function header(title, area = 'ADMIN') {
   document.addEventListener('keydown', e => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.body.classList.add('menu-open'); find.focus(); find.select(); }
   });
+  if (here.startsWith('stats?')) requestAnimationFrame(() => nav.querySelector('a.on')?.scrollIntoView({block:'nearest'}));
   const panel = el('div', {className: 'panel'}, el('a', {className: 'brand', href: '/admin/dashboard.html'}, el('b', {}, 'ORAE'), el('span', {}, '관리자')), find, none, nav);
   const side = el('aside', {className: 'side'}, rail, panel);
   showCat(openCat);
@@ -271,7 +292,7 @@ async function header(title, area = 'ADMIN') {
     ` 이 화면에서는 볼 수만 있고 고칠 수 없습니다 (내 역할: ${me.roleName}). 고칠 일이 있으면 담당 관리자에게 요청해 주세요.`) : null;
   // 설명 접기: 처음 들어온 화면은 펼쳐 두고, 그 뒤로는 접힘. '?' 단추로 펼치고 접으며, 고른 상태는 이 브라우저에 기억 ◆
   let help = null, qbtn = null;
-  if (HELP[page]) {
+  if (HELP[page] && !here.startsWith('stats?')) {
     const key = 'admin.help.' + page, saved = localStorage.getItem(key);
     const openNow = saved === null ? true : saved === 'open';
     if (saved === null) localStorage.setItem(key, 'closed');

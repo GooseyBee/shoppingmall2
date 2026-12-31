@@ -104,6 +104,27 @@ class StatsFlowTest {
         call(get("/api/admin/stats/orders?from=2026-01-01&to=2026-02-01&unit=YEAR"), null).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void 상세_통계는_메뉴에_맞는_집계만_허용한다() throws Exception {
+        admin("stat05", 1);
+        String q = "?from=2026-11-01&to=2026-11-30&report=";
+        for (String view : "products category options canceled maker weekday hour channel source zone buyer".split(" ")) {
+            call(get("/api/admin/stats/detail/orders" + q + view), null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        }
+        for (String view : "cart cartOptions wishlist likes".split(" ")) {
+            call(get("/api/admin/stats/detail/interest" + q + view), null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        }
+        for (String view : "grade points".split(" ")) {
+            call(get("/api/admin/stats/detail/members" + q + view), null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        }
+        call(get("/api/admin/stats/detail/claims?from=2026-11-01&to=2026-11-30"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        call(get("/api/admin/stats/detail/orders" + q + "points"), null).andExpect(status().isBadRequest());
+    }
+
     /** 상품 관리자(역할 2)처럼 그 통계 메뉴의 보기 권한이 없으면 403으로 못 봐야 함 */
     @Test
     void 그_메뉴의_보기_권한이_없으면_못_본다() throws Exception {

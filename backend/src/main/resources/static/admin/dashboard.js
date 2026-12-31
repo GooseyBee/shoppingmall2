@@ -1,7 +1,7 @@
-// 관리자 홈(2026-12-28 사용자 "첫화면을 통계, 분석 그래프들이 먼저 보이게"): 위는 통계 그림(stats.js 그대로), 아래는 매출 요약·주문 처리 현황·최근 주문.
+// 관리자 대시보드(2026-12-28 사용자 "첫화면을 통계, 분석 그래프들이 먼저 보이게"): 위는 통계 그림(stats.js 그대로), 아래는 매출 요약·주문 처리 현황·최근 주문.
 // 처리할 일과 메뉴별 건수는 '오늘 할 일'(todo.html)로 옮김. 새 API 없음
 (async () => {
-  const me = await (window.HEADER_ONCE ||= header('홈', 'HOME'));
+  const me = await (window.HEADER_ONCE ||= header('대시보드', 'HOME'));
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
   const today = day();
   summary(me, can, today).catch(e => say(e.message));
@@ -14,7 +14,7 @@
   }
 })().catch(e => say(e.message));
 
-// ── 매출 요약·주문 처리 현황(카페24 「홈 대시보드 알아보기」의 일별 매출 현황 표(오늘·최근 7일·최근 30일)와 주문 처리 현황 참고, 2026-12-27 ◆).
+// ── 매출 요약·주문 처리 현황(카페24 「대시보드 대시보드 알아보기」의 일별 매출 현황 표(오늘·최근 7일·최근 30일)와 주문 처리 현황 참고, 2026-12-27 ◆).
 // 새 API 없이 통계 API(/stats/sales·/stats/orders, 일별)와 주문 목록 건수만 부름. 7·30일 합계는 카페24처럼 어제까지로 셈
 async function summary(me, can, today) {
   const won = n => Number(n).toLocaleString('ko-KR') + '원', num = n => Number(n).toLocaleString('ko-KR');

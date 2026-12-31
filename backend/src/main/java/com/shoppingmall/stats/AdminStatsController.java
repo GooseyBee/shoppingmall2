@@ -2,6 +2,7 @@ package com.shoppingmall.stats;
 
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminStatsController {
 
     private final StatsService stats;
+    private final BreakdownService breakdown;
 
     /** 조회 기간(from~to)과 묶는 단위로 통계 범위를 만든다. 단위가 없으면 DAY(하루씩). */
     private static StatsService.Range range(LocalDate from, LocalDate to, String unit) {
@@ -66,5 +68,37 @@ public class AdminStatsController {
     public Map<String, Object> members(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to, @RequestParam(required = false) String unit) {
         return stats.members(range(from, to, unit));
+    }
+
+    @GetMapping("/detail/orders")
+    @AdminApi(menu = Menu.ORDER, task = Task.VIEW)
+    public List<Map<String,Object>> ordersDetail(@RequestParam String report,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return breakdown.orders(report, range(from, to, "MONTH"));
+    }
+
+    @GetMapping("/detail/interest")
+    @AdminApi(menu = Menu.PRODUCT, task = Task.VIEW)
+    public List<Map<String,Object>> interestDetail(@RequestParam String report,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return breakdown.interest(report, range(from, to, "MONTH"));
+    }
+
+    @GetMapping("/detail/members")
+    @AdminApi(menu = Menu.MEMBER, task = Task.VIEW)
+    public List<Map<String,Object>> membersDetail(@RequestParam String report,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return breakdown.members(report, range(from, to, "MONTH"));
+    }
+
+    @GetMapping("/detail/claims")
+    @AdminApi(menu = Menu.RETURN, task = Task.VIEW)
+    public List<Map<String,Object>> claimsDetail(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return breakdown.claims(range(from, to, "MONTH"));
     }
 }

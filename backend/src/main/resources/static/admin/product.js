@@ -204,7 +204,7 @@ function drawLinks() {
 $('#addLink').onclick = () => { const n = num('#linkNo'); if (n) { links.push({id: n}); $('#linkNo').value = ''; drawLinks(); } };
 // 함께 스타일링 목록 저장(PUT /products/{id}/links)
 $('#saveLinks').onclick = () => act($('#saveLinks'), async () => {
-  await api('PUT', `/products/${id}/links`, links.map(l => ({linkedProductId: l.id, productLinkTypeCode: 'STYLING'}))); say('함께 스타일링을 저장했습니다', true); await loadDisplay();
+  await api('PUT', `/products/${id}/links`, links.map(l => ({linkedProductId: l.id, productLinkTypeCode: 'STYLING'}))); say('함께 스타일링 된 아이템을 저장했습니다', true); await loadDisplay();
 });
 // 대표 카테고리 저장(PUT /products/{id}/representative-category)
 $('#saveRepresentative').onclick = () => act($('#saveRepresentative'), async () => {

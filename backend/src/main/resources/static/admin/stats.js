@@ -1,31 +1,38 @@
-// 통계(◆ 설계에 없는 화면, 2026-12-21 사용자 "통계도 있으면 좋을 것 같아 최대한 비주얼적으로 직관적이게").
-// 새 표 없이 있는 자료를 세어 그림으로 보여 줌. 맡은 메뉴(보기 권한)의 그림만 부름. 그림은 SVG로 직접 그림(외부 라이브러리 없음, CSP 'self').
-// 그림 규칙(dataviz): 한 그림에 축 하나, 막대 24px 이하·끝 4px 둥글게, 선 2px, 격자선은 흐리게, 마우스를 올리면 숫자, 표로 보기.
-// 화면을 열면 실행: 위쪽 메뉴를 그리고 기간 단추·그림 함수를 준비한 뒤 처음 통계를 불러옴
 (async () => {
   // 홈(dashboard)에서도 이 그림을 먼저 보여 줌(2026-12-28 사용자): 위쪽 메뉴는 한 번만 그림(HEADER_ONCE를 같이 씀)
   const me = await (window.HEADER_ONCE ||= header(document.body.dataset.title || '통계', 'HOME'));
   // can: 그 메뉴 보기 권한이 있나, svg: SVG 요소 만들기
   const can = m => me.full || me.permissions.includes(m + ':VIEW');
+  const view = location.pathname.endsWith('/stats.html') && new URLSearchParams(location.search).get('view');
+  const current = PAGES.find(item => item.p === 'stats?view=' + view);
+  if (view && (!current || !can(current.need))) {
+    $('#range').hidden = true;
+    $('#statStatus').textContent = '조회 가능한 통계 메뉴를 선택해 주세요.';
+    return;
+  }
+  const detail = view && !['sales','orders','members'].includes(view);
+  if (current) document.title = current.t + ' - 관리자 통계';
+  if (detail) $('#unit').hidden = true;
   const NS = 'http://www.w3.org/2000/svg';
   const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids.flat().filter(Boolean)); return e; };
   // won: 원 표시, num: 천 단위 쉼표, short: 억·만 단위로 줄임, iso: 날짜를 '년-월-일'로, UNIT: 묶는 단위 이름
   const won = n => Number(n).toLocaleString('ko-KR') + '원';
   const num = n => Number(n).toLocaleString('ko-KR');
-  const short = n => { const a = Math.abs(n); return a >= 1e8 ? (n / 1e8).toFixed(a >= 1e9 ? 0 : 1) + '억' : a >= 1e4 ? Math.round(n / 1e4).toLocaleString('ko-KR') + '만' : num(n); };
+  const short = n => { const a = Math.abs(n); return a >= 1e8 ? (n / 1e8).toFixed(a >= 1e9 ? 0 : 1) + '억' : a >= 1e4 ? (n / 1e4).toLocaleString('ko-KR') + '만' : num(n); };
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
   const UNIT = {DAY: '일별', WEEK: '주별', MONTH: '월별'};
 
   // ── 기간 고르기 ──
-  const today = new Date();
+  const koreanDate = () => new Date(new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Seoul'}) + 'T12:00:00');
   // back: 오늘부터 days일 전 날짜, unitFor: 기간 길이로 일·주·월 단위 고르기, setRange: 기간 칸 채우기
-  const back = days => { const d = new Date(today); d.setDate(d.getDate() - days + 1); return iso(d); };
+  const back = days => { const d = koreanDate(); d.setDate(d.getDate() - days + 1); return iso(d); };
   const unitFor = (from, to) => { const days = (new Date(to) - new Date(from)) / 864e5 + 1; return days <= 45 ? 'DAY' : days <= 200 ? 'WEEK' : 'MONTH'; };
-  const setRange = (from, unit) => { $('#from').value = from; $('#to').value = iso(today); $('#unit').value = unit || unitFor(from, iso(today)); };
+  const setRange = (from, unit) => { const today = koreanDate(); $('#from').value = from; $('#to').value = iso(today); $('#unit').value = unit || unitFor(from, iso(today)); };
   // 빠른 기간 단추: 누르면 기간을 넣고 바로 불러옴
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.days) setRange(back(+b.dataset.days));
-    else if (b.dataset.months) { const d = new Date(today); d.setMonth(d.getMonth() - 11, 1); setRange(iso(d), 'MONTH'); }
+    if (b.dataset.offset) { setRange(back(2)); $('#to').value = back(2); }
+    else if (b.dataset.days) setRange(back(+b.dataset.days));
+    else if (b.dataset.months) { const d = koreanDate(); d.setMonth(d.getMonth() - 11, 1); setRange(iso(d), 'MONTH'); }
     else setRange('2020-01-01', 'MONTH');
     document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
     load();
@@ -49,13 +56,13 @@
 
   // ── 세로 막대(또는 선) 그림: rows=[{period,...}], key=값 칸, lines=[[이름, 값 함수]...] 말풍선 ──
   function columns(box, rows, key, {line = false, money = false, tipLines} = {}) {
-    const W = Math.max(box.clientWidth, 300), H = 240, L = 54, R = 12, T = 14, B = 30;
+    const W = Math.max(box.clientWidth, 300), H = 240, L = 65, R = 23, T = 14, B = 30;
     const vals = rows.map(r => r[key]);
-    const max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+    const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
     // 눈금: 1·2·2.5·5 × 10ⁿ 간격으로 4칸 안팎, 0을 지나게. 건수는 1 이상 정수 간격
     const raw = Math.max(1e-9, (max - min) / 4), p10 = 10 ** Math.floor(Math.log10(raw));
     let step = [1, 2, 2.5, 5, 10].map(m => m * p10).find(v => v >= raw);
-    if (!money) step = Math.max(1, Math.ceil(step));
+    step = Math.max(1, Math.ceil(step));
     const top = Math.ceil(max / step) * step, bottom = Math.floor(min / step) * step;
     const y = v => T + (H - T - B) * (top - v) / (top - bottom);
     const band = (W - L - R) / Math.max(1, rows.length);
@@ -68,15 +75,15 @@
     }
     // x축 이름(겹치지 않게 건너뜀)
     const every = Math.ceil(rows.length / Math.max(1, Math.floor((W - L - R) / 64)));
-    rows.forEach((r, i) => { if (i % every === 0) g.append(svg('text', {x: x(i), y: H - 9, class: 'xlab', 'text-anchor': 'middle'}, label(r.period))); });
-    const bw = Math.min(24, Math.max(2, band * 0.62));
+    rows.forEach((r, i) => { if ((rows.length - 1 - i) % every === 0) g.append(svg('text', {x: x(i), y: H - 9, class: 'xlab', 'text-anchor': 'middle'}, label(r.period))); });
+    const bw = Math.min(24, band * 0.62);
     if (line) {
       const pts = rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' ');
       g.append(svg('polygon', {points: `${x(0)},${y(0)} ${pts} ${x(rows.length - 1)},${y(0)}`, class: 'wash'}), svg('polyline', {points: pts, class: 'line'}));
     }
     rows.forEach((r, i) => {
       const v = r[key];
-      if (line) { if (v || rows.length <= 40) g.append(svg('circle', {cx: x(i), cy: y(v), r: v ? 4 : 2.5, class: v ? 'dot' : 'dot zero'})); }
+      if (line) { if (rows.length <= 40) g.append(svg('circle', {cx: x(i), cy: y(v), r: v ? 4 : 2.5, class: v ? 'dot' : 'dot zero'})); }
       else if (v !== 0) {
         const y0 = y(0), y1 = y(v), h = Math.max(1, Math.abs(y1 - y0)), up = v > 0, rr = Math.min(4, bw / 2, h);
         const x0 = x(i) - bw / 2, x1 = x0 + bw, t = up ? y1 : y0 + h, b = up ? y0 : y0;
@@ -116,83 +123,214 @@
     })));
   }
 
-  // ── 표로 보기 ──
-  const table = (box, head, rows) => box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, head.map(h => el('th', {}, h)))),
-    el('tbody', {}, rows.map(r => el('tr', {}, r.map(c => el('td', {}, c)))))));
+  const report = $('#report');
+  const status = $('#statStatus');
+  const div = (className, ...children) => el('div', {className}, children);
+  const note = text => el('small', {}, text);
+  const panel = (title, ...children) => el('section', {className: 'box chart'}, el('h2', {}, title), children);
+  const ratio = (n, total) => total ? (100 * n / total).toFixed(1) + '%' : '—';
+  const button = (text, onclick) => el('button', {type: 'button', onclick}, text);
+  let sequence = 0, selected = 'net', line = true;
+  let observer;
 
-  // ── 요약 숫자 칸 ──
-  // delta: 앞 기간보다 몇 % 늘거나 줄었는지 표시(좋은 쪽이면 good, 아니면 bad 색)
-  const delta = (now, prev, goodUp = true) => {
-    if (!prev) return el('span', {className: 'delta flat'}, now ? '앞 기간 자료 없음' : '');
-    const p = (now - prev) / Math.abs(prev) * 100;
-    const up = p > 0, good = up === goodUp;
-    return el('span', {className: 'delta ' + (Math.abs(p) < .5 ? 'flat' : good ? 'good' : 'bad')}, `${Math.abs(p) < .5 ? '–' : up ? '▲' : '▼'} ${Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0)}%`, el('small', {}, ' 앞 기간보다'));
-  };
-  // kpi: 요약 숫자 칸 하나(이름·값·비교 글)
-  const kpi = (name, value, extra, hint) => el('div', {className: 'kpi', title: hint || ''}, el('span', {className: 'k'}, name), el('b', {}, value), extra);
-
-  // 고른 기간의 매출·주문·상품·반품·회원 통계를 권한 있는 것만 불러와(GET /stats/...) 요약 칸·그림·표를 다시 그림
   async function load() {
-    const from = $('#from').value, to = $('#to').value, unit = $('#unit').value;
-    if (!from || !to) return;
+    const from = $('#from').value, to = $('#to').value, unit = detail ? 'MONTH' : $('#unit').value;
+    const days = (Date.parse(to) - Date.parse(from)) / 864e5 + 1;
+    const id = ++sequence;
+    observer?.disconnect();
+    hideTip();
+    report.replaceChildren();
+    if (!(days > 0)) { status.textContent = '시작일과 종료일을 확인하세요.'; return; }
+    if (days > 3700 || (unit === 'DAY' && days > 366)) {
+      status.textContent = '일별은 366일, 주별과 월별은 3,700일까지 조회할 수 있습니다.';
+      return;
+    }
     unitNow = unit;
-    const days = Math.round((new Date(to) - new Date(from)) / 864e5) + 1;
-    const pf = new Date(from); pf.setDate(pf.getDate() - days);
-    const pt = new Date(from); pt.setDate(pt.getDate() - 1);
-    $('#compare').textContent = `${UNIT[unit]} · 앞 기간(${iso(pf)} ~ ${iso(pt)})과 비교`;
-    const q = `from=${from}&to=${to}`;
-    // 권한 있는 메뉴만 부르고, 실패하면 안내 후 null
-    const get = (m, path) => can(m) ? api('GET', path).catch(e => { say(e.message); return null; }) : Promise.resolve(null);
-    $('#msg').textContent = ''; hideTip();
-    const [sales, orders, products, returns, members] = await Promise.all([
-      get('PAYMENT', `/stats/sales?${q}&unit=${unit}`), get('ORDER', `/stats/orders?${q}&unit=${unit}`), get('ORDER', `/stats/products?${q}`),
-      get('RETURN', `/stats/returns?${q}`), get('MEMBER', `/stats/members?${q}&unit=${unit}`)]);
-
-    const tiles = [];
-    if (sales) tiles.push(kpi('순매출', won(sales.net), delta(sales.net, sales.previousNet), '결제된 금액에서 돌려준 금액을 뺀 것'));
-    if (orders) tiles.push(kpi('결제된 주문', num(orders.orders) + '건', delta(orders.orders, orders.previousOrders)),
-      kpi('주문 1건 평균', won(orders.average), delta(orders.average, orders.previousAverage)));
-    if (returns) { const rate = returns.paidOrders ? returns.requests / returns.paidOrders * 100 : 0;
-      tiles.push(kpi('반품·교환 신청률', rate.toFixed(1) + '%', el('span', {className: 'delta flat'}, `결제된 주문 ${num(returns.paidOrders)}건 중 ${num(returns.requests)}건`), '이 기간에 들어온 신청 ÷ 이 기간에 결제된 주문')); }
-    if (members) tiles.push(kpi('새 회원', num(members.joined) + '명', delta(members.joined, members.previousJoined)));
-    $('#kpis').replaceChildren(...tiles);
-    if (!tiles.length) say(`${me.name}님이 맡은 메뉴에는 통계가 없습니다. 결제·주문·반품·회원 보기 권한이 있어야 보입니다.`, true);
-
-    const show = (id, on) => { $(id).hidden = !on; };
-    show('#salesBox', !!sales); show('#methodsBox', !!sales); show('#ordersBox', !!orders); show('#productsBox', !!products); show('#returnsBox', !!returns); show('#membersBox', !!members);
-
-    if (sales) {
-      columns($('#salesPlot'), sales.series, 'net', {money: true, tipLines: r => [['결제', won(r.paid)], ['돌려줌', '− ' + won(r.refunded)], ['순매출', won(r.net)]]});
-      table($('#salesTable'), ['기간', '결제', '돌려줌', '순매출'], sales.series.map(r => [fullLabel(r.period), won(r.paid), won(r.refunded), won(r.net)]));
-      hbars($('#methodsPlot'), sales.methods.map(m => ({name: m.name, value: m.amount, sub: num(m.count) + '건', rank: false, tip: [['금액', won(m.amount)], ['건수', num(m.count) + '건']]})), {fmt: short});
+    // 통계 내부 링크는 마지막으로 조회한 조건을 유지한다. 대시보드에는 독립적인 기본 기간을 둔다.
+    if (location.pathname.endsWith('/stats.html')) {
+      document.querySelectorAll('nav.menu a[href*="/admin/stats.html"]').forEach(link => {
+        const url = new URL(link.href);
+        url.searchParams.set('from', from);
+        url.searchParams.set('to', to);
+        url.searchParams.set('unit', $('#unit').value);
+        link.href = url.href;
+      });
     }
+    const prior = n => new Date(Date.parse(from) - n * 864e5).toISOString().slice(0,10);
+    const compare = note('직전 ' + days + '일과 비교  ' + prior(days) + ' ~ ' + prior(1));
+    if (detail) {
+      status.textContent = '통계를 불러오는 중입니다…';
+      try {
+        const [now, before] = await Promise.all([statDetail.fetchRows(view,from,to),
+          statDetail.fetchRows(view,prior(days),prior(1))]);
+        if (id !== sequence) return;
+        status.textContent = '';
+        report.append(div('periodLine',el('strong',{},from + ' ~ ' + to),compare),
+          statDetail.render(view,now,before));
+      } catch (e) {
+        if (id === sequence) status.textContent = current.t + ' 조회 실패 · ' + e.message;
+      }
+      return;
+    }
+    const sources = {sales:'PAYMENT', orders:'ORDER', products:'ORDER', returns:'RETURN', members:'MEMBER'};
+    const names = {sales:'매출', orders:'주문', products:'상품', returns:'반품·교환', members:'회원'};
+    const data = {}, errors = [];
+    status.textContent = '통계를 불러오는 중입니다…';
+    await Promise.all(Object.keys(sources).filter(k => (!view || k === view) && can(sources[k])).map(async k => {
+      const query = new URLSearchParams({from, to});
+      if (k !== 'products' && k !== 'returns') query.set('unit', unit);
+      try { data[k] = await api('GET', '/stats/' + k + '?' + query); }
+      catch (e) { errors.push(names[k] + ' 조회 실패 · ' + e.message); }
+    }));
+    if (id !== sequence) return;
+    status.textContent = errors.join(' / ');
+    if (!Object.keys(data).length) {
+      if (!errors.length) status.textContent = '조회 가능한 통계가 없습니다. 메뉴별 보기 권한을 확인하세요.';
+      return;
+    }
+    const {sales, orders, members, products, returns} = data;
+    const metrics = [];
+    // 각 지표의 합계와 평균은 서버가 전체 조회 기간에 대해 집계한 값을 사용한다.
+    function metric(source, key, name, suffix, previous) {
+      metrics.push({source, key, name, suffix, previous, format: n => num(n) + suffix});
+    }
+    if (sales) metric(sales, 'net', '순매출', '원', sales.previousNet);
     if (orders) {
-      columns($('#ordersPlot'), orders.series, 'orders', {line: true, tipLines: r => [['주문', num(r.orders) + '건'], ['1건 평균', won(r.average)]]});
-      table($('#ordersTable'), ['기간', '결제된 주문', '1건 평균'], orders.series.map(r => [fullLabel(r.period), num(r.orders), won(r.average)]));
+      metric(orders, 'orders', '결제 주문', '건', orders.previousOrders);
+      metric(orders, 'average', '주문당 평균 금액', '원', orders.previousAverage);
     }
-    if (members) {
-      columns($('#membersPlot'), members.series, 'joined', {tipLines: r => [['새 회원', num(r.joined) + '명']]});
-      table($('#membersTable'), ['기간', '새 회원'], members.series.map(r => [fullLabel(r.period), num(r.joined)]));
-      $('#membersBox h2').replaceChildren('새로 가입한 회원 ', el('small', {}, `지금 활동 중 ${num(members.active)}명 · 이 기간 탈퇴 ${num(members.withdrawn)}명`));
+    if (members) metric(members, 'joined', '신규 회원', '명', members.previousJoined);
+    const mainCount = metrics.length;
+    if (sales) {
+      metric(sales, 'paid', '결제 승인', '원');
+      metric(sales, 'refunded', '환불 완료', '원');
     }
-    if (products) hbars($('#productsPlot'), products.top.map(p => ({name: p.productName, value: Number(p.quantity), img: p.imageUrl || '', href: `product.html?id=${p.productId}`,
-      tip: [['팔린 수량', num(p.quantity) + '개'], ['결제 금액', won(p.amount)]]})), {fmt: v => num(v) + '개', cls: 'withimg'});
+    report.append(div('periodLine', el('strong', {}, from + ' ~ ' + to + ' · ' + UNIT[unit]),
+      mainCount ? compare : null));
+    const grid = div('stat-grid');
+    if (mainCount) {
+      const cards = div('kpis');
+      report.append(cards);
+      const trend = makeTrend(metrics, cards, mainCount);
+      grid.append(trend);
+      if (sales) grid.append(paymentPanel(sales));
+      else trend.classList.add('wide');
+    }
+    if (products) {
+      const productPanel = panel('판매 수량 TOP 10', note('주문일 기준 · 결제된 주문에서 취소 상품 제외'));
+      const bars = div('productRanks');
+      hbars(bars, products.top.map(p => ({name:p.productName, img:p.imageUrl || '', value:+p.quantity,
+        href:'product.html?id=' + p.productId, sub:won(p.amount),
+        tip:[['판매 수량', num(p.quantity) + '개'], ['상품 결제액', won(p.amount)]]})),
+        {fmt:v => num(v) + '개', cls:'withimg'});
+      productPanel.append(bars);
+      if (!returns) productPanel.classList.add('wide');
+      grid.append(productPanel);
+    }
     if (returns) {
-      const total = returns.types.reduce((s, t) => s + t.count, 0);
-      const split = el('div', {className: 'split', role: 'img', 'aria-label': returns.types.map(t => `${t.name} ${t.count}건`).join(', ')}, returns.types.map((t, i) => {
-        const s = el('span', {className: 'part s' + (t.code === 'EXCHANGE' ? 2 : 1)}, `${t.name} ${t.count}`); s.style.flexGrow = t.count; return s; }));
-      const legend = el('p', {className: 'legend'}, returns.types.map(t => el('span', {}, el('i', {className: 's' + (t.code === 'EXCHANGE' ? 2 : 1)}), `${t.name} ${num(t.count)}건 (${Math.round(t.count / total * 100)}%)`)));
-      const reasons = el('div');
-      hbars(reasons, returns.reasons.map(r => ({name: r.name, value: r.count, rank: false, tip: [['신청', num(r.count) + '건'], ['비율', Math.round(r.count / Math.max(1, returns.requests) * 100) + '%']]})), {fmt: v => num(v) + '건'});
-      const cancel = returns.items ? returns.canceledItems / returns.items * 100 : 0;
-      $('#returnsPlot').replaceChildren(total ? split : el('p', {className: 'empty'}, '이 기간에는 반품·교환 신청이 없습니다'), total ? legend : '',
-        el('h3', {}, '사유'), reasons,
-        el('p', {className: 'note'}, `주문 뒤 취소된 상품: ${num(returns.items)}개 중 ${num(returns.canceledItems)}개 (${cancel.toFixed(1)}%)`));
+      const box = returnPanel(returns);
+      if (!products) box.classList.add('wide');
+      grid.append(box);
     }
+    report.append(grid);
+    if (view && grid.querySelector('details')) grid.querySelector('details').open = true;
   }
 
-  // 처음: 최근 12개월(자료가 적어 30일은 비어 보일 수 있음)
-  $('.seg button[data-months]').click();
-  // 창 크기가 바뀌면 잠깐 기다렸다 다시 그림
-  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(load, 250); });
+  function makeTrend(metrics, cards, mainCount) {
+    const plot = div('plot');
+    const title = el('h2');
+    const toggle = button('', () => { line = !line; draw(); });
+    const desc = div('metricInfo');
+    const alternatives = div('otherMetrics');
+    const controls = [];
+    const rows = metrics[0].source.series.map((r, i) =>
+      [r.period, ...metrics.map(m => m.source.series[i][m.key])]);
+    const head = [unitNow === 'WEEK' ? '주 시작일(월)' : '기간', ...metrics.map(m => m.name + '(' + m.suffix + ')')];
+    const table = el('table', {}, el('thead', {}, el('tr', {}, head.map(h => el('th', {}, h)))),
+      el('tbody', {}, rows.map(([p, ...values]) => el('tr', {}, el('td', {}, p), values.map(v => el('td', {}, num(v)))))));
+    const box = el('section', {className:'box chart trend'},
+      div('plotHead', title, toggle), alternatives, plot, desc,
+      el('details', {}, el('summary', {}, '기간별 상세 표'), div('statScroll', table)));
+    if (!metrics.some(m => m.key === selected)) selected = metrics[0].key;
+    metrics.forEach((m,i) => {
+      const value = m.source[m.key], prev = m.previous;
+      const control = button('', () => { selected = m.key; draw(); });
+      if (i < mainCount) {
+        const change = value - prev;
+        const diff = !change ? '변동 없음' : (change > 0 ? '▲ ' : '▼ ') +
+          (prev > 0 ? ratio(Math.abs(change), prev) : m.format(Math.abs(change)));
+        control.className = 'kpi';
+        control.append(el('span', {className:'k'}, m.name), el('b', {}, m.format(value)),
+          div('comparison', el('span', {className: 'delta ' + (!change ? 'flat' : change > 0 ? 'good' : 'bad')}, diff),
+            note('직전 ' + m.format(prev))));
+        cards.append(control);
+      } else {
+        control.textContent = m.name + ' ' + m.format(value);
+        alternatives.append(control);
+      }
+      controls.push(control);
+    });
+    function draw() {
+      const m = metrics.find(item => item.key === selected);
+      controls.forEach((c,i) => c.setAttribute('aria-pressed', String(metrics[i] === m)));
+      title.textContent = m.name + ' 추이 (' + m.suffix + ')';
+      toggle.hidden = m.source.series.length < 2;
+      toggle.textContent = line ? '막대로 보기' : '선으로 보기';
+      const s = m.source;
+      desc.textContent = m.key === 'joined' ? '현재 활성 회원 ' + num(s.active) + '명 · 기간 내 탈퇴 ' + num(s.withdrawn) + '명'
+        : m.key === 'orders' || m.key === 'average' ? '주문일 기준 · 전체 주문 ' + num(s.allOrders) + '건 · 결제 주문의 결제 예정 금액 평균'
+        : '순매출 = 승인일 기준 결제액 − 환불 완료일 기준 환불액';
+      if (unitNow === 'WEEK') desc.textContent += ' · 월요일 시작';
+      if (s.series.every(r => r[m.key] === 0)) {
+        plot.replaceChildren(div('noValues', '조회 기간의 ' + m.name + ' 값이 모두 0' + m.suffix + '입니다.'));
+        return;
+      }
+      columns(plot, s.series, m.key, {line:line && !toggle.hidden, money:m.suffix === '원',
+        tipLines:r => metrics.filter(x => x.source === s).map(x => [x.name, x.format(r[x.key])])});
+    }
+    observer = new ResizeObserver(draw);
+    observer.observe(plot);
+    return box;
+  }
+
+  function paymentPanel(sales) {
+    const box = panel('결제 수단별 비중', note('승인 금액 기준 · 환불 차감 전'));
+    if (!sales.paid) { box.append(div('empty', '승인 금액이 없습니다.')); return box; }
+    const colors = ['#315de6','#13aa9d','#f0aa3f','#9467df','#ef7284','#8392aa'];
+    const ring = div('statRing', div('ringLabel', note('총 승인 금액'), el('strong', {}, won(sales.paid))));
+    let start = 0;
+    const stops = [];
+    box.append(ring);
+    sales.methods.forEach((m,i) => {
+      const color = colors[i % colors.length], end = start + m.amount / sales.paid * 100;
+      stops.push(color + ' ' + start + '% ' + end + '%');
+      start = end;
+      const dot = el('i');
+      dot.style.backgroundColor = color;
+      box.append(div('methodRow', dot, el('span', {}, m.name, note(num(m.count) + '건')),
+        el('strong', {}, won(m.amount)), el('b', {}, ratio(m.amount, sales.paid))));
+    });
+    ring.style.backgroundImage = 'conic-gradient(' + stops.join(',') + ')';
+    return box;
+  }
+
+  function returnPanel(r) {
+    const reasons = div('reasonRanks');
+    hbars(reasons, r.reasons.map(x => ({name:x.name, value:x.count, rank:false,
+      tip:[['신청',num(x.count) + '건'],['비율',ratio(x.count,r.requests)]]})), {fmt:v => num(v) + '건'});
+    return panel('반품·교환', note('신청일 기준 · 철회 제외'),
+      div('returnRate', el('b', {}, ratio(r.requests,r.paidOrders)), '신청 ' + num(r.requests) + '건 / 결제 주문 ' + num(r.paidOrders) + '건'),
+      note('같은 기간의 두 건수를 비교합니다. 이전 주문의 신청도 포함됩니다.'),
+      div('typeList', r.types.map(t => el('span', {}, t.name + ' ' + num(t.count) + '건'))),
+      el('h3', {}, '신청 사유'), reasons,
+      el('h3', {}, '주문 상품 취소율'), num(r.canceledItems) + '개 / ' + num(r.items) + '개 · ' + ratio(r.canceledItems,r.items));
+  }
+
+  const query = new URLSearchParams(location.search);
+  if (query.has('from') && query.has('to')) {
+    $('#from').value = query.get('from');
+    $('#to').value = query.get('to');
+    $('#unit').value = UNIT[query.get('unit')] ? query.get('unit') : 'MONTH';
+    load();
+  } else $('.seg button[data-months]').click();
 })();

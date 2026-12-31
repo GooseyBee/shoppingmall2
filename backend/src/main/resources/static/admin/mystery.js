@@ -1,7 +1,7 @@
 // 미스터리 쇼퍼 기록 화면(2026-12-28 사용자 요청: "실행 단추 없이, 문서에 있는 회차 결과만 보여 주는 화면").
 // 쇼퍼 코드는 실험 브랜치 exp/zero-downtime(deploy/zdd/bin/mystery_shopper.py)에 있고 이 서버에는 없음. 그래서 API 없이
-// 문서 docs/구현/무중단배포/미스터리쇼퍼/README.md(2026-12-27 회차)의 숫자를 그대로 옮겨 보여 줌. 문서가 바뀌면 여기도 같이 고침
-const SOURCE = 'docs/구현/무중단배포/미스터리쇼퍼/README.md · 2026-12-27 회차 · 실험 커밋 57c10d0 · 042bd83 · b21be13';
+// 문서 docs/implementation/무중단배포/미스터리쇼퍼/README.md(2026-12-27 회차)의 숫자를 그대로 옮겨 보여 줌. 문서가 바뀌면 여기도 같이 고침
+const SOURCE = 'docs/implementation/무중단배포/미스터리쇼퍼/README.md · 2026-12-27 회차 · 실험 커밋 57c10d0 · 042bd83 · b21be13';
 const FLOW = ['IDLE', 'BUILDING', 'WARMING_UP', 'SHADOWING', 'VALIDATING', 'CANARY 1·10·50%', 'ACTIVE'];
 const FLOW_NOTE = {SHADOWING: '응답 비교', VALIDATING: '기준 + 미스터리 쇼퍼'};
 const SHOPPERS = [
