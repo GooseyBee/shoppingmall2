@@ -48,16 +48,18 @@ public final class AgentSetup {
     /** 환경 1개와 손님용·관리자용 에이전트를 만들고, .env에 넣을 번호를 화면에 찍음. */
     public static void main(String[] args) {
         AnthropicClient client = AnthropicOkHttpClient.fromEnv();
-        var env = client.beta().environments().create(EnvironmentCreateParams.builder()
+        // 이미 만든 환경이 있으면 다시 만들지 않음(AGENT_ENVIRONMENT_ID). 2027-01-01 첫 실행이 환경만 만들고 크레딧 부족으로 멈춘 적이 있음
+        String existing = System.getenv("AGENT_ENVIRONMENT_ID");
+        String envId = existing != null && !existing.isBlank() ? existing.trim() : client.beta().environments().create(EnvironmentCreateParams.builder()
                 .name("orae-shop")
                 .config(BetaCloudConfigParams.builder()
                         .networking(BetaLimitedNetworkParams.builder().allowedHosts(List.of()).allowMcpServers(false).allowPackageManagers(false).build())
                         .build())
-                .build());
+                .build()).id();
         String customer = create(client, "orae-shop-customer", "ORAE 손님 상담", CUSTOMER_SYSTEM, CustomerTools.SPECS);
         String admin = create(client, "orae-shop-admin", "ORAE 관리자 도우미", ADMIN_SYSTEM, AdminTools.SPECS);
         System.out.println("# backend/.env 또는 운영 비밀 저장소에 넣음(커밋하지 않음)");
-        System.out.println("AGENT_ENVIRONMENT_ID=" + env.id());
+        System.out.println("AGENT_ENVIRONMENT_ID=" + envId);
         System.out.println("AGENT_CUSTOMER_ID=" + customer);
         System.out.println("AGENT_ADMIN_ID=" + admin);
         System.out.println("AGENT_ENABLED=true");
