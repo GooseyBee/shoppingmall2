@@ -30,50 +30,66 @@
 </section>
 
 <div class="grid">
+<section class="panel pipe" aria-labelledby="pTitle">
+  <div class="head"><h2 id="pTitle">결제 흐름</h2><p class="hint">지난 60초 · 점 하나가 결제 하나 · 마지막 결제 뒤 <span id="qAgo">–</span></p></div>
+  <div class="pipebox">
+    <svg id="pipe" viewBox="0 0 800 84" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <p class="pin"><b id="pIn">–</b><span>결제 시작 / 분</span></p>
+    <p class="pmid"><b id="pMid">–</b><span>상품준비 중</span></p>
+    <p class="pout"><b id="pOut">–</b><span>결제 완료 / 분</span></p>
+  </div>
+</section>
+
+<section class="panel tubes" aria-labelledby="uTitle">
+  <div class="head"><h2 id="uTitle">단계별 주문상품</h2><p class="hint">지금 그 단계에 있는 수</p></div>
+  <ul id="tubes" class="tubeset"></ul>
+  <h3>결제 점 그림</h3>
+  <p class="hint">지난 60분 · 점 하나가 결제 하나 · 위로 갈수록 큰 금액 · <span id="xRate"></span></p>
+  <div id="xBox" class="xbox"><svg id="xview" role="img" aria-labelledby="xDesc" preserveAspectRatio="none"></svg><p id="xDesc" class="sr"></p></div>
+  <ul id="legend" class="legend"></ul>
+  <div id="split" class="split" role="img"></div>
+</section>
+
+<section class="minis" aria-label="실시간 그래프">
+  <div class="mini"><div class="mhead"><h2>분마다 결제 금액</h2><b id="m1v">–</b></div><div class="mbox"><svg id="m1" role="img" aria-label="지난 60분, 분마다 결제 금액" preserveAspectRatio="none"></svg></div></div>
+  <div class="mini"><div class="mhead"><h2>상품준비: 주문 뒤 지난 날</h2><b id="eqv">–</b></div><div id="eq" class="eq" role="list"></div></div>
+  <div class="mini"><div class="mhead"><h2>분마다 결제 건수</h2><b id="m2v">–</b></div><div class="mbox"><svg id="m2" role="img" aria-label="지난 60분, 분마다 결제 건수" preserveAspectRatio="none"></svg></div></div>
+  <div class="mini"><div class="mhead"><h2>시간별 결제 건수</h2><span class="hint"><i class="sw today"></i>오늘 <i class="sw yest"></i>어제</span></div><div class="mbox"><svg id="hours" role="img" aria-label="시간별 결제 건수, 오늘과 어제" preserveAspectRatio="none"></svg></div></div>
+  <div class="mini"><div class="mhead"><h2>분마다 결제 한 건 평균</h2><b id="m3v">–</b></div><div class="mbox"><svg id="m3" role="img" aria-label="지난 60분, 분마다 결제 한 건 평균 금액" preserveAspectRatio="none"></svg></div></div>
+  <div class="mini gaugemini"><div class="mhead"><h2>지금 상태</h2></div>
+    <div class="gaugepair">
+      <figure class="gauge" id="gSuccess"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50"/></svg>
+        <figcaption><b>–</b><span>결제 성공률</span><small></small></figcaption></figure>
+      <figure class="gauge" id="gBudget"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50"/></svg>
+        <figcaption><b>–</b><span>AI 요금</span><small></small></figcaption></figure>
+    </div>
+  </div>
+  <details class="table"><summary>표로 보기</summary><div class="scroll"><table><thead><tr><th>시각</th><th>결제 금액</th><th>건수</th><th>한 건 평균</th></tr></thead><tbody id="minuteRows"></tbody></table></div></details>
+</section>
+
 <section class="panel ticker" aria-labelledby="tTitle">
   <h2 id="tTitle">방금 끝난 결제</h2>
-  <p class="hint">지난 60분, 새 결제가 위로 들어옵니다</p>
+  <p class="hint">▲▼는 바로 앞 결제와 견준 금액</p>
   <ol id="ticker" class="rows" aria-live="polite" aria-relevant="additions"></ol>
   <p id="tickerEmpty" class="empty" hidden>지난 60분 동안 끝난 결제가 없습니다</p>
 </section>
 
-<section class="panel chart" aria-labelledby="cTitle">
-  <div class="head"><h2 id="cTitle">분마다 결제 금액</h2><p class="hint">지난 60분 · 1분 단위 · <span id="cPeak"></span></p></div>
-  <div id="chartBox" class="chartbox">
-    <svg id="chart" role="img" aria-labelledby="cTitle cDesc" preserveAspectRatio="none"></svg>
-    <p id="cDesc" class="sr"></p>
-    <div id="tip" class="tip" hidden></div>
-  </div>
-  <div class="head small"><h3>분마다 결제 건수</h3></div>
-  <svg id="wave" class="wave" role="img" aria-label="지난 60분, 분마다 결제 건수 막대" preserveAspectRatio="none"></svg>
-  <details class="table"><summary>표로 보기</summary><div class="scroll"><table><thead><tr><th>시각</th><th>결제 금액</th><th>건수</th></tr></thead><tbody id="minuteRows"></tbody></table></div></details>
-</section>
-
-<section class="panel gauges" aria-labelledby="gTitle">
-  <h2 id="gTitle">지금 상태</h2>
-  <div class="gaugepair">
-    <figure class="gauge" id="gSuccess"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50"/></svg>
-      <figcaption><b>–</b><span>결제 성공률</span><small></small></figcaption></figure>
-    <figure class="gauge" id="gBudget"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50"/></svg>
-      <figcaption><b>–</b><span>AI 요금</span><small></small></figcaption></figure>
-  </div>
-  <h3>처리 중인 주문상품</h3>
-  <ul id="flow" class="flow"></ul>
-  <h3 id="wTitle">오늘 누가 샀나</h3>
-  <div id="split" class="split" role="img"></div>
-  <ul id="legend" class="legend"></ul>
-</section>
-
-<section class="panel region" aria-labelledby="rTitle">
-  <div class="head"><h2 id="rTitle">오늘 배송지</h2><p class="hint">결제된 주문 수 · 자리는 대략의 위치</p></div>
-  <div id="map" class="map" role="list"></div>
-  <p id="mapEmpty" class="empty" hidden>오늘 결제된 주문이 없습니다</p>
+<section class="panel movers" aria-labelledby="mTitle">
+  <div class="head"><h2 id="mTitle">많이 팔린 상품</h2><p class="hint">지난 60분 · 수량 순</p></div>
+  <ol id="movers" class="moverlist"></ol>
+  <p id="moversEmpty" class="empty" hidden>지난 60분 동안 결제된 상품이 없습니다</p>
 </section>
 
 <section class="panel who" aria-labelledby="sTitle">
   <div class="head"><h2 id="sTitle">AI 손님이 남긴 말</h2><p id="saidState" class="hint"></p></div>
   <ul id="said" class="said"></ul>
   <p id="saidEmpty" class="empty" hidden>자료 없음 (AI 손님이 꺼져 있거나 상태판이 꺼져 있음)</p>
+</section>
+
+<section class="panel region" aria-labelledby="rTitle">
+  <div class="head"><h2 id="rTitle">오늘 배송지</h2><p class="hint">결제된 주문 수 · 자리는 대략의 위치</p></div>
+  <div id="map" class="map" role="list"></div>
+  <p id="mapEmpty" class="empty" hidden>오늘 결제된 주문이 없습니다</p>
 </section>
 
 <section class="panel collab" aria-labelledby="aTitle">
@@ -84,7 +100,7 @@
   <p id="collabEmpty" class="empty" hidden>자료 없음 (협업 상태판이 꺼져 있음)</p>
 </section>
 </div>
-<p class="foot">숫자는 결제 요청 시각이 오늘인 결제를 셉니다. 2초마다 새로 읽습니다. 개발 서버에서는 가짜 결제 승인기의 결제가 함께 들어 있습니다.</p>
+<p class="foot">숫자는 결제 요청 시각이 오늘인 결제를 셉니다. 1초마다 새로 읽습니다. 빨강은 오름, 파랑은 내림입니다(▲▼ 표시와 함께). 개발 서버에서는 가짜 결제 승인기의 결제가 함께 들어 있습니다.</p>
 </main>
 <script src="dashboard-hud.js"></script>
 </body>

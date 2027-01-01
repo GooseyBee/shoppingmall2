@@ -99,7 +99,7 @@ public class LiveStatsService {
 
     Map<String, Object> build(LocalDateTime now) {
         LocalDateTime dayStart = LocalDate.from(now).atStartOfDay();
-        LocalDateTime windowStart = now.minusMinutes(WINDOW_MINUTES).withSecond(0);
+        LocalDateTime windowStart = now.minusMinutes(WINDOW_MINUTES - 1).withSecond(0);   // 분 칸 60개의 첫 칸이 시작하는 때(칸과 점·목록이 같은 창을 보게)
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("now", now.toString());
 
@@ -122,17 +122,30 @@ public class LiveStatsService {
 
         // 지난 60분, 1분 단위 매출(빈 분은 0으로 채움)
         Map<String, long[]> byMinute = new LinkedHashMap<>();
-        for (int i = WINDOW_MINUTES - 1; i >= 0; i--) byMinute.put(now.minusMinutes(i).format(HM), new long[2]);
-        jdbc.query("SELECT DATE_FORMAT(payment_approved_at, '%H:%i'), SUM(approved_payment_amount), COUNT(*) FROM payment "
+        for (int i = WINDOW_MINUTES - 1; i >= 0; i--) byMinute.put(now.minusMinutes(i).format(HM), new long[6]);
+        // 분봉: 그 1분 동안 결제 한 건 금액의 시작·최고·최저·끝(승인 시각 순). 한 분의 결제는 많지 않아 GROUP_CONCAT으로 처음·끝을 집음
+        jdbc.query("SELECT DATE_FORMAT(payment_approved_at, '%H:%i'), SUM(approved_payment_amount), COUNT(*), "
+                + "SUBSTRING_INDEX(GROUP_CONCAT(approved_payment_amount ORDER BY payment_approved_at, payment_id), ',', 1), "
+                + "MAX(approved_payment_amount), MIN(approved_payment_amount), "
+                + "SUBSTRING_INDEX(GROUP_CONCAT(approved_payment_amount ORDER BY payment_approved_at DESC, payment_id DESC), ',', 1) FROM payment "
                 + "WHERE payment_requested_at >= ? AND payment_approved_at >= ? GROUP BY 1", rs -> {
             long[] v = byMinute.get(rs.getString(1));
-            if (v != null) {
-                v[0] = rs.getLong(2);
-                v[1] = rs.getLong(3);
-            }
+            if (v != null) for (int i = 0; i < 6; i++) v[i] = rs.getLong(i + 2);
         }, windowStart.minusMinutes(5), windowStart);
         List<Map<String, Object>> minutes = new ArrayList<>();
-        byMinute.forEach((k, v) -> minutes.add(Map.of("t", k, "amount", v[0], "count", v[1])));
+        byMinute.forEach((k, v) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("t", k);
+            m.put("amount", v[0]);
+            m.put("count", v[1]);
+            if (v[1] > 0) {
+                m.put("open", v[2]);
+                m.put("high", v[3]);
+                m.put("low", v[4]);
+                m.put("close", v[5]);
+            }
+            minutes.add(m);
+        });
         out.put("minutes", minutes);
 
         // 방금 끝난 결제(승인·실패) 최근 30건
@@ -161,6 +174,19 @@ public class LiveStatsService {
         }, windowStart.minusMinutes(5));
         out.put("events", events);
 
+        // 지난 60분에 많이 팔린 상품(결제된 주문의 주문상품, 위에서 12개)
+        out.put("movers", jdbc.query("SELECT i.product_name, SUM(i.order_quantity), SUM(i.order_item_payment_amount), MAX(p.payment_approved_at) "
+                + "FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id "
+                + "JOIN order_item i ON i.order_id = pc.order_id WHERE p.payment_requested_at >= ? AND p.payment_approved_at >= ? "
+                + "GROUP BY i.product_name ORDER BY 2 DESC, 3 DESC, 1 LIMIT 12", (rs, n) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("productName", rs.getString(1));
+            m.put("quantity", rs.getLong(2));
+            m.put("amount", rs.getLong(3));
+            m.put("lastAt", rs.getTimestamp(4).toLocalDateTime().toString());
+            return m;
+        }, windowStart.minusMinutes(5), windowStart));
+
         // 오늘 결제된 주문: 시도별·손님 종류별
         Map<String, long[]> regions = new LinkedHashMap<>(), shoppers = new LinkedHashMap<>();
         for (String k : List.of("AI", "RULE", "HUMAN")) shoppers.put(k, new long[2]);
@@ -184,10 +210,48 @@ public class LiveStatsService {
 
         // 지금 처리 중인 주문상품(상품준비·배송중·배송완료 후 확정 전)
         Map<String, Object> flow = new LinkedHashMap<>();
-        for (String k : List.of("PREPARING", "SHIPPING", "DELIVERED")) flow.put(k, 0L);
-        jdbc.query("SELECT order_item_status_code, COUNT(*) FROM order_item WHERE order_item_status_code IN ('PREPARING','SHIPPING','DELIVERED') GROUP BY 1",
+        for (String k : List.of("PENDING", "PREPARING", "SHIPPING", "DELIVERED")) flow.put(k, 0L);
+        jdbc.query("SELECT order_item_status_code, COUNT(*) FROM order_item WHERE order_item_status_code IN ('PENDING','PREPARING','SHIPPING','DELIVERED') GROUP BY 1",
                 rs -> { flow.put(rs.getString(1), rs.getLong(2)); });
         out.put("flow", flow);
+
+        // 상품준비 중인 주문상품을 주문 뒤 지난 날로 나눔(0일·1일·2~3일·4일 이상). 나누는 자리는 화면용(◆), 업무 규칙이 아님
+        long[] aging = new long[4];
+        jdbc.query("SELECT DATEDIFF(?, o.ordered_at), COUNT(*) FROM order_item i JOIN orders o ON o.order_id = i.order_id "
+                + "WHERE i.order_item_status_code = 'PREPARING' GROUP BY 1", rs -> {
+            int d = rs.getInt(1);
+            aging[d <= 0 ? 0 : d == 1 ? 1 : d <= 3 ? 2 : 3] += rs.getLong(2);
+        }, now);
+        out.put("aging", List.of(Map.of("label", "오늘", "count", aging[0]), Map.of("label", "1일", "count", aging[1]),
+                Map.of("label", "2~3일", "count", aging[2]), Map.of("label", "4일 이상", "count", aging[3])));
+
+        // 지난 60초: 결제를 시작한 수, 승인된 수, 실패한 수(위쪽 흐름 띠)
+        Map<String, Object> pulse = new LinkedHashMap<>();
+        jdbc.query("SELECT COUNT(*), COALESCE(SUM(payment_approved_at >= ?), 0), COALESCE(SUM(payment_failed_at >= ?), 0), COALESCE(SUM(payment_requested_at >= ?), 0) "
+                + "FROM payment WHERE payment_requested_at >= ?", rs -> {
+            pulse.put("requested", rs.getLong(4));
+            pulse.put("approved", rs.getLong(2));
+            pulse.put("failed", rs.getLong(3));
+        }, now.minusSeconds(60), now.minusSeconds(60), now.minusSeconds(60), now.minusMinutes(30));
+        out.put("pulse", pulse);
+
+        // 점 그림: 지난 60분의 결제 하나가 점 하나(몇 초 전, 금액, 손님 종류, 실패 여부). 가장 최근 600개까지
+        out.put("points", jdbc.query("SELECT p.payment_id, TIMESTAMPDIFF(SECOND, COALESCE(p.payment_approved_at, p.payment_failed_at), ?), "
+                + "COALESCE(p.approved_payment_amount, p.requested_payment_amount), o.order_request_key, p.payment_status_code "
+                + "FROM payment p JOIN payment_collection pc ON pc.payment_collection_id = p.payment_collection_id JOIN orders o ON o.order_id = pc.order_id "
+                + "WHERE p.payment_requested_at >= ? AND (p.payment_approved_at >= ? OR p.payment_failed_at >= ?) ORDER BY p.payment_id DESC LIMIT 600", (rs, n) ->
+                List.of(rs.getLong(1), Math.max(0, rs.getLong(2)), rs.getLong(3), shopper(rs.getString(4)), "FAILED".equals(rs.getString(5)) ? 1 : 0),
+                now, windowStart.minusMinutes(5), windowStart, windowStart));
+
+        // 시간별 결제 건수: 오늘과 어제(0~23시)
+        long[][] hours = new long[2][24];
+        jdbc.query("SELECT DATE(payment_approved_at) = ?, HOUR(payment_approved_at), COUNT(*) FROM payment "
+                + "WHERE payment_requested_at >= ? AND payment_approved_at >= ? GROUP BY 1, 2", rs -> {
+            hours[rs.getBoolean(1) ? 0 : 1][rs.getInt(2)] = rs.getLong(3);
+        }, LocalDate.from(now), dayStart.minusDays(1).minusMinutes(5), dayStart.minusDays(1));
+        List<Map<String, Object>> hourList = new ArrayList<>();
+        for (int h = 0; h < 24; h++) hourList.add(Map.of("hour", h, "today", hours[0][h], "yesterday", hours[1][h]));
+        out.put("hours", hourList);
 
         out.put("aiBudget", aiBudget());
         out.put("collab", collab());

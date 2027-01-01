@@ -31,7 +31,7 @@
 
 ### 실시간 관제 화면
 
-관리자 첫 화면은 오늘 결제 금액과 건수, 지난 60분의 분 단위 결제, 방금 끝난 결제, 배송지 시도, 처리 중인 주문상품을 2초마다 새로 그립니다(`/api/admin/stats/live/stream`). 이름·주소는 싣지 않습니다. 개발 환경에서는 가짜 결제 승인기(`PAYMENT_MODE=simulated`, 로컬 DB에서만 켜짐)와 프로그램 손님으로 화면이 움직이는 것을 볼 수 있고, AI 요금 장부($7에서 막음)의 사용액도 같은 화면에 보입니다. 기간별 매출은 기본 대시보드(`/admin/dashboard-classic.html`)에 남아 있습니다.
+관리자 첫 화면은 결제 흐름(들어옴 → 상품준비 → 결제 완료), 단계별 주문상품 수, 지난 60분의 분 단위 그래프, 결제 하나를 점 하나로 찍은 점 그림, 방금 끝난 결제, 많이 팔린 상품을 1초마다 새로 그립니다(`/api/admin/stats/live/stream`). 이름·주소는 싣지 않습니다. 개발 환경에서는 가짜 결제 승인기(`PAYMENT_MODE=simulated`, 로컬 DB에서만 켜짐)와 프로그램 손님으로 화면이 움직이는 것을 볼 수 있고, AI 요금 장부($7에서 막음)의 사용액도 같은 화면에 보입니다. 기간별 매출은 기본 대시보드(`/admin/dashboard-classic.html`)에 남아 있습니다.
 
 [실시간 집계](backend/src/main/java/com/shoppingmall/stats/LiveStatsService.java) · [가짜 결제 승인기 검토 기록](docs/implementation/교차검토/2027-01-01_04_가짜_결제_승인기.md) · [묻지 않고 정한 것](docs/implementation/AI협업/결정_기록.md)
 

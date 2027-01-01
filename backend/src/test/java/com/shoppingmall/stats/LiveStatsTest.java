@@ -73,6 +73,9 @@ class LiveStatsTest {
                 .andExpect(jsonPath("$.today.paidCount").isNumber())
                 .andExpect(jsonPath("$.shoppers.AI.count").isNumber())
                 .andExpect(jsonPath("$.flow.PREPARING").isNumber())
+                .andExpect(jsonPath("$.hours.length()").value(24))
+                .andExpect(jsonPath("$.aging.length()").value(4))
+                .andExpect(jsonPath("$.pulse.approved").isNumber())
                 .andExpect(jsonPath("$.aiBudget.limitUsd").value(org.hamcrest.Matchers.lessThanOrEqualTo(7.0)));
     }
 
@@ -97,6 +100,30 @@ class LiveStatsTest {
         assertThat(minutes.stream().mapToLong(m -> (long) m.get("amount")).sum()).isPositive().isLessThanOrEqualTo(amount + 1_000_000_000L);
         Map<String, Map<String, Object>> shoppers = (Map<String, Map<String, Object>>) s.get("shoppers");
         assertThat(shoppers.values().stream().mapToLong(m -> (long) m.get("count")).sum()).isEqualTo(paid);
+        // 분봉: 결제가 있는 분은 최저 <= 시작·끝 <= 최고, 없는 분은 분봉 칸이 없음
+        for (Map<String, Object> m : minutes) {
+            if ((long) m.get("count") == 0) { assertThat(m).doesNotContainKey("open"); continue; }
+            long open = (long) m.get("open"), high = (long) m.get("high"), low = (long) m.get("low"), close = (long) m.get("close");
+            assertThat(low).isLessThanOrEqualTo(Math.min(open, close));
+            assertThat(high).isGreaterThanOrEqualTo(Math.max(open, close));
+            assertThat((long) m.get("amount")).isGreaterThanOrEqualTo(high);
+        }
+        // 점 그림·시간별·기다린 날·흐름: 개수가 다른 숫자와 어긋나지 않음
+        List<List<Object>> points = (List<List<Object>>) s.get("points");
+        assertThat(points).isNotEmpty().hasSizeLessThanOrEqualTo(600);
+        assertThat(points.get(0)).hasSize(5);
+        assertThat(points.stream().filter(pt -> (int) pt.get(4) == 0).count()).isEqualTo(minutes.stream().mapToLong(m -> (long) m.get("count")).sum());
+        List<Map<String, Object>> hourList = (List<Map<String, Object>>) s.get("hours");
+        assertThat(hourList).hasSize(24);
+        assertThat(hourList.stream().mapToLong(h -> (long) h.get("today")).sum()).isLessThanOrEqualTo(paid);
+        List<Map<String, Object>> aging = (List<Map<String, Object>>) s.get("aging");
+        assertThat(aging.stream().mapToLong(a -> (long) a.get("count")).sum()).isEqualTo(((Map<String, Long>) s.get("flow")).get("PREPARING"));
+        Map<String, Object> pulse = (Map<String, Object>) s.get("pulse");
+        assertThat((long) pulse.get("approved")).isLessThanOrEqualTo((long) minutes.get(59).get("count") + (long) minutes.get(58).get("count"));
+        List<Map<String, Object>> movers = (List<Map<String, Object>>) s.get("movers");
+        assertThat(movers).isNotEmpty().hasSizeLessThanOrEqualTo(12);
+        assertThat(movers.get(0).keySet()).containsExactlyInAnyOrder("productName", "quantity", "amount", "lastAt");
+        assertThat((long) movers.get(0).get("quantity")).isGreaterThanOrEqualTo((long) movers.get(movers.size() - 1).get("quantity"));
         List<Map<String, Object>> events = (List<Map<String, Object>>) s.get("events");
         assertThat(events).isNotEmpty().hasSizeLessThanOrEqualTo(LiveStatsService.EVENT_LIMIT);
         assertThat(events.get(0).keySet()).containsExactlyInAnyOrder("paymentId", "result", "method", "amount", "at", "orderNumber", "shopper", "channel", "region", "productName", "itemCount");
