@@ -69,6 +69,7 @@ class DeliveryFlowTest {
     @BeforeEach
     void setUp() {
         toss.reset();
+        com.shoppingmall.common.TestPolicies.pinTo2026(jdbc);   // 돌리는 날에 상관없이 2026년 정책으로
     }
 
     // ───────── 준비 ─────────

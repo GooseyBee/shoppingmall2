@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +43,11 @@ class OrderFlowTest {
     @Autowired CryptoService crypto;
     @Autowired OrderJobs jobs;
     @Autowired CapturingSms sms;
+
+    @BeforeEach
+    void pinPolicies() {
+        com.shoppingmall.common.TestPolicies.pinTo2026(jdbc);   // 돌리는 날에 상관없이 2026년 정책으로
+    }
 
     /** 가짜 문자 대신 마지막 인증번호를 기억해 두는 시험용 문자(비회원 주문 비밀번호 재설정 시험) */
     static class CapturingSms implements com.shoppingmall.member.service.SmsSender {

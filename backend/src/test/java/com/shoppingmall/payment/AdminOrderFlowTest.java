@@ -65,6 +65,7 @@ class AdminOrderFlowTest {
     @BeforeEach
     void setUp() {
         toss.reset();
+        com.shoppingmall.common.TestPolicies.pinTo2026(jdbc);   // 돌리는 날에 상관없이 2026년 정책으로
     }
 
     /** 주어진 세션(손님 또는 관리자)으로 요청을 보낸다. json이 있으면 본문으로 붙인다. */
