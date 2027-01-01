@@ -54,6 +54,8 @@ public class ProdSettingsCheck {
             // 요금 한도에 닿았을 때 개발용 연습 상담이 손님에게 답하지 않게(교차 검토 03 ◆ 2027-01-01)
             if (!"off".equals(env.getProperty("agent.budget.fallback"))) p.add("AGENT_BUDGET_FALLBACK=off여야 함(한도에 닿으면 연습 상담 대신 거절)");
         }
+        // 가짜 결제 승인기는 개발 PC 전용(◆ 2027-01-01). 운영은 toss만
+        if (!"toss".equals(env.getProperty("payment.mode", "toss"))) p.add("PAYMENT_MODE는 운영에서 toss여야 함(simulated는 돈이 움직이지 않는 개발용)");
         String img = env.getProperty("SHOP_STATIC_DIR");
         if (blank(img)) p.add("SHOP_STATIC_DIR가 비어 있음(상품 사진 폴더, 사진은 jar에 없음)");
         else if (!java.nio.file.Files.isDirectory(java.nio.file.Path.of(img, "shop", "img"))) p.add("SHOP_STATIC_DIR 안에 shop/img 폴더가 없음: " + img);

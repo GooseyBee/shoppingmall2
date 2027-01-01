@@ -96,3 +96,11 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true      # 응답 시간 분포(p95·p99)를 Prometheus에서 셈
+
+# 결제 대행사: toss(기본, 진짜 토스페이먼츠) · simulated(개발 PC 전용 가짜 승인기, 운영에서는 켜지지 않음 ◆ 2027-01-01)
+payment:
+  mode: ${PAYMENT_MODE:toss}
+
+# 관제 화면: AI 협업 상태판 주소(이 PC의 python -m aihs.web). 비우면 그 칸은 "자료 없음". 127.0.0.1 주소만 받음
+live:
+  collab-url: ${LIVE_COLLAB_URL:}

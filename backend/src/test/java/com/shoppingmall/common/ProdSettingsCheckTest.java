@@ -61,4 +61,11 @@ class ProdSettingsCheckTest {
         assertThat(ProdSettingsCheck.problems(ok().withProperty("management.server.port", "8081"))).hasSize(1).anyMatch(x -> x.contains("손님 포트"));
         assertThat(ProdSettingsCheck.problems(ok().withProperty("management.server.address", "0.0.0.0"))).hasSize(1).anyMatch(x -> x.contains("127.0.0.1"));
     }
+
+    /** 가짜 결제 승인기(simulated)는 운영에서 쓸 수 없음. 값이 없거나 toss면 통과 */
+    @Test
+    void 결제_모드는_운영에서_toss만() {
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("payment.mode", "simulated"))).hasSize(1).anyMatch(x -> x.contains("PAYMENT_MODE"));
+        assertThat(ProdSettingsCheck.problems(ok().withProperty("payment.mode", "toss"))).isEmpty();
+    }
 }

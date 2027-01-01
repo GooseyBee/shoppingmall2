@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml"><link rel="icon" href="/admin/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/admin/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기본 대시보드 - 관리자</title>
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="stats.css">
+</head>
+<body data-title="대시보드">
+<main class="statpage">
+<div id="msg" class="msg" role="status"></div>
+<form id="range" class="stat-range" aria-label="기간">
+  <div class="seg" role="group" aria-label="빠른 기간">
+    <button type="button" data-days="1">오늘</button><button type="button" data-offset="1">어제</button><button type="button" data-days="7">7일</button><button type="button" data-days="30">30일</button><button type="button" data-days="90">90일</button><button type="button" data-months="12">12개월</button><button type="button" data-all="1">전체</button>
+  </div>
+  <div class="dates"><input id="from" required aria-label="시작일" type="date"> ~ <input id="to" required type="date" aria-label="기간 끝">
+  <select id="unit" aria-label="집계 단위"><option value="DAY">일별</option><option value="WEEK">주별</option><option value="MONTH">월별</option></select>
+  <button class="main">조회</button>
+  </div>
+</form>
+<div id="statStatus" role="status"></div>
+<div id="report"></div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<section id="sales" class="box sales" hidden></section>
+<section id="flow" class="box flowbox" hidden></section>
+<h2 id="recentTitle" hidden>최근 주문 <a href="orders.html" class="more">모두 보기 →</a></h2>
+<div class="scroll"><table id="recent" hidden><thead><tr><th>주문번호</th><th>주문일시</th><th>주문자</th><th>상품</th><th>총 결제액</th><th>상품 상태</th></tr></thead><tbody id="recentRows"></tbody></table></div>
+</main>
+<script src="admin.js"></script>
+<script src="stats.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>

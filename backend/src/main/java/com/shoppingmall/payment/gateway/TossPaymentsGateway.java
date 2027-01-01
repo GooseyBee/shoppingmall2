@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -23,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 결제창(API 개별 연동) 키를 쓴다: 결제수단을 우리가 정해 결제창을 띄우고, 웹훅 서명 검증용 보안 키도 이 키에만 있다.
  */
 @Component
+@ConditionalOnProperty(name = "payment.mode", havingValue = "toss", matchIfMissing = true)   // 개발 전용 가짜 결제(simulated)를 켜면 빠짐
 public class TossPaymentsGateway implements PaymentGateway {
 
     private static final String BASE = "https://api.tosspayments.com/v1/payments";

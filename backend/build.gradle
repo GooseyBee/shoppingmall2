@@ -48,6 +48,8 @@ tasks.named('test') {
 	// 시험 클래스마다 설정이 달라 서버가 여러 벌 떠 있음(시험 묶음 캐시). 벌마다 연결 10개면 MySQL 연결 한도를 넘어서 줄임(6단계 3). 동시 시험은 자기 설정으로 늘림
 	systemProperty 'spring.datasource.hikari.maximum-pool-size', '3'
 	systemProperty 'admin.two-factor-dev-code', ''   // .env의 개발용 2단계 번호(1234)는 시험에서 끔. 켠 경우는 시험이 따로 켬
+	systemProperty 'payment.mode', 'toss'   // 개발자 .env의 PAYMENT_MODE=simulated가 시험 조건을 바꾸지 않게 고정(교차 검토 04). 가짜 승인기 시험은 자기 설정으로 켬
+	systemProperty 'live.collab-url', ''    // 시험이 개발 PC의 협업 상태판을 부르지 않게 함
 }
 
 // 상품 사진·영상(static/shop/img, 4.4GB)은 jar에 넣지 않음(2026-12-23). jar가 4GB를 넘으면 Spring Boot가 안의 라이브러리를 못 찾아 서버가 안 켜졌음.
