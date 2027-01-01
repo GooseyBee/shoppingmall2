@@ -272,7 +272,7 @@
       const human = a.runner === 'human';
       const state = a.running ? `▶ 일하는 중 ${a.running.seconds}초` : human ? (a.waitingHuman ? `● 확인 기다림 ${a.waitingHuman}건` : '기다리는 일 없음') : a.open ? `줄 ${a.open}건` : '쉬는 중';
       return el('li', {}, el('b', {}, `${a.name} · ${a.role}`), el('span', {className: 'state' + (a.running ? ' run' : '')}, state),
-        el('small', {}, human ? '사람이 승인·거절' : `${a.runner === 'mock' ? '가짜 작업자' : '진짜 AI'} · 지난 1시간 ${a.runsLastHour}건${a.maxPerHour ? ' / 한도 ' + a.maxPerHour : ''}${a.running && a.running.title ? ' · ' + a.running.title : ''}`));
+        el('small', {}, human ? '사람이 승인·거절' : `${({mock: '가짜 작업자', command: '정해진 명령', claude: '진짜 AI', codex: '진짜 AI'})[a.runner] || a.runner} · 지난 1시간 ${a.runsLastHour}건${a.maxPerHour ? ' / 한도 ' + a.maxPerHour : ''}${a.running && a.running.title ? ' · ' + a.running.title : ''}`));
     }));
     const STATE = {DONE: '끝', RUNNING: '도는 중', QUEUED: '줄', RECEIVED: '받음', WAITING_HUMAN: '사람 확인', REJECTED: '거절', FAILED: '실패', THROTTLED: '한도 대기', UNKNOWN: '결과 모름'};
     $('#tasks').replaceChildren(...c.recent.slice(0, 6).map(t => el('li', {}, el('span', {className: 't'}, t.at), el('span', {className: 'ti', title: t.title}, `${t.agent} · ${t.title || t.kind}`),
