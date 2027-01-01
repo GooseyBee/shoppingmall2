@@ -97,13 +97,8 @@ public class LiveStatsService {
         return cached;
     }
 
-    Map<String, Object> build(LocalDateTime now) {
-        LocalDateTime dayStart = LocalDate.from(now).atStartOfDay();
-        LocalDateTime windowStart = now.minusMinutes(WINDOW_MINUTES - 1).withSecond(0);   // 분 칸 60개의 첫 칸이 시작하는 때(칸과 점·목록이 같은 창을 보게)
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("now", now.toString());
-
-        // 오늘 합계(결제 요청 시각이 오늘인 것)
+    /** 오늘 합계(결제 요청 시각이 dayStart 뒤인 것): 결제 건수·금액·실패·한 건 평균·성공률, 돌려준 건수·금액. 관제 화면과 관리자 도우미가 같이 씀 */
+    public Map<String, Object> today(LocalDateTime dayStart) {
         Map<String, Object> today = new LinkedHashMap<>();
         jdbc.query("SELECT COUNT(payment_approved_at), COALESCE(SUM(CASE WHEN payment_approved_at IS NOT NULL THEN approved_payment_amount END), 0), "
                 + "SUM(payment_status_code = 'FAILED') FROM payment WHERE payment_requested_at >= ?", rs -> {
@@ -118,7 +113,16 @@ public class LiveStatsService {
             today.put("canceledCount", rs.getLong(1));
             today.put("canceledAmount", rs.getLong(2));
         }, dayStart);
-        out.put("today", today);
+        return today;
+    }
+
+    Map<String, Object> build(LocalDateTime now) {
+        LocalDateTime dayStart = LocalDate.from(now).atStartOfDay();
+        LocalDateTime windowStart = now.minusMinutes(WINDOW_MINUTES - 1).withSecond(0);   // 분 칸 60개의 첫 칸이 시작하는 때(칸과 점·목록이 같은 창을 보게)
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("now", now.toString());
+
+        out.put("today", today(dayStart));
 
         // 지난 60분, 1분 단위 매출(빈 분은 0으로 채움)
         Map<String, long[]> byMinute = new LinkedHashMap<>();

@@ -369,5 +369,6 @@ new IntersectionObserver(([e]) => $('#dock').classList.toggle('on', !e.isInterse
 new IntersectionObserver(([e]) => { if (e.isIntersecting) $('#dock').classList.remove('on'); else if (scrollY > innerHeight) $('#dock').classList.add('on'); }, {threshold: .15}).observe($('#foot'));
 D8.cursor('arrow'); D8.scrub();
 </script>
+<script src="visit.js" defer></script>
 </body>
 </html>

@@ -46,7 +46,15 @@ public class AdminTools {
             new ToolSpec("adjust_points", "회원 적립금을 더하거나 뺍니다(관리자 조정). 돈과 같은 값이 바뀌므로 관리자가 화면에서 승인해야 실행됩니다.",
                     Map.of("member_login_id", ToolSpec.text("회원 아이디"), "amount", ToolSpec.integer("더할 금액(빼려면 음수)"),
                             "reason", ToolSpec.text("조정 사유(회원 적립금 이력에 남음)")),
-                    List.of("member_login_id", "amount", "reason"), true));
+                    List.of("member_login_id", "amount", "reason"), true),
+            new ToolSpec("aging_items", "상품준비 상태에 오래 머문 주문상품을 봅니다. 주문한 뒤 지난 날로 나눈 수(오늘·1일·2~3일·4일 이상)와 가장 오래된 10건(주문번호·주문일·지난 날·상품)을 돌려줍니다.",
+                    Map.of(), List.of(), false),
+            new ToolSpec("today_sales", "오늘 0시부터 지금까지의 결제를 봅니다: 결제 건수·결제 금액·실패 건수·한 건 평균·성공률, 돌려준 건수·금액.",
+                    Map.of(), List.of(), false),
+            new ToolSpec("screen_dwell", "손님이 오래 머문 화면을 봅니다. 화면별 방문 수와 머문 시간(가운데값·평균, 초). 서버를 켠 뒤 모은 기록이고 사람(browser)과 자동 손님(shopper)을 따로 셉니다.",
+                    Map.of(), List.of(), false),
+            new ToolSpec("screen_flow", "손님의 화면 이동 흐름을 봅니다. 많이 간 길(어디서 → 어디로), 처음 들어온 화면, 마지막 화면, 많이 밟은 순서. 서버를 켠 뒤 모은 기록입니다.",
+                    Map.of(), List.of(), false));
 
     private final AdminGate gate;
     private final AdminAuthService auth;
@@ -55,6 +63,8 @@ public class AdminTools {
     private final ReturnService returns;
     private final PointService points;
     private final JdbcTemplate jdbc;
+    private final com.shoppingmall.stats.LiveStatsService live;
+    private final com.shoppingmall.stats.PageVisits visits;
 
     /** 지금 로그인한 관리자가 상담을 연 관리자와 같은지 먼저 확인하고(다르면 충돌 오류) 도구를 실행함 */
     public Object run(String name, JsonNode in, HttpServletRequest req, long expectedAdmin) {
@@ -64,7 +74,7 @@ public class AdminTools {
     }
 
     /**
-     * 도구 이름에 따라 실행함: 오늘 할 일, 주문 찾기(최대 10건), 재고 확인(최대 10건), 적립금 조정.
+     * 도구 이름에 따라 실행함: 오늘 할 일, 주문 찾기(최대 10건), 재고 확인(최대 10건), 적립금 조정, 오래 머문 상품준비, 오늘 결제, 오래 머문 화면, 화면 이동 흐름.
      * 각 도구는 맞는 메뉴·작업 권한 문(AdminGate)을 지나야 함. 결과는 JSON으로 바꿀 값(Map)
      */
     public Object run(String name, JsonNode in, HttpServletRequest req) {
@@ -116,6 +126,40 @@ public class AdminTools {
                 int balance = points.adjust(ids.get(0), amount, CustomerTools.str(in, "reason"), w.admin().adminId());
                 return Map.of("adjusted", true, "member_login_id", login, "amount", amount, "balance_after", balance);
             });
+            case "aging_items" -> gated(Menu.ORDER, Task.VIEW, req, () -> {
+                // 나누는 자리는 관제 화면과 같음(화면용 ◆, 업무 규칙 아님). '오래'의 기준은 주문 시각
+                long[] n = new long[4];
+                jdbc.query("SELECT DATEDIFF(NOW(), o.ordered_at), COUNT(*) FROM order_item i JOIN orders o ON o.order_id = i.order_id "
+                        + "WHERE i.order_item_status_code = 'PREPARING' GROUP BY 1", rs -> {
+                    int d = rs.getInt(1);
+                    n[d <= 0 ? 0 : d == 1 ? 1 : d <= 3 ? 2 : 3] += rs.getLong(2);
+                });
+                var oldest = jdbc.query("SELECT o.order_number, o.ordered_at, DATEDIFF(NOW(), o.ordered_at), i.product_name, i.order_quantity "
+                        + "FROM order_item i JOIN orders o ON o.order_id = i.order_id WHERE i.order_item_status_code = 'PREPARING' "
+                        + "ORDER BY o.ordered_at, i.order_item_id LIMIT 10", (rs, i) -> {
+                    var m = new LinkedHashMap<String, Object>();
+                    m.put("order_number", rs.getString(1));
+                    m.put("ordered_at", String.valueOf(rs.getTimestamp(2).toLocalDateTime()));
+                    m.put("days_since_order", rs.getInt(3));
+                    m.put("product", rs.getString(4));
+                    m.put("quantity", rs.getInt(5));
+                    return m;
+                });
+                AdminWork.now().lookup("AI 도우미 aging_items", oldest.size());
+                var out = new LinkedHashMap<String, Object>();
+                out.put("unit", "주문상품(주문 한 건에 여러 개일 수 있음)");
+                out.put("total", n[0] + n[1] + n[2] + n[3]);
+                out.put("today", n[0]);
+                out.put("one_day", n[1]);
+                out.put("two_to_three_days", n[2]);
+                out.put("four_days_or_more", n[3]);
+                out.put("oldest", oldest);
+                return out;
+            });
+            case "today_sales" -> gated(Menu.PAYMENT, Task.VIEW, req, () -> live.today(LocalDate.now().atStartOfDay()));
+            // 화면 기록에는 누구인지가 없음. 진열을 보는 사람의 일이라 전시 보기 권한으로 둠 ◆
+            case "screen_dwell" -> gated(Menu.DISPLAY, Task.VIEW, req, () -> visits.dwell(System.currentTimeMillis()));
+            case "screen_flow" -> gated(Menu.DISPLAY, Task.VIEW, req, () -> visits.flow(System.currentTimeMillis()));
             default -> throw ApiException.badRequest("UNKNOWN_TOOL", "없는 도구입니다: " + name);
         };
     }

@@ -67,7 +67,7 @@ agent:
   budget:                                        # 진짜 AI 요금 한도(달러, ◆ 2027-01-01). 낮출 수만 있음: 코드 천장은 7 · 2 · 0.15
     file: ${AGENT_BUDGET_FILE:${user.home}/.shoppingmall2/agent-budget.json}   # 장부 파일(저장소 밖의 정해진 자리. 바꾸면 누적이 0으로 보이니 바꾸지 않음)
     total-usd: ${AGENT_BUDGET_TOTAL_USD:7}       # 모두 합쳐. 닿으면 연습용(local)으로 넘어감
-    daily-usd: ${AGENT_BUDGET_DAILY_USD:2}       # 하루
+    daily-usd: ${AGENT_BUDGET_DAILY_USD:1}       # 하루(사용자 2027-01-02: 하루 1달러)
     session-usd: ${AGENT_BUDGET_SESSION_USD:0.15}  # 대화 하나(Anthropic 세션 한도로도 걸림)
     fallback: ${AGENT_BUDGET_FALLBACK:local}     # 한도에 닿았을 때: local(연습용이 이어서 답함, 개발) · off("한도에 닿았습니다"로 거절, 운영은 이 값이어야 켜짐)
 

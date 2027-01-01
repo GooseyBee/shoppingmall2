@@ -36,6 +36,7 @@ class LiveStatsTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
     @Autowired LiveStatsService live;
+    @Autowired PageVisits visits;
 
     MockHttpSession admin = new MockHttpSession();
 
@@ -139,5 +140,16 @@ class LiveStatsTest {
                 .containsExactly("서울", "서울", "경기", "경기", "인천", "강원", "세종", "대전", "대구", "울산", "부산", "광주", "제주");
         assertThat(List.of("", "9", "ab123", "00123", "64000", "99999").stream().map(LiveStatsService::region).toList()).containsOnly("모름");
         assertThat(LiveStatsService.region(null)).isEqualTo("모름");
+    }
+
+    /** 화면 방문 기록 길: 로그인 없이 받고 언제나 204. 모양이 안 맞는 값은 쌓이지 않음 */
+    @Test
+    void 화면_방문_기록은_로그인_없이_받고_틀린_값은_버림() throws Exception {
+        long before = (long) (int) visits.flow(System.currentTimeMillis()).get("rows");
+        mvc.perform(post("/api/visits").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"visit\":\"test-visit-0001\",\"page\":\"product\",\"from\":\"list\",\"dwellMillis\":1200}")).andExpect(status().isNoContent());
+        mvc.perform(post("/api/visits").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"visit\":\"x\",\"page\":\"PRODUCT\",\"dwellMillis\":1200}")).andExpect(status().isNoContent());
+        assertThat((long) (int) visits.flow(System.currentTimeMillis()).get("rows")).isEqualTo(before + 1);
     }
 }
