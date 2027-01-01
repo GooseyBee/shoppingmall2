@@ -461,7 +461,8 @@ class DeliveryFlowTest {
                 .andExpect(jsonPath("$.rows[0].remaining").value(2)).andExpect(jsonPath("$.rows[0].partlySent").value(false));
         assertThat(lastLog()).containsEntry("admin_menu_code", "DELIVERY").containsEntry("admin_task_code", "VIEW").containsEntry("target_quantity", 1);
         String num = jdbc.queryForObject("SELECT order_number FROM orders WHERE order_id = ?", String.class, o);
-        // 기한 지난 것만 보기: 아직 기한 전이면 빠짐(◆ 2026-12-27)
+        // 기한 지난 것만 보기: 아직 기한 전이면 빠짐(◆ 2026-12-27). 시험을 돌리는 날에 상관없게 결제일을 지금으로 바꿔서 확인
+        paidAt(o, LocalDateTime.now().withNano(0).toString().replace('T', ' '));
         asAdmin(get("/api/admin/shippable-orders?late=true&orderNumber=" + num), null).andExpect(jsonPath("$.total").value(0));
         paidAt(o, "2026-11-20 10:00:00");
         shippable(o).andExpect(jsonPath("$.rows[0].dueDate").value("2026-11-25")).andExpect(jsonPath("$.rows[0].late").value(true));
