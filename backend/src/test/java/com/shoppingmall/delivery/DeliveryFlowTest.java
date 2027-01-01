@@ -368,7 +368,7 @@ class DeliveryFlowTest {
         login();
         long v = variant(30000, 10);
         long old = delivered(v), returning = delivered(v), recent = delivered(v);
-        // 정책 7일(주문일시 2026-12의 주문정책). 배송완료 이력 일시를 7일 1분 전으로 옮김
+        // 정책 7일(TestPolicies가 고정한 2026-07-01 주문정책). 배송완료 이력 일시를 7일 1분 전으로 옮김
         for (long it : List.of(old, returning))
             jdbc.update("UPDATE order_item_status_history SET status_changed_at = NOW(6) - INTERVAL 7 DAY - INTERVAL 1 MINUTE "
                     + "WHERE order_item_id = ? AND changed_status_code = 'DELIVERED'", it);

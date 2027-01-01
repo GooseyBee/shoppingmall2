@@ -2,6 +2,10 @@ package com.shoppingmall.agent;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.ObjectMappers;
+import com.anthropic.models.beta.BetaCurrency;
+import com.anthropic.models.beta.BetaMonetaryAmount;
+import com.anthropic.models.beta.sessions.BetaManagedAgentsSession;
+import com.anthropic.models.beta.sessions.BetaManagedAgentsSessionUsage;
 import com.anthropic.models.beta.sessions.SessionCreateParams;
 import com.anthropic.models.beta.sessions.events.BetaManagedAgentsStreamSessionEvents;
 import com.anthropic.models.beta.sessions.events.BetaManagedAgentsUserCustomToolResultEventParams;
@@ -17,7 +21,7 @@ import java.util.stream.Collectors;
  * 쓰는 SDK 함수는 claude-api 안내(java/managed-agents/README.md)와 SDK 3.27.0 클래스에서 확인한 것만 씀.
  * 에이전트·환경은 여기서 만들지 않음(한 번 만들어 번호만 설정에 둠, 플랜 1단계).
  */
-public class AnthropicAgentGateway implements AgentGateway {
+public class AnthropicAgentGateway implements BudgetedAgentGateway.Metered {
 
     private final AnthropicClient client;
     private final String environmentId;
@@ -28,14 +32,48 @@ public class AnthropicAgentGateway implements AgentGateway {
         this.environmentId = environmentId;
     }
 
-    /** 에이전트 번호로 새 세션을 만들고 세션 번호를 돌려줌. */
+    /** 상한 없이는 세션을 열지 않음(요금 장부를 거치지 않는 길을 막음 ◆ 2027-01-01). */
     @Override
     public String startSession(String agentId, String title) {
+        throw new IllegalStateException("진짜 AI 세션은 상한을 걸어서만 엽니다(BudgetedAgentGateway를 거쳐야 함)");
+    }
+
+    /**
+     * 에이전트 번호로 새 세션을 만들고 세션 번호를 돌려줌. Anthropic의 세션 한도(budget)를 함께 걸어,
+     * 우리 장부가 틀려도 이 세션은 상한(센트)에서 멈춤(안내 shared/managed-agents-core.md "Session budgets": 금액은 센트 정수 글자, USD만).
+     */
+    @Override
+    public String startSession(String agentId, String title, long capCents) {
+        if (capCents < 1) throw new IllegalArgumentException("세션 상한은 1센트 이상이어야 합니다");
         return client.beta().sessions().create(SessionCreateParams.builder()
                 .agent(agentId)
                 .environmentId(environmentId)
                 .title(title)
+                .limitBudget(BetaMonetaryAmount.builder().amount(Long.toString(capCents)).currency(BetaCurrency.USD).build())
                 .build()).id();
+    }
+
+    /**
+     * 이 세션이 지금까지 쓴 돈(정가 기준 list_cost: 모델 토큰 + 실행 시간)과 멈춰 있는지.
+     * list_cost는 센트로 반올림돼 오므로(안내: 위아래 반 센트까지 다를 수 있음) 쓴 것이 있으면 반 센트를 더해 모자라지 않게 셈.
+     * 토큰도 0이고 금액도 0이면 0. 금액이 오지 않으면 null(부른 쪽이 보수적으로 적음).
+     */
+    @Override
+    public AgentBudget.Reading usage(String sessionId) {
+        var session = client.beta().sessions().retrieve(sessionId);
+        var status = session.status();
+        boolean stopped = status.equals(BetaManagedAgentsSession.Status.IDLE) || status.equals(BetaManagedAgentsSession.Status.TERMINATED);
+        return new AgentBudget.Reading(costMicros(session.usage()), stopped);
+    }
+
+    /** 사용량에서 쓴 돈을 뽑음(시험하기 쉽게 따로 둠) */
+    static Long costMicros(BetaManagedAgentsSessionUsage usage) {
+        boolean used = usage.inputTokens().orElse(0L) + usage.outputTokens().orElse(0L) + usage.cacheReadInputTokens().orElse(0L) > 0
+                || usage.activeSeconds().orElse(0.0) > 0;
+        return usage.listCost().map(c -> {
+            long cents = Long.parseLong(c.amount());
+            return cents * 10_000L + (cents > 0 || used ? 5_000L : 0L);
+        }).orElse(null);
     }
 
     /** 세션 이벤트 스트림을 먼저 연 뒤 afterOpen을 하고, 오는 이벤트를 우리 모양으로 바꿔 onEvent에 넘김(false면 멈춤). */

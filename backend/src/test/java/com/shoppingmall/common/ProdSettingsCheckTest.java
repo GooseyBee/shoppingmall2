@@ -43,9 +43,9 @@ class ProdSettingsCheckTest {
     @Test
     void AI_상담을_켜면_번호와_키가_있어야_함() {
         List<String> p = ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true"));
-        assertThat(p).hasSize(4).anyMatch(x -> x.contains("AGENT_ENVIRONMENT_ID")).anyMatch(x -> x.contains("ANTHROPIC_API_KEY"));
+        assertThat(p).hasSize(5).anyMatch(x -> x.contains("AGENT_BUDGET_FALLBACK")).anyMatch(x -> x.contains("AGENT_ENVIRONMENT_ID")).anyMatch(x -> x.contains("ANTHROPIC_API_KEY"));
         assertThat(ProdSettingsCheck.problems(ok().withProperty("agent.enabled", "true").withProperty("agent.environment-id", "env_1")
-                .withProperty("agent.customer-agent-id", "agent_1").withProperty("agent.admin-agent-id", "agent_2").withProperty("ANTHROPIC_API_KEY", "k"))).isEmpty();
+                .withProperty("agent.customer-agent-id", "agent_1").withProperty("agent.admin-agent-id", "agent_2").withProperty("ANTHROPIC_API_KEY", "k").withProperty("agent.budget.fallback", "off"))).isEmpty();
     }
 
     /** 연습용(local) AI 상담 모드를 운영에서 켜면 문제로 알려야 함 */

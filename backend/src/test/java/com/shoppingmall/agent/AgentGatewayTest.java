@@ -13,7 +13,7 @@ class AgentGatewayTest {
     /** AI 상담 스위치가 꺼져 있으면 바깥으로 보내지 않고 세션 시작·따라가기·승인 모두 바로 거절해야 함 */
     @Test
     void 스위치가_꺼져_있으면_바깥으로_나가지_않고_바로_거절() {
-        AgentGateway g = AgentConfig.gatewayFor(new AgentConfig.AgentSettings(false, "", "", ""));
+        AgentGateway g = AgentConfig.gatewayFor(new AgentConfig.AgentSettings(false, "", "", ""), null);
         assertThat(g).isInstanceOf(DisabledAgentGateway.class);
         assertThatThrownBy(() -> g.startSession("agent_x", "t")).hasMessageContaining("꺼져");
         assertThatThrownBy(() -> g.follow("sesn_x", () -> { }, e -> true)).hasMessageContaining("꺼져");
@@ -23,7 +23,7 @@ class AgentGatewayTest {
     /** 스위치를 켰는데 환경 번호가 비어 있으면 서버를 켤 때 agent.environment-id를 알려 줘야 함 */
     @Test
     void 켰는데_환경_번호가_없으면_서버를_켤_때_알림() {
-        assertThatThrownBy(() -> AgentConfig.gatewayFor(new AgentConfig.AgentSettings(true, "agent_a", "agent_b", " ")))
+        assertThatThrownBy(() -> AgentConfig.gatewayFor(new AgentConfig.AgentSettings(true, "agent_a", "agent_b", " "), null))
                 .hasMessageContaining("agent.environment-id");
     }
 

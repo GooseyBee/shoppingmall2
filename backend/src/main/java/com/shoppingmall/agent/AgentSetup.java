@@ -22,8 +22,8 @@ import com.anthropic.models.beta.environments.EnvironmentCreateParams;
  */
 public final class AgentSetup {
 
-    /** ◆ 모델(★6 추천): 지금 기본 모델 */
-    public static final String MODEL = "claude-opus-5-5";
+    /** ◆ 모델: Haiku 5.5(2027-01-01, 요금을 $10 아래로 지키려고 Opus 5.5에서 바꿈. 되돌리려면 이 한 줄). 에이전트를 만드는 것 자체는 모델을 부르지 않음 */
+    public static final String MODEL = "claude-haiku-5-5";
 
     static final String CUSTOMER_SYSTEM = """
             당신은 패션 쇼핑몰 ORAE의 손님 상담원입니다. 한국어로 짧고 친절하게 답합니다.

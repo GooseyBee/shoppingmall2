@@ -51,6 +51,8 @@ public class ProdSettingsCheck {
             if (blank(env.getProperty("agent.customer-agent-id"))) p.add("AGENT_CUSTOMER_ID가 비어 있음(AI 상담을 켰음)");
             if (blank(env.getProperty("agent.admin-agent-id"))) p.add("AGENT_ADMIN_ID가 비어 있음(AI 상담을 켰음)");
             if (blank(env.getProperty("ANTHROPIC_API_KEY"))) p.add("ANTHROPIC_API_KEY가 비어 있음(AI 상담을 켰음, 서버 비밀 저장소에 둠)");
+            // 요금 한도에 닿았을 때 개발용 연습 상담이 손님에게 답하지 않게(교차 검토 03 ◆ 2027-01-01)
+            if (!"off".equals(env.getProperty("agent.budget.fallback"))) p.add("AGENT_BUDGET_FALLBACK=off여야 함(한도에 닿으면 연습 상담 대신 거절)");
         }
         String img = env.getProperty("SHOP_STATIC_DIR");
         if (blank(img)) p.add("SHOP_STATIC_DIR가 비어 있음(상품 사진 폴더, 사진은 jar에 없음)");
