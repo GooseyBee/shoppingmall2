@@ -70,7 +70,7 @@ main { padding: 16px 24px 32px; max-width: 1720px; margin: 0 auto; }
 .ticker, .movers, .who { grid-column: span 4; }
 .region { grid-column: span 5; }
 .collab { grid-column: span 7; }
-.watch { grid-column: 1 / -1; }
+.watch, .link { grid-column: 1 / -1; }
 
 /* 방금 끝난 결제 */
 .rows { display: grid; gap: 0; align-content: start; max-height: 420px; overflow: auto; margin-top: 8px; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
@@ -180,6 +180,78 @@ th { font-weight: 500; color: var(--text-3); font-size: 12px; position: sticky; 
 .tasks li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; font-size: 12px; color: var(--text-2); }
 .tasks .t { font-family: var(--num); font-variant-numeric: tabular-nums; color: var(--text-3); }
 .tasks .ti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* AI 연결: 채팅 두 개 → 모델 → 도구, 아래 줄은 규칙 점검. 빛은 실제 호출이 있을 때만 지나감 */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.chips li { display: grid; gap: 2px; padding: 8px 12px; background: var(--raised); min-width: 120px; }
+.chips span { font-size: 12px; color: var(--text-3); }
+.chips b { font: 600 16px/1.3 var(--num); font-variant-numeric: tabular-nums; color: var(--text); }
+.chips li.on b::before { content: "● "; color: var(--good); }
+.chips li.local b::before { content: "◐ "; color: var(--warn); }
+.chips li.off b::before { content: "○ "; color: var(--text-3); }
+.chips li.stop b::before { content: "! "; color: var(--bad); }
+.linkgrid { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
+.linkbox { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; background:
+  radial-gradient(ellipse 46% 60% at 39% 42%, rgba(79, 214, 242, .10), transparent 70%),
+  linear-gradient(rgba(110, 196, 236, .05) 1px, transparent 1px) 0 0 / 100% 40px,
+  linear-gradient(90deg, rgba(110, 196, 236, .05) 1px, transparent 1px) 0 0 / 40px 100%; }
+.linkbox:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+#linkView { display: block; width: 100%; min-width: 1040px; height: auto; font-family: inherit; }
+#linkView text { fill: var(--text); font-size: 14px; }
+#linkView .t2 { fill: var(--text-2); font-size: 13px; }
+#linkView .t3 { fill: var(--text-3); font-size: 13px; }
+#linkView .n { font-family: var(--num); font-variant-numeric: tabular-nums; }
+#linkView .big { font-size: 22px; font-weight: 600; }
+#linkView .wire { fill: none; stroke: rgba(79, 214, 242, .22); stroke-width: 1.2; }
+#linkView .wire.out { stroke: url(#linkOut); }
+#linkView .wire.in { stroke: url(#linkIn); }
+#linkView .wire.hot { stroke: rgba(79, 214, 242, .7); stroke-dasharray: 5 7; animation: wireflow 1.1s linear infinite; }
+#linkView .wire.rule { stroke: rgba(210, 142, 5, .45); stroke-dasharray: 3 6; }
+#linkView .wire.dead { stroke: rgba(139, 160, 185, .25); stroke-dasharray: 2 6; }
+#linkView .node { fill: var(--raised); stroke: var(--line-strong); stroke-width: 1; }
+#linkView .pill { fill: rgba(18, 34, 60, .92); stroke: var(--line); stroke-width: 1; transition: stroke .3s, fill .3s; }
+#linkView g.used .pill { stroke: rgba(79, 214, 242, .55); }
+#linkView g.last .pill { stroke: var(--glow); fill: rgba(79, 214, 242, .12); }
+#linkView g.flash .pill { stroke: var(--glow); fill: rgba(79, 214, 242, .32); }
+#linkView g.ask .pill { stroke-dasharray: 4 3; stroke: rgba(152, 135, 239, .75); }
+#linkView .dot { fill: var(--text-3); }
+#linkView g.used .dot { fill: var(--ai); }
+#linkView g.ask .dot { fill: var(--human); }
+#linkView .heat { fill: var(--ai); opacity: .5; }
+#linkView .orbit { fill: var(--glow); opacity: 0; transform-origin: 470px 230px; }
+#linkView .live .orbit { opacity: .9; animation: spin 9s linear infinite; filter: drop-shadow(0 0 5px var(--glow)); }
+#linkView .core { fill: url(#linkCoreFill); stroke: var(--glow); stroke-width: 1.5; }
+#linkView .halo { fill: rgba(79, 214, 242, .10); }
+#linkView .ring { fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-dasharray: 2 10; opacity: .8; transform-origin: 470px 230px; }
+#linkView .ring2 { fill: none; stroke: rgba(79, 214, 242, .35); stroke-width: 1; stroke-dasharray: 60 24; transform-origin: 470px 230px; }
+#linkView .live .ring { animation: spin 18s linear infinite; }
+#linkView .live .ring2 { animation: spin 30s linear infinite reverse; }
+#linkView .live .halo { animation: breathe 4s ease-in-out infinite; transform-origin: 470px 230px; }
+#linkView .core.local, #linkView .localmode .ring { stroke: var(--warn); }
+#linkView .offmode .core, #linkView .offmode .ring { stroke: var(--text-3); }
+#linkView .track { fill: none; stroke: rgba(110, 196, 236, .16); stroke-width: 5; }
+#linkView .spent { fill: none; stroke: var(--glow); stroke-width: 5; stroke-linecap: round; transition: stroke-dasharray .8s var(--ease); }
+#linkView .spark { fill: #dff8ff; filter: drop-shadow(0 0 6px var(--glow)); }
+#linkView .spark.rule { fill: #ffe2a3; filter: drop-shadow(0 0 6px var(--rule)); }
+#linkView .gem { fill: rgba(210, 142, 5, .14); stroke: var(--rule); stroke-width: 1.2; }
+#linkView g.FOUND .gem { fill: rgba(224, 165, 52, .4); }
+#linkView g.ERROR .gem { stroke: var(--bad); fill: rgba(240, 112, 122, .25); }
+#linkView g.tick .gem { fill: rgba(255, 226, 163, .7); }
+@keyframes wireflow { to { stroke-dashoffset: -24; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.12); opacity: .6; } }
+.linkfeed h3 { margin-top: 0; }
+.feed { display: grid; gap: 0; max-height: 400px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
+.feed li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 8px 0; border-top: 1px solid rgba(110, 196, 236, .12); font-size: 13px; }
+.feed li.new { animation: feedin .5s var(--ease); }
+.feed .t { font-family: var(--num); font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 12px; }
+.feed small { grid-column: 2; font-size: 12px; color: var(--text-3); }
+@keyframes feedin { from { opacity: 0; transform: translateY(-6px); } }
+.legendline { margin-top: 12px; }
+.legendline .k { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ai); vertical-align: middle; margin: 0 4px 0 12px; }
+.legendline .k:first-child { margin-left: 0; }
+.legendline .k.rule { border-top: 2px dashed var(--rule); }
+.legendline .k.human { border-top: 2px dashed var(--human); }
 
 /* 운영 점검: 서버가 스스로 돌린 규칙 점검의 최근 결과. 상태는 기호와 글자로도 적음 */
 .watchlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
@@ -314,4 +386,8 @@ th { font-weight: 500; color: var(--text-3); font-size: 12px; position: sticky; 
 @media (forced-colors: active) {
   .gauge .val, #chart .line { stroke: CanvasText; }
   .tag i, .split i, .flow .bar i, .wave rect { forced-color-adjust: none; }
+}
+@media (max-width: 1180px) {
+  .linkgrid { grid-template-columns: 1fr; }
+  .feed { max-height: 220px; }
 }

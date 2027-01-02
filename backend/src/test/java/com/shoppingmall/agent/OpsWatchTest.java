@@ -92,6 +92,21 @@ class OpsWatchTest {
     }
 
     @Test
+    void 연결_한_장은_채팅_두_개와_도구_이름만_싣고_넣은_값은_싣지_않음() throws Exception {
+        mvc.perform(get("/api/admin/agent-link")).andExpect(status().isUnauthorized());
+        admin("watch04", 1);
+        String body = call(get("/api/admin/agent-link"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").isString())
+                .andExpect(jsonPath("$.model").value("claude-haiku-5-5"))
+                .andExpect(jsonPath("$.assistants.length()").value(2))
+                .andExpect(jsonPath("$.assistants[0].tools.length()").value(CustomerTools.SPECS.size()))
+                .andExpect(jsonPath("$.assistants[1].tools.length()").value(AdminTools.SPECS.size()))
+                .andExpect(jsonPath("$.assistants[1].tools[?(@.name=='adjust_points')].approval").value(true))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("\"input", "\"result", "\"findings\"", "memberId", "adminId", "evidence");   // 도구 이름 ops_findings는 있어도 됨
+    }
+
+    @Test
     void 없는_주문과_없는_시나리오와_잘못된_기간은_실행을_만들기_전에_거절함() throws Exception {
         admin("watch03", 1);
         long before = jdbc.queryForObject("SELECT COUNT(*) FROM agent_run", Long.class);

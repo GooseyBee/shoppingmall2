@@ -419,6 +419,198 @@
       el('span', {}, (STATE[t.state] || t.state) + (t.seconds ? ` ${t.seconds}초` : '')))));
   }
 
+  // ── AI 연결: 채팅 두 개 → 모델 → 도구, 아래 줄은 규칙 점검. 3초마다 /agent-link를 읽음.
+  // 빛(점)은 새 도구 호출이 실제로 생겼을 때만 지나감. 가운데 고리는 '켜져 있음' 표시라 진짜 AI로 켜져 있을 때만 돎.
+  const TOOL = {my_orders: '내 주문 목록', order_status: '주문 상태', search_products: '상품 찾기', my_points: '내 적립금', shop_policies: '정책 안내',
+    faq_search: '자주 묻는 질문', cancel_unpaid_order: '입금 전 주문 취소', ask_one_to_one: '1:1 문의 남기기', work_summary: '오늘 할 일', find_orders: '주문 찾기',
+    stock_alerts: '재고 알림', adjust_points: '적립금 조정', aging_items: '오래 머문 상품준비', today_sales: '오늘 결제', screen_dwell: '오래 머문 화면',
+    screen_flow: '화면 이동 흐름', ops_findings: '운영 점검 결과'};
+  const CALL = {DONE: '끝', REJECTED: '사람이 거절', DENIED: '막음', FAILED: '실패', ASKED: '승인 기다림', RUNNING: '도는 중'};
+  const CHECK = {RECONCILE: '정합성', SECURITY: '보안 관제', GOVERNANCE: '행동 감사', PRIVACY: '개인정보', INCIDENT: '장애 분석'};
+  const CORE = {x: 470, y: 230}, CHAT_Y = {CUSTOMER: 130, ADMIN: 330}, ROW_Y = 512;
+  const link = {sig: '', lastId: null, ranAt: null, pills: {}, wires: {}, chat: {}, gems: {}, busy: 0};
+  const hhmmss = t => (t || '').slice(11, 19);
+  const row = cells => el('tr', {}, cells.map(c => el('td', {}, c)));
+  const usd = n => '$' + Number(n).toFixed(n < 1 ? 3 : 2);
+  const text = (x, y, str, cls = '', anchor = 'start') => { const t = svg('text', {x, y, class: cls, 'text-anchor': anchor}); t.textContent = str; return t; };
+
+  function buildLink(d) {
+    const v = $('#linkView');
+    v.replaceChildren();
+    Object.assign(link, {pills: {}, wires: {}, chat: {}, gems: {}});
+    const wires = svg('g'), nodes = svg('g'), sparks = svg('g', {id: 'linkSparks'}), defs = svg('defs');
+    // 길은 모델 쪽이 밝고 멀어질수록 옅어짐. 가운데 원은 안쪽이 밝음
+    const grad = (id, x1, x2, near, far) => { const g = svg('linearGradient', {id, gradientUnits: 'userSpaceOnUse', x1, y1: 0, x2, y2: 0});
+      g.append(svg('stop', {offset: 0, 'stop-color': '#4fd6f2', 'stop-opacity': near}), svg('stop', {offset: 1, 'stop-color': '#4fd6f2', 'stop-opacity': far})); return g; };
+    const glow = svg('radialGradient', {id: 'linkCoreFill'});
+    glow.append(svg('stop', {offset: 0, 'stop-color': '#17476b'}), svg('stop', {offset: 1, 'stop-color': '#08182b'}));
+    defs.append(grad('linkOut', CORE.x + 62, 740, .75, .18), grad('linkIn', 250, CORE.x - 62, .18, .75), glow);
+    // 채팅 두 개 → 모델
+    for (const a of d.assistants) {
+      const y = CHAT_Y[a.kind], w = svg('path', {class: 'wire in', d: `M250,${y} C340,${y} 330,${CORE.y} ${CORE.x - 62},${CORE.y}`});
+      wires.append(w);
+      const g = svg('g');
+      g.append(svg('rect', {class: 'node', x: 60, y: y - 38, width: 190, height: 76, rx: 4}), text(76, y - 12, a.name, 'big'));
+      const sub = text(76, y + 12, '', 't2 n'), last = text(76, y + 30, '', 't3 n');
+      g.append(sub, last);
+      nodes.append(g);
+      link.chat[a.kind] = {wire: w, sub, last};
+    }
+    // 모델(가운데): 숨 쉬는 빛, 도는 고리 두 겹, 오늘 쓴 돈 고리
+    const core = svg('g', {id: 'linkCore'});
+    core.append(svg('circle', {class: 'halo', cx: CORE.x, cy: CORE.y, r: 104}), svg('circle', {class: 'ring2', cx: CORE.x, cy: CORE.y, r: 96}),
+      svg('circle', {class: 'track', cx: CORE.x, cy: CORE.y, r: 82}),
+      svg('circle', {class: 'spent', id: 'linkSpent', cx: CORE.x, cy: CORE.y, r: 82, transform: `rotate(-90 ${CORE.x} ${CORE.y})`, 'stroke-dasharray': '0 999'}),
+      svg('circle', {class: 'ring', cx: CORE.x, cy: CORE.y, r: 70}), svg('circle', {class: 'orbit', cx: CORE.x + 96, cy: CORE.y, r: 3.5}), svg('circle', {class: 'core', cx: CORE.x, cy: CORE.y, r: 60}),
+      text(CORE.x, CORE.y - 8, 'Claude', 'big', 'middle'), text(CORE.x, CORE.y + 14, '', 't2 n', 'middle'));
+    core.lastChild.id = 'linkModel';
+    const state = text(CORE.x, CORE.y + 128, '', '', 'middle'), money = text(CORE.x, CORE.y + 150, '', 't2 n', 'middle');
+    state.id = 'linkState'; money.id = 'linkMoney';
+    nodes.append(core, state, money);
+    // 도구: 위쪽은 손님 상담, 아래쪽은 관리자 도우미. 두 줄로 놓음
+    const place = (kind, i) => ({x: 740 + (i % 2) * 222, y: (kind === 'CUSTOMER' ? 40 : 256) + Math.floor(i / 2) * 40});
+    nodes.append(text(740, 28, '손님 상담이 쓰는 도구', 't3'), text(740, 244, '관리자 도우미가 쓰는 도구', 't3'));
+    for (const a of d.assistants) a.tools.forEach((t, i) => {
+      const p = place(a.kind, i), key = a.kind + '|' + t.name, cy = p.y + 15;
+      const w = svg('path', {class: 'wire out', d: `M${CORE.x + 62},${CORE.y} C640,${CORE.y} 640,${cy} ${p.x},${cy}`});
+      wires.append(w);
+      const g = svg('g', {class: t.approval ? 'ask' : '', tabindex: 0});
+      const tip = svg('title'), heat = svg('rect', {class: 'heat', x: p.x + 1, y: p.y + 27, width: 0, height: 2});
+      const count = text(p.x + 198, p.y + 20, '', 't2 n', 'end');
+      g.append(tip, svg('rect', {class: 'pill', x: p.x, y: p.y, width: 206, height: 30, rx: 3}), svg('circle', {class: 'dot', cx: p.x + 13, cy, r: 4}),
+        text(p.x + 24, p.y + 20, (TOOL[t.name] || t.name) + (t.approval ? ' · 승인' : '')), count, heat);
+      nodes.append(g);
+      link.pills[key] = {g, wire: w, count, heat, tip, x: p.x, y: p.y};
+    });
+    // 규칙 점검 줄: 관리자 도우미의 '운영 점검 결과' 도구가 이 줄을 읽음(판정은 규칙, 설명은 AI)
+    const ops = link.pills['ADMIN|ops_findings'], n = d.checks.length;
+    if (n) {
+      const x0 = 300, x1 = 1040, step = n > 1 ? (x1 - x0) / (n - 1) : 0;
+      wires.append(svg('path', {class: 'wire rule', id: 'linkRuleRow', d: `M${x0 - 40},${ROW_Y} L${x1 + 120},${ROW_Y}`}));
+      if (ops) { const leg = svg('path', {class: 'wire rule', d: `M${ops.x + 103},${ops.y + 30} L${ops.x + 103},${ROW_Y}`}); wires.append(leg); link.wires.leg = leg; }
+      nodes.append(text(60, ROW_Y - 4, '규칙 점검', 'big'), text(60, ROW_Y + 18, '스스로 돎 · 요금 없음', 't3'));
+      d.checks.forEach((c, i) => {
+        const x = n > 1 ? x0 + step * i : (x0 + x1) / 2, g = svg('g');
+        const st = text(x + 18, ROW_Y + 24, '', 't2');
+        g.append(svg('rect', {class: 'gem', x: x - 9, y: ROW_Y - 9, width: 18, height: 18, transform: `rotate(45 ${x} ${ROW_Y})`}), text(x + 18, ROW_Y - 10, CHECK[c.code] || c.name), st);
+        nodes.append(g);
+        link.gems[c.code] = {g, st};
+      });
+    }
+    v.append(defs, wires, nodes, sparks);
+  }
+
+  // 점 하나가 길을 따라 감. 움직임 줄이기 설정이면 건너뜀
+  function ride(path, ms, back, cls = '') {
+    if (still || !path) return Promise.resolve();
+    return new Promise(done => {
+      const dot = svg('circle', {class: 'spark ' + cls, r: 4.5}), len = path.getTotalLength(), t0 = performance.now();
+      $('#linkSparks').append(dot);
+      const step = now => {
+        const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3), p = path.getPointAtLength(len * (back ? 1 - e : e));
+        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+        if (k < 1 && dot.isConnected) requestAnimationFrame(step); else { dot.remove(); done(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  // 새 호출 한 건: 채팅 → 모델 → 도구(→ 규칙 줄) → 모델 → 채팅
+  async function play(c) {
+    const chat = link.chat[c.kind], pill = link.pills[c.kind + '|' + c.tool];
+    if (!chat || !pill) return;
+    link.busy++;
+    await ride(chat.wire, 520, false);
+    await ride(pill.wire, 520, false);
+    pill.g.classList.add('flash');
+    if (c.tool === 'ops_findings') await ride(link.wires.leg, 380, false, 'rule');
+    await new Promise(r => setTimeout(r, still ? 900 : 260));
+    pill.g.classList.remove('flash');
+    await ride(pill.wire, 460, true);
+    await ride(chat.wire, 460, true);
+    link.busy--;
+  }
+
+  function drawLink(d) {
+    const sig = d.assistants.map(a => a.kind + ':' + a.tools.map(t => t.name).join(',')).join('|') + '#' + d.checks.map(c => c.code).join(',');
+    if (sig !== link.sig) { link.sig = sig; buildLink(d); }
+    const live = d.enabled && d.mode === 'anthropic', b = d.budget, stopped = live && b && b.blocked;
+    const mode = !d.enabled ? ['off', '꺼짐'] : stopped ? ['stop', '한도에 닿음'] : live ? ['on', '진짜 AI 켜짐'] : ['local', '연습용(서버 안 규칙)'];
+    const all = d.assistants.flatMap(a => a.tools), calls = all.reduce((s, t) => s + t.calls24h, 0), talks = d.assistants.reduce((s, a) => s + a.sessionsToday, 0);
+    $('#linkAt').textContent = `${hhmmss(d.now)} 기준 · 3초마다 읽음`;
+    $('#linkChips').replaceChildren(
+      el('li', {className: mode[0]}, el('span', {}, '연결'), el('b', {}, mode[1])),
+      el('li', {}, el('span', {}, '모델'), el('b', {}, live ? d.model : '쓰지 않음')),
+      el('li', {}, el('span', {}, '오늘 쓴 돈 / 하루 한도'), el('b', {}, b ? `${usd(b.todayUsd)} / ${usd(b.dailyLimitUsd)}` : '자료 없음')),
+      el('li', {}, el('span', {}, '누적 / 전체 한도'), el('b', {}, b ? `${usd(b.usedUsd)} / ${usd(b.limitUsd)}` : '자료 없음')),
+      el('li', {}, el('span', {}, '오늘 쓰인 대화'), el('b', {}, `${num(talks)}개`)),
+      el('li', {}, el('span', {}, '지난 24시간 도구 호출'), el('b', {}, `${num(calls)}번`)));
+    const v = $('#linkView');
+    v.classList.toggle('live', live && !stopped); v.classList.toggle('localmode', d.enabled && !live); v.classList.toggle('offmode', !d.enabled);
+    $('#linkModel').textContent = live ? d.model.replace('claude-', '') : d.enabled ? '연습용' : '꺼짐';
+    $('#linkState').textContent = ({on: '● ', local: '◐ ', off: '○ ', stop: '! '})[mode[0]] + mode[1];
+    $('#linkMoney').textContent = b ? `오늘 ${usd(b.todayUsd)} / ${usd(b.dailyLimitUsd)}` : '요금 자료 없음';
+    const around = 2 * Math.PI * 82, part = b && b.dailyLimitUsd > 0 ? Math.min(1, b.todayUsd / b.dailyLimitUsd) : 0;
+    $('#linkSpent').setAttribute('stroke-dasharray', `${(around * part).toFixed(1)} ${around.toFixed(1)}`);
+    const now = new Date(d.now).getTime(), fresh = t => t && now - new Date(t).getTime() < 60000;
+    const max = Math.max(1, ...all.map(t => t.calls24h)), newest = d.recent[0];
+    for (const a of d.assistants) {
+      const c = link.chat[a.kind];
+      c.sub.textContent = `오늘 대화 ${num(a.sessionsToday)}개 · 받은 말 ${num(a.messagesToday)}개`;
+      c.last.textContent = a.lastUsedAt ? `마지막 ${a.lastUsedAt.slice(5, 16).replace('T', ' ')}` : '아직 쓰인 적 없음';
+      c.wire.setAttribute('class', 'wire in' + (!d.enabled ? ' dead' : fresh(a.lastUsedAt) ? ' hot' : ''));
+      for (const t of a.tools) {
+        const p = link.pills[a.kind + '|' + t.name];
+        p.count.textContent = t.calls24h ? num(t.calls24h) : '·';
+        p.heat.setAttribute('width', (204 * t.calls24h / max).toFixed(1));
+        p.g.classList.toggle('used', t.calls24h > 0);
+        p.g.classList.toggle('last', !!newest && newest.kind === a.kind && newest.tool === t.name);
+        p.wire.setAttribute('class', 'wire out' + (!d.enabled ? ' dead' : fresh(t.lastAt) ? ' hot' : ''));
+        p.tip.textContent = `${TOOL[t.name] || t.name} (${t.name}) · 지난 24시간 ${t.calls24h}번${t.lastAt ? ' · 마지막 ' + t.lastAt.slice(5, 19).replace('T', ' ') : ''}${t.approval ? ' · 사람이 승인해야 실행' : ' · 읽기만 함'}`;
+      }
+    }
+    // 규칙 점검 줄
+    let ran = null;
+    for (const c of d.checks) {
+      const g = link.gems[c.code];
+      if (!g) continue;
+      g.g.setAttribute('class', c.status);
+      g.st.textContent = c.status === 'FOUND' ? `● 발견 ${c.count}건` : ({OK: '✓ 이상 없음', ERROR: '! 끝나지 못함', WAITING: '… 기다림'})[c.status] || c.status;
+      if (c.ranAt && (!ran || c.ranAt > ran)) ran = c.ranAt;
+    }
+    if (ran && link.ranAt && ran !== link.ranAt) {      // 점검이 방금 한 번 더 돎 → 규칙 줄에 빛 한 번
+      ride($('#linkRuleRow'), 1400, false, 'rule');
+      Object.values(link.gems).forEach((g, i) => setTimeout(() => { g.g.classList.add('tick'); setTimeout(() => g.g.classList.remove('tick'), 500); }, still ? 0 : 200 + i * 240));
+    }
+    link.ranAt = ran || link.ranAt;
+    // 방금 부른 도구
+    const fresher = link.lastId === null ? [] : d.recent.filter(c => c.id > link.lastId).reverse();
+    $('#linkFeedEmpty').hidden = d.recent.length > 0;
+    $('#linkFeed').replaceChildren(...d.recent.slice(0, 8).map(c => el('li', {className: fresher.some(f => f.id === c.id) ? 'new' : ''},
+      el('span', {className: 't'}, hhmmss(c.at)), el('span', {}, TOOL[c.tool] || c.tool),
+      el('small', {}, `${c.kind === 'CUSTOMER' ? '손님 상담' : '관리자 도우미'} · ${CALL[c.status] || c.status} · ${(c.at || '').slice(5, 10)}`))));
+    if (d.recent.length) link.lastId = Math.max(link.lastId ?? 0, d.recent[0].id); else link.lastId = link.lastId ?? 0;
+    fresher.slice(-4).forEach((c, i) => setTimeout(() => play(c), i * 700));
+    $('#linkRows').replaceChildren(...d.assistants.flatMap(a => a.tools.map(t => row([a.name, `${TOOL[t.name] || t.name} (${t.name})`, t.approval ? '필요' : '읽기만 함',
+      num(t.calls24h), t.lastAt ? t.lastAt.slice(5, 19).replace('T', ' ') : '없음']))));
+    $('#linkDesc').textContent = `AI 연결: ${mode[1]}. 손님 상담 도구 ${d.assistants[0].tools.length}개, 관리자 도우미 도구 ${d.assistants[1].tools.length}개, 지난 24시간 도구 호출 ${calls}번. `
+      + (b ? `오늘 쓴 돈 ${usd(b.todayUsd)}, 하루 한도 ${usd(b.dailyLimitUsd)}. ` : '') + `규칙 점검 ${d.checks.length}가지 가운데 발견 있음 ${d.checks.filter(c => c.status === 'FOUND').length}가지.`;
+  }
+  async function askLink() {
+    let data, status = 0;
+    try {
+      const res = await fetch('/api/admin/agent-link', {headers: {Accept: 'application/json'}});
+      status = res.status;
+      data = await res.json().catch(() => null);
+    } catch (e) { /* 아래에서 '읽지 못함' */ }
+    const ok = status === 200 && data && Array.isArray(data.assistants);
+    const empty = $('#linkEmpty');
+    empty.hidden = ok;
+    if (!ok) { empty.textContent = status === 403 ? '볼 권한이 없습니다' : '자료 없음 (읽지 못함)'; return status !== 403 && status !== 401; }
+    drawLink(data);
+    return true;
+  }
+  (async function loopLink() { if (await askLink()) setTimeout(loopLink, document.hidden ? 10000 : 3000); })();
+
   // ── 운영 점검(서버가 스스로 돌린 규칙 점검). 15초마다 따로 물음: 보는 사람 권한에 따라 내용이 달라서 실시간 숫자와 섞지 않음
   const WATCH = {OK: '✓ 이상 없음', ERROR: '! 점검이 끝나지 못함', WAITING: '… 첫 점검을 기다림'};
   async function watch() {

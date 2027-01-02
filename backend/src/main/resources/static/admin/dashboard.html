@@ -67,6 +67,25 @@
   <details class="table"><summary>표로 보기</summary><div class="scroll"><table><thead><tr><th>시각</th><th>결제 금액</th><th>건수</th><th>한 건 평균</th></tr></thead><tbody id="minuteRows"></tbody></table></div></details>
 </section>
 
+<section class="panel link" aria-labelledby="lTitle">
+  <div class="head"><h2 id="lTitle">AI 연결</h2><p id="linkAt" class="hint"></p></div>
+  <ul id="linkChips" class="chips"></ul>
+  <div class="linkgrid">
+    <div id="linkBox" class="linkbox" tabindex="0" role="group" aria-label="AI 연결 그림. 좁은 화면에서는 옆으로 밀어 봅니다">
+      <svg id="linkView" viewBox="0 0 1200 560" role="img" aria-labelledby="linkDesc"></svg>
+      <p id="linkDesc" class="sr"></p>
+    </div>
+    <div class="linkfeed">
+      <h3>방금 부른 도구</h3>
+      <ol id="linkFeed" class="feed" aria-live="polite" aria-relevant="additions"></ol>
+      <p id="linkFeedEmpty" class="empty" hidden>아직 부른 도구가 없습니다</p>
+    </div>
+  </div>
+  <p class="hint legendline"><i class="k ai" aria-hidden="true"></i>진짜 AI가 지나는 길 <i class="k rule" aria-hidden="true"></i>규칙으로만 도는 점검(요금 없음) <i class="k human" aria-hidden="true"></i>사람이 승인해야 실행되는 도구 · 빛은 도구가 실제로 불릴 때만 지나갑니다</p>
+  <details class="table"><summary>표로 보기</summary><div class="scroll"><table><thead><tr><th>채팅</th><th>도구</th><th>사람 승인</th><th>지난 24시간 호출</th><th>마지막</th></tr></thead><tbody id="linkRows"></tbody></table></div></details>
+  <p id="linkEmpty" class="empty" hidden></p>
+</section>
+
 <section class="panel ticker" aria-labelledby="tTitle">
   <h2 id="tTitle">방금 끝난 결제</h2>
   <p class="hint">▲▼는 바로 앞 결제와 견준 금액</p>
