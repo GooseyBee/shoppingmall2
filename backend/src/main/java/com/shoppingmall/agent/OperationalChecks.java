@@ -89,12 +89,17 @@ class OperationalChecks {
         var archive = new LinkedHashMap<String,Long>();
         for (var table : List.of("order_archive","payment_archive","delivery_archive"))
             archive.put(table,count("SELECT COUNT(*) FROM " + table + " WHERE retention_until_date<CURDATE()"));
-        long due = db.queryForList("""
+        // 파기 작업은 하루에 한 번(새벽 4시 10분) 돎. 오늘 기한이 된 주문은 다음 작업이 지울 차례라 '지연'이 아님.
+        // 하루 전에 이미 기한이 지났는데도 남아 있는 것만 지연으로 셈(작업이 적어도 한 번 돌 기회가 있었음)
+        var now = java.time.LocalDateTime.now();
+        var reached = db.queryForList("""
             SELECT order_id FROM orders o WHERE personal_data_removed_at IS NULL AND
              (ordered_at<NOW()-INTERVAL 5 YEAR OR NOT EXISTS
               (SELECT 1 FROM order_item i WHERE i.order_id=o.order_id AND order_item_status_code<>'CANCELED'))
-            """,Long.class).stream().filter(privacy::isErasureDue).count();
+            """,Long.class).stream().filter(id -> privacy.isErasureDueAt(id,now)).toList();
+        long due = reached.stream().filter(id -> privacy.isErasureDueAt(id,now.minusDays(1))).count();
         r.facts.put("파기 지연 주문",due);
+        r.facts.put("다음 파기 작업이 지울 주문",reached.size()-due);
         r.facts.put("주문 비움 완료",count("SELECT COUNT(*) FROM orders WHERE personal_data_removed_at IS NOT NULL"));
         r.facts.put("탈퇴 처리 대기 · 미종결 주문 포함",count("SELECT COUNT(*) FROM member WHERE withdrawn_at IS NOT NULL AND personal_data_removed_at IS NULL"));
         r.facts.put("탈퇴 처리 완료",count("SELECT COUNT(*) FROM member WHERE withdrawn_at IS NOT NULL AND personal_data_removed_at IS NOT NULL"));

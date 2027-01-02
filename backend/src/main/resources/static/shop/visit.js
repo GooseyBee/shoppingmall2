@@ -11,12 +11,19 @@
       if (document.hidden) { if (shown !== null) total += performance.now() - shown; shown = null; }
       else shown = performance.now();
     });
+    // 뒤로 가기로 같은 화면이 되살아나면(bfcache) 새로 본 것으로 다시 셈. 앞 화면은 방금 떠난 화면
+    let back = false;
+    addEventListener('pageshow', e => {
+      if (!e.persisted) return;
+      back = true; sent = false; total = 0; shown = document.hidden ? null : performance.now();
+    });
     addEventListener('pagehide', () => {
       if (sent) return;
       sent = true;
       if (shown !== null) total += performance.now() - shown;
+      const prev = back ? sessionStorage.getItem('visitPage') : from;
       sessionStorage.setItem('visitPage', page);
-      navigator.sendBeacon('/api/visits', new Blob([JSON.stringify({visit, page, from, dwellMillis: Math.round(total)})], {type: 'application/json'}));
+      navigator.sendBeacon('/api/visits', new Blob([JSON.stringify({visit, page, from: prev, dwellMillis: Math.round(total)})], {type: 'application/json'}));
     });
   } catch (e) { /* 기록이 안 돼도 화면은 그대로 씀 */ }
 })();

@@ -81,7 +81,8 @@ public class BudgetedAgentGateway implements AgentGateway {
             boolean[] seen = new boolean[2];    // [0] 멈춤(IDLE·TERMINATED)을 봤는가 [1] 그 까닭이 Anthropic 세션 한도인가
             try {
                 real.follow(sessionId, afterOpen, e -> {
-                    if (e.kind() == AgentEvent.Kind.IDLE || e.kind() == AgentEvent.Kind.TERMINATED) seen[0] = true;
+                    // 멈춤을 본 뒤에 다른 이벤트가 오면(승인·도구 결과로 다시 돌기 시작) 멈춤 표시를 끔: 마지막에 본 것이 멈춤일 때만 깨끗한 끝
+                    seen[0] = e.kind() == AgentEvent.Kind.IDLE || e.kind() == AgentEvent.Kind.TERMINATED;
                     if (e.kind() == AgentEvent.Kind.IDLE && "budget_reached".equals(e.text())) {
                         seen[1] = true;
                         budget.switchToLocal(sessionId);
@@ -102,7 +103,8 @@ public class BudgetedAgentGateway implements AgentGateway {
                 // 멈춘 것을 보고 끝났을 때만 깨끗한 끝. 도중에 끊겼으면 잡아 둔 돈을 풀지 않음
                 Long spent = r == null ? null : r.spentMicros();
                 // 값을 못 읽었으면 잡아 둔 돈을 풀지 않고 나중에 다시 읽어 맞춤(15센트를 다 쓴 것으로 굳히지 않음)
-                budget.settle(sessionId, spent, clean && spent != null);
+                // 차례 끝에 읽은 값도 '멈춰 있음'이어야 잡아 둔 돈을 풂. 아직 도는 중이면 그대로 두고 나중에 다시 맞춤(교차 검토 2027-01-02)
+                budget.settle(sessionId, spent, clean && spent != null && r.stopped());
                 if (hitCap) budget.switchToLocal(sessionId);
             }
             return;

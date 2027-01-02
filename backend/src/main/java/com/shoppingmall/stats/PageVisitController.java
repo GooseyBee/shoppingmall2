@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 손님 화면이 떠날 때 부르는 길(◆ 2027-01-02). POST /api/visits {visit, page, from, dwellMillis, who}
- * 로그인 없이 받음(누구인지 남기지 않음). 모양이 안 맞는 값은 조용히 버리고 언제나 204.
+ * 로그인 없이 받음(누구인지 남기지 않음). 모양이 안 맞는 값은 조용히 버리고 204. 본문이 없거나 JSON이 깨지면 공통 처리기가 400을 돌려줌.
  */
 @RestController
 @RequiredArgsConstructor

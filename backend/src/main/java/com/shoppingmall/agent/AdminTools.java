@@ -204,6 +204,12 @@ public class AdminTools {
     boolean permitted(String tool, HttpServletRequest req) {
         return switch (tool) {
             case "adjust_points" -> auth.require(req).can(Menu.MEMBER, Task.EDIT);
+            // 읽기 도구는 보통 바로 실행되지만, 원격 설정이 '물어보기'로 와도 권한 없는 관리자에게 카드가 뜨지 않게
+            // 실행 때 지나는 문과 같은 메뉴 권한으로 미리 봄(교차 검토 2027-01-02). 권한 자체는 바꾸지 않음
+            case "find_orders", "aging_items" -> auth.require(req).can(Menu.ORDER, Task.VIEW);
+            case "today_sales" -> auth.require(req).can(Menu.PAYMENT, Task.VIEW);
+            case "screen_dwell", "screen_flow" -> auth.require(req).can(Menu.DISPLAY, Task.VIEW);
+            case "ops_findings" -> auth.require(req).can(Menu.ADMIN, Task.VIEW);
             default -> true;
         };
     }

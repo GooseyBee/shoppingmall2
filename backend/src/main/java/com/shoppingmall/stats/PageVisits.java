@@ -39,11 +39,19 @@ public class PageVisits {
         if (dwellMillis < 0) return false;
         rows.addLast(new Row(now, visit, page, from, Math.min(dwellMillis, MAX_DWELL_MILLIS), "SHOPPER".equals(who) ? "SHOPPER" : "BROWSER"));
         while (rows.size() > MAX_ROWS) rows.removeFirst();
+        expire(now);      // 통계를 아무도 읽지 않아도 24시간 지난 줄이 메모리에 남지 않게(교차 검토 2027-01-02)
         return true;
     }
 
-    private synchronized List<Row> recent(long now) {
+    /** 지금 메모리에 든 줄 수(시험용) */
+    synchronized int size() { return rows.size(); }
+
+    private void expire(long now) {
         while (!rows.isEmpty() && now - rows.peekFirst().at() > KEEP_MILLIS) rows.removeFirst();
+    }
+
+    private synchronized List<Row> recent(long now) {
+        expire(now);
         return new ArrayList<>(rows);
     }
 
@@ -60,7 +68,10 @@ public class PageVisits {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("page", page);
                 m.put("visits", d.size());
-                m.put("medianSeconds", Math.round(d.get(d.size() / 2) / 100.0) / 10.0);
+                // 짝수 개면 가운데 두 값의 평균(전에는 큰 쪽 하나를 써서 0초·60초가 60초로 나왔음)
+                int mid = d.size() / 2;
+                double median = d.size() % 2 == 1 ? d.get(mid) : (d.get(mid - 1) + d.get(mid)) / 2.0;
+                m.put("medianSeconds", Math.round(median / 100.0) / 10.0);
                 m.put("averageSeconds", Math.round(d.stream().mapToLong(Long::longValue).average().orElse(0) / 100.0) / 10.0);
                 list.add(m);
             });
@@ -75,8 +86,9 @@ public class PageVisits {
         List<Row> all = recent(now);
         Map<String, Object> out = base(all, now);
         out.put("moves", top(all.stream().filter(r -> r.from() != null).map(r -> r.from() + " → " + r.page()).toList(), 15, "move"));
-        out.put("entryPages", top(all.stream().filter(r -> r.from() == null).map(Row::page).toList(), 5, "page"));
         Map<String, List<Row>> byVisit = all.stream().collect(Collectors.groupingBy(Row::visit, LinkedHashMap::new, Collectors.toList()));
+        // 처음 들어온 화면은 방문마다 한 번만 셈: 그 방문의 첫 줄이고 앞 화면이 없을 때(서버를 켜기 전에 시작한 방문은 빼려고)
+        out.put("entryPages", top(byVisit.values().stream().map(v -> v.get(0)).filter(r -> r.from() == null).map(Row::page).toList(), 5, "page"));
         out.put("lastPages", top(byVisit.values().stream().map(v -> v.get(v.size() - 1).page()).toList(), 5, "page"));
         out.put("paths", top(byVisit.values().stream().map(v -> v.stream().limit(8).map(Row::page).collect(Collectors.joining(" → "))).toList(), 8, "path"));
         return out;

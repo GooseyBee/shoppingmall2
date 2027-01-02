@@ -38,7 +38,7 @@ class AgentBudgetTest {
         int opened, followed, n, sent, confirmed, results;
         long capCents;
         Long costAfterTurn = 0L;     // follow가 끝난 뒤 알려 줄 누적 요금. null = 모름
-        boolean failCost, stopAtCap, breakStream, stopped = true;
+        boolean failCost, stopAtCap, breakStream, resumeNoIdle, stopped = true;
         String idleWhy = "end_turn";
         public String startSession(String agentId, String title) { throw new IllegalStateException("상한 없이 열 수 없음"); }
         public String startSession(String agentId, String title, long capCents) { opened++; this.capCents = capCents; return "sesn_real_" + (++n); }
@@ -51,6 +51,7 @@ class AgentBudgetTest {
             followed++;
             afterOpen.run();
             if (breakStream) throw new RuntimeException("스트림 끊김");
+            if (resumeNoIdle) { onEvent.test(AgentEvent.idle("e1", "requires_action")); onEvent.test(AgentEvent.message("m1", "이어서 답하는 중")); return; }
             if ("ask".equals(idleWhy)) { onEvent.test(AgentEvent.toolUse("sevt_real_tool", "cancel_order", "{}", "ask")); onEvent.test(AgentEvent.idle("e", "requires_action")); return; }
             onEvent.test(AgentEvent.idle("e", idleWhy));
         }
@@ -238,6 +239,36 @@ class AgentBudgetTest {
         real.stopped = true;
         b.reconcile(real::usage);
         assertThat(b.snapshot().totalMicros()).isEqualTo(150_000);
+        assertThat(b.snapshot().heldMicros()).isZero();
+    }
+
+    @Test
+    void 멈췄다가_다시_돌기_시작한_채_끝나면_잡아_둔_돈을_풀지_않음() {
+        var b = budget(7_000_000, 2_000_000, 150_000);
+        var real = new FakeReal();
+        var g = new BudgetedAgentGateway(real, new LocalAgentGateway("agent_admin"), b);
+        String id = g.startSession("agent_customer", "t");
+        real.resumeNoIdle = true;               // 멈춤 → 다시 글이 옴 → 멈춤 없이 스트림이 끝남
+        real.costAfterTurn = 10_000L;
+        turn(g, id);
+        assertThat(b.snapshot().totalMicros()).isEqualTo(10_000);
+        assertThat(b.snapshot().heldMicros()).isEqualTo(160_000);
+    }
+
+    @Test
+    void 멈춘_것을_봤어도_차례_끝에_읽은_값이_아직_도는_중이면_풀지_않고_나중에_맞춤() {
+        var b = budget(7_000_000, 2_000_000, 150_000);
+        var real = new FakeReal();
+        var g = new BudgetedAgentGateway(real, new LocalAgentGateway("agent_admin"), b);
+        String id = g.startSession("agent_customer", "t");
+        real.costAfterTurn = 10_000L;
+        real.stopped = false;
+        turn(g, id);
+        assertThat(b.snapshot().heldMicros()).isEqualTo(160_000);
+        real.stopped = true;
+        real.costAfterTurn = 30_000L;
+        b.reconcile(real::usage);
+        assertThat(b.snapshot().totalMicros()).isEqualTo(30_000);
         assertThat(b.snapshot().heldMicros()).isZero();
     }
 

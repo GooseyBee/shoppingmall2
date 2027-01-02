@@ -34,6 +34,7 @@ class OpsWatchTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
     @Autowired OpsWatch watch;
+    @Autowired OperationsRunner runner;
 
     MockHttpSession admin = new MockHttpSession();
 
@@ -104,6 +105,38 @@ class OpsWatchTest {
                 .andExpect(jsonPath("$.assistants[1].tools[?(@.name=='adjust_points')].approval").value(true))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("\"input", "\"result", "\"findings\"", "memberId", "adminId", "evidence");   // 도구 이름 ops_findings는 있어도 됨
+    }
+
+    long run(long adminId, String status, String createdAt) {
+        jdbc.update("INSERT INTO agent_run(agent_code,agent_run_status_code,created_by,created_at) VALUES ('SECURITY',?,?,COALESCE(?,NOW()))", status, adminId, createdAt);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    @Test
+    void 서버가_켜지기_전에_시작해_남은_실행만_사유와_함께_FAILED로_닫음() throws Exception {
+        admin("watch05", 1);
+        long me = jdbc.queryForObject("SELECT admin_id FROM admin WHERE admin_login_identifier='watch05'", Long.class);
+        long old = run(me, "RUNNING", "2020-01-01 00:00:00"), fresh = run(me, "RUNNING", null), done = run(me, "DONE", "2020-01-01 00:00:00");
+        runner.closeLost();
+        assertThat(jdbc.queryForObject("SELECT agent_run_status_code FROM agent_run WHERE agent_run_id=?", String.class, old)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT agent_run_result FROM agent_run WHERE agent_run_id=?", String.class, old)).contains("서버가 꺼져 끝내지 못했습니다");
+        assertThat(jdbc.queryForObject("SELECT agent_run_status_code FROM agent_run WHERE agent_run_id=?", String.class, fresh)).isEqualTo("RUNNING");   // 지금 도는 것은 그대로
+        assertThat(jdbc.queryForObject("SELECT agent_run_status_code FROM agent_run WHERE agent_run_id=?", String.class, done)).isEqualTo("DONE");
+    }
+
+    @Test
+    void 같은_발견이_여러_실행에서_나오면_한_줄로_묶고_횟수를_붙임() throws Exception {
+        admin("watch06", 1);
+        long me = jdbc.queryForObject("SELECT admin_id FROM admin WHERE admin_login_identifier='watch06'", Long.class);
+        for (int i = 0; i < 3; i++)
+            jdbc.update("INSERT INTO agent_finding(agent_run_id,order_id,agent_finding_code,agent_severity_code,agent_finding_evidence,agent_recommendation) "
+                    + "VALUES (?,NULL,'RATE','HIGH','1분에 12번','접속 기록 확인')", run(me, "DONE", null));
+        jdbc.update("INSERT INTO agent_finding(agent_run_id,order_id,agent_finding_code,agent_severity_code,agent_finding_evidence,agent_recommendation) "
+                + "VALUES (?,NULL,'RATE','HIGH','1분에 30번','접속 기록 확인')", run(me, "DONE", null));      // 근거가 다르면 다른 줄
+        call(get("/api/admin/incidents"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.evidence=='1분에 12번')].times").value(3))
+                .andExpect(jsonPath("$[?(@.evidence=='1분에 30번')].times").value(1));
     }
 
     @Test

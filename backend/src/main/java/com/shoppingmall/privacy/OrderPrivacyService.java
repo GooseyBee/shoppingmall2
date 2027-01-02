@@ -167,16 +167,19 @@ public class OrderPrivacyService {
     }
 
     /** 운영센터에서도 동일한 보관 정책을 읽기 전용으로 검사한다. */
-    public boolean isErasureDue(long orderId) {
+    public boolean isErasureDue(long orderId) { return isErasureDueAt(orderId, LocalDateTime.now()); }
+
+    /** 같은 보관 정책을 '그 시각에 이미 기한이 지났는가'로 물음. 점검이 "작업이 한 번 돌 기회가 있었는데도 남았나"를 가릴 때 씀 */
+    public boolean isErasureDueAt(long orderId, LocalDateTime at) {
         LocalDateTime ended = endedAt(orderId);
         if (ended == null) return false;
         boolean due;
         if (unpaid(orderId)) {
             Integer days = jdbc.queryForObject("SELECT p.unpaid_order_keep_day_count FROM order_policy p JOIN orders o ON o.order_id = ? "
                     + "WHERE p.policy_start_at <= o.ordered_at ORDER BY p.policy_start_at DESC LIMIT 1", Integer.class, orderId);
-            due = !ended.plusDays(days).isAfter(LocalDateTime.now());
+            due = !ended.plusDays(days).isAfter(at);
         } else {
-            due = ended.toLocalDate().plusYears(RETENTION_YEARS).isBefore(LocalDate.now());
+            due = ended.toLocalDate().plusYears(RETENTION_YEARS).isBefore(at.toLocalDate());
         }
         return due;
     }
