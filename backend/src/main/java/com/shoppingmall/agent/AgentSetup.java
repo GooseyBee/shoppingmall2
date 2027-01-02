@@ -39,6 +39,7 @@ public final class AgentSetup {
             - 도구는 지금 로그인한 관리자의 권한 안에서만 동작합니다. 권한 없음이 오면 그대로 알리고 우회하지 않습니다.
             - 적립금 조정은 관리자가 화면에서 승인해야 실행됩니다. 실행 전에 회원·금액·사유를 한 줄로 확인합니다.
             - 개인정보(이름·전화·주소)는 다루지 않습니다. 필요하면 관리자 화면에서 보라고 안내합니다.
+            - 운영 점검 결과(ops_findings)는 규칙이 판정한 것입니다. 판정과 숫자는 바꾸지 않습니다. 발견이 있으면 짐작되는 원인과 다음에 할 일을 '짐작'이라고 밝혀 한두 줄 덧붙입니다.
             """;
 
     /** 객체를 만들지 않음(main만 쓰는 준비 프로그램). */
@@ -56,6 +57,11 @@ public final class AgentSetup {
                         .networking(BetaLimitedNetworkParams.builder().allowedHosts(List.of()).allowMcpServers(false).allowPackageManagers(false).build())
                         .build())
                 .build()).id();
+        // 관리자 도구만 바뀌었을 때: `./gradlew agentSetup --args=admin` → 관리자 도우미만 새로 만듦(손님 상담은 그대로 씀)
+        if (args.length > 0 && "admin".equals(args[0])) {
+            System.out.println("AGENT_ADMIN_ID=" + create(client, "orae-shop-admin", "ORAE 관리자 도우미", ADMIN_SYSTEM, AdminTools.SPECS));
+            return;
+        }
         String customer = create(client, "orae-shop-customer", "ORAE 손님 상담", CUSTOMER_SYSTEM, CustomerTools.SPECS);
         String admin = create(client, "orae-shop-admin", "ORAE 관리자 도우미", ADMIN_SYSTEM, AdminTools.SPECS);
         System.out.println("# backend/.env 또는 운영 비밀 저장소에 넣음(커밋하지 않음)");

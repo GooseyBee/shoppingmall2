@@ -20,6 +20,7 @@ public class OperationsController {
     private final OperationsRunner runner;
     private final AdminAuthService auth;
     private final OrderEvidence orders;
+    private final OpsWatch watch;
     private final JdbcTemplate db;
     private final JsonMapper json=JsonMapper.builder().build();
 
@@ -39,9 +40,19 @@ public class OperationsController {
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object submit(@PathVariable String code,@RequestBody(required=false) OperationsRunner.Request request,HttpServletRequest req) {
         Role role=Role.parse(code);
-        if (request==null) request=new OperationsRunner.Request(null,null,null,null);
+        if (request==null) request=new OperationsRunner.Request(null,null,null,null,null);
         AdminWork.now().lookup("AI 운영 " + role.name(),1);
         return Map.of("id",runner.submit(role,request,me(),auth.forBackgroundWork(req)));
+    }
+
+    /**
+     * 스스로 도는 점검의 가장 최근 결과. 지금 관리자가 볼 수 있는 점검만, 발견은 점검마다 5개까지.
+     * 서버 메모리에 있는 값이라 서버를 켠 뒤 첫 점검 전에는 WAITING
+     */
+    @GetMapping("/ops-watch")
+    @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
+    public Object watch() {
+        return Map.of("enabled",watch.enabled(),"checks",watch.view(me(),runner.prod(),5));
     }
 
     private static final String LIST="""
@@ -99,16 +110,19 @@ public class OperationsController {
         return runner.progress(id,(String)row(id).get("status"));
     }
 
-    /** 지금 관리자가 맡긴 실행에서 나온 발견(문제) 목록을 최근 100개까지 돌려줌. */
+    /** 지금 관리자가 맡긴 실행에서 나온 발견(문제)을 최근 100개까지 돌려줌. 같은 발견이 여러 실행에서 나오면 한 줄로 묶고 횟수(times)를 붙임. */
     @GetMapping("/incidents")
     @AdminApi(menu=Menu.ADMIN,task=Task.VIEW)
     public Object incidents() {
         return db.queryForList("""
-            SELECT f.agent_run_id id,r.agent_code code,r.twin_run_id twinRunId,f.order_id orderId,
+            SELECT MAX(f.agent_run_id) id,r.agent_code code,r.twin_run_id twinRunId,f.order_id orderId,
               f.agent_finding_code finding,f.agent_severity_code severity,f.agent_finding_evidence evidence,
-              f.agent_recommendation advice,f.created_at observed
+              f.agent_recommendation advice,MAX(f.created_at) observed,MIN(f.created_at) firstObserved,COUNT(*) times
             FROM agent_finding f JOIN agent_run r USING(agent_run_id)
-            WHERE r.created_by=? ORDER BY agent_finding_id DESC LIMIT 100
+            WHERE r.created_by=?
+            GROUP BY r.agent_code,r.twin_run_id,f.order_id,f.agent_finding_code,f.agent_severity_code,
+              f.agent_finding_evidence,f.agent_recommendation
+            ORDER BY MAX(f.agent_finding_id) DESC LIMIT 100
             """,me().adminId()).stream().filter(this::visible).toList();
     }
 

@@ -4,7 +4,10 @@ import static com.shoppingmall.agent.Operations.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,16 +34,37 @@ class OperationsRunner {
     private final OrderEvidence orders;
     private final RecoverySimulation recovery;
     private final JsonMapper json = JsonMapper.builder().build();
-    private final ExecutorService pool = new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(16));
+    private final ThreadPoolExecutor pool = new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(16));
     private final ConcurrentMap<Long,CompletableFuture<String>> running = new ConcurrentHashMap<>();
 
     /** 서버가 꺼질 때 작업 줄을 멈춤 */
     @PreDestroy void stop() { pool.shutdown(); }
+
+    /**
+     * 서버가 켜졌을 때, 이 서버가 켜지기 전에 만들어져 RUNNING으로 남은 실행을 FAILED로 닫고 사유를 적음.
+     * 실행은 이 서버의 메모리 안에서만 돌므로, 켜지기 전 것은 끝낼 수 없음. ◆ 상태값에 INTERRUPTED가 없어 FAILED + 사유로 적음
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    void closeLost() {
+        var started=new java.sql.Timestamp(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        int n=db.update("UPDATE agent_run SET agent_run_status_code='FAILED',agent_run_result=? WHERE agent_run_status_code='RUNNING' AND created_at<?",
+                reason("서버가 꺼져 끝내지 못했습니다"),started);
+        if (n>0) org.slf4j.LoggerFactory.getLogger(getClass()).info("끝내지 못한 운영 실행 {}건을 FAILED로 닫음",n);
+    }
+
+    /** 실패 사유 한 줄을 보고서와 같은 모양의 JSON으로 만듦(화면이 그대로 그림) */
+    private String reason(String text) {
+        var r=new Report();
+        r.facts.put("실패 사유",text);
+        return json.writeValueAsString(r);
+    }
     /** 지금 운영(prod·production) 설정으로 켜졌는지 */
     boolean prod() { return env.matchesProfiles("prod","production"); }
 
     /** 실행 요청: 볼 주문 번호, 합성 실행 번호, 시나리오, 합성 확인 여부 */
-    record Request(Long orderId,Long twinRunId,String scenario,Boolean confirm) {
+    record Request(Long orderId,Long twinRunId,String scenario,Boolean confirm,Integer days) {
+        /** 지난 며칠까지 볼지. 안 주면 0(오늘만) */
+        int span() { return days==null ? 0 : days; }
         /**
          * 역할에 맞는 요청인지 검사함. 주문과 합성 실행을 같이 고르거나, 대상을 못 받는 역할에 대상을 주거나,
          * 운영에서 합성 실행을 고르거나, 복구에 대상이 없으면 오류. 합성(TWIN)은 확인과 NORMAL·LOSS 시나리오가 있어야 함
@@ -52,6 +76,14 @@ class OperationsRunner {
                 throw ApiException.badRequest("INVALID_TARGET","주문 또는 합성 실행 하나를 선택하세요");
             if (role==Role.TWIN && (!Boolean.TRUE.equals(confirm) || !AgentLab.FAULTS.containsKey(String.valueOf(scenario))))
                 throw ApiException.badRequest("CONFIRM_TWIN","합성 시나리오를 확인하세요");
+            // 기간은 대상 없이 돌리는 정합성 점검에만 씀. ◆ 위쪽 끝 3650일은 잘못 넣은 큰 수를 막는 값
+            if (days!=null && (days<0 || days>3650 || role!=Role.RECONCILE || orderId!=null || twinRunId!=null))
+                throw ApiException.badRequest("INVALID_DAYS","기간은 정합성 점검에서 0~3650일로 적어 주세요");
+            // 없는 시나리오는 실행을 만들기 전에 400으로 돌려줌(합성 입력만 쓰는 계산이라 DB를 읽지 않음)
+            if (role==Role.RELEASE) AgentLab.compare(new Report(),scenario==null?"NORMAL":scenario);
+            if (scenario!=null && role==Role.SECURITY) AgentPresets.security(scenario,new Report());
+            if (scenario!=null && role==Role.PRIVACY) AgentPresets.privacy(scenario,new Report());
+            if (scenario!=null && role==Role.INCIDENT && orderId==null && twinRunId==null) AgentPresets.incident(scenario,new Report());
         }
     }
 
@@ -67,6 +99,10 @@ class OperationsRunner {
                   AND agent_code='TWIN' AND agent_run_status_code='DONE'
                 """,Long.class,request.twinRunId,user.adminId()).isEmpty())
             throw ApiException.notFound("TWIN_NOT_FOUND","합성 실행을 찾지 못했습니다");
+        if (request.orderId!=null && db.queryForList("SELECT order_id FROM orders WHERE order_id=?",Long.class,request.orderId).isEmpty())
+            throw ApiException.notFound("ORDER_NOT_FOUND","주문을 찾지 못했습니다");
+        if (pool.getQueue().remainingCapacity()==0)
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,"OPERATIONS_BUSY","실행이 밀려 있습니다. 잠시 뒤 다시 눌러 주세요");
         db.update("""
             INSERT INTO agent_run(agent_code,agent_run_status_code,order_id,twin_run_id,created_by)
             VALUES (?,'RUNNING',?,?,?)
@@ -79,7 +115,7 @@ class OperationsRunner {
                 try {
                     pool.execute(() -> execute(run,role,request,current,user.adminId()));
                 } catch (RejectedExecutionException ex) {
-                    fail(run);
+                    fail(run,"실행이 밀려 시작하지 못했습니다");
                 }
             }
         });
@@ -115,16 +151,16 @@ class OperationsRunner {
             running.remove(run).complete("DONE");
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(getClass()).warn("운영 실행 실패 #{} {}",run,e.getClass().getSimpleName());
-            fail(run);
+            fail(run,e instanceof ApiException api ? api.getMessage() : "실행 중 오류(" + e.getClass().getSimpleName() + ")");
         }
     }
 
-    /** 실행을 따로 저장(새 트랜잭션)해서 FAILED로 바꾸고, 기다리는 화면에 FAILED를 알림 */
-    private void fail(long run) {
+    /** 실행을 따로 저장(새 트랜잭션)해서 FAILED로 바꾸고 사유를 적고, 기다리는 화면에 FAILED를 알림 */
+    private void fail(long run,String why) {
         try {
             var tx=new TransactionTemplate(manager);
             tx.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
-            tx.executeWithoutResult(s -> db.update("UPDATE agent_run SET agent_run_status_code='FAILED' WHERE agent_run_id=? AND agent_run_status_code='RUNNING'",run));
+            tx.executeWithoutResult(s -> db.update("UPDATE agent_run SET agent_run_status_code='FAILED',agent_run_result=? WHERE agent_run_id=? AND agent_run_status_code='RUNNING'",reason(why),run));
         } finally {
             running.remove(run).complete("FAILED");
         }
@@ -157,7 +193,7 @@ class OperationsRunner {
                     target.inspect(r);
                     r.facts.put("합성 주문",target);
                 } else {
-                    var rows=orders.inspect(req.orderId,r);
+                    var rows=orders.inspect(req.orderId,req.span(),r);
                     if (req.orderId!=null) {
                         target=rows.getFirst();
                         r.facts.put("주문",target);

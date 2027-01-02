@@ -110,8 +110,8 @@ class OperationsTest {
         assertThatThrownBy(() -> Role.RECOVERY.check(limited,false)).isInstanceOf(ApiException.class);
         for (Role role : List.of(Role.TWIN,Role.RELEASE,Role.RECOVERY))
             assertThat(role.allowed(full,true)).isFalse();
-        assertThatThrownBy(() -> new OperationsRunner.Request(null,null,"LOSS",false).validate(Role.TWIN,false)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> new OperationsRunner.Request(2L,3L,null,null).validate(Role.RECOVERY,false)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> new OperationsRunner.Request(null,null,"LOSS",false,null).validate(Role.TWIN,false)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> new OperationsRunner.Request(2L,3L,null,null,null).validate(Role.RECOVERY,false)).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> Role.parse("select")).isInstanceOf(ApiException.class);
     }
 

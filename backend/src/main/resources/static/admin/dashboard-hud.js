@@ -419,5 +419,30 @@
       el('span', {}, (STATE[t.state] || t.state) + (t.seconds ? ` ${t.seconds}초` : '')))));
   }
 
+  // ── 운영 점검(서버가 스스로 돌린 규칙 점검). 15초마다 따로 물음: 보는 사람 권한에 따라 내용이 달라서 실시간 숫자와 섞지 않음
+  const WATCH = {OK: '✓ 이상 없음', ERROR: '! 점검이 끝나지 못함', WAITING: '… 첫 점검을 기다림'};
+  async function watch() {
+    let data, status = 0;
+    try {
+      const res = await fetch('/api/admin/ops-watch', {headers: {Accept: 'application/json'}});
+      status = res.status;
+      data = await res.json().catch(() => null);
+    } catch (e) { /* 서버에 닿지 않으면 아래에서 '읽지 못함' */ }
+    const list = status === 200 && data && Array.isArray(data.checks) ? data.checks : null;
+    const empty = $('#watchEmpty');
+    empty.hidden = !!(list && list.length);
+    if (!list) empty.textContent = status === 403 ? '볼 권한이 없습니다' : '자료 없음 (읽지 못함)';
+    else if (!list.length) empty.textContent = '볼 권한이 있는 점검이 없습니다';
+    const ran = list && list.map(c => c.ranAt).filter(Boolean).sort().pop();
+    $('#watchAt').textContent = !list ? '' : !data.enabled ? '스스로 돌기가 꺼져 있음' : ran ? `${ran.slice(11, 19)}에 돎 · 규칙 점검` : '';
+    $('#watch').replaceChildren(...(list || []).map(c => el('li', {className: c.status},
+      el('b', {}, c.name),
+      el('span', {className: 'st'}, c.status === 'FOUND' ? `● 발견 ${c.count}건` : WATCH[c.status] || c.status),
+      ...(c.findings || []).slice(0, 2).map(f => el('p', {title: f.advice}, `${f.finding}${f.orderId ? ' · 주문 ' + f.orderId : ''} · ${f.evidence}`)),
+      el('small', {}, c.ranAt ? `${c.scope ? c.scope + ' · ' : ''}${c.millis}ms 걸림` : ''))));
+  }
+  watch();
+  setInterval(watch, 15000);
+
   ask().then(ok => { if (ok) stream(); });
 })();

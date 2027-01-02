@@ -51,6 +51,7 @@ tasks.named('test') {
 	systemProperty 'payment.mode', 'toss'   // 개발자 .env의 PAYMENT_MODE=simulated가 시험 조건을 바꾸지 않게 고정(교차 검토 04). 가짜 승인기 시험은 자기 설정으로 켬
 	systemProperty 'live.collab-url', ''    // 시험이 개발 PC의 협업 상태판을 부르지 않게 함
 	systemProperty 'agent.enabled', 'false'   // 개발자 .env의 AGENT_ENABLED=true가 시험에서 진짜 AI를 켜지 않게 고정(2027-01-02). 에이전트 시험은 자기 설정으로 켬
+	systemProperty 'operations.watch.enabled', 'false'   // 시험 중에는 자동 점검이 스스로 돌지 않게
 	systemProperty 'agent.budget.file', layout.buildDirectory.file("test-agent-budget.json").get().asFile.path   // 시험이 진짜 요금 장부를 건드리지 않게 함
 }
 

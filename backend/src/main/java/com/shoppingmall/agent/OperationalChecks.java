@@ -137,7 +137,9 @@ class OperationalChecks {
         long errors = http.stream().filter(t -> String.valueOf(t.getId().getTag("status")).startsWith("5")).mapToLong(t -> t.count()).sum();
         double pg = gateway.stream().mapToDouble(t -> t.max(TimeUnit.MILLISECONDS)).max().orElse(0);
         long lost = gateway.stream().filter(t -> "NO_RESPONSE".equals(t.getId().getTag("result"))).mapToLong(t -> t.count()).sum();
-        long failures = counter("shop.member.login","WRONG_PASSWORD") + counter("shop.member.login","NO_ACCOUNT");
+        // 잠긴 뒤의 시도(LOCKED)도 실패로 셈: 몇 번 틀리면 잠겨서, 빼면 기준에 닿지 못함
+        long failures = counter("shop.member.login","WRONG_PASSWORD") + counter("shop.member.login","NO_ACCOUNT")
+                + counter("shop.member.login","LOCKED");
         long orders = counter("shop.order.place","ERROR"), success = counter("shop.order.place","PLACED");
         var active = metrics.find("hikaricp.connections.active").gauge();
         r.facts.put("관측 범위","현재 JVM 누적 카운터와 타이머 최근 최댓값");

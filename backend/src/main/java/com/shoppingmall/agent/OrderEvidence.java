@@ -46,7 +46,7 @@ class OrderEvidence {
 
     private static final String SNAPSHOTS = """
         WITH scope_orders AS (SELECT order_id,expected_payment_amount,used_point_amount FROM orders
-          WHERE ((? IS NULL AND ordered_at >= CURDATE()) OR order_id=?)),
+          WHERE ((? IS NULL AND ordered_at >= CURDATE() - INTERVAL ? DAY) OR order_id=?)),
         amounts AS (SELECT c.order_id, MAX(c.collection_status_code='PAID') collected,
           SUM(IF(p.payment_status_code IN ('PAID','PARTIAL_CANCELED','CANCELED'),p.approved_payment_amount,0)) approved,
           SUM(p.payment_status_code IN ('PAID','PARTIAL_CANCELED','CANCELED')) approvals,
@@ -78,24 +78,28 @@ class OrderEvidence {
      * 주문 번호가 없으면 오늘 주문 전부, 있으면 그 주문의 숫자 모음(Snapshot)을 만들어 대조하고, 환불도 대조함.
      * 고른 주문이 없으면 '찾지 못함' 오류. 숫자 모음 목록을 돌려줌
      */
-    List<Snapshot> inspect(Long id, Report report) {
+    List<Snapshot> inspect(Long id, Report report) { return inspect(id,0,report); }
+
+    /** 주문 번호가 없을 때 오늘부터 지난 days일 주문까지 넓혀 대조함(0이면 오늘만) */
+    List<Snapshot> inspect(Long id, int days, Report report) {
         var rows = db.query(SNAPSHOTS, (r,n) -> new Snapshot(r.getLong("order_id"), r.getLong("expected_payment_amount"),
                 r.getLong("approved"),r.getInt("approvals"),r.getBoolean("collected"),r.getBoolean("pending"),
                 r.getBoolean("fulfilled"),r.getInt("flight"),r.getLong("used_point_amount"),r.getLong("allocated"),
-                r.getLong("spent"),r.getLong("due"),r.getLong("restored"),r.getInt("stock_diff")), id,id);
+                r.getLong("spent"),r.getLong("due"),r.getLong("restored"),r.getInt("stock_diff")), id,days,id);
         if (id != null && rows.isEmpty()) throw ApiException.notFound("ORDER_NOT_FOUND","주문을 찾지 못했습니다");
         report.facts.put("검사 주문", rows.size());
+        if (id == null) report.facts.put("검사 범위", days==0 ? "오늘 주문" : "오늘과 지난 " + days + "일 주문");
         rows.forEach(s -> s.inspect(report));
         db.query("""
             SELECT o.order_id,f.refund_id,f.refund_status_code,f.refund_amount,
               SUM(IF(c.cancel_status_code='DONE',c.cancel_amount,0)) canceled,
               SUM(c.cancel_status_code='REQUESTED') waiting
             FROM orders o JOIN refund f USING(order_id) LEFT JOIN payment_cancel c USING(refund_id)
-            WHERE ((? IS NULL AND o.ordered_at>=CURDATE()) OR o.order_id=?)
+            WHERE ((? IS NULL AND o.ordered_at>=CURDATE() - INTERVAL ? DAY) OR o.order_id=?)
             GROUP BY o.order_id,f.refund_id,f.refund_status_code,f.refund_amount
             """, r -> {
             refund(report,r.getLong(1),r.getLong(2),r.getString(3),r.getLong(4),r.getLong(5),r.getInt(6));
-        },id,id);
+        },id,days,id);
         return rows;
     }
 

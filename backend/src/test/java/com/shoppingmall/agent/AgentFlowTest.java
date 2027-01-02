@@ -334,7 +334,7 @@ class AgentFlowTest {
         for (ToolSpec t : AdminTools.SPECS) check(t);
         assertThat(CustomerTools.SPECS.stream().filter(ToolSpec::needsApproval).map(ToolSpec::name)).containsExactlyInAnyOrder("cancel_unpaid_order", "ask_one_to_one");
         assertThat(AdminTools.SPECS.stream().filter(ToolSpec::needsApproval).map(ToolSpec::name)).containsExactly("adjust_points");
-        assertThat(AdminTools.SPECS.stream().map(ToolSpec::name)).contains("aging_items", "today_sales", "screen_dwell", "screen_flow");
+        assertThat(AdminTools.SPECS.stream().map(ToolSpec::name)).contains("aging_items", "today_sales", "screen_dwell", "screen_flow", "ops_findings");
     }
 
     /** 도구 하나를 Anthropic에 보낼 모양으로 바꿔 이름·승인 방식·필수 값이 들어갔는지 확인함 */

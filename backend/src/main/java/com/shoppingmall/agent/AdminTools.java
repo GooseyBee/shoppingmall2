@@ -54,6 +54,8 @@ public class AdminTools {
             new ToolSpec("screen_dwell", "손님이 오래 머문 화면을 봅니다. 화면별 방문 수와 머문 시간(가운데값·평균, 초). 서버를 켠 뒤 모은 기록이고 사람(browser)과 자동 손님(shopper)을 따로 셉니다.",
                     Map.of(), List.of(), false),
             new ToolSpec("screen_flow", "손님의 화면 이동 흐름을 봅니다. 많이 간 길(어디서 → 어디로), 처음 들어온 화면, 마지막 화면, 많이 밟은 순서. 서버를 켠 뒤 모은 기록입니다.",
+                    Map.of(), List.of(), false),
+            new ToolSpec("ops_findings", "스스로 도는 운영 점검의 가장 최근 결과를 봅니다: 거래 정합성·AI 보안 관제·AI 행동 감사·개인정보 보호·장애 원인 분석. 점검마다 상태(OK·FOUND·ERROR·WAITING), 돈 시각, 발견 수, 발견(코드·근거·권고·처음 보인 시각). 판정은 규칙이 한 것이니 바꾸지 말고, 원인 짐작과 다음에 할 일을 설명할 때 씁니다.",
                     Map.of(), List.of(), false));
 
     private final AdminGate gate;
@@ -65,6 +67,8 @@ public class AdminTools {
     private final JdbcTemplate jdbc;
     private final com.shoppingmall.stats.LiveStatsService live;
     private final com.shoppingmall.stats.PageVisits visits;
+    private final OpsWatch watch;
+    private final org.springframework.core.env.Environment env;
 
     /** 지금 로그인한 관리자가 상담을 연 관리자와 같은지 먼저 확인하고(다르면 충돌 오류) 도구를 실행함 */
     public Object run(String name, JsonNode in, HttpServletRequest req, long expectedAdmin) {
@@ -74,7 +78,7 @@ public class AdminTools {
     }
 
     /**
-     * 도구 이름에 따라 실행함: 오늘 할 일, 주문 찾기(최대 10건), 재고 확인(최대 10건), 적립금 조정, 오래 머문 상품준비, 오늘 결제, 오래 머문 화면, 화면 이동 흐름.
+     * 도구 이름에 따라 실행함: 오늘 할 일, 주문 찾기(최대 10건), 재고 확인(최대 10건), 적립금 조정, 오래 머문 상품준비, 오늘 결제, 오래 머문 화면, 화면 이동 흐름, 운영 점검 결과.
      * 각 도구는 맞는 메뉴·작업 권한 문(AdminGate)을 지나야 함. 결과는 JSON으로 바꿀 값(Map)
      */
     public Object run(String name, JsonNode in, HttpServletRequest req) {
@@ -160,6 +164,12 @@ public class AdminTools {
             // 화면 기록에는 누구인지가 없음. 진열을 보는 사람의 일이라 전시 보기 권한으로 둠 ◆
             case "screen_dwell" -> gated(Menu.DISPLAY, Task.VIEW, req, () -> visits.dwell(System.currentTimeMillis()));
             case "screen_flow" -> gated(Menu.DISPLAY, Task.VIEW, req, () -> visits.flow(System.currentTimeMillis()));
+            // 운영 화면과 같은 문(관리자 메뉴 보기)을 지난 뒤, 점검마다 그 점검을 볼 권한이 있는 것만 돌려줌
+            case "ops_findings" -> gated(Menu.ADMIN, Task.VIEW, req, () -> {
+                var list = watch.view(auth.require(req), env.matchesProfiles("prod", "production"), 10);
+                AdminWork.now().lookup("AI 도우미 ops_findings", list.size());
+                return Map.of("checks", list, "note", "서버가 정해진 간격으로 돌린 규칙 점검의 최근 결과입니다. 볼 권한이 있는 점검만 들어 있습니다.");
+            });
             default -> throw ApiException.badRequest("UNKNOWN_TOOL", "없는 도구입니다: " + name);
         };
     }

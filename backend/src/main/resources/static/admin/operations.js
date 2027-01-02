@@ -15,7 +15,7 @@ function opTable() {
   const headings = [['관측 시각', '위험도', '사건', '근거', '권고', '대상'], ['시작', '에이전트', '상태', '대상'],
     ['계획', '대상', '결정', '만료'], ['검사 항목', '결과', '건수']][tab];
   const render = [
-    x => [opTime(x.observed), x.severity, x.finding, x.evidence, x.advice, orderLink(x.orderId) || (x.twinRunId && '합성 #' + x.twinRunId)],
+    x => [opTime(x.observed), x.severity, x.finding + (x.times > 1 ? ` (${x.times}번)` : ''), x.evidence, x.advice, orderLink(x.orderId) || (x.twinRunId && '합성 #' + x.twinRunId)],
     x => [opTime(x.started), opName(x.code), RUN_STATE[x.status] || x.status, orderLink(x.orderId) || (x.twinRunId && '합성 #' + x.twinRunId)],
     x => [x.action, orderLink(x.orderId) || '합성 #' + x.twinRunId, approvalLabel(x.approval), opTime(x.expires)],
     x => [x.ruleCode, x.outcome, x.quantity]
